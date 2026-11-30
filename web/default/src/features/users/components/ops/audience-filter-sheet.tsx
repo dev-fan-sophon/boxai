@@ -22,6 +22,9 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
+import { getCurrencyLabel } from '@/lib/currency'
+import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
+import { ROLE } from '@/lib/roles'
 
 import { getGroups, getUserTags } from '../../api'
 import { compactFilter } from '../../lib/ops'
@@ -51,6 +54,56 @@ function fromNumberInput(value: string): number | undefined {
   if (trimmed === '') return undefined
   const parsed = Number(trimmed)
   return Number.isFinite(parsed) ? parsed : undefined
+}
+
+/** Balance and usage are stored in quota units but edited in display currency. */
+function toQuotaInput(value: number | null | undefined): string {
+  if (value === undefined || value === null) return ''
+  const amount = quotaUnitsToDollars(value)
+  // Show the shortest amount that converts back to the same quota, so an
+  // entered "50000" reads back as 50000 rather than its rounding residue.
+  for (let digits = 0; digits <= 6; digits++) {
+    const rounded = Number(amount.toFixed(digits))
+    if (parseQuotaFromDollars(rounded) === value) return String(rounded)
+  }
+  return String(amount)
+}
+
+function fromQuotaInput(value: string): number | undefined {
+  const amount = fromNumberInput(value)
+  return amount === undefined ? undefined : parseQuotaFromDollars(amount)
+}
+
+/**
+ * Amount field for a quota-unit filter. It keeps the typed text so partial
+ * input such as "1." survives, and resyncs when the value changes elsewhere.
+ */
+function QuotaAmountInput(props: {
+  id: string
+  value: number | null | undefined
+  onChange: (value: number | undefined) => void
+}) {
+  const [text, setText] = useState(() => toQuotaInput(props.value))
+
+  useEffect(() => {
+    setText((current) =>
+      fromQuotaInput(current) === (props.value ?? undefined)
+        ? current
+        : toQuotaInput(props.value)
+    )
+  }, [props.value])
+
+  return (
+    <Input
+      id={props.id}
+      inputMode='decimal'
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value)
+        props.onChange(fromQuotaInput(event.target.value))
+      }}
+    />
+  )
 }
 
 function toDateInput(timestamp: number | undefined): string {
@@ -98,6 +151,7 @@ export function AudienceFilterSheet(props: {
     staleTime: 60_000,
   })
 
+  const currency = getCurrencyLabel()
   const groups = groupsData?.data ?? []
   const tags = tagsData ?? []
 
@@ -184,6 +238,32 @@ export function AudienceFilterSheet(props: {
                   </NativeSelectOption>
                   <NativeSelectOption value='2'>
                     {t('Disabled')}
+                  </NativeSelectOption>
+                </NativeSelect>
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='audience-role'>{t('Role')}</Label>
+                <NativeSelect
+                  id='audience-role'
+                  className='w-full'
+                  value={draft.role == null ? '' : String(draft.role)}
+                  onChange={(event) =>
+                    patch({
+                      role: event.target.value
+                        ? Number(event.target.value)
+                        : null,
+                    })
+                  }
+                >
+                  <NativeSelectOption value=''>{t('Any')}</NativeSelectOption>
+                  <NativeSelectOption value={String(ROLE.USER)}>
+                    {t('User')}
+                  </NativeSelectOption>
+                  <NativeSelectOption value={String(ROLE.ADMIN)}>
+                    {t('Admin')}
+                  </NativeSelectOption>
+                  <NativeSelectOption value={String(ROLE.SUPER_ADMIN)}>
+                    {t('Super Admin')}
                   </NativeSelectOption>
                 </NativeSelect>
               </div>
@@ -301,29 +381,84 @@ export function AudienceFilterSheet(props: {
                 />
               </div>
               <div className='space-y-1.5'>
-                <Label htmlFor='audience-min-quota'>
-                  {t('Minimum balance')}
+                <Label htmlFor='audience-active-after'>
+                  {t('Last call after')}
                 </Label>
                 <Input
-                  id='audience-min-quota'
-                  inputMode='numeric'
-                  value={toNumberInput(draft.min_quota)}
+                  id='audience-active-after'
+                  type='date'
+                  value={toDateInput(draft.active_after)}
                   onChange={(event) =>
-                    patch({ min_quota: fromNumberInput(event.target.value) })
+                    patch({
+                      active_after: fromDateInput(event.target.value, false),
+                    })
                   }
                 />
               </div>
               <div className='space-y-1.5'>
-                <Label htmlFor='audience-max-quota'>
-                  {t('Maximum balance')}
+                <Label htmlFor='audience-min-used'>
+                  {t('Minimum usage ({{currency}})', { currency })}
+                </Label>
+                <QuotaAmountInput
+                  id='audience-min-used'
+                  value={draft.min_used_quota}
+                  onChange={(value) => patch({ min_used_quota: value })}
+                />
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='audience-login-after'>
+                  {t('Last login after')}
                 </Label>
                 <Input
-                  id='audience-max-quota'
-                  inputMode='numeric'
-                  value={toNumberInput(draft.max_quota)}
+                  id='audience-login-after'
+                  type='date'
+                  value={toDateInput(draft.last_login_after)}
                   onChange={(event) =>
-                    patch({ max_quota: fromNumberInput(event.target.value) })
+                    patch({
+                      last_login_after: fromDateInput(
+                        event.target.value,
+                        false
+                      ),
+                    })
                   }
+                />
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='audience-login-before'>
+                  {t('Last login before')}
+                </Label>
+                <Input
+                  id='audience-login-before'
+                  type='date'
+                  value={toDateInput(draft.last_login_before)}
+                  onChange={(event) =>
+                    patch({
+                      last_login_before: fromDateInput(
+                        event.target.value,
+                        true
+                      ),
+                    })
+                  }
+                />
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='audience-min-quota'>
+                  {t('Minimum balance ({{currency}})', { currency })}
+                </Label>
+                <QuotaAmountInput
+                  id='audience-min-quota'
+                  value={draft.min_quota}
+                  onChange={(value) => patch({ min_quota: value })}
+                />
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='audience-max-quota'>
+                  {t('Maximum balance ({{currency}})', { currency })}
+                </Label>
+                <QuotaAmountInput
+                  id='audience-max-quota'
+                  value={draft.max_quota}
+                  onChange={(value) => patch({ max_quota: value })}
                 />
               </div>
             </div>
@@ -389,6 +524,21 @@ export function AudienceFilterSheet(props: {
                   onChange={(event) =>
                     patch({
                       min_topup_money: fromNumberInput(event.target.value),
+                    })
+                  }
+                />
+              </div>
+              <div className='space-y-1.5'>
+                <Label htmlFor='audience-max-spend'>
+                  {t('Maximum lifetime spend')}
+                </Label>
+                <Input
+                  id='audience-max-spend'
+                  inputMode='decimal'
+                  value={toNumberInput(draft.max_topup_money)}
+                  onChange={(event) =>
+                    patch({
+                      max_topup_money: fromNumberInput(event.target.value),
                     })
                   }
                 />

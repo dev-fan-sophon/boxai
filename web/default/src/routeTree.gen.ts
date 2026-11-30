@@ -34,6 +34,7 @@ import { Route as PublicDocRouteImport } from './routes/_public/doc'
 import { Route as PublicInspirationRouteRouteImport } from './routes/_public/inspiration/route'
 import { Route as PublicPrivacyPolicyRouteImport } from './routes/_public/privacy-policy'
 import { Route as PublicStudioRouteRouteImport } from './routes/_public/studio/route'
+import { Route as PublicUnsubscribeRouteImport } from './routes/_public/unsubscribe'
 import { Route as PublicUserAgreementRouteImport } from './routes/_public/user-agreement'
 import { Route as ConsoleLogRouteImport } from './routes/console/log'
 import { Route as ConsoleTopupRouteImport } from './routes/console/topup'
@@ -223,6 +224,11 @@ const PublicPrivacyPolicyRoute = PublicPrivacyPolicyRouteImport.update({
 const PublicStudioRouteRoute = PublicStudioRouteRouteImport.update({
   id: '/studio',
   path: '/studio',
+  getParentRoute: () => PublicRouteRoute,
+} as any)
+const PublicUnsubscribeRoute = PublicUnsubscribeRouteImport.update({
+  id: '/unsubscribe',
+  path: '/unsubscribe',
   getParentRoute: () => PublicRouteRoute,
 } as any)
 const PublicUserAgreementRoute = PublicUserAgreementRouteImport.update({
@@ -621,6 +627,7 @@ export interface FileRoutesByFullPath {
   '/create': typeof PublicCreateRouteWithChildren
   '/doc': typeof PublicDocRoute
   '/privacy-policy': typeof PublicPrivacyPolicyRoute
+  '/unsubscribe': typeof PublicUnsubscribeRoute
   '/user-agreement': typeof PublicUserAgreementRoute
   '/console/log': typeof ConsoleLogRoute
   '/console/topup': typeof ConsoleTopupRoute
@@ -708,6 +715,7 @@ export interface FileRoutesByTo {
   '/create': typeof PublicCreateRouteWithChildren
   '/doc': typeof PublicDocRoute
   '/privacy-policy': typeof PublicPrivacyPolicyRoute
+  '/unsubscribe': typeof PublicUnsubscribeRoute
   '/user-agreement': typeof PublicUserAgreementRoute
   '/console/log': typeof ConsoleLogRoute
   '/console/topup': typeof ConsoleTopupRoute
@@ -801,6 +809,7 @@ export interface FileRoutesById {
   '/_public/create': typeof PublicCreateRouteWithChildren
   '/_public/doc': typeof PublicDocRoute
   '/_public/privacy-policy': typeof PublicPrivacyPolicyRoute
+  '/_public/unsubscribe': typeof PublicUnsubscribeRoute
   '/_public/user-agreement': typeof PublicUserAgreementRoute
   '/console/log': typeof ConsoleLogRoute
   '/console/topup': typeof ConsoleTopupRoute
@@ -894,6 +903,7 @@ export interface FileRouteTypes {
     | '/create'
     | '/doc'
     | '/privacy-policy'
+    | '/unsubscribe'
     | '/user-agreement'
     | '/console/log'
     | '/console/topup'
@@ -981,6 +991,7 @@ export interface FileRouteTypes {
     | '/create'
     | '/doc'
     | '/privacy-policy'
+    | '/unsubscribe'
     | '/user-agreement'
     | '/console/log'
     | '/console/topup'
@@ -1073,6 +1084,7 @@ export interface FileRouteTypes {
     | '/_public/create'
     | '/_public/doc'
     | '/_public/privacy-policy'
+    | '/_public/unsubscribe'
     | '/_public/user-agreement'
     | '/console/log'
     | '/console/topup'
@@ -1333,6 +1345,13 @@ declare module '@tanstack/react-router' {
       path: '/studio'
       fullPath: '/studio'
       preLoaderRoute: typeof PublicStudioRouteRouteImport
+      parentRoute: typeof PublicRouteRoute
+    }
+    '/_public/unsubscribe': {
+      id: '/_public/unsubscribe'
+      path: '/unsubscribe'
+      fullPath: '/unsubscribe'
+      preLoaderRoute: typeof PublicUnsubscribeRouteImport
       parentRoute: typeof PublicRouteRoute
     }
     '/_public/user-agreement': {
@@ -2009,6 +2028,7 @@ interface PublicRouteRouteChildren {
   PublicCreateRoute: typeof PublicCreateRouteWithChildren
   PublicDocRoute: typeof PublicDocRoute
   PublicPrivacyPolicyRoute: typeof PublicPrivacyPolicyRoute
+  PublicUnsubscribeRoute: typeof PublicUnsubscribeRoute
   PublicUserAgreementRoute: typeof PublicUserAgreementRoute
   PublicIndexRoute: typeof PublicIndexRoute
   PublicDocsSplatRoute: typeof PublicDocsSplatRoute
@@ -2029,6 +2049,7 @@ const PublicRouteRouteChildren: PublicRouteRouteChildren = {
   PublicCreateRoute: PublicCreateRouteWithChildren,
   PublicDocRoute: PublicDocRoute,
   PublicPrivacyPolicyRoute: PublicPrivacyPolicyRoute,
+  PublicUnsubscribeRoute: PublicUnsubscribeRoute,
   PublicUserAgreementRoute: PublicUserAgreementRoute,
   PublicIndexRoute: PublicIndexRoute,
   PublicDocsSplatRoute: PublicDocsSplatRoute,

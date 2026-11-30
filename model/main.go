@@ -338,6 +338,9 @@ func migrateDB() error {
 		&UserTag{},
 		&UserSegment{},
 		&UserCampaign{},
+		&UserCampaignRecipient{},
+		&EmailTemplate{},
+		&EmailSuppression{},
 		&UserQuotaAdjustment{},
 	)
 	if err != nil {
@@ -442,6 +445,9 @@ func migrateDBFast() error {
 		{&UserTag{}, "UserTag"},
 		{&UserSegment{}, "UserSegment"},
 		{&UserCampaign{}, "UserCampaign"},
+		{&UserCampaignRecipient{}, "UserCampaignRecipient"},
+		{&EmailTemplate{}, "EmailTemplate"},
+		{&EmailSuppression{}, "EmailSuppression"},
 		{&UserQuotaAdjustment{}, "UserQuotaAdjustment"},
 	}
 	// 动态计算migration数量，确保errChan缓冲区足够大

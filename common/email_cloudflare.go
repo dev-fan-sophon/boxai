@@ -19,7 +19,7 @@ var cloudflareEmailClient = &http.Client{
 	},
 }
 
-func sendCloudflareEmail(subject, receiver, content string) error {
+func sendCloudflareEmail(subject, receiver, content string, headers map[string]string) error {
 	if SMTPToken == "" {
 		return fmt.Errorf("Cloudflare email sending token is not configured")
 	}
@@ -27,12 +27,16 @@ func sendCloudflareEmail(subject, receiver, content string) error {
 	for i := range recipients {
 		recipients[i] = strings.TrimSpace(recipients[i])
 	}
-	body, err := Marshal(map[string]any{
+	payload := map[string]any{
 		"from":    map[string]string{"address": SMTPFrom, "name": SystemName},
 		"to":      recipients,
 		"subject": subject,
 		"html":    content,
-	})
+	}
+	if len(headers) > 0 {
+		payload["headers"] = headers
+	}
+	body, err := Marshal(payload)
 	if err != nil {
 		return err
 	}
@@ -62,7 +66,10 @@ func sendCloudflareEmail(subject, receiver, content string) error {
 	if err := DecodeJson(io.LimitReader(resp.Body, 1<<20), &result); err != nil {
 		return fmt.Errorf("invalid Cloudflare email response")
 	}
-	if !result.Success || len(result.Result.PermanentBounces) > 0 {
+	if len(result.Result.PermanentBounces) > 0 {
+		return fmt.Errorf("%w: Cloudflare reported a permanent bounce", ErrEmailRecipientRejected)
+	}
+	if !result.Success {
 		return fmt.Errorf("Cloudflare email delivery was rejected")
 	}
 	for _, recipient := range recipients {

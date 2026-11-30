@@ -4,31 +4,38 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Mail, Pencil, Plus, Send, Trash2, Users } from '@/components/icons'
+import {
+  Ban,
+  Mail,
+  Pencil,
+  Play,
+  Plus,
+  Send,
+  Trash2,
+  Users,
+} from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PanelWrapper } from '@/features/dashboard/components/ui/panel-wrapper'
 import { formatNumber, formatTimestamp } from '@/lib/format'
 
 import {
+  cancelUserCampaign,
   deleteUserSegment,
   listUserCampaigns,
   listUserSegments,
+  resumeUserCampaign,
 } from '../../api'
 import { ERROR_MESSAGES } from '../../constants'
-import type { UserSegment } from '../../types'
+import { CAMPAIGN_STATUS_META } from '../../lib/email'
+import type { UserCampaign, UserSegment } from '../../types'
 import { CampaignDialog } from './campaign-dialog'
+import { CampaignRecipientsSheet } from './campaign-recipients-sheet'
+import { EmailSuppressionsPanel } from './email-suppressions-panel'
+import { EmailTemplatesPanel } from './email-templates-panel'
 import { SegmentDialog } from './segment-dialog'
 
-const CAMPAIGN_STATUS_VARIANT: Record<
-  string,
-  'default' | 'secondary' | 'destructive'
-> = {
-  completed: 'default',
-  running: 'secondary',
-  partial: 'secondary',
-  failed: 'destructive',
-}
+const CANCELLABLE = new Set(['scheduled', 'running', 'paused'])
 
 export function SegmentsPanel() {
   const { t } = useTranslation()
@@ -37,6 +44,8 @@ export function SegmentsPanel() {
   const [campaignOpen, setCampaignOpen] = useState(false)
   const [activeSegment, setActiveSegment] = useState<UserSegment | undefined>()
   const [pendingDelete, setPendingDelete] = useState<UserSegment | undefined>()
+  const [pendingCancel, setPendingCancel] = useState<UserCampaign>()
+  const [inspected, setInspected] = useState<UserCampaign>()
 
   const segmentsQuery = useQuery({
     queryKey: ['user-ops', 'segments'],
@@ -47,7 +56,26 @@ export function SegmentsPanel() {
     queryKey: ['user-ops', 'campaigns'],
     queryFn: listUserCampaigns,
     select: (res) => (res.success ? (res.data ?? []) : []),
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
+  })
+  const refreshCampaigns = () =>
+    void queryClient.invalidateQueries({ queryKey: ['user-ops', 'campaigns'] })
+
+  const cancelMutation = useMutation({
+    mutationFn: (id: number) => cancelUserCampaign(id),
+    onSuccess: (result) => {
+      if (!result.success) return
+      toast.success(t('Campaign cancelled'))
+      refreshCampaigns()
+    },
+  })
+  const resumeMutation = useMutation({
+    mutationFn: (id: number) => resumeUserCampaign(id),
+    onSuccess: (result) => {
+      if (!result.success) return
+      toast.success(t('Campaign resumed'))
+      refreshCampaigns()
+    },
   })
 
   const deleteMutation = useMutation({
@@ -160,7 +188,7 @@ export function SegmentsPanel() {
         empty={!campaignsQuery.isLoading && campaigns.length === 0}
         emptyMessage={t('No campaigns sent yet.')}
         height='h-48'
-        contentClassName='overflow-x-auto'
+        contentClassName='max-h-96 overflow-auto'
       >
         <table className='w-full text-xs'>
           <thead className='text-muted-foreground'>
@@ -170,44 +198,92 @@ export function SegmentsPanel() {
               <th className='pb-2 text-right font-medium'>{t('Targets')}</th>
               <th className='pb-2 text-right font-medium'>{t('Delivered')}</th>
               <th className='pb-2 text-right font-medium'>{t('Failed')}</th>
-              <th className='pb-2 text-right font-medium'>{t('Created')}</th>
+              <th className='pb-2 text-right font-medium'>{t('Skipped')}</th>
+              <th className='pb-2 text-right font-medium'>{t('Send time')}</th>
+              <th className='pb-2' />
             </tr>
           </thead>
           <tbody>
-            {campaigns.map((campaign) => (
-              <tr key={campaign.id}>
-                <td className='py-1.5'>
-                  <div className='flex items-center gap-1.5'>
-                    <Mail className='text-muted-foreground size-3.5' />
-                    <span className='truncate'>{campaign.name}</span>
-                  </div>
-                </td>
-                <td className='py-1.5'>
-                  <Badge
-                    variant={
-                      CAMPAIGN_STATUS_VARIANT[campaign.status] ?? 'secondary'
-                    }
-                  >
-                    {campaign.status}
-                  </Badge>
-                </td>
-                <td className='py-1.5 text-right tabular-nums'>
-                  {formatNumber(campaign.target_count)}
-                </td>
-                <td className='py-1.5 text-right tabular-nums'>
-                  {formatNumber(campaign.success_count)}
-                </td>
-                <td className='py-1.5 text-right tabular-nums'>
-                  {formatNumber(campaign.failed_count)}
-                </td>
-                <td className='py-1.5 text-right whitespace-nowrap'>
-                  {formatTimestamp(campaign.created_at)}
-                </td>
-              </tr>
-            ))}
+            {campaigns.map((campaign) => {
+              const meta = CAMPAIGN_STATUS_META[campaign.status]
+              const isEmail = campaign.type === 'email'
+              return (
+                <tr key={campaign.id}>
+                  <td className='max-w-56 py-1.5'>
+                    <button
+                      type='button'
+                      disabled={!isEmail}
+                      className='flex max-w-full items-center gap-1.5 text-left hover:underline disabled:no-underline'
+                      onClick={() => setInspected(campaign)}
+                    >
+                      <Mail className='text-muted-foreground size-3.5 shrink-0' />
+                      <span className='truncate'>{campaign.name}</span>
+                    </button>
+                    {campaign.message && (
+                      <div
+                        className='text-muted-foreground truncate'
+                        title={campaign.message}
+                      >
+                        {campaign.message}
+                      </div>
+                    )}
+                  </td>
+                  <td className='py-1.5'>
+                    <Badge variant={meta?.variant ?? 'outline'}>
+                      {meta ? t(meta.labelKey) : campaign.status}
+                    </Badge>
+                  </td>
+                  <td className='py-1.5 text-right tabular-nums'>
+                    {formatNumber(campaign.target_count)}
+                  </td>
+                  <td className='py-1.5 text-right tabular-nums'>
+                    {formatNumber(campaign.success_count)}
+                  </td>
+                  <td className='py-1.5 text-right tabular-nums'>
+                    {formatNumber(campaign.failed_count)}
+                  </td>
+                  <td className='py-1.5 text-right tabular-nums'>
+                    {formatNumber(campaign.skipped_count ?? 0)}
+                  </td>
+                  <td className='py-1.5 text-right whitespace-nowrap'>
+                    {formatTimestamp(
+                      campaign.scheduled_at || campaign.created_at
+                    )}
+                  </td>
+                  <td className='py-1.5 text-right whitespace-nowrap'>
+                    {campaign.status === 'paused' && (
+                      <Button
+                        variant='ghost'
+                        size='icon-xs'
+                        aria-label={t('Resume campaign')}
+                        title={t('Resume campaign')}
+                        disabled={resumeMutation.isPending}
+                        onClick={() => resumeMutation.mutate(campaign.id)}
+                      >
+                        <Play />
+                      </Button>
+                    )}
+                    {CANCELLABLE.has(campaign.status) && (
+                      <Button
+                        variant='ghost'
+                        size='icon-xs'
+                        aria-label={t('Cancel campaign')}
+                        title={t('Cancel campaign')}
+                        onClick={() => setPendingCancel(campaign)}
+                      >
+                        <Ban />
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
           </tbody>
         </table>
       </PanelWrapper>
+
+      <EmailTemplatesPanel />
+      <EmailSuppressionsPanel />
 
       <SegmentDialog
         open={editorOpen}
@@ -223,10 +299,27 @@ export function SegmentsPanel() {
         open={campaignOpen}
         onOpenChange={setCampaignOpen}
         segment={activeSegment}
-        onSent={() => {
-          void queryClient.invalidateQueries({
-            queryKey: ['user-ops', 'campaigns'],
-          })
+        onSent={refreshCampaigns}
+      />
+      <CampaignRecipientsSheet
+        campaign={inspected}
+        onOpenChange={(open) => {
+          if (!open) setInspected(undefined)
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(pendingCancel)}
+        onOpenChange={(open) => {
+          if (!open) setPendingCancel(undefined)
+        }}
+        title={t('Cancel campaign')}
+        desc={t(
+          'Recipients who have not received the email yet will be skipped. This cannot be undone.'
+        )}
+        destructive
+        handleConfirm={() => {
+          if (pendingCancel) cancelMutation.mutate(pendingCancel.id)
+          setPendingCancel(undefined)
         }}
       />
       <ConfirmDialog

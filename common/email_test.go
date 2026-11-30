@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,6 +29,7 @@ type fakeSMTPServer struct {
 	cert              tls.Certificate
 	advertiseSTARTTLS bool
 	authMechanisms    []string
+	rcptReply         string
 	messages          chan string
 	authCommands      chan string
 	startTLSCommands  chan string
@@ -171,7 +174,11 @@ func (s *fakeSMTPServer) serve() {
 				return
 			}
 		case strings.HasPrefix(upperCommand, "RCPT TO:"):
-			if err := writeSMTPLine(rw, "250 2.1.5 Recipient OK"); err != nil {
+			reply := s.rcptReply
+			if reply == "" {
+				reply = "250 2.1.5 Recipient OK"
+			}
+			if err := writeSMTPLine(rw, reply); err != nil {
 				return
 			}
 		case upperCommand == "DATA":
@@ -560,4 +567,67 @@ func TestSendEmailExplicitStartTLSRejectsUntrustedCertificateByDefault(t *testin
 	err := SendEmail("Verification", "receiver@example.com", "<p>123456</p>")
 	require.Error(t, err)
 	require.Contains(t, fmt.Sprint(err), "certificate")
+}
+
+// TestSendEmailWithHeadersClassifiesRecipientRejection pins which SMTP replies
+// mark an address as permanently undeliverable. Campaigns suppress such
+// addresses, so a temporary or sender-side reply must never be classified as one.
+func TestSendEmailWithHeadersClassifiesRecipientRejection(t *testing.T) {
+	for _, tt := range []struct {
+		reply    string
+		rejected bool
+	}{
+		{"550 5.1.1 User unknown", true},
+		{"553 5.1.3 Bad recipient address syntax", true},
+		{"501 5.1.3 Invalid address", true},
+		{"451 4.3.0 Try again later", false},
+		{"530 5.7.0 Authentication required", false},
+	} {
+		t.Run(tt.reply, func(t *testing.T) {
+			server := newFakeSMTPServerWithSTARTTLSAdvertisement(t, false)
+			server.rcptReply = tt.reply
+			defer server.close()
+			withSMTPSettings(t)
+			SMTPServer = server.host
+			SMTPPort = server.port
+			SMTPSSLEnabled = false
+			SMTPStartTLSEnabled = false
+			SMTPAccount = ""
+			SMTPToken = ""
+			SMTPFrom = "sender@example.com"
+
+			err := SendEmailWithHeaders("Hello", "receiver@example.com", "<p>hi</p>", nil)
+			require.Error(t, err)
+			assert.Equal(t, tt.rejected, errors.Is(err, ErrEmailRecipientRejected))
+		})
+	}
+}
+
+func TestSendEmailWithHeadersWritesHeadersAndRejectsInjection(t *testing.T) {
+	server := newFakeSMTPServerWithSTARTTLSAdvertisement(t, false)
+	defer server.close()
+	withSMTPSettings(t)
+	SMTPServer = server.host
+	SMTPPort = server.port
+	SMTPSSLEnabled = false
+	SMTPStartTLSEnabled = false
+	SMTPAccount = ""
+	SMTPToken = ""
+	SMTPFrom = "sender@example.com"
+
+	require.ErrorContains(t, SendEmailWithHeaders("Hello", "receiver@example.com", "<p>hi</p>",
+		map[string]string{"List-Id": "x\r\nBcc: victim@example.com"}), "invalid email header")
+
+	err := SendEmailWithHeaders("Hello", "receiver@example.com", "<p>hi</p>", map[string]string{
+		"List-Unsubscribe":      "<https://you-box.com/api/email/unsubscribe?token=abc>",
+		"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+	})
+	require.NoError(t, err)
+	select {
+	case message := <-server.messages:
+		assert.Contains(t, message, "List-Unsubscribe: <https://you-box.com/api/email/unsubscribe?token=abc>\r\n")
+		assert.Contains(t, message, "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n")
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for SMTP DATA")
+	}
 }

@@ -443,18 +443,98 @@ export interface UserSegment {
   updated_at: number
 }
 
+export type CampaignStatus =
+  | 'scheduled'
+  | 'running'
+  | 'paused'
+  | 'completed'
+  | 'partial'
+  | 'failed'
+  | 'cancelled'
+
 export interface UserCampaign {
   id: number
   segment_id: number
   name: string
   type: string
-  status: string
+  status: CampaignStatus
+  template_id: number
   target_count: number
   success_count: number
   failed_count: number
+  skipped_count: number
   message: string
   created_at: number
+  scheduled_at: number
+  started_at: number
   finished_at: number
+}
+
+export type EmailLocale = 'vi' | 'en' | 'zh'
+
+export interface EmailLocaleContent {
+  subject: string
+  preheader: string
+  body: string
+}
+
+export interface EmailContent {
+  default_locale: EmailLocale
+  locales: Partial<Record<EmailLocale, EmailLocaleContent>>
+}
+
+export interface EmailTemplate {
+  id: number
+  name: string
+  category: string
+  /** Serialized EmailContent. */
+  content: string
+  created_at: number
+  updated_at: number
+}
+
+export interface EmailTemplatePreset {
+  key: string
+  name: string
+  category: string
+  content: EmailContent
+}
+
+export interface CampaignAudienceSummary {
+  matched: number
+  deliverable: number
+  suppressed: number
+  no_email: number
+  invalid: number
+}
+
+export type CampaignRecipientStatus = 'pending' | 'sent' | 'failed' | 'skipped'
+
+export interface CampaignRecipient {
+  id: number
+  campaign_id: number
+  email: string
+  user_id: number
+  name: string
+  locale: string
+  status: CampaignRecipientStatus
+  attempts: number
+  next_attempt_at: number
+  error: string
+  sent_at: number
+}
+
+export interface EmailSuppression {
+  id: number
+  email: string
+  reason: 'unsubscribe' | 'bounce' | 'manual'
+  detail: string
+  created_at: number
+}
+
+export interface PagedItems<T> {
+  items: T[]
+  total: number
 }
 
 export interface UserTagCount {

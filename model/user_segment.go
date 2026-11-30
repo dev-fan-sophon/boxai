@@ -67,13 +67,17 @@ type UserCampaign struct {
 	Name         string `json:"name" gorm:"type:varchar(128);not null"`
 	Type         string `json:"type" gorm:"type:varchar(32);not null"`
 	Payload      string `json:"payload" gorm:"type:text"`
-	Status       string `json:"status" gorm:"type:varchar(16);default:''"`
+	Status       string `json:"status" gorm:"type:varchar(16);index;default:''"`
+	TemplateId   int    `json:"template_id" gorm:"default:0"`
 	TargetCount  int    `json:"target_count" gorm:"default:0"`
 	SuccessCount int    `json:"success_count" gorm:"default:0"`
 	FailedCount  int    `json:"failed_count" gorm:"default:0"`
+	SkippedCount int    `json:"skipped_count" gorm:"default:0"`
 	Message      string `json:"message" gorm:"type:varchar(255);default:''"`
 	CreatedBy    int    `json:"created_by" gorm:"index;default:0"`
 	CreatedAt    int64  `json:"created_at" gorm:"bigint;index;default:0"`
+	ScheduledAt  int64  `json:"scheduled_at" gorm:"bigint;default:0"`
+	StartedAt    int64  `json:"started_at" gorm:"bigint;default:0"`
 	FinishedAt   int64  `json:"finished_at" gorm:"bigint;default:0"`
 }
 
@@ -469,35 +473,4 @@ func ListUserCampaigns(limit int) ([]*UserCampaign, error) {
 func (campaign *UserCampaign) Insert() error {
 	campaign.CreatedAt = common.GetTimestamp()
 	return DB.Create(campaign).Error
-}
-
-// FinishUserCampaign stores the delivery outcome of a background campaign run.
-func FinishUserCampaign(campaignID int, status string, success int, failed int, message string) error {
-	if len(message) > 255 {
-		message = message[:255]
-	}
-	return DB.Model(&UserCampaign{}).
-		Where("id = ?", campaignID).
-		Updates(map[string]interface{}{
-			"status":        status,
-			"success_count": success,
-			"failed_count":  failed,
-			"message":       message,
-			"finished_at":   common.GetTimestamp(),
-		}).Error
-}
-
-// CollectUserEmails returns the deliverable addresses of the given users,
-// skipping disabled accounts and users without an email on file.
-func CollectUserEmails(userIDs []int) ([]string, error) {
-	if len(userIDs) == 0 {
-		return nil, nil
-	}
-	var emails []string
-	err := DB.Model(&User{}).
-		Where("id IN ?", userIDs).
-		Where("status = ?", common.UserStatusEnabled).
-		Where("email <> ''").
-		Pluck("email", &emails).Error
-	return emails, err
 }

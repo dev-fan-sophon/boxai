@@ -488,8 +488,39 @@ func SetApiRouter(router *gin.Engine) {
 			segmentRoute.PUT("/:id", controller.UpdateUserSegment)
 			segmentRoute.DELETE("/:id", controller.DeleteUserSegment)
 			segmentRoute.GET("/campaigns", controller.ListUserCampaigns)
-			segmentRoute.POST("/campaigns", middleware.RequirePermission(authz.UserOperationsCampaign), controller.SendUserCampaign)
+			segmentRoute.POST("/campaigns/audience", controller.PreviewCampaignAudience)
+			segmentRoute.GET("/campaigns/:id/recipients", controller.ListUserCampaignRecipients)
+			campaignWriteRoute := segmentRoute.Group("/campaigns")
+			campaignWriteRoute.Use(middleware.RequirePermission(authz.UserOperationsCampaign))
+			{
+				campaignWriteRoute.POST("", controller.SendUserCampaign)
+				campaignWriteRoute.POST("/:id/cancel", controller.CancelUserCampaign)
+				campaignWriteRoute.POST("/:id/resume", controller.ResumeUserCampaign)
+			}
 		}
+		// Branded email templates, previews, and the suppression list behind campaigns.
+		emailAdminRoute := apiRouter.Group("/admin/email")
+		emailAdminRoute.Use(middleware.AdminAuth())
+		{
+			emailAdminRoute.GET("/templates", controller.ListEmailTemplates)
+			emailAdminRoute.GET("/templates/presets", controller.ListEmailTemplatePresets)
+			emailAdminRoute.POST("/preview", controller.PreviewEmail)
+			emailAdminRoute.GET("/suppressions", controller.ListEmailSuppressions)
+			emailWriteRoute := emailAdminRoute.Group("")
+			emailWriteRoute.Use(middleware.RequirePermission(authz.UserOperationsCampaign))
+			{
+				emailWriteRoute.POST("/templates", controller.CreateEmailTemplate)
+				emailWriteRoute.PUT("/templates/:id", controller.UpdateEmailTemplate)
+				emailWriteRoute.DELETE("/templates/:id", controller.DeleteEmailTemplate)
+				emailWriteRoute.POST("/test", middleware.CriticalRateLimit(), controller.SendTestEmail)
+				emailWriteRoute.POST("/suppressions", controller.AddEmailSuppression)
+				emailWriteRoute.DELETE("/suppressions", controller.RemoveEmailSuppression)
+			}
+		}
+		// Signed-link unsubscribe for campaign recipients; no sign-in required.
+		apiRouter.GET("/email/unsubscribe", controller.GetUnsubscribeStatus)
+		apiRouter.POST("/email/unsubscribe", anonymousRequestBodyLimit, controller.Unsubscribe)
+		apiRouter.POST("/email/resubscribe", anonymousRequestBodyLimit, controller.Resubscribe)
 
 		dataRoute := apiRouter.Group("/data")
 		dataRoute.GET("/", middleware.AdminAuth(), controller.GetAllQuotaDates)

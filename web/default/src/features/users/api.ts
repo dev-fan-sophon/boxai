@@ -16,6 +16,13 @@ import type {
   BulkUserActionRequest,
   BulkUserActionResult,
   RevenueAnalytics,
+  CampaignAudienceSummary,
+  CampaignRecipient,
+  EmailContent,
+  EmailSuppression,
+  EmailTemplate,
+  EmailTemplatePreset,
+  PagedItems,
   UserCampaign,
   UserFunnelStage,
   UserGrowthOverview,
@@ -350,14 +357,126 @@ export async function listUserCampaigns(): Promise<
   return res.data
 }
 
-export async function sendUserCampaign(payload: {
-  name: string
+export interface CampaignAudience {
   segment_id?: number
   filter?: UserQueryFilter
   user_ids?: number[]
-  subject: string
-  content: string
-}): Promise<ApiResponse<UserCampaign>> {
+}
+
+export async function previewCampaignAudience(
+  audience: CampaignAudience
+): Promise<ApiResponse<CampaignAudienceSummary>> {
+  const res = await api.post('/api/admin/segments/campaigns/audience', audience)
+  return res.data
+}
+
+export async function sendUserCampaign(
+  payload: CampaignAudience & {
+    name: string
+    template_id?: number
+    content: EmailContent
+    scheduled_at?: number
+  }
+): Promise<ApiResponse<UserCampaign>> {
   const res = await api.post('/api/admin/segments/campaigns', payload)
+  return res.data
+}
+
+export async function cancelUserCampaign(id: number): Promise<ApiResponse> {
+  const res = await api.post(`/api/admin/segments/campaigns/${id}/cancel`)
+  return res.data
+}
+
+export async function resumeUserCampaign(id: number): Promise<ApiResponse> {
+  const res = await api.post(`/api/admin/segments/campaigns/${id}/resume`)
+  return res.data
+}
+
+export async function listCampaignRecipients(
+  id: number,
+  params: { status?: string; keyword?: string; p: number; page_size: number }
+): Promise<
+  ApiResponse<
+    PagedItems<CampaignRecipient> & { counts: Record<string, number> }
+  >
+> {
+  const res = await api.get(`/api/admin/segments/campaigns/${id}/recipients`, {
+    params,
+  })
+  return res.data
+}
+
+// ============================================================================
+// Operations Console: branded email templates and suppression list
+// ============================================================================
+
+export async function listEmailTemplates(): Promise<
+  ApiResponse<EmailTemplate[]>
+> {
+  const res = await api.get('/api/admin/email/templates')
+  return res.data
+}
+
+export async function listEmailTemplatePresets(): Promise<
+  ApiResponse<EmailTemplatePreset[]>
+> {
+  const res = await api.get('/api/admin/email/templates/presets')
+  return res.data
+}
+
+export async function saveEmailTemplate(
+  payload: { name: string; category: string; content: EmailContent },
+  id?: number
+): Promise<ApiResponse<EmailTemplate>> {
+  const res = id
+    ? await api.put(`/api/admin/email/templates/${id}`, payload)
+    : await api.post('/api/admin/email/templates', payload)
+  return res.data
+}
+
+export async function deleteEmailTemplate(id: number): Promise<ApiResponse> {
+  const res = await api.delete(`/api/admin/email/templates/${id}`)
+  return res.data
+}
+
+export async function previewEmail(
+  content: EmailContent,
+  locale: string
+): Promise<ApiResponse<{ subject: string; html: string }>> {
+  const res = await api.post('/api/admin/email/preview', { content, locale })
+  return res.data
+}
+
+export async function sendTestEmail(
+  content: EmailContent,
+  locale: string
+): Promise<ApiResponse<{ email: string }>> {
+  const res = await api.post('/api/admin/email/test', { content, locale })
+  return res.data
+}
+
+export async function listEmailSuppressions(params: {
+  keyword?: string
+  p: number
+  page_size: number
+}): Promise<ApiResponse<PagedItems<EmailSuppression>>> {
+  const res = await api.get('/api/admin/email/suppressions', { params })
+  return res.data
+}
+
+export async function addEmailSuppression(
+  email: string,
+  detail: string
+): Promise<ApiResponse> {
+  const res = await api.post('/api/admin/email/suppressions', { email, detail })
+  return res.data
+}
+
+export async function removeEmailSuppression(
+  email: string
+): Promise<ApiResponse> {
+  const res = await api.delete('/api/admin/email/suppressions', {
+    params: { email },
+  })
   return res.data
 }

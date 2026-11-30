@@ -1,6 +1,13 @@
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  // Built-in brand email templates (names come from the server)
+  'Welcome',
+  'Product announcement',
+  'Top-up promotion',
+  'Win back inactive users',
+  'Monthly newsletter',
+
   // Header navigation
   'Home',
   'Console',

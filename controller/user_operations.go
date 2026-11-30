@@ -14,20 +14,20 @@ import (
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/model"
 
-	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/gin-gonic/gin"
 )
 
 const (
-	// maxBulkTargets bounds how many users a single bulk action or campaign can
-	// touch, so a mistyped filter cannot fan out across the whole user base.
+	// maxBulkTargets bounds how many users a single bulk action can touch, so a
+	// mistyped filter cannot fan out across the whole user base.
 	maxBulkTargets = 2000
+	// maxCampaignRecipients bounds an email campaign. Delivery is queued and
+	// rate limited, so the bound is far above the bulk-action one.
+	maxCampaignRecipients = 50000
 	// maxBulkQuotaPerUser bounds a bulk grant. Quota columns are 32-bit, so an
 	// unbounded grant could overflow a recipient's balance.
 	maxBulkQuotaPerUser = 500000000
 	maxExportRows       = 20000
-	maxCampaignSubject  = 200
-	maxCampaignBody     = 20000
 )
 
 type adminUserQueryRequest struct {
@@ -100,11 +100,12 @@ type bulkUserActionRequest struct {
 }
 
 // resolveBulkTargets turns an explicit id list, a saved segment, or an ad hoc
-// filter into a bounded set of user ids.
-func resolveBulkTargets(userIDs []int, filter *model.UserQueryFilter, segmentID int) ([]int, error) {
+// filter into a set of user ids. An audience larger than limit is rejected
+// rather than truncated, so an operator never reaches only part of it unknowingly.
+func resolveBulkTargets(userIDs []int, filter *model.UserQueryFilter, segmentID int, limit int) ([]int, error) {
 	if len(userIDs) > 0 {
-		if len(userIDs) > maxBulkTargets {
-			return nil, fmt.Errorf("too many users selected, the limit is %d", maxBulkTargets)
+		if len(userIDs) > limit {
+			return nil, fmt.Errorf("too many users selected, the limit is %d", limit)
 		}
 		return userIDs, nil
 	}
@@ -123,7 +124,14 @@ func resolveBulkTargets(userIDs []int, filter *model.UserQueryFilter, segmentID 
 	if resolved == nil {
 		return nil, errors.New("no target users specified")
 	}
-	return model.CollectUserIdsByFilter(*resolved, maxBulkTargets)
+	targets, err := model.CollectUserIdsByFilter(*resolved, limit+1)
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) > limit {
+		return nil, fmt.Errorf("the audience has more than %d users; narrow the filter or split it into several segments", limit)
+	}
+	return targets, nil
 }
 
 // BulkUserAction applies one operations action to a resolved audience. Quota
@@ -134,7 +142,7 @@ func BulkUserAction(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
-	targets, err := resolveBulkTargets(req.UserIds, req.Filter, req.SegmentId)
+	targets, err := resolveBulkTargets(req.UserIds, req.Filter, req.SegmentId, maxBulkTargets)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -414,121 +422,6 @@ func PreviewUserSegment(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, gin.H{"total": total})
-}
-
-// ============================================================================
-// Campaigns
-// ============================================================================
-
-func ListUserCampaigns(c *gin.Context) {
-	limit, _ := strconv.Atoi(c.Query("limit"))
-	campaigns, err := model.ListUserCampaigns(limit)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	common.ApiSuccess(c, campaigns)
-}
-
-type sendCampaignRequest struct {
-	Name      string                 `json:"name"`
-	SegmentId int                    `json:"segment_id"`
-	Filter    *model.UserQueryFilter `json:"filter"`
-	UserIds   []int                  `json:"user_ids"`
-	Subject   string                 `json:"subject"`
-	Content   string                 `json:"content"`
-}
-
-// SendUserCampaign delivers an email blast to a resolved audience. Delivery runs
-// in the background and the campaign row carries the result, because SMTP for a
-// few thousand recipients cannot complete inside a request.
-func SendUserCampaign(c *gin.Context) {
-	var req sendCampaignRequest
-	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
-		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
-		return
-	}
-	subject := strings.TrimSpace(req.Subject)
-	content := strings.TrimSpace(req.Content)
-	if subject == "" || content == "" || len(subject) > maxCampaignSubject || len(content) > maxCampaignBody {
-		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
-		return
-	}
-	targets, err := resolveBulkTargets(req.UserIds, req.Filter, req.SegmentId)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	recipients, err := model.CollectUserEmails(targets)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	if len(recipients) == 0 {
-		common.ApiErrorMsg(c, "no recipients with a verified email address matched")
-		return
-	}
-
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		name = subject
-	}
-	payload, err := common.Marshal(map[string]string{"subject": subject})
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	campaign := &model.UserCampaign{
-		SegmentId:   req.SegmentId,
-		Name:        name,
-		Type:        model.CampaignTypeEmail,
-		Payload:     string(payload),
-		Status:      model.CampaignStatusRunning,
-		TargetCount: len(recipients),
-		CreatedBy:   c.GetInt("id"),
-	}
-	if err := campaign.Insert(); err != nil {
-		common.ApiError(c, err)
-		return
-	}
-
-	campaignID := campaign.Id
-	gopool.Go(func() {
-		deliverCampaignEmails(campaignID, recipients, subject, content)
-	})
-
-	recordManageAudit(c, "segment.campaign_send", map[string]interface{}{
-		"name":    name,
-		"count":   len(recipients),
-		"segment": req.SegmentId,
-	})
-	common.ApiSuccess(c, campaign)
-}
-
-func deliverCampaignEmails(campaignID int, recipients []string, subject string, content string) {
-	success := 0
-	failed := 0
-	message := ""
-	for _, recipient := range recipients {
-		if err := common.SendEmail(subject, recipient, content); err != nil {
-			failed++
-			if message == "" {
-				message = err.Error()
-			}
-			continue
-		}
-		success++
-	}
-	status := model.CampaignStatusCompleted
-	if failed > 0 {
-		status = model.CampaignStatusPartial
-	}
-	if success == 0 {
-		status = model.CampaignStatusFailed
-	}
-	if err := model.FinishUserCampaign(campaignID, status, success, failed, message); err != nil {
-		common.SysError("failed to finalize campaign: " + err.Error())
-	}
 }
 
 // ============================================================================

@@ -139,9 +139,9 @@ func TestCollectUserIdsByFilterRespectsLimit(t *testing.T) {
 	assert.Equal(t, []int{31, 32, 33}, userIDs)
 }
 
-// TestCollectUserEmailsSkipsUndeliverableUsers keeps campaign delivery from
+// TestCollectCampaignAudienceSkipsUndeliverableUsers keeps campaign delivery from
 // targeting disabled accounts or users with no address on file.
-func TestCollectUserEmailsSkipsUndeliverableUsers(t *testing.T) {
+func TestCollectCampaignAudienceSkipsUndeliverableUsers(t *testing.T) {
 	truncateTables(t)
 
 	today := StartOfLocalDay(time.Now())
@@ -153,7 +153,8 @@ func TestCollectUserEmailsSkipsUndeliverableUsers(t *testing.T) {
 	require.NoError(t, DB.Model(&User{}).Where("id = ?", disabled.Id).
 		Updates(map[string]interface{}{"email": "off@example.com", "status": common.UserStatusDisabled}).Error)
 
-	emails, err := CollectUserEmails([]int{reachable.Id, disabled.Id, noEmail.Id})
+	members, err := CollectCampaignAudience([]int{reachable.Id, disabled.Id, noEmail.Id})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"reach@example.com"}, emails)
+	require.Len(t, members, 1)
+	assert.Equal(t, "reach@example.com", members[0].Email)
 }

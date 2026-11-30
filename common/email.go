@@ -3,13 +3,21 @@ package common
 import (
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 )
+
+// ErrEmailRecipientRejected marks a delivery the mail system refused because of
+// the recipient address itself (unknown mailbox, permanent bounce). Retrying
+// cannot succeed, so bulk senders suppress the address instead.
+var ErrEmailRecipientRejected = errors.New("email recipient rejected")
 
 func generateMessageID() (string, error) {
 	split := strings.Split(SMTPFrom, "@")
@@ -79,6 +87,20 @@ func newSMTPClient(addr string) (*smtp.Client, error) {
 }
 
 func SendEmail(subject string, receiver string, content string) error {
+	return SendEmailWithHeaders(subject, receiver, content, nil)
+}
+
+// SendEmailWithHeaders sends an HTML email with extra headers such as
+// List-Unsubscribe. Header names and values must not contain line breaks.
+func SendEmailWithHeaders(subject string, receiver string, content string, headers map[string]string) error {
+	headerNames := make([]string, 0, len(headers))
+	for name, value := range headers {
+		if name == "" || strings.ContainsAny(name+value, "\r\n") {
+			return fmt.Errorf("invalid email header %q", name)
+		}
+		headerNames = append(headerNames, name)
+	}
+	sort.Strings(headerNames)
 	if SMTPFrom == "" { // for compatibility
 		SMTPFrom = SMTPAccount
 	}
@@ -92,16 +114,21 @@ func SendEmail(subject string, receiver string, content string) error {
 	// Cloudflare's SMTP submission port is blocked on some hosting networks.
 	// Its HTTPS API uses the same scoped sending token and delivery pipeline.
 	if strings.EqualFold(strings.TrimSuffix(SMTPServer, "."), "smtp.mx.cloudflare.net") {
-		return sendCloudflareEmail(subject, receiver, content)
+		return sendCloudflareEmail(subject, receiver, content, headers)
 	}
 	encodedSubject := fmt.Sprintf("=?UTF-8?B?%s?=", base64.StdEncoding.EncodeToString([]byte(subject)))
+	var extraHeaders strings.Builder
+	for _, name := range headerNames {
+		extraHeaders.WriteString(name + ": " + headers[name] + "\r\n")
+	}
 	mail := []byte(fmt.Sprintf("To: %s\r\n"+
 		"From: %s <%s>\r\n"+
 		"Subject: %s\r\n"+
 		"Date: %s\r\n"+
 		"Message-ID: %s\r\n"+ // 添加 Message-ID 头
+		"%s"+
 		"Content-Type: text/html; charset=UTF-8\r\n\r\n%s\r\n",
-		receiver, SystemName, SMTPFrom, encodedSubject, time.Now().Format(time.RFC1123Z), id, content))
+		receiver, SystemName, SMTPFrom, encodedSubject, time.Now().Format(time.RFC1123Z), id, extraHeaders.String(), content))
 	auth := getSMTPAuth()
 	addr := fmt.Sprintf("%s:%d", SMTPServer, SMTPPort)
 	to := strings.Split(receiver, ";")
@@ -121,6 +148,13 @@ func SendEmail(subject string, receiver string, content string) error {
 	}
 	for _, receiver := range to {
 		if err = client.Rcpt(receiver); err != nil {
+			// 501 (bad address syntax) and 55x (mailbox unavailable, not local,
+			// over storage, name not allowed, rejected) refuse this address for
+			// good; other codes such as 530 point at the sender configuration.
+			var replyErr *textproto.Error
+			if errors.As(err, &replyErr) && (replyErr.Code == 501 || (replyErr.Code >= 550 && replyErr.Code < 560)) {
+				return fmt.Errorf("%w: %v", ErrEmailRecipientRejected, err)
+			}
 			return err
 		}
 	}
