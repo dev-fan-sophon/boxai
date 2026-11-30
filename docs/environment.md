@@ -148,6 +148,7 @@ Groups in use (a key binds to one group; create/reveal keys with `POST /api/toke
 | `seedance官渠 720&1080p` | `doubao-seedance-2-*`, `doubao-seedance-2-5-260628` | 36 `rolldek-seedance-official` |
 | `香蕉` | `gemini-nano-banana-2.1`, `gemini-3.1-flash-image` (also `-preview` variants, `gemini-3-pro-image`) | 42 `rolldek-banana` (primary, Gemini-native) with `gemini2api` (28) as backup |
 | `image2.5官渠` | `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst` | 40 `rolldek-image25-native` (historical channel name) |
+| `image2.6 全参` (`grp_243a7db136c08bcd813b991da8665a56`, ratio 1.5) | `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` | 67 `rolldek-image26` (token **9812**, priority 2; SuperGPT channel 63 is priority 1 fallback). Added 2026-11-30 when SuperGPT image generation returned Cloudflare 502. |
 | `seedream` | `seedream-5.0` | 45 `rolldek-seedream` |
 
 GPT Image uses Rolldek token **4762** (`BoxAI-Image25-production`), switched from `gpt-image 原生` to `image2.5官渠` on 2026-10-21 (UTC+8). The credential is unchanged. Live 1024×1024 generation tests succeeded for both models with `auto`, `low`, and `medium`; `high`, `xhigh`, and `max` returned 429 `get_channel_failed` (no channel for that quality tier), despite being advertised. Treat this as observed upstream availability, not a permanent model capability limit; do not silently rewrite requested quality. The official group's ratio is **1.5**, versus 1 for the old native group; successful single-image tests charged **¥0.15** each. Do not substitute the `1k&超分` group for native high-resolution output.
