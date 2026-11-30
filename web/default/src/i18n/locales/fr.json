@@ -3007,6 +3007,7 @@
     "Field passthrough controls": "Contrôles de transmission des champs",
     "Field Path": "Chemin du champ",
     "File": "Fichier",
+    "File must be at most {{size}} MiB.": "Le fichier ne doit pas dépasser {{size}} MiB.",
     "File must be under {{size}}.": "Le fichier doit faire moins de {{size}}.",
     "File Search": "Recherche de fichiers",
     "Files to Retain": "Fichiers à conserver",

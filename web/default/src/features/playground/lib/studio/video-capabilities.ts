@@ -9,6 +9,8 @@ import { clampBatchCount } from './batch-plan'
 export type VideoAspectRatio =
   | '16:9'
   | '9:16'
+  | '7:4'
+  | '4:7'
   | '1:1'
   | '4:3'
   | '3:4'
@@ -16,7 +18,7 @@ export type VideoAspectRatio =
   | '2:3'
   | '21:9'
   | 'adaptive'
-export type VideoResolution = '480p' | '720p' | '768p' | '1080p'
+export type VideoResolution = '480p' | '720p' | '768p' | '1080p' | '1440p'
 export type VideoReferenceMode = 'frames' | 'references'
 
 export type VideoModelCapabilities = {
@@ -26,6 +28,7 @@ export type VideoModelCapabilities = {
     | 'seedance-2.5'
     | 'xai'
     | 'wan'
+    | 'supergpt'
     | 'generic'
   aspectRatios: VideoAspectRatio[]
   resolutions: VideoResolution[]
@@ -46,6 +49,9 @@ export type VideoModelCapabilities = {
   /** Maximum typed reference videos / audios in `references` mode (absent: 0). */
   maxReferenceVideos?: number
   maxReferenceAudios?: number
+  maxReferenceImageBytes?: number
+  maxReferenceVideoBytes?: number
+  maxReferenceAudioBytes?: number
   /** Reference audio needs at least one reference image or video. */
   audioReferenceRequiresVisual?: boolean
   supportsLastFrame: boolean
@@ -141,6 +147,8 @@ const SIZE_TABLE: Record<
   '768p': {
     // H3's live-verified landscape output; other ratios are not enabled.
     '16:9': '1344x768',
+    '7:4': '1344x768',
+    '4:7': '768x1344',
   },
   '1080p': {
     '16:9': '1920x1080',
@@ -151,6 +159,10 @@ const SIZE_TABLE: Record<
     '3:2': '1620x1080',
     '2:3': '1080x1620',
     '21:9': '2520x1080',
+  },
+  '1440p': {
+    '16:9': '2560x1440',
+    '9:16': '1440x2560',
   },
 }
 

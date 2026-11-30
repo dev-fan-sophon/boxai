@@ -20,6 +20,7 @@ export type MediaReference = {
   dataUrl: string
   file?: File
   assetId?: number
+  size?: number
 }
 
 type MediaReferenceSlotProps = {
@@ -33,6 +34,7 @@ type MediaReferenceSlotProps = {
   attachable?: boolean
   kind?: 'image' | 'video' | 'audio'
   maxFiles?: number
+  maxBytes?: number
   /** Optional role badge (First / Last / 1, 2, …) drawn on each thumbnail. */
   roleForIndex?: (index: number) => string
   /** Provider-specific check run before upload; a message rejects the file. */
@@ -103,6 +105,14 @@ export function MediaReferenceSlot(props: MediaReferenceSlotProps) {
         return false
       }
       // Align with backend PlaygroundAssetMaxImageBytes (10MB)
+      if (props.maxBytes && file.size > props.maxBytes) {
+        toast.error(
+          t('File must be at most {{size}} MiB.', {
+            size: props.maxBytes / 1024 / 1024,
+          })
+        )
+        return false
+      }
       if (file.size > 10 * 1024 * 1024 && file.type.startsWith('image/')) {
         toast.error(t('Image must be under 10MB.'))
         return false
@@ -141,6 +151,7 @@ export function MediaReferenceSlot(props: MediaReferenceSlotProps) {
           name: file.name,
           dataUrl: asset.url,
           assetId: asset.id,
+          size: asset.size,
         })
       }
     } catch (error) {
@@ -168,6 +179,14 @@ export function MediaReferenceSlot(props: MediaReferenceSlotProps) {
   const selectAsset = (asset: PlaygroundAsset) => {
     const current = currentProps.current
     if (current.attachable === false) return false
+    if (current.maxBytes && asset.size > current.maxBytes) {
+      toast.error(
+        t('File must be at most {{size}} MiB.', {
+          size: current.maxBytes / 1024 / 1024,
+        })
+      )
+      return false
+    }
     if (current.value.length >= (current.maxFiles ?? 1)) {
       toast.error(limitMessage(current.maxFiles ?? 1))
       return false
@@ -179,6 +198,7 @@ export function MediaReferenceSlot(props: MediaReferenceSlotProps) {
         name: asset.name || `asset-${asset.id}`,
         dataUrl: asset.url,
         assetId: asset.id,
+        size: asset.size,
       },
     ])
     return true

@@ -64,6 +64,7 @@ export function GenerationComposer(props: GenerationComposerProps) {
           attachable
           kind='image'
           maxFiles={draft.maxFiles}
+          maxBytes={draft.videoCapabilities?.maxReferenceImageBytes}
           roleForIndex={referenceRoleLabeler(draft, t)}
         />
       )}
@@ -74,6 +75,7 @@ export function GenerationComposer(props: GenerationComposerProps) {
           onChange={controller.setReferenceVideos}
           onUploadingChange={controller.setUploading}
           kind='video'
+          maxBytes={draft.videoCapabilities?.maxReferenceVideoBytes}
           validateFile={
             draft.videoCapabilities?.family.startsWith('seedance')
               ? seedanceReferenceVideoIssue
@@ -90,6 +92,7 @@ export function GenerationComposer(props: GenerationComposerProps) {
           onChange={controller.setReferenceAudios}
           onUploadingChange={controller.setUploading}
           kind='audio'
+          maxBytes={draft.videoCapabilities?.maxReferenceAudioBytes}
           accept='audio/*'
           maxFiles={draft.maxReferenceAudios}
         />

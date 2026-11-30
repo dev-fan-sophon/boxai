@@ -2,6 +2,7 @@ package openai
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -499,9 +500,87 @@ func (a *Adaptor) ConvertImageRequest(c *gin.Context, info *relaycommon.RelayInf
 		request.ResponseFormat = ""
 		request.Stream = nil
 	}
+	var imageFields map[string]any
+	if relaycommon.IsGPTImage26Model(request.Model) && isJSONRequest(c) {
+		if err := common.UnmarshalBodyReusable(c, &imageFields); err != nil {
+			return nil, err
+		}
+		if info.RelayMode == relayconstant.RelayModeImagesGenerations {
+			// Match the reference gateway: preserve supplied fields and omit
+			// absent options, rather than leaking billing defaults upstream.
+			imageFields["model"] = request.Model
+			return imageFields, nil
+		}
+	}
 	switch info.RelayMode {
 	case relayconstant.RelayModeImagesEdits:
 		if isJSONRequest(c) {
+			if relaycommon.IsGPTImage26Model(request.Model) {
+				images, mask, err := relaycommon.ImageEditInputs(c, request)
+				if err != nil {
+					return nil, err
+				}
+				images = lo.Uniq(images)
+				if err := relaycommon.ValidateImageRequestOptions(&request, len(images), len(request.Mask) > 0); err != nil {
+					return nil, err
+				}
+				if len(images) == 0 {
+					return nil, errors.New("image is required")
+				}
+				var body bytes.Buffer
+				writer := multipart.NewWriter(&body)
+				imageFields["model"] = request.Model
+				for key, value := range imageFields {
+					if key == "image" || key == "images" || key == "mask" || key == "group" {
+						continue
+					}
+					text, ok := value.(string)
+					if !ok {
+						encoded, err := common.Marshal(value)
+						if err != nil {
+							return nil, err
+						}
+						text = string(encoded)
+					}
+					if key == "n" && request.N != nil {
+						text = fmt.Sprint(*request.N)
+					}
+					if err := writer.WriteField(key, text); err != nil {
+						return nil, err
+					}
+				}
+				imageCount := len(images)
+				if mask != "" {
+					images = append(images, mask)
+				}
+				for index, imageURL := range images {
+					data, mimeType, err := service.GetBase64Data(c, types.NewFileSourceFromData(imageURL, ""), "SuperGPT image edit")
+					if err != nil {
+						return nil, err
+					}
+					field := "image"
+					if index == imageCount {
+						field = "mask"
+					} else if imageCount > 1 {
+						field = "image[]"
+					}
+					header := make(textproto.MIMEHeader)
+					header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="reference-%d.%s"`, field, index, strings.TrimPrefix(mimeType, "image/")))
+					header.Set("Content-Type", mimeType)
+					part, err := writer.CreatePart(header)
+					if err != nil {
+						return nil, err
+					}
+					if _, err := io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(data))); err != nil {
+						return nil, err
+					}
+				}
+				if err := writer.Close(); err != nil {
+					return nil, err
+				}
+				c.Request.Header.Set("Content-Type", writer.FormDataContentType())
+				return &body, nil
+			}
 			normalizeJSONImageEditReferences(&request)
 			if relaycommon.IsGPTImage25Model(request.Model) {
 				request.Image = nil

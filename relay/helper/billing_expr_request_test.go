@@ -9,6 +9,7 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/dto"
+	"github.com/dev-fan-sophon/boxai/pkg/billingexpr"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	"github.com/gin-gonic/gin"
 	"github.com/samber/lo"
@@ -35,6 +36,22 @@ func TestResolveIncomingBillingExprRequestInput(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, body, input.Body)
 	require.Equal(t, "application/json", input.Headers["Content-Type"])
+}
+
+func TestMultipartImagePricingUsesValidatedSizeAndQuantity(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/edits", nil)
+	c.Request.Header.Set("Content-Type", "multipart/form-data; boundary=test")
+	info := &relaycommon.RelayInfo{Request: &dto.ImageRequest{
+		Model: "gpt-image-2.6-sunburst", Size: "2048x2048", N: lo.ToPtr(uint(3)),
+	}}
+	input, err := ResolveIncomingBillingExprRequestInput(c, info)
+	require.NoError(t, err)
+	cost, _, err := billingexpr.RunExprWithRequest(
+		`(param("size") == "2048x2048" ? 90000.0 : 60000.0) * (param("n") == nil ? 1 : param("n")) / 7.3`,
+		billingexpr.TokenParams{}, input)
+	require.NoError(t, err)
+	require.InDelta(t, 270000.0/7.3, cost, 1e-9)
 }
 
 func TestBuildBillingExprRequestInputFromRequest(t *testing.T) {

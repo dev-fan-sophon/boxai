@@ -18,6 +18,45 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSuperGPTStudioVideoCapabilities(t *testing.T) {
+	for _, tt := range []struct {
+		model, options string
+		valid          bool
+	}{
+		{"video-ray", `"duration":10,"size":"720x1280","first_frame":"https://media.test/first.png"`, true},
+		{"video-ray", `"duration":10,"size":"720x1280","first_frame":"https://media.test/first.png","last_frame":"https://media.test/last.png"`, false},
+		{"video-ray", `"duration":9,"size":"1280x720"`, false},
+		{"muse-video", `"duration":60,"size":"1280x720","reference_images":["a","b","c","d"]`, true},
+		{"muse-video", `"duration":60,"size":"1280x720","reference_images":["a","b","c","d","e"]`, false},
+		{"muse-video", `"duration":15,"size":"1280x720"`, false},
+		{"seedance2.5-V", `"duration":30,"size":"720x1280","reference_videos":["a","b","c"],"reference_audios":["d"]`, true},
+		{"seedance2.5-V", `"duration":30,"size":"1280x720","reference_videos":["a","b","c","d"]`, false},
+		{"JL-minimax-video-h3-2k", `"duration":15,"size":"1440x2560"`, true},
+		{"JL-minimax-video-h3-2k", `"duration":15,"size":"1280x720"`, false},
+		{"minimax-h3-base-fast", `"duration":5,"size":"1344x768","first_frame":"https://media.test/first.png","last_frame":"https://media.test/last.png"`, true},
+		{"minimax-h3-origin-quality", `"duration":15,"size":"768x1344"`, true},
+		{"minimax-h3-origin-quality", `"duration":15,"size":"1280x720"`, false},
+		{"minimax-h3-origin-quality", `"duration":15,"size":"1344x768","metadata":{"generate_audio":true}`, false},
+	} {
+		t.Run(tt.model+tt.options, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest("POST", "/pg/video/generations", strings.NewReader(`{"model":"`+tt.model+`","prompt":"A lake",`+tt.options+`}`))
+			c.Request.Header.Set("Content-Type", "application/json")
+			t.Cleanup(func() { common.CleanupBodyStorage(c) })
+			info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{ChannelType: constant.ChannelTypeSora, UpstreamModelName: tt.model}, TaskRelayInfo: &relaycommon.TaskRelayInfo{}}
+			common.SetContextKey(c, constant.ContextKeyChannelSetting, dto.ChannelSettings{})
+			require.Nil(t, relaycommon.ValidateBasicTaskRequest(c, info, constant.TaskActionGenerate))
+			err := validatePlaygroundVideoCapability(c, info)
+			if tt.valid {
+				require.Nil(t, err)
+			} else {
+				require.NotNil(t, err)
+				assert.Equal(t, 400, err.StatusCode)
+			}
+		})
+	}
+}
+
 func TestPPIOKlingStudioCapabilities(t *testing.T) {
 	for _, tt := range []struct {
 		name    string

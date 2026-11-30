@@ -29,6 +29,7 @@ import {
   type PendingStudioRun,
   type StudioGenerationInput,
 } from '@/features/playground/lib/studio/studio-feed'
+import { getVideoUploadProfile } from '@/features/playground/lib/studio/video-capabilities'
 import { buildPlaygroundVideoSubmitInput } from '@/features/playground/lib/studio/video-submit'
 import type { StudioSettings } from '@/features/playground/types'
 import { usePlaygroundStore } from '@/stores/playground-store'
@@ -249,7 +250,9 @@ export function useStudio() {
         generation.model
       )
       const referenceMode =
-        generation.referenceMode ?? snapshot.videoReferenceMode
+        generation.referenceMode ??
+        getVideoUploadProfile(profiles, snapshot.videoReferenceMode)?.mode ??
+        snapshot.videoReferenceMode
       const typedMedia =
         referenceMode === 'references'
           ? (generation.referenceVideos?.length ?? 0) +
@@ -271,7 +274,7 @@ export function useStudio() {
           group: generation.group,
           prompt: generation.prompt,
           settings: snapshot,
-          referenceMode: generation.referenceMode,
+          referenceMode,
           references: generation.references,
           referenceVideos: generation.referenceVideos,
           referenceAudios: generation.referenceAudios,

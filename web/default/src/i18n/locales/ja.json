@@ -3007,6 +3007,7 @@
     "Field passthrough controls": "フィールドパススルーコントロール",
     "Field Path": "フィールドパス",
     "File": "ファイル",
+    "File must be at most {{size}} MiB.": "ファイルは {{size}} MiB 以下にしてください。",
     "File must be under {{size}}.": "ファイルは {{size}} 未満にしてください。",
     "File Search": "ファイル検索",
     "Files to Retain": "保持ファイル数",

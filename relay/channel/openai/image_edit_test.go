@@ -8,16 +8,116 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/dto"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	relayconstant "github.com/dev-fan-sophon/boxai/relay/constant"
+	"github.com/dev-fan-sophon/boxai/relay/helper"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGPTImage26JSONEditUsesMultipart(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	request := dto.ImageRequest{Model: "gpt-image-2.6-sunburst", Prompt: "yellow hull", Size: "4032x1728", N: common.GetPointer(uint(1)), Images: json.RawMessage(`["data:image/png;base64,aHVsbA==","data:image/png;base64,c2FpbA=="]`)}
+	request.Mask = json.RawMessage(`"data:image/png;base64,bWFzaw=="`)
+	request.Quality = "high"
+	request.OutputCompression = json.RawMessage(`0`)
+	raw, err := common.Marshal(request)
+	require.NoError(t, err)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/images/edits", bytes.NewReader(raw))
+	c.Request.Header.Set("Content-Type", "application/json")
+	t.Cleanup(func() { common.CleanupBodyStorage(c) })
+	converted, err := (&Adaptor{}).ConvertImageRequest(c, &relaycommon.RelayInfo{RelayMode: relayconstant.RelayModeImagesEdits}, request)
+	require.NoError(t, err)
+	upstream := httptest.NewRequest(http.MethodPost, "/v1/images/edits", converted.(*bytes.Buffer))
+	upstream.Header.Set("Content-Type", c.Request.Header.Get("Content-Type"))
+	require.NoError(t, upstream.ParseMultipartForm(1<<20))
+	assert.Equal(t, "gpt-image-2.6-sunburst", upstream.FormValue("model"))
+	assert.Equal(t, "yellow hull", upstream.FormValue("prompt"))
+	assert.Equal(t, "4032x1728", upstream.FormValue("size"))
+	assert.Equal(t, "1", upstream.FormValue("n"))
+	assert.Equal(t, "high", upstream.FormValue("quality"))
+	assert.Equal(t, "0", upstream.FormValue("output_compression"))
+	require.Len(t, upstream.MultipartForm.File["mask"], 1)
+	mask, err := upstream.MultipartForm.File["mask"][0].Open()
+	require.NoError(t, err)
+	maskData, err := io.ReadAll(mask)
+	require.NoError(t, err)
+	require.NoError(t, mask.Close())
+	assert.Equal(t, "mask", string(maskData))
+	require.Len(t, upstream.MultipartForm.File["image[]"], 2)
+	for i, want := range []string{"hull", "sail"} {
+		file, err := upstream.MultipartForm.File["image[]"][i].Open()
+		require.NoError(t, err)
+		data, err := io.ReadAll(file)
+		require.NoError(t, err)
+		require.NoError(t, file.Close())
+		assert.Equal(t, want, string(data))
+		assert.Equal(t, "image/png", upstream.MultipartForm.File["image[]"][i].Header.Get("Content-Type"))
+	}
+}
+
+func TestGPTImage26MinimalRequests(t *testing.T) {
+	for _, model := range []string{"gpt-image-2.6-flare", "gpt-image-2.6-sunburst"} {
+		for _, format := range []string{"generation", "JSON edit", "multipart edit"} {
+			t.Run(model+"/"+format, func(t *testing.T) {
+				mode, path := relayconstant.RelayModeImagesGenerations, "/v1/images/generations"
+				body := fmt.Sprintf(`{"model":%q,"prompt":"yellow hull"}`, model)
+				if format != "generation" {
+					mode, path = relayconstant.RelayModeImagesEdits, "/v1/images/edits"
+					body = fmt.Sprintf(`{"model":%q,"prompt":"yellow hull","image":"data:image/png;base64,aHVsbA=="}`, model)
+				}
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+				c.Request.Header.Set("Content-Type", "application/json")
+				if format == "multipart edit" {
+					var buffer bytes.Buffer
+					writer := multipart.NewWriter(&buffer)
+					require.NoError(t, writer.WriteField("model", model))
+					require.NoError(t, writer.WriteField("prompt", "yellow hull"))
+					part, err := writer.CreateFormFile("image", "input.png")
+					require.NoError(t, err)
+					_, err = io.WriteString(part, "hull")
+					require.NoError(t, err)
+					require.NoError(t, writer.Close())
+					c.Request = httptest.NewRequest(http.MethodPost, path, &buffer)
+					c.Request.Header.Set("Content-Type", writer.FormDataContentType())
+				}
+				t.Cleanup(func() { common.CleanupBodyStorage(c) })
+				request, err := helper.GetAndValidOpenAIImageRequest(c, mode)
+				require.NoError(t, err)
+				converted, err := (&Adaptor{}).ConvertImageRequest(c, &relaycommon.RelayInfo{RelayMode: mode}, *request)
+				require.NoError(t, err)
+				assert.Equal(t, uint(1), *request.N, "retain one image for billing")
+				if format == "generation" {
+					data, err := common.Marshal(converted)
+					require.NoError(t, err)
+					assert.JSONEq(t, body, string(data))
+					return
+				}
+				upstream := httptest.NewRequest(http.MethodPost, path, converted.(*bytes.Buffer))
+				upstream.Header.Set("Content-Type", c.Request.Header.Get("Content-Type"))
+				require.NoError(t, upstream.ParseMultipartForm(1<<20))
+				defer upstream.MultipartForm.RemoveAll()
+				assert.Equal(t, map[string][]string{"model": {model}, "prompt": {"yellow hull"}}, upstream.MultipartForm.Value)
+				require.Len(t, upstream.MultipartForm.File, 1)
+				require.Len(t, upstream.MultipartForm.File["image"], 1)
+				file, err := upstream.MultipartForm.File["image"][0].Open()
+				require.NoError(t, err)
+				defer file.Close()
+				data, err := io.ReadAll(file)
+				require.NoError(t, err)
+				assert.Equal(t, "hull", string(data))
+				assert.Equal(t, "image/png", upstream.MultipartForm.File["image"][0].Header.Get("Content-Type"))
+			})
+		}
+	}
+}
 
 func TestGPTImage25OutboundContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)

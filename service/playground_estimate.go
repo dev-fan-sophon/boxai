@@ -117,7 +117,7 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 	}
 	if usePrice && price >= 0 {
 		amount := price * float64(n) * groupRatio
-		if req.Modality == "video" {
+		if req.Modality == "video" && modelName != "JL-minimax-video-h3-2k" {
 			seconds := duration
 			if seconds <= 0 {
 				if relaycommon.IsGrokImagineVideoModel(modelName) {

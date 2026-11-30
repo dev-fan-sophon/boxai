@@ -109,6 +109,15 @@ func TestTaskDurationBounds(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "huge numeric seconds is rejected",
+			body:    `{"model":"video-ray","prompt":"a cat","seconds":18446744073709551615}`,
+			wantErr: true,
+		},
+		{
+			name: "numeric seconds is accepted",
+			body: `{"model":"video-ray","prompt":"a cat","seconds":10}`,
+		},
+		{
 			name:    "negative duration is rejected",
 			body:    `{"model":"sora-2","prompt":"a cat","duration":-8}`,
 			wantErr: true,

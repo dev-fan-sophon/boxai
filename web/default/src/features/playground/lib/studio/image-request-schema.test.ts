@@ -20,6 +20,9 @@ describe('isPlaygroundImageModel', () => {
     'gpt-image-2.5-sunburst',
     'gpt-image-2.5-flare',
     'openai/gpt-image-2.5-flare',
+    'gpt-image-2.6-flare',
+    'gpt-image-2.6-sunburst',
+    'openai/gpt-image-2.6-sunburst',
     'grok-imagine-image',
     'grok-imagine-image-pro',
     'grok-2-image-1212',
@@ -37,7 +40,7 @@ describe('isPlaygroundImageModel', () => {
     'gpt-image-1',
     'gpt-image-1.5',
     'gpt-image-25',
-    'gpt-image-2.6-flare',
+    'gpt-image-2.6-unknown',
     'chatgpt-image-latest',
     'dall-e-3',
     'dall-e-2',
@@ -225,6 +228,22 @@ describe('buildImageGenerationRequestBody', () => {
       'data:image/png;base64,abc',
       'data:image/png;base64,def',
     ])
+  })
+
+  it('sends six Image 2.6 references without duplicating the first in image', () => {
+    const references = ['a', 'b', 'c', 'd', 'e', 'f'].map(
+      (id) => `https://media.test/${id}.png`
+    )
+    const body = buildImageGenerationRequestBody({
+      model: 'gpt-image-2.6-flare',
+      group: 'default',
+      prompt: 'Combine all six references',
+      settings: {},
+      referenceImage: references[0],
+      referenceImages: references,
+    })
+    expect(body.images).toEqual(references)
+    expect(body.image).toBeUndefined()
   })
 })
 

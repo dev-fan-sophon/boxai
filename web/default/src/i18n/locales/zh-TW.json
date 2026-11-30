@@ -3007,6 +3007,7 @@
     "Field passthrough controls": "欄位透傳控制",
     "Field Path": "欄位路徑",
     "File": "檔案",
+    "File must be at most {{size}} MiB.": "File must be at most {{size}} MiB.",
     "File must be under {{size}}.": "檔案必須小於 {{size}}。",
     "File Search": "檔案搜尋",
     "Files to Retain": "保留檔案數",

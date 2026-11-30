@@ -45,7 +45,8 @@ export function VideoParamChips(props: {
   const query = useVideoCapabilities(group, model, true)
   const mode = getVideoCapabilityMode(
     props.hasImage,
-    settings.videoReferenceMode
+    settings.videoReferenceMode,
+    query.data
   )
   const capabilities = withReferenceVideoRatio(
     query.data?.[mode],

@@ -156,23 +156,25 @@ function PixelControls(props: { state: ImageOptionsState }) {
           ))}
         </NativeSelect>
       </SettingRow>
-      <SettingRow label={t('Quality')} htmlFor='gen-image-quality'>
-        <NativeSelect
-          id='gen-image-quality'
-          size='sm'
-          className='w-full'
-          value={options.quality ?? ''}
-          onChange={(event) =>
-            props.state.update('imageQuality', event.target.value)
-          }
-        >
-          {capabilities.qualities.map((quality) => (
-            <NativeSelectOption key={quality} value={quality}>
-              {t(imageQualityLabelKey(quality))}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </SettingRow>
+      {capabilities.qualities.length > 1 && (
+        <SettingRow label={t('Quality')} htmlFor='gen-image-quality'>
+          <NativeSelect
+            id='gen-image-quality'
+            size='sm'
+            className='w-full'
+            value={options.quality ?? ''}
+            onChange={(event) =>
+              props.state.update('imageQuality', event.target.value)
+            }
+          >
+            {capabilities.qualities.map((quality) => (
+              <NativeSelectOption key={quality} value={quality}>
+                {t(imageQualityLabelKey(quality))}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </SettingRow>
+      )}
       {capabilities.backgrounds.length > 1 && (
         <SettingRow label={t('Background')} htmlFor='gen-image-background'>
           <SegmentedControl

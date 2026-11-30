@@ -3,9 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { getVideoCapabilities } from '../api'
-import type {
-  VideoModelCapabilities,
-  VideoReferenceMode,
+import {
+  getVideoUploadProfile,
+  type VideoModelCapabilities,
+  type VideoReferenceMode,
 } from '../lib/studio/video-capabilities'
 
 export type VideoCapabilityMode = 'text' | 'frames' | 'references'
@@ -22,9 +23,16 @@ export const videoCapabilitiesQueryKey = (group: string, model: string) => [
 
 export function getVideoCapabilityMode(
   hasImages: boolean,
-  referenceMode: VideoReferenceMode | undefined
+  referenceMode: VideoReferenceMode | undefined,
+  profiles?: VideoCapabilities
 ): VideoCapabilityMode {
   if (!hasImages) return 'text'
+  if (profiles) {
+    return (
+      getVideoUploadProfile(profiles, referenceMode ?? 'frames')?.mode ??
+      'frames'
+    )
+  }
   return referenceMode === 'references' ? 'references' : 'frames'
 }
 

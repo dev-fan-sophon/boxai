@@ -90,6 +90,12 @@ func TestValidateImageRequestOptions(t *testing.T) {
 		wantSize       string
 	}{
 		{name: "xai canonicalizes options", request: dto.ImageRequest{Model: "grok-imagine-image-2.0", AspectRatio: "16:9", Resolution: "2K"}, references: 5, wantAspect: "16:9", wantResolution: "2k"},
+		{name: "flare 4k square six references", request: dto.ImageRequest{Model: "gpt-image-2.6-flare", Size: "3840x3840", N: common.GetPointer(uint(15))}, references: 6, wantSize: "3840x3840"},
+		{name: "sunburst 4k wide", request: dto.ImageRequest{Model: "gpt-image-2.6-sunburst", Size: "4032x1728"}, wantSize: "4032x1728"},
+		{name: "flare rejects seventh reference", request: dto.ImageRequest{Model: "gpt-image-2.6-flare"}, references: 7, wantErr: "at most 6"},
+		{name: "flare rejects arbitrary size", request: dto.ImageRequest{Model: "gpt-image-2.6-flare", Size: "4096x4096"}, wantErr: "size must be one of"},
+		{name: "flare preserves native quality", request: dto.ImageRequest{Model: "gpt-image-2.6-flare", Quality: "high"}},
+		{name: "sunburst preserves native mask", request: dto.ImageRequest{Model: "gpt-image-2.6-sunburst"}, references: 1, mask: true},
 		{name: "xai rejects sixth reference", request: dto.ImageRequest{Model: "grok-imagine-image-2.0"}, references: 6, wantErr: "at most 5 reference images"},
 		{name: "xai bounds n", request: dto.ImageRequest{Model: "grok-imagine-image-2.0", N: common.GetPointer(uint(11))}, wantErr: "between 1 and 10"},
 		{name: "xai rejects unknown aspect", request: dto.ImageRequest{Model: "grok-imagine-image-2.0", AspectRatio: "7:3"}, wantErr: "aspect_ratio must be one of"},

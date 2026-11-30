@@ -220,5 +220,13 @@ export function isPerSecondVideoModel(model: PricingModel): boolean {
   const name = model.model_name?.trim().toLowerCase() ?? ''
   if (name.startsWith('grok-imagine-video')) return true
   if (name.includes('seedance')) return true
+  if (name === 'video-ray' || name === 'muse-video') return true
+  if (
+    /^minimax-h3-(origin|cinematic|base)-(standard|quality|fast|enhanced)$/.test(
+      name
+    )
+  ) {
+    return true
+  }
   return false
 }

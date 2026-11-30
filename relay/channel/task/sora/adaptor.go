@@ -3,6 +3,7 @@ package sora
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -61,6 +62,21 @@ type responseTask struct {
 	} `json:"metadata,omitempty"`
 }
 
+// OpenAI returns seconds as a string; compatible providers also return a
+// number. Normalize both without changing our public OpenAI response shape.
+func (r *responseTask) UnmarshalJSON(data []byte) error {
+	type alias responseTask
+	decoded := struct {
+		Seconds json.Number `json:"seconds"`
+		*alias
+	}{alias: (*alias)(r)}
+	if err := common.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	r.Seconds = decoded.Seconds.String()
+	return nil
+}
+
 // ============================
 // Adaptor implementation
 // ============================
@@ -110,6 +126,25 @@ func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycom
 // that the passthrough cannot transport before quota is reserved. The upstream
 // model name is only known after channel mapping, hence the separate hook.
 func (a *TaskAdaptor) ValidateMappedRequest(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskError {
+	if profiles := service.SuperGPTVideoProfiles(info.UpstreamModelName); profiles != nil {
+		// These aliases speak the supplier's /v1/videos contract, not Ark.
+		req, err := relaycommon.GetTaskRequest(c)
+		if err != nil {
+			return service.TaskErrorWrapperLocal(err, "invalid_request", http.StatusBadRequest)
+		}
+		if req.Size == "" {
+			switch profiles["text"].Defaults.Resolution {
+			case "768p":
+				req.Size = "1344x768"
+			case "1440p":
+				req.Size = "2560x1440"
+			default:
+				req.Size = "1280x720"
+			}
+			c.Set("task_request", req)
+		}
+		return nil
+	}
 	if isWanModel(info.UpstreamModelName) {
 		if info.Action == constant.TaskActionRemix {
 			return service.TaskErrorWrapperLocal(fmt.Errorf("Wan remix is not supported"), "unsupported_action", http.StatusBadRequest)
@@ -155,6 +190,12 @@ func (a *TaskAdaptor) passthroughJSONBody(c *gin.Context) (map[string]interface{
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
 	// remix 路径的 OtherRatios 已在 ResolveOriginTask 中设置
 	if info.Action == constant.TaskActionRemix {
+		return nil
+	}
+
+	// SuperGPT's JL 2K SKU costs one fixed amount for either 10s or 15s.
+	// Its configured ModelPrice is per task, not per second.
+	if info.UpstreamModelName == "JL-minimax-video-h3-2k" {
 		return nil
 	}
 
@@ -222,6 +263,10 @@ func (a *TaskAdaptor) BuildRequestURL(info *relaycommon.RelayInfo) (string, erro
 // BuildRequestHeader sets required headers.
 func (a *TaskAdaptor) BuildRequestHeader(c *gin.Context, req *http.Request, info *relaycommon.RelayInfo) error {
 	req.Header.Set("Authorization", "Bearer "+a.apiKey)
+	if service.SuperGPTVideoProfiles(info.UpstreamModelName) != nil {
+		req.Header.Set("Content-Type", "application/json")
+		return nil
+	}
 	if isVolcengineGateway(a.baseURL) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json")
@@ -242,6 +287,50 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 	}
 	if isVolcengineGateway(a.baseURL) && info.Action != constant.TaskActionRemix {
 		return a.buildVolcengineGatewayBody(c, info)
+	}
+	if service.SuperGPTVideoProfiles(info.UpstreamModelName) != nil {
+		req, err := relaycommon.GetTaskRequest(c)
+		if err != nil {
+			return nil, err
+		}
+		seconds := req.Duration
+		if req.Seconds != "" {
+			seconds, err = strconv.Atoi(req.Seconds)
+			if err != nil {
+				return nil, err
+			}
+		}
+		images := req.ReferenceImages
+		if len(images) == 0 {
+			images = req.Images
+		}
+		if len(images) == 0 && req.InputReference != "" {
+			images = []string{req.InputReference}
+		}
+		// Match the proven JSON transport: text generation sends only these
+		// four fields. Never inject empty references or default switches.
+		body := map[string]any{
+			"model": info.UpstreamModelName, "prompt": req.Prompt,
+			"seconds": seconds, "size": req.Size,
+		}
+		if len(images) > 0 {
+			body["reference_images"] = images
+		}
+		if len(req.ReferenceVideos) > 0 {
+			body["reference_videos"] = req.ReferenceVideos
+		}
+		if len(req.ReferenceAudios) > 0 {
+			body["reference_audios"] = req.ReferenceAudios
+		}
+		var original map[string]any
+		if err := common.UnmarshalBodyReusable(c, &original); err != nil {
+			return nil, err
+		}
+		if value, exists := original["disable_face_mask"]; exists {
+			body["disable_face_mask"] = value
+		}
+		data, err := common.Marshal(body)
+		return bytes.NewReader(data), err
 	}
 	storage, err := common.GetBodyStorage(c)
 	if err != nil {
@@ -460,6 +549,14 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 	var err error
 	if data, err = sjson.SetBytes(data, "id", task.TaskID); err != nil {
 		return nil, errors.Wrap(err, "set id failed")
+	}
+	if task.Status == model.TaskStatusSuccess && service.SuperGPTVideoProfiles(task.Properties.UpstreamModelName) != nil {
+		// Supplier content URLs contain private upstream IDs. Clients must
+		// download through BoxAI with their public task ID and gateway key.
+		data, err = sjson.SetBytes(data, "content_url", "/v1/videos/"+task.TaskID+"/content")
+		if err != nil {
+			return nil, errors.Wrap(err, "set content URL failed")
+		}
 	}
 	return data, nil
 }

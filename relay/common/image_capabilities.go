@@ -105,7 +105,13 @@ func ImageModelFamily(model string) string {
 }
 
 func isFlexibleGPTImageModel(model string) bool {
-	return strings.HasPrefix(BareImageModel(model), "gpt-image-2") && !IsGPTImage25Model(model)
+	return strings.HasPrefix(BareImageModel(model), "gpt-image-2") && !IsGPTImage25Model(model) && !IsGPTImage26Model(model)
+}
+
+// IsGPTImage26Model identifies SuperGPT's fixed-size image contract.
+func IsGPTImage26Model(model string) bool {
+	bare := BareImageModel(model)
+	return bare == "gpt-image-2.6-flare" || bare == "gpt-image-2.6-sunburst"
 }
 
 // IsGPTImage25Model identifies the native Rolldek Image 2.5 contract, not
@@ -174,6 +180,23 @@ func DefaultImageCapabilities(model string) *dto.ImageModelCapabilities {
 			Defaults:      dto.ImageModelDefaults{Size: "1024x1024"},
 		}
 	case ImageFamilyGPT:
+		if IsGPTImage26Model(model) {
+			// SuperGPT canvas exposes six references and no advanced option
+			// controls. Native API options still pass through. Do not apply OpenAI's
+			// flexible-size pixel ceiling to these supplier-specific presets.
+			return &dto.ImageModelCapabilities{
+				Family: ImageFamilyGPT, Modes: []string{"generate", "edit"},
+				MaxReferenceImages: 6, MaxN: 15, SizeMode: "pixels",
+				Sizes: []string{
+					"1024x1024", "1280x720", "720x1280", "1536x1024", "1024x1536", "1344x1008", "1008x1344", "1280x1024", "1024x1280", "1792x768",
+					"2048x2048", "2560x1440", "1440x2560", "3072x2048", "2048x3072", "2688x2016", "2016x2688", "2560x2048", "2048x2560", "3136x1344",
+					"3840x3840", "3840x2160", "2160x3840", "3840x2560", "2560x3840", "3840x2880", "2880x3840", "3840x3072", "3072x3840", "4032x1728",
+				},
+				AspectRatios: []string{}, Resolutions: []string{}, Qualities: []string{},
+				Backgrounds: []string{}, OutputFormats: []string{}, Moderation: []string{},
+				Defaults: dto.ImageModelDefaults{Size: "1024x1024"},
+			}
+		}
 		sizes := gptImageClassicSizes
 		qualities := gptImageQualities
 		maxN := GPTImageMaxN
@@ -340,6 +363,17 @@ func ValidateImageRequestOptions(request *dto.ImageRequest, referenceCount int, 
 	if referenceCount > capabilities.MaxReferenceImages {
 		return fmt.Errorf("%s accepts at most %d reference images", request.Model, capabilities.MaxReferenceImages)
 	}
+	if IsGPTImage26Model(request.Model) {
+		if request.Size != "" && !common.StringsContains(capabilities.Sizes, request.Size) {
+			return fmt.Errorf("size must be one of %s for %s", strings.Join(capabilities.Sizes, ", "), request.Model)
+		}
+		if request.AspectRatio != "" || request.Resolution != "" {
+			return fmt.Errorf("%s uses size (WxH) instead of aspect_ratio/resolution", request.Model)
+		}
+		// The reference gateway forwards native image options. The canvas's
+		// smaller UI control list is not an API field rejection policy.
+		return nil
+	}
 	if (capabilities.Family != ImageFamilyGPT || IsGPTImage25Model(request.Model)) && request.Stream != nil && *request.Stream {
 		return fmt.Errorf("stream is not supported for %s", request.Model)
 	}
@@ -375,7 +409,6 @@ func ValidateImageRequestOptions(request *dto.ImageRequest, referenceCount int, 
 			return fmt.Errorf("quality must be one of %s for %s", strings.Join(capabilities.Qualities, ", "), request.Model)
 		}
 	}
-
 	if capabilities.SizeMode == "pixels" {
 		if request.AspectRatio != "" || request.Resolution != "" {
 			return fmt.Errorf("%s uses size (WxH) instead of aspect_ratio/resolution", request.Model)

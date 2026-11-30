@@ -66,12 +66,20 @@ export function useGenerationDraft(input: {
   const model = usePlaygroundStore((state) => state.config.model)
   const group = usePlaygroundStore((state) => state.config.group)
   const groups = usePlaygroundStore((state) => state.groups)
-  const settings = usePlaygroundStore((state) => state.studioSettings)
+  const storedSettings = usePlaygroundStore((state) => state.studioSettings)
   const isVideo = input.modality === 'video'
   const isAudio = input.modality === 'audio'
   const audio = useAudioTool()
   const signedIn = useAuthStore((state) => Boolean(state.auth.user))
   const capabilityQuery = useVideoCapabilities(group, model, isVideo)
+  const settings = {
+    ...storedSettings,
+    videoReferenceMode:
+      getVideoUploadProfile(
+        capabilityQuery.data,
+        storedSettings.videoReferenceMode
+      )?.mode ?? storedSettings.videoReferenceMode,
+  }
   const referenceProfile = capabilityQuery.data?.references
   // Typed video/audio slots exist only while references mode is selected.
   const referencesModeSelected = Boolean(
@@ -207,8 +215,32 @@ export function useGenerationDraft(input: {
     referenceVideoCount <= maxReferenceVideos &&
     referenceAudioCount <= maxReferenceAudios &&
     !audioNeedsVisual
+  const referenceSizes = [
+    {
+      files: input.references,
+      limit: uploadProfile?.capabilities.maxReferenceImageBytes,
+    },
+    {
+      files: referencesModeSelected ? (input.referenceVideos ?? []) : [],
+      limit: referenceProfile?.maxReferenceVideoBytes,
+    },
+    {
+      files: referencesModeSelected ? (input.referenceAudios ?? []) : [],
+      limit: referenceProfile?.maxReferenceAudioBytes,
+    },
+  ]
+  const oversizedReference = isVideo
+    ? referenceSizes.find(
+        ({ files, limit }) =>
+          limit &&
+          files.some((file) => (file.size ?? file.file?.size ?? 0) > limit)
+      )
+    : undefined
   const referencesValid = Boolean(
-    videoCapabilities && input.references.length <= maxFiles && typedMediaValid
+    videoCapabilities &&
+    input.references.length <= maxFiles &&
+    typedMediaValid &&
+    !oversizedReference
   )
   // Guests cannot load video options; Generate stays live so the click can
   // open the sign-in prompt instead of looking broken.
@@ -248,6 +280,10 @@ export function useGenerationDraft(input: {
     videoIssue = t('Add a reference image or video to use reference audio.')
   } else if (isVideo && !typedMediaValid) {
     videoIssue = t('Remove extra reference videos or audios before generating.')
+  } else if (oversizedReference?.limit) {
+    videoIssue = t('File must be at most {{size}} MiB.', {
+      size: oversizedReference.limit / 1024 / 1024,
+    })
   } else if (isVideo && !referencesValid) {
     videoIssue = t('Remove extra reference images before generating.')
   }

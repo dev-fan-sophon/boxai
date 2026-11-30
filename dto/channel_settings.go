@@ -55,8 +55,11 @@ type VideoModelCapabilities struct {
 	MaxReferenceImages int           `json:"maxReferenceImages"`
 	// MaxReferenceVideos / MaxReferenceAudios bound typed reference media
 	// (reference_videos / reference_audios) in references mode.
-	MaxReferenceVideos int `json:"maxReferenceVideos"`
-	MaxReferenceAudios int `json:"maxReferenceAudios"`
+	MaxReferenceVideos     int   `json:"maxReferenceVideos"`
+	MaxReferenceAudios     int   `json:"maxReferenceAudios"`
+	MaxReferenceImageBytes int64 `json:"maxReferenceImageBytes,omitempty"`
+	MaxReferenceVideoBytes int64 `json:"maxReferenceVideoBytes,omitempty"`
+	MaxReferenceAudioBytes int64 `json:"maxReferenceAudioBytes,omitempty"`
 	// AudioReferenceRequiresVisual: reference audio needs at least one
 	// reference image or video in the same request.
 	AudioReferenceRequiresVisual bool `json:"audioReferenceRequiresVisual"`
@@ -76,7 +79,7 @@ type VideoModelCapabilities struct {
 const MaxVideoReferenceMediaPerKind = 10
 
 // VideoAspectRatios lists every aspect ratio a capability profile may declare.
-var VideoAspectRatios = []string{"16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9", "adaptive"}
+var VideoAspectRatios = []string{"16:9", "9:16", "7:4", "4:7", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9", "adaptive"}
 
 type VideoDurationRange struct {
 	Min int `json:"min"`
@@ -114,7 +117,7 @@ func (s *ChannelSettings) ValidateVideoCapabilities() error {
 				}
 			}
 			for _, resolution := range p.Resolutions {
-				if !containsString([]string{"480p", "720p", "768p", "1080p"}, resolution) {
+				if !containsString([]string{"480p", "720p", "768p", "1080p", "1440p"}, resolution) {
 					return fmt.Errorf("invalid video resolution for %s/%s", model, mode)
 				}
 			}
@@ -153,6 +156,11 @@ func (s *ChannelSettings) ValidateVideoCapabilities() error {
 			for _, limit := range []int{p.MaxReferenceVideos, p.MaxReferenceAudios} {
 				if limit < 0 || limit > MaxVideoReferenceMediaPerKind || (mode != "references" && limit != 0) {
 					return fmt.Errorf("invalid reference media limit for %s/%s", model, mode)
+				}
+			}
+			for _, limit := range []int64{p.MaxReferenceImageBytes, p.MaxReferenceVideoBytes, p.MaxReferenceAudioBytes} {
+				if limit < 0 {
+					return fmt.Errorf("invalid reference byte limit for %s/%s", model, mode)
 				}
 			}
 			if mode == "references" && p.MaxReferenceImages < 1 {

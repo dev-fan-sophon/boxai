@@ -185,7 +185,8 @@ export async function generateImages(
     mask: input.mask,
   })
   const endpoint =
-    input.editMode && ref
+    (input.editMode || /^gpt-image-2\.6-(flare|sunburst)$/.test(body.model)) &&
+    (ref || extraRefs.some(Boolean))
       ? API_ENDPOINTS.IMAGE_EDITS
       : API_ENDPOINTS.IMAGE_GENERATIONS
   try {

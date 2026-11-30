@@ -291,6 +291,7 @@ function PromptAndReferences(props: { controller: GenerationController }) {
             attachable
             kind='image'
             maxFiles={draft.maxFiles}
+            maxBytes={draft.videoCapabilities?.maxReferenceImageBytes}
             roleForIndex={referenceRoleLabeler(draft, t)}
           />
           <ImageMaskButton controller={controller} />
@@ -324,6 +325,7 @@ function PromptAndReferences(props: { controller: GenerationController }) {
             onChange={controller.setReferenceVideos}
             onUploadingChange={controller.setUploading}
             kind='video'
+            maxBytes={draft.videoCapabilities?.maxReferenceVideoBytes}
             validateFile={
               draft.videoCapabilities?.family.startsWith('seedance')
                 ? seedanceReferenceVideoIssue
@@ -356,6 +358,7 @@ function PromptAndReferences(props: { controller: GenerationController }) {
             onChange={controller.setReferenceAudios}
             onUploadingChange={controller.setUploading}
             kind='audio'
+            maxBytes={draft.videoCapabilities?.maxReferenceAudioBytes}
             accept='audio/*'
             maxFiles={draft.maxReferenceAudios}
             roleForIndex={(index) => `${index + 1}`}

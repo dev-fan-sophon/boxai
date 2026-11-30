@@ -124,7 +124,9 @@ function isGptImage2Id(bare: string): boolean {
     bare === 'gpt-image-2' ||
     bare.startsWith('gpt-image-2-') ||
     bare === 'gpt-image-2.5' ||
-    bare.startsWith('gpt-image-2.5-')
+    bare.startsWith('gpt-image-2.5-') ||
+    bare === 'gpt-image-2.6-flare' ||
+    bare === 'gpt-image-2.6-sunburst'
   )
 }
 
@@ -285,7 +287,9 @@ export function buildImageGenerationRequestBody(input: {
     .filter((item): item is string => Boolean(item))
   const uniqueReferences = [...new Set(references)]
   if (uniqueReferences.length > 0) {
-    body.image = uniqueReferences[0]
+    if (!/^gpt-image-2\.6-(flare|sunburst)$/.test(model)) {
+      body.image = uniqueReferences[0]
+    }
     body.images = uniqueReferences
   }
   const mask = input.mask?.trim()

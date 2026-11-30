@@ -194,7 +194,7 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 			return nil, taskErr
 		}
 	}
-	if strings.HasPrefix(c.Request.URL.Path, "/pg/video/") {
+	if strings.HasPrefix(c.Request.URL.Path, "/pg/video/") || service.SuperGPTVideoProfiles(info.UpstreamModelName) != nil {
 		if taskErr := validatePlaygroundVideoCapability(c, info); taskErr != nil {
 			return nil, taskErr
 		}
@@ -527,6 +527,18 @@ func validatePlaygroundVideoCapability(c *gin.Context, info *relaycommon.RelayIn
 			sizeResolution, sizeRatio = "", ""
 			if req.Size == "1344x768" || strings.EqualFold(req.Size, "768p") {
 				sizeResolution, sizeRatio = "768p", "16:9"
+			}
+		}
+		if profile.Family == "supergpt" {
+			switch req.Size {
+			case "1344x768":
+				sizeResolution, sizeRatio = "768p", "7:4"
+			case "768x1344":
+				sizeResolution, sizeRatio = "768p", "4:7"
+			case "2560x1440":
+				sizeResolution, sizeRatio = "1440p", "16:9"
+			case "1440x2560":
+				sizeResolution, sizeRatio = "1440p", "9:16"
 			}
 		}
 		if sizeResolution == "" || (resolution != "" && resolution != sizeResolution) || (ratio != "" && ratio != "adaptive" && ratio != sizeRatio) {

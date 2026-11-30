@@ -30,6 +30,13 @@ func ResolveIncomingBillingExprRequestInput(c *gin.Context, info *relaycommon.Re
 	if err != nil {
 		return billingexpr.RequestInput{}, err
 	}
+	// Multipart image edits have no JSON body, but size/n still determine
+	// request-based image prices. Use the already validated image request.
+	if len(bodyBytes) == 0 && info != nil {
+		if imageRequest, ok := info.Request.(*dto.ImageRequest); ok {
+			return BuildBillingExprRequestInputFromRequest(imageRequest, input.Headers)
+		}
+	}
 	input.Body = bodyBytes
 	return input, nil
 }

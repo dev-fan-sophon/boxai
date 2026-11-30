@@ -3007,6 +3007,7 @@
     "Field passthrough controls": "Field passthrough controls",
     "Field Path": "Field Path",
     "File": "File",
+    "File must be at most {{size}} MiB.": "File must be at most {{size}} MiB.",
     "File must be under {{size}}.": "File must be under {{size}}.",
     "File Search": "File Search",
     "Files to Retain": "Files to Retain",

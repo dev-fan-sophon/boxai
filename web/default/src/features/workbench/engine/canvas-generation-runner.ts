@@ -10,6 +10,7 @@ import { persistGeneratedMediaAsset } from '@/features/playground/lib/download-g
 import { DEFAULT_STUDIO_SETTINGS } from '@/features/playground/lib/storage/store-migration'
 import {
   assignVideoReferences,
+  getVideoUploadProfile,
   resolveVideoOptions,
   type VideoModelCapabilities,
 } from '@/features/playground/lib/studio/video-capabilities'
@@ -390,6 +391,13 @@ export async function runCanvasVideoGeneration(input: {
     input.settings.group,
     input.settings.model
   )
+  const referenceMode = getVideoUploadProfile(
+    profiles,
+    input.settings.videoReferenceMode ?? 'frames'
+  )?.mode
+  if (input.referenceImages.length && referenceMode) {
+    requestedMode = referenceMode
+  }
   const capabilities = profiles[requestedMode]
   if (!capabilities) {
     throw new Error('This video mode is unavailable for the selected model.')
@@ -398,7 +406,7 @@ export async function runCanvasVideoGeneration(input: {
     prompt: input.prompt,
     referenceImages: input.referenceImages,
     disableLastFrame: input.disableLastFrame,
-    settings: input.settings,
+    settings: { ...input.settings, videoReferenceMode: referenceMode },
     capabilities,
   })
   const submission = input.schedule

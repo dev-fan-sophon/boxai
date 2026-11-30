@@ -118,6 +118,9 @@ func profilesForChannel(channel *model.Channel, mappedModel string) map[string]d
 		}}
 	}
 	if channel.Type == constant.ChannelTypeSora {
+		if profiles := SuperGPTVideoProfiles(mappedModel); profiles != nil {
+			return profiles
+		}
 		if profiles := wanVideoProfiles(mappedModel); profiles != nil {
 			return profiles
 		}
@@ -130,6 +133,51 @@ func profilesForChannel(channel *model.Channel, mappedModel string) map[string]d
 		return nil
 	}
 	return xaiVideoProfiles(mappedModel)
+}
+
+// SuperGPTVideoProfiles follows the supplier canvas's discrete SKU contracts,
+// not the similarly named native Seedance or MiniMax APIs.
+func SuperGPTVideoProfiles(name string) map[string]dto.VideoModelCapabilities {
+	p := dto.VideoModelCapabilities{
+		Family: "supergpt", AspectRatios: []string{"16:9", "9:16"},
+		Resolutions: []string{"720p"}, ImageOnlyResolutions: []string{},
+		DiscreteDurations: true, Durations: []int{10},
+		Defaults:               dto.VideoDefaults{AspectRatio: "16:9", Resolution: "720p", Duration: 10},
+		MaxReferenceImageBytes: 10 * 1024 * 1024, // BoxAI asset uploads are capped at 10 MiB.
+		MaxReferenceVideoBytes: 64 * 1024 * 1024,
+		MaxReferenceAudioBytes: 16 * 1024 * 1024,
+	}
+	mode, maxImages := "references", 0
+	switch name {
+	case "video-ray":
+		mode = "frames"
+	case "muse-video":
+		p.Durations, maxImages = []int{10, 20, 30, 60}, 4
+	case "seedance2.5-V":
+		p.Durations, p.Defaults.Duration, maxImages = []int{30}, 30, 9
+		p.MaxReferenceVideos, p.MaxReferenceAudios = 3, 3
+	case "JL-minimax-video-h3-2k":
+		p.Durations, maxImages = []int{10, 15}, 9
+		p.Resolutions, p.Defaults.Resolution = []string{"1440p"}, "1440p"
+	default:
+		parts := strings.Split(name, "-")
+		if len(parts) != 4 || parts[0] != "minimax" || parts[1] != "h3" ||
+			!slices.Contains([]string{"origin", "cinematic", "base"}, parts[2]) ||
+			!slices.Contains([]string{"standard", "quality", "fast", "enhanced"}, parts[3]) {
+			return nil
+		}
+		mode = "frames"
+		p.SupportsLastFrame = true
+		p.Durations, p.Defaults.Duration = []int{5, 10, 15}, 5
+		p.Resolutions, p.Defaults.Resolution = []string{"768p"}, "768p"
+		p.AspectRatios, p.Defaults.AspectRatio = []string{"7:4", "4:7"}, "7:4"
+		p.MaxReferenceImageBytes = 5 * 1024 * 1024
+	}
+	p.DurationRange = dto.VideoDurationRange{Min: p.Durations[0], Max: p.Durations[len(p.Durations)-1]}
+	text := p
+	text.SupportsLastFrame, text.MaxReferenceVideos, text.MaxReferenceAudios = false, 0, 0
+	p.MaxReferenceImages = maxImages
+	return map[string]dto.VideoModelCapabilities{"text": text, mode: p}
 }
 
 // wanVideoProfiles exposes text generation only; reference modes have not been
@@ -296,6 +344,9 @@ func intersectVideoProfile(a, b dto.VideoModelCapabilities) (dto.VideoModelCapab
 	a.MaxReferenceImages = min(a.MaxReferenceImages, b.MaxReferenceImages)
 	a.MaxReferenceVideos = min(a.MaxReferenceVideos, b.MaxReferenceVideos)
 	a.MaxReferenceAudios = min(a.MaxReferenceAudios, b.MaxReferenceAudios)
+	a.MaxReferenceImageBytes = intersectReferenceBytes(a.MaxReferenceImageBytes, b.MaxReferenceImageBytes)
+	a.MaxReferenceVideoBytes = intersectReferenceBytes(a.MaxReferenceVideoBytes, b.MaxReferenceVideoBytes)
+	a.MaxReferenceAudioBytes = intersectReferenceBytes(a.MaxReferenceAudioBytes, b.MaxReferenceAudioBytes)
 	a.AudioReferenceRequiresVisual = a.AudioReferenceRequiresVisual || b.AudioReferenceRequiresVisual
 	a.SupportsLastFrame = a.SupportsLastFrame && b.SupportsLastFrame
 	a.SupportsAudioToggle = a.SupportsAudioToggle && b.SupportsAudioToggle
@@ -327,6 +378,16 @@ func intersectVideoProfile(a, b dto.VideoModelCapabilities) (dto.VideoModelCapab
 		a.Defaults.Duration = a.Durations[0]
 	}
 	return a, true
+}
+
+func intersectReferenceBytes(a, b int64) int64 {
+	if a == 0 {
+		return b
+	}
+	if b == 0 {
+		return a
+	}
+	return min(a, b)
 }
 
 func unionStrings(a, b []string) []string {

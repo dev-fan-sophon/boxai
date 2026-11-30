@@ -3007,6 +3007,7 @@
     "Field passthrough controls": "Полевые сквозные элементы управления",
     "Field Path": "Путь к полю",
     "File": "Файл",
+    "File must be at most {{size}} MiB.": "Размер файла не должен превышать {{size}} МиБ.",
     "File must be under {{size}}.": "Файл должен быть меньше {{size}}.",
     "File Search": "Поиск файлов",
     "Files to Retain": "Файлов для хранения",

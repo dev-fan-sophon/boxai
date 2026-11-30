@@ -350,6 +350,56 @@ describe('video capability lifecycle', () => {
     ...overrides,
   })
 
+  it('falls back to reference-only video mode and blocks oversized retained files', async () => {
+    await page.route('**/api/playground/video-capabilities?*', (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: {
+            text: profile(),
+            references: profile({
+              family: 'supergpt',
+              maxReferenceImages: 9,
+              maxReferenceVideos: 3,
+              maxReferenceAudios: 3,
+              maxReferenceImageBytes: 5 * 1024 * 1024,
+            }),
+          },
+        },
+      })
+    )
+    const reference = {
+      id: 'one',
+      name: 'one',
+      dataUrl: '/media/one',
+      size: 5 * 1024 * 1024,
+    }
+    await render({
+      videoComposer: true,
+      group: 'reference-only',
+      references: [reference],
+    })
+    await page.getByRole('textbox').fill('Animate the reference')
+    await expect
+      .poll(() => page.getByRole('button', { name: 'Generate' }).isEnabled())
+      .toBe(true)
+    expect(
+      await page.locator('input[type=file][accept="video/*"]').count()
+    ).toBe(1)
+    expect(
+      await page.locator('input[type=file][accept="audio/*"]').count()
+    ).toBe(1)
+    await render({
+      videoComposer: true,
+      group: 'reference-only',
+      references: [{ ...reference, size: reference.size + 1 }],
+    })
+    await page.getByText('File must be at most 5 MiB.').waitFor()
+    expect(
+      await page.getByRole('button', { name: 'Generate' }).isDisabled()
+    ).toBe(true)
+  })
+
   it('explains the required image and enables generation after one is attached', async () => {
     await page.route('**/api/playground/video-capabilities?*', (route) =>
       route.fulfill({

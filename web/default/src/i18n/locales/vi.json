@@ -3007,6 +3007,7 @@
     "Field passthrough controls": "Điều khiển chuyển tiếp trường",
     "Field Path": "Đường dẫn trường",
     "File": "Tệp",
+    "File must be at most {{size}} MiB.": "Tệp không được vượt quá {{size}} MiB.",
     "File must be under {{size}}.": "Tệp phải nhỏ hơn {{size}}.",
     "File Search": "Tìm kiếm tệp",
     "Files to Retain": "Số tệp giữ lại",

@@ -27,6 +27,12 @@ describe('per-second video catalog labels', () => {
     ['grok-imagine-video', true],
     ['dreamina-seedance-2-5', true],
     ['seedance-2-0', true],
+    ['video-ray', true],
+    ['muse-video', true],
+    ['seedance2.5-V', true],
+    ['minimax-h3-origin-fast', true],
+    ['minimax-h3-base-quality', true],
+    ['JL-minimax-video-h3-2k', false],
     ['grok-imagine-image-2.0', false],
     ['gpt-image-2', false],
   ] as const)('%s is per-second=%s', (name, expected) => {

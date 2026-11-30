@@ -35,6 +35,25 @@ func TestEstimatePlaygroundCost_RequiresModel(t *testing.T) {
 	assert.Contains(t, result.Message, "model")
 }
 
+func TestEstimatePlaygroundCost_SuperGPTTaskAndSecondPricing(t *testing.T) {
+	original := ratio_setting.ModelPrice2JSONString()
+	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(original)) })
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"JL-minimax-video-h3-2k":0.41,"muse-video":0.06}`))
+	for _, tt := range []struct {
+		model   string
+		seconds float64
+		want    float64
+	}{
+		{"JL-minimax-video-h3-2k", 10, 0.82},
+		{"JL-minimax-video-h3-2k", 15, 0.82},
+		{"muse-video", 20, 2.4},
+	} {
+		result := EstimatePlaygroundCost(PlaygroundEstimateRequest{Modality: "video", Model: tt.model, Duration: tt.seconds, N: 2, Group: "default"})
+		require.NotNil(t, result.Amount)
+		assert.InDelta(t, tt.want*result.GroupRatio, *result.Amount, 0.000001)
+	}
+}
+
 func TestEstimatePlaygroundCost_UsesModelPriceWhenConfigured(t *testing.T) {
 	err := ratio_setting.UpdateModelPriceByJSONString(`{"pg-test-fixed-price":0.04}`)
 	require.NoError(t, err)

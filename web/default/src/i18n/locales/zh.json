@@ -3007,6 +3007,7 @@
     "Field passthrough controls": "字段透传控制",
     "Field Path": "字段路径",
     "File": "文件",
+    "File must be at most {{size}} MiB.": "文件大小不能超过 {{size}} MiB。",
     "File must be under {{size}}.": "文件必须小于 {{size}}。",
     "File Search": "文件搜索",
     "Files to Retain": "保留文件数",
