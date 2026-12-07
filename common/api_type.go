@@ -85,6 +85,8 @@ func ChannelType2APIType(channelType int) (int, bool) {
 		apiType = constant.APITypeCodexProxy
 	case constant.ChannelTypeElevenLabs:
 		apiType = constant.APITypeElevenLabs
+	case constant.ChannelTypeClinePass:
+		apiType = constant.APITypeClinePass
 	}
 	if apiType == -1 {
 		return constant.APITypeOpenAI, false

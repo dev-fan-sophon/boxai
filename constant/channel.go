@@ -60,6 +60,7 @@ const (
 	ChannelTypeNewAPI         = 60
 	ChannelTypeCodexProxy     = 61
 	ChannelTypeElevenLabs     = 62
+	ChannelTypeClinePass      = 63
 	ChannelTypeDummy          // this one is only for count, do not add any channel after this
 
 )
@@ -128,6 +129,7 @@ var ChannelBaseURLs = []string{
 	"",                                          //60
 	"",                                          //61
 	"https://api.elevenlabs.io",                 //62
+	"https://api.cline.bot/api/v1",              //63
 }
 
 var ChannelTypeNames = map[int]string{
@@ -190,6 +192,7 @@ var ChannelTypeNames = map[int]string{
 	ChannelTypeNewAPI:         "New API",
 	ChannelTypeCodexProxy:     "Codex Proxy",
 	ChannelTypeElevenLabs:     "ElevenLabs",
+	ChannelTypeClinePass:      "Cline Pass",
 }
 
 func GetChannelTypeName(channelType int) string {
