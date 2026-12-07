@@ -1,11 +1,9 @@
 import { sql } from 'drizzle-orm'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 
 import { assertConfig, config } from './config'
 import { db } from './db'
-import { agentsRoute } from './routes/agents'
-import { canvasRoute } from './routes/canvas'
-import { canvasShareRoute } from './routes/canvas-share'
 import { chatRoute } from './routes/chat'
 import { conversationsRoute } from './routes/conversations'
 import { memoriesRoute } from './routes/memories'
@@ -14,6 +12,20 @@ import { personasRoute } from './routes/personas'
 assertConfig()
 
 const app = new Hono()
+
+app.onError((err, c) => {
+  console.error('unhandled chat-service error:', err)
+  return c.json({ success: false, message: 'internal server error' }, 500)
+})
+
+app.use(
+  '*',
+  bodyLimit({
+    maxSize: 2 * 1024 * 1024,
+    onError: (c) =>
+      c.json({ success: false, message: 'request body too large' }, 413),
+  })
+)
 
 app.get('/healthz', (c) => c.json({ status: 'ok' }))
 app.get('/readyz', async (c) => {
@@ -28,9 +40,6 @@ app.route('/v1/chat', chatRoute)
 app.route('/api/playground/conversations', conversationsRoute)
 app.route('/api/playground/memories', memoriesRoute)
 app.route('/api/playground/personas', personasRoute)
-app.route('/api/playground/agents', agentsRoute)
-app.route('/api/playground/canvas/projects', canvasRoute)
-app.route('/api/share/canvas', canvasShareRoute)
 
 export default {
   port: config.port,

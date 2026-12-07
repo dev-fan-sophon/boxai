@@ -3,6 +3,7 @@ package doubao
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,7 +23,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting/system_setting"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 	"github.com/samber/lo"
 )
 
@@ -223,7 +223,7 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 	}
 	body, err := a.convertToRequestPayload(&req)
 	if err != nil {
-		return nil, errors.Wrap(err, "convert request payload failed")
+		return nil, fmt.Errorf("convert request payload failed: %w", err)
 	}
 	if info.IsModelMapped {
 		body.Model = info.UpstreamModelName
@@ -265,7 +265,7 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	// Parse Doubao response
 	var dResp responsePayload
 	if err := common.Unmarshal(responseBody, &dResp); err != nil {
-		taskErr = service.TaskErrorWrapper(errors.Wrapf(err, "body: %s", responseBody), "unmarshal_response_body_failed", http.StatusInternalServerError)
+		taskErr = service.TaskErrorWrapper(fmt.Errorf("body: %s: %w", responseBody, err), "unmarshal_response_body_failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -364,7 +364,7 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq) (*
 
 	metadata := req.Metadata
 	if err := taskcommon.UnmarshalMetadata(metadata, &r); err != nil {
-		return nil, errors.Wrap(err, "unmarshal metadata failed")
+		return nil, fmt.Errorf("unmarshal metadata failed: %w", err)
 	}
 	// Metadata must not bypass channel model mapping or its billing price.
 	r.Model = req.Model
@@ -469,7 +469,7 @@ func videoOutputDimensions(size string) (string, string) {
 func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, error) {
 	resTask := responseTask{}
 	if err := common.Unmarshal(respBody, &resTask); err != nil {
-		return nil, errors.Wrap(err, "unmarshal task result failed")
+		return nil, fmt.Errorf("unmarshal task result failed: %w", err)
 	}
 
 	taskResult := relaycommon.TaskInfo{
@@ -507,7 +507,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, error) {
 	var dResp responseTask
 	if err := common.Unmarshal(originTask.Data, &dResp); err != nil {
-		return nil, errors.Wrap(err, "unmarshal doubao task data failed")
+		return nil, fmt.Errorf("unmarshal doubao task data failed: %w", err)
 	}
 
 	openAIVideo := dto.NewOpenAIVideo()

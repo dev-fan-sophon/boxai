@@ -6,58 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestExtractPlaygroundDocumentCode(t *testing.T) {
-	script := "import docx\ndocx.Document().save('/workspace/out/a.docx')"
-
-	tests := []struct {
-		name  string
-		reply string
-		want  string
-	}{
-		{
-			name:  "fenced python block with commentary around it",
-			reply: "Sure, here you go:\n\n```python\n" + script + "\n```\n\nLet me know if you want changes.",
-			want:  script,
-		},
-		{
-			// Weaker models sketch an approach first and then give the real script.
-			name:  "last python block wins when the model sketches first",
-			reply: "```python\nprint('sketch')\n```\nNow the real one:\n```python\n" + script + "\n```",
-			want:  script,
-		},
-		{
-			name:  "untagged fence is accepted",
-			reply: "```\n" + script + "\n```",
-			want:  script,
-		},
-		{
-			name:  "a python block outranks an untagged one",
-			reply: "```\nnot the script\n```\n```python\n" + script + "\n```",
-			want:  script,
-		},
-		{
-			name:  "bare script without any fence",
-			reply: script,
-			want:  script,
-		},
-		{
-			name:  "prose only",
-			reply: "I cannot help with that request.",
-			want:  "",
-		},
-		{
-			name:  "empty fence",
-			reply: "```python\n```",
-			want:  "",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, ExtractPlaygroundDocumentCode(tt.reply))
-		})
-	}
-}
-
 func TestBuildPlaygroundDocumentSystemPromptEditPath(t *testing.T) {
 	// An edit request must point the model at the existing file and forbid a rebuild, otherwise
 	// unrelated content the user never mentioned disappears from the next version.

@@ -297,11 +297,6 @@ func isModeledSeedanceModel(name string) bool {
 	return false
 }
 
-func isSeedanceCapabilityModel(modelName string) bool {
-	name := strings.ToLower(modelName)
-	return strings.Contains(name, "seedance-2") || strings.Contains(name, "seedance-2.") || strings.Contains(name, "cdance2")
-}
-
 func intersectVideoProfile(a, b dto.VideoModelCapabilities) (dto.VideoModelCapabilities, bool) {
 	if a.Family != b.Family || a.RequiresImage != b.RequiresImage || a.UsesVolcengineMetadata != b.UsesVolcengineMetadata {
 		return dto.VideoModelCapabilities{}, false

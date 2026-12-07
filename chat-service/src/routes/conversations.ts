@@ -27,7 +27,16 @@ import {
   releaseActiveRun,
   snapshotActiveRun,
 } from '../engine/active-runs'
-import { fail, ok, truncateRunes } from '../http'
+import { releaseDocumentSandbox } from '../gateway/client'
+import {
+  fail,
+  nowSeconds,
+  ok,
+  parsePagination,
+  parsePositiveId,
+  readJsonObject,
+  truncateRunes,
+} from '../http'
 import { runMemoryMaintenance } from '../memory/maintenance'
 import {
   canonicalizeUserMessage,
@@ -48,10 +57,6 @@ type RevisionRow = typeof messageRevisions.$inferSelect
 const SINCE_LIMIT = 200
 const DEFAULT_PAGE_SIZE = 10
 const MAX_PAGE_SIZE = 100
-
-function nowSeconds(): number {
-  return Math.floor(Date.now() / 1000)
-}
 
 function conversationDTO(row: ConversationRow) {
   const hasLiveRun =
@@ -121,22 +126,6 @@ function mutationFailure(c: Parameters<typeof fail>[0], error: unknown) {
     return c.json({ success: false, message }, 404)
   }
   return c.json({ success: false, message }, 400)
-}
-
-async function readJson(c: { req: { json: () => Promise<unknown> } }) {
-  try {
-    const body = await c.req.json()
-    return body && typeof body === 'object'
-      ? (body as Record<string, unknown>)
-      : {}
-  } catch {
-    return null
-  }
-}
-
-function parseId(raw: string): number | null {
-  const id = Number.parseInt(raw, 10)
-  return Number.isNaN(id) ? null : id
 }
 
 function rawJson(value: unknown): string | null {
@@ -278,8 +267,9 @@ conversationsRoute.get('/', async (c) => {
   const userId = c.get('user').id
   const sinceStr = c.req.query('since')
   if (sinceStr) {
-    const since = Number.parseInt(sinceStr, 10)
-    if (Number.isNaN(since) || since < 0) return fail(c, 'invalid since')
+    if (!/^\d+$/.test(sinceStr)) return fail(c, 'invalid since')
+    const since = Number(sinceStr)
+    if (!Number.isSafeInteger(since)) return fail(c, 'invalid since')
     const items = await db
       .select()
       .from(conversations)
@@ -297,17 +287,12 @@ conversationsRoute.get('/', async (c) => {
     })
   }
 
-  let page = Number.parseInt(c.req.query('p') ?? '', 10)
-  if (Number.isNaN(page) || page < 1) page = 1
-  let pageSize = Number.parseInt(c.req.query('page_size') ?? '', 10)
-  if (Number.isNaN(pageSize) || pageSize === 0) {
-    pageSize = Number.parseInt(c.req.query('ps') ?? '', 10)
-    if (Number.isNaN(pageSize) || pageSize === 0) {
-      pageSize = Number.parseInt(c.req.query('size') ?? '', 10)
-    }
-    if (Number.isNaN(pageSize) || pageSize === 0) pageSize = DEFAULT_PAGE_SIZE
-  }
-  if (pageSize > MAX_PAGE_SIZE) pageSize = MAX_PAGE_SIZE
+  const { page, pageSize } = parsePagination(
+    c.req.query('p'),
+    [c.req.query('page_size'), c.req.query('ps'), c.req.query('size')],
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE
+  )
 
   const [countRow] = await db
     .select({ total: sql<number>`count(*)` })
@@ -331,7 +316,7 @@ conversationsRoute.get('/', async (c) => {
 
 conversationsRoute.post('/', async (c) => {
   const userId = c.get('user').id
-  const body = await readJson(c)
+  const body = await readJsonObject(c)
   if (!body) return fail(c, 'invalid request body')
 
   let title = typeof body.title === 'string' ? body.title.trim() : ''
@@ -351,16 +336,16 @@ conversationsRoute.post('/', async (c) => {
     .values({
       userId,
       title,
-      model: typeof body.model === 'string' ? body.model : '',
-      group: typeof body.group === 'string' ? body.group : '',
+      model: truncateRunes(typeof body.model === 'string' ? body.model : '', 191),
+      group: truncateRunes(typeof body.group === 'string' ? body.group : '', 50),
       kind,
       metaJson: meta ?? '',
       pinned: false,
       source: normalizeSource(body.source),
       summary: '',
       summaryTailKey: '',
-      summarySeq: 0,
-      memorySeq: 0,
+      summarySeq: -1,
+      memorySeq: -1,
       createdAt: now,
       updatedAt: now,
     })
@@ -371,7 +356,7 @@ conversationsRoute.post('/', async (c) => {
 
 conversationsRoute.get('/:id', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
   const [conv] = await db
     .select()
@@ -410,7 +395,7 @@ conversationsRoute.get('/:id', async (c) => {
 
 conversationsRoute.on(['PUT', 'PATCH'], '/:id', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
   const [conv] = await db
     .select()
@@ -419,15 +404,17 @@ conversationsRoute.on(['PUT', 'PATCH'], '/:id', async (c) => {
     .limit(1)
   if (!conv) return fail(c, 'conversation not found')
 
-  const body = await readJson(c)
+  const body = await readJsonObject(c)
   if (!body) return fail(c, 'invalid request body')
 
   const updates: Partial<typeof conversations.$inferInsert> = {}
   if (typeof body.pinned === 'boolean') updates.pinned = body.pinned
   if (typeof body.title === 'string')
     updates.title = truncateRunes(body.title.trim(), 200)
-  if (typeof body.model === 'string') updates.model = body.model
-  if (typeof body.group === 'string') updates.group = body.group
+  if (typeof body.model === 'string')
+    updates.model = truncateRunes(body.model, 191)
+  if (typeof body.group === 'string')
+    updates.group = truncateRunes(body.group, 50)
   if (typeof body.kind === 'string') {
     const kind = body.kind.trim()
     if (kind !== '' && kind !== 'chat' && kind !== 'duo')
@@ -449,7 +436,7 @@ conversationsRoute.on(['PUT', 'PATCH'], '/:id', async (c) => {
 
 conversationsRoute.delete('/:id', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
   const deleted = await db
     .transaction(async (tx) => {
@@ -521,14 +508,15 @@ conversationsRoute.delete('/:id', async (c) => {
   if (deleted instanceof Error) return mutationFailure(c, deleted)
   if (!deleted || deleted.rows.length === 0) return fail(c, 'conversation not found')
   await cleanupAttachmentAssets(userId, deleted.contentJson)
+  void releaseDocumentSandbox(userId, id).catch(() => {})
   return ok(c, null)
 })
 
 conversationsRoute.put('/:id/messages', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
-  const body = await readJson(c)
+  const body = await readJsonObject(c)
   if (!body) return fail(c, 'invalid request body')
   const inputs = Array.isArray(body.messages) ? body.messages : []
   if (inputs.length > 500) return fail(c, 'too many messages (max 500)')
@@ -582,8 +570,8 @@ conversationsRoute.put('/:id/messages', async (c) => {
           updatedAt: now,
           summary: '',
           summaryTailKey: '',
-          summarySeq: 0,
-          memorySeq: 0,
+          summarySeq: -1,
+          memorySeq: -1,
         })
         .where(and(eq(conversations.id, id), eq(conversations.userId, userId)))
       return true
@@ -598,9 +586,9 @@ conversationsRoute.put('/:id/messages', async (c) => {
 
 conversationsRoute.post('/:id/messages', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
-  const body = await readJson(c)
+  const body = await readJsonObject(c)
   if (!body) return fail(c, 'invalid request body')
   const inputs = Array.isArray(body.messages) ? body.messages : []
   if (inputs.length === 0) return fail(c, 'messages is required')
@@ -701,7 +689,7 @@ conversationsRoute.post('/:id/messages', async (c) => {
 
 conversationsRoute.get('/:id/messages', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
   const [conv] = await db
     .select({ id: conversations.id })
@@ -710,8 +698,14 @@ conversationsRoute.get('/:id/messages', async (c) => {
     .limit(1)
   if (!conv) return fail(c, 'conversation not found')
 
-  let sinceId = Number.parseInt(c.req.query('since_id') ?? '', 10)
-  if (Number.isNaN(sinceId) || sinceId < 0) sinceId = 0
+  const sinceIdParam = c.req.query('since_id') ?? ''
+  let sinceId = 0
+  if (sinceIdParam) {
+    if (!/^\d+$/.test(sinceIdParam)) return fail(c, 'invalid since_id')
+    const parsedSinceId = Number(sinceIdParam)
+    if (!Number.isSafeInteger(parsedSinceId)) return fail(c, 'invalid since_id')
+    sinceId = parsedSinceId
+  }
   let limit = Number.parseInt(c.req.query('limit') ?? '', 10)
   if (Number.isNaN(limit) || limit <= 0 || limit > 200) limit = 200
 
@@ -735,9 +729,9 @@ conversationsRoute.get('/:id/messages', async (c) => {
 
 conversationsRoute.patch('/:id/messages/:key', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
-  const body = await readJson(c)
+  const body = await readJsonObject(c)
   if (!body) return fail(c, 'invalid request body')
   if (
     typeof body.expected_revision !== 'number' ||
@@ -746,35 +740,83 @@ conversationsRoute.patch('/:id/messages/:key', async (c) => {
   ) {
     return fail(c, 'expected_revision is required')
   }
+  const key = c.req.param('key')
   try {
+    const [conv] = await db
+      .select({
+        id: conversations.id,
+        revision: conversations.revision,
+        group: conversations.group,
+      })
+      .from(conversations)
+      .where(and(eq(conversations.id, id), eq(conversations.userId, userId)))
+      .limit(1)
+    if (!conv) return fail(c, 'conversation not found')
+    if (Number(conv.revision ?? 0) !== body.expected_revision) {
+      throw new AgentConflictError('conversation updated concurrently')
+    }
+    const [target] = await db
+      .select({ id: messages.id, role: messages.role })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, id),
+          eq(messages.userId, userId),
+          eq(messages.clientKey, key)
+        )
+      )
+      .limit(1)
+    if (!target) return fail(c, 'message not found')
+
     const content = truncateRunes(
       typeof body.content === 'string' ? body.content : '',
       200_000
     )
-    const parts = Array.isArray(body.parts)
-      ? body.parts
-      : [{ type: 'text', text: content }]
-    const canonical = await canonicalizeUserMessage(
-      userId,
-      {
-        id: c.req.param('key'),
-        role: 'user',
-        parts,
-      } as UIMessage,
-      c.get('user').group,
-      c.req.raw.signal
-    )
+    const status =
+      body.status === 'stopped' || body.status === 'error'
+        ? body.status
+        : 'complete'
+    let nextContent = content
+    let nextContentJson = ''
+    if (target.role === 'user') {
+      const parts = Array.isArray(body.parts)
+        ? body.parts
+        : [{ type: 'text', text: content }]
+      const canonical = await canonicalizeUserMessage(
+        userId,
+        {
+          id: key,
+          role: 'user',
+          parts,
+        } as UIMessage,
+        conv.group || c.get('user').group,
+        c.req.raw.signal
+      )
+      nextContent = canonical.content
+      nextContentJson = canonical.contentJson
+    } else if (target.role === 'assistant') {
+      if (Array.isArray(body.parts)) {
+        const raw = JSON.stringify(body.parts)
+        if (byteLength(raw) > 400_000) {
+          return fail(c, 'content_json too large')
+        }
+        nextContentJson = raw
+      }
+      if (!nextContent.trim() && !nextContentJson) {
+        return fail(c, 'content is required')
+      }
+    } else {
+      throw new Error('message cannot be edited')
+    }
+
     const revision = await editAgentMessage(
       id,
       userId,
-      c.req.param('key'),
+      key,
       {
-        content: canonical.content,
-        contentJson: canonical.contentJson,
-        status:
-          body.status === 'stopped' || body.status === 'error'
-            ? body.status
-            : 'complete',
+        content: nextContent,
+        contentJson: nextContentJson,
+        status,
       },
       body.expected_revision
     )
@@ -786,9 +828,9 @@ conversationsRoute.patch('/:id/messages/:key', async (c) => {
 
 conversationsRoute.delete('/:id/messages/:key', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
-  const body = await readJson(c)
+  const body = await readJsonObject(c)
   if (!body) return fail(c, 'invalid request body')
   if (
     typeof body.expected_revision !== 'number' ||
@@ -815,12 +857,12 @@ conversationsRoute.post(
   '/:id/messages/:key/revisions/:revision/activate',
   async (c) => {
     const userId = c.get('user').id
-    const id = parseId(c.req.param('id'))
-    const revisionNumber = parseId(c.req.param('revision'))
-    if (id === null || revisionNumber === null || revisionNumber <= 0) {
+    const id = parsePositiveId(c.req.param('id'))
+    const revisionNumber = parsePositiveId(c.req.param('revision'))
+    if (id === null || revisionNumber === null) {
       return fail(c, 'invalid revision')
     }
-    const body = await readJson(c)
+    const body = await readJsonObject(c)
     if (!body) return fail(c, 'invalid request body')
     if (
       typeof body.expected_revision !== 'number' ||
@@ -846,7 +888,7 @@ conversationsRoute.post(
 
 conversationsRoute.post('/:id/runs/:runId/cancel', async (c) => {
   const userId = c.get('user').id
-  const id = parseId(c.req.param('id'))
+  const id = parsePositiveId(c.req.param('id'))
   if (id === null) return fail(c, 'invalid id')
   const runId = c.req.param('runId')
   const requested = await requestAgentRunStop(runId, userId, id)

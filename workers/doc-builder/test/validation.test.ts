@@ -50,4 +50,21 @@ describe("build request validation", () => {
   it("rejects an absolute artifact prefix", async () => {
     await expectRejected(buildBody({ artifact_prefix: "/uploads/7" }), "artifact_prefix is malformed");
   });
+
+  it("rejects empty path segments or trailing slashes", async () => {
+    await expectRejected(buildBody({ artifact_prefix: "uploads//7" }), "artifact_prefix is malformed");
+    await expectRejected(buildBody({ artifact_prefix: "uploads/7/" }), "artifact_prefix is malformed");
+    await expectRejected(
+      buildBody({ inputs: [{ path: "dir//file.csv", r2_key: "k" }] }),
+      "path is malformed",
+    );
+    await expectRejected(
+      buildBody({ inputs: [{ path: "dir/", r2_key: "k" }] }),
+      "path is malformed",
+    );
+  });
+
+  it("rejects unknown non-empty instance tiers", async () => {
+    await expectRejected(buildBody({ instance: "gpu-xl" }), "instance must be basic or standard-2");
+  });
 });

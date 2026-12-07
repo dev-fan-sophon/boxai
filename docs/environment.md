@@ -52,7 +52,7 @@ BOXAI_BASE_URL=https://you-box.com
 BOXAI_ADMIN_USER_ID=<numeric admin user id>
 BOXAI_SSH_HOST=<production hostname or IP>
 BOXAI_SSH_PORT=22
-BOXAI_SSH_USER=boxai-deploy
+BOXAI_SSH_USER=root   # authoritative destination in deploy/production.env
 ```
 
 ### Secrets
@@ -65,10 +65,10 @@ BOXAI_SSH_HOST_KEY=<single known_hosts line for the host>
 
 | Variable | Used by |
 |----------|---------|
-| `BOXAI_BASE_URL` | `scripts/boxai-api` base origin |
+| `BOXAI_BASE_URL` | `.agents/skills/managing-boxai-platform/scripts/boxai-api` base origin |
 | `BOXAI_ADMIN_USER_ID` | Header `New-Api-User` |
 | `BOXAI_ADMIN_TOKEN` | Header `Authorization: Bearer …` |
-| `BOXAI_SSH_*` | `scripts/boxai-server`, `make deploy` / `scripts/deploy-prod.sh` |
+| `BOXAI_SSH_*` | `.agents/skills/managing-boxai-platform/scripts/boxai-server`, `make deploy` / `scripts/deploy-prod.sh` |
 
 The OVH production destination and public host pin are authoritative in
 `deploy/production.env` and `deploy/production_known_hosts`. Source the former
@@ -365,9 +365,10 @@ R2_PRESIGN_TTL=600
 - **Public** objects are copied under `public/` and served from
   `https://assets.you-box.com` (CDN). That custom domain should allow
   `GET`/`HEAD` from `https://you-box.com` (and `www`) via R2/custom-domain CORS.
-- **Bucket CORS** on `boxai-playground` should allow `GET`/`HEAD` from
-  `https://you-box.com` and `https://www.you-box.com` for residual presigned
-  URL use (ops tooling / future opt-in). The production S3 token
+- **Bucket CORS** on `boxai-playground` must allow `GET`/`HEAD`/`PUT` and headers
+  such as `Content-Type` and `If-None-Match` (`*`) from `https://you-box.com` and
+  `https://www.you-box.com` so direct presigned browser uploads (`If-None-Match: *`)
+  and media reads work. The production S3 token
   (`boxai-playground-s3`) is object-scoped and **cannot** call
   `PutBucketCors`; apply CORS with the Cloudflare dashboard or the
   account-level `xiaoqq-full-control` API token:
@@ -413,7 +414,7 @@ OAuth registrations. Those operations need a separate review and authorization.
 
 ---
 
-## 4. Production host app env (`/opt/boxai/.env`)
+## 5. Production host app env (`/opt/boxai/.env`)
 
 Lives **only on the server**. Template fields: `.env.example`.  
 Typical: `SQL_DSN`, `REDIS_CONN_STRING`, `SESSION_SECRET`, `CRYPTO_SECRET`, payment/OAuth secrets.
@@ -555,28 +556,11 @@ cutover when it is absent or empty.
 |----------|---------|
 | `INTERNAL_SERVICE_SECRET` | Shared secret with the gateway (same value must be set in `/opt/boxai/.env`); authenticates every internal gateway call |
 | `TAVILY_API_KEY` | Tavily key for the chat service's low-latency web search tool |
-| `DATABASE_URL` | `postgres://…@127.0.0.1:5432/…` — same database as `SQL_DSN`, URL form |
+| `DATABASE_URL` | Same PostgreSQL database as `SQL_DSN` (URL form; OVH managed Postgres in production) |
 | `GATEWAY_BASE_URL` | Default `http://127.0.0.1:3000` |
 | `CHAT_SERVICE_PORT` / `CHAT_SERVICE_HOST` | Default `3100` / `127.0.0.1` |
 | `PLAYGROUND_MEMORY_ENABLED` / `_BASE_URL` / `_API_KEY` / `_MODEL` | Memory/summary pipeline endpoint (mirrors the gateway's former `playground_memory` admin setting) |
 | `PLAYGROUND_MEMORY_SUMMARY_ENABLED`, `_EXTRACT_EVERY`, `_MAX`, `_SUMMARY_TRIGGER`, `_SUMMARY_KEEP`, `_TIMEOUT` | Optional tuning; same defaults/clamps as the Go implementation |
-
----
-
-## 5. GitHub Actions (deploy)
-
-Repository secrets for **Deploy production** (not the Amp orb):
-
-| Secret | Purpose |
-|--------|---------|
-| `BOXAI_SSH_HOST` | Host/IP |
-| `BOXAI_SSH_USER` | SSH user |
-| `BOXAI_SSH_PORT` | Optional; default 22 |
-| `BOXAI_SSH_PRIVATE_KEY` | Deploy key |
-| `BOXAI_SSH_HOST_KEY` | Pinned host key line |
-| `BOXAI_BASE_URL` | e.g. `https://you-box.com` |
-
-Environment name: `production`.
 
 ---
 

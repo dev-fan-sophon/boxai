@@ -513,7 +513,7 @@ export async function startAgentRun(
         activeRunStartedAt: now,
         updatedAt: now,
         ...(resetDerived
-          ? { summary: '', summaryTailKey: '', summarySeq: 0, memorySeq: 0 }
+          ? { summary: '', summaryTailKey: '', summarySeq: -1, memorySeq: -1 }
           : {}),
       })
       .where(eq(conversations.id, input.conversationId))
@@ -760,8 +760,8 @@ export async function editAgentMessage(
         activeRunStartedAt: conv.activeRunStartedAt ?? 0,
         summary: '',
         summaryTailKey: '',
-        summarySeq: 0,
-        memorySeq: 0,
+        summarySeq: -1,
+        memorySeq: -1,
         updatedAt: nowSeconds(),
       })
       .where(eq(conversations.id, conversationId))
@@ -806,8 +806,8 @@ export async function deleteAgentMessage(
         activeRunStartedAt: conv.activeRunStartedAt ?? 0,
         summary: '',
         summaryTailKey: '',
-        summarySeq: 0,
-        memorySeq: 0,
+        summarySeq: -1,
+        memorySeq: -1,
         updatedAt: nowSeconds(),
       })
       .where(eq(conversations.id, conversationId))
@@ -874,8 +874,8 @@ export async function activateMessageRevision(
         activeRunStartedAt: conv.activeRunStartedAt ?? 0,
         summary: '',
         summaryTailKey: '',
-        summarySeq: 0,
-        memorySeq: 0,
+        summarySeq: -1,
+        memorySeq: -1,
         updatedAt: nowSeconds(),
       })
       .where(eq(conversations.id, conversationId))

@@ -3,6 +3,7 @@ package common
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/go-audio/wav"
 	"github.com/jfreymuth/oggvorbis"
 	"github.com/mewkiz/flac"
-	"github.com/pkg/errors"
 	"github.com/tcolgate/mp3"
 	"github.com/yapingcat/gomedia/go-codec"
 )
@@ -62,7 +62,7 @@ func getMP3Duration(r io.Reader) (float64, error) {
 			if err == io.EOF {
 				break
 			}
-			return 0, errors.Wrap(err, "failed to decode mp3 frame")
+			return 0, fmt.Errorf("failed to decode mp3 frame: %w", err)
 		}
 		duration += f.Duration().Seconds()
 	}
@@ -83,7 +83,7 @@ func getWAVDuration(r io.ReadSeeker) (float64, error) {
 
 	// 尝试寻找 data 块
 	if err := dec.FwdToPCM(); err != nil {
-		return 0, errors.Wrap(err, "failed to find PCM data chunk")
+		return 0, fmt.Errorf("failed to find PCM data chunk: %w", err)
 	}
 
 	pcmSize := int64(dec.PCMSize)
@@ -137,7 +137,7 @@ func getWAVDuration(r io.ReadSeeker) (float64, error) {
 func getFLACDuration(r io.Reader) (float64, error) {
 	stream, err := flac.Parse(r)
 	if err != nil {
-		return 0, errors.Wrap(err, "failed to parse flac stream")
+		return 0, fmt.Errorf("failed to parse flac stream: %w", err)
 	}
 	defer stream.Close()
 
@@ -151,7 +151,7 @@ func getM4ADuration(r io.ReadSeeker) (float64, error) {
 	// go-mp4 库需要 ReadSeeker 接口
 	info, err := mp4.Probe(r)
 	if err != nil {
-		return 0, errors.Wrap(err, "failed to probe m4a/mp4 file")
+		return 0, fmt.Errorf("failed to probe m4a/mp4 file: %w", err)
 	}
 	// 时长 = Duration / Timescale
 	return float64(info.Duration) / float64(info.Timescale), nil
@@ -161,12 +161,12 @@ func getM4ADuration(r io.ReadSeeker) (float64, error) {
 func getOGGDuration(r io.ReadSeeker) (float64, error) {
 	// 重置 reader 到开头
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return 0, errors.Wrap(err, "failed to seek ogg file")
+		return 0, fmt.Errorf("failed to seek ogg file: %w", err)
 	}
 
 	reader, err := oggvorbis.NewReader(r)
 	if err != nil {
-		return 0, errors.Wrap(err, "failed to create ogg vorbis reader")
+		return 0, fmt.Errorf("failed to create ogg vorbis reader: %w", err)
 	}
 
 	// 计算时长 = 总采样数 / 采样率
@@ -183,7 +183,7 @@ func getOGGDuration(r io.ReadSeeker) (float64, error) {
 			break
 		}
 		if err != nil {
-			return 0, errors.Wrap(err, "failed to read ogg samples")
+			return 0, fmt.Errorf("failed to read ogg samples: %w", err)
 		}
 		totalSamples += int64(n / channels)
 	}
@@ -197,7 +197,7 @@ func getOpusDuration(r io.ReadSeeker) (float64, error) {
 	// Opus 通常封装在 OGG 容器中
 	// 我们需要解析 OGG 页面来获取时长信息
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return 0, errors.Wrap(err, "failed to seek opus file")
+		return 0, fmt.Errorf("failed to seek opus file: %w", err)
 	}
 
 	// 读取 OGG 页面头部
@@ -210,7 +210,7 @@ func getOpusDuration(r io.ReadSeeker) (float64, error) {
 			break
 		}
 		if err != nil {
-			return 0, errors.Wrap(err, "failed to read opus/ogg page")
+			return 0, fmt.Errorf("failed to read opus/ogg page: %w", err)
 		}
 		if n < 27 {
 			break
@@ -256,7 +256,7 @@ func getOpusDuration(r io.ReadSeeker) (float64, error) {
 // getAIFFDuration 解析 AIFF 文件头以获取时长。
 func getAIFFDuration(r io.ReadSeeker) (float64, error) {
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return 0, errors.Wrap(err, "failed to seek aiff file")
+		return 0, fmt.Errorf("failed to seek aiff file: %w", err)
 	}
 
 	dec := aiff.NewDecoder(r)
@@ -266,7 +266,7 @@ func getAIFFDuration(r io.ReadSeeker) (float64, error) {
 
 	d, err := dec.Duration()
 	if err != nil {
-		return 0, errors.Wrap(err, "failed to get aiff duration")
+		return 0, fmt.Errorf("failed to get aiff duration: %w", err)
 	}
 
 	return d.Seconds(), nil
@@ -276,7 +276,7 @@ func getAIFFDuration(r io.ReadSeeker) (float64, error) {
 // WebM 使用 Matroska 容器格式
 func getWebMDuration(r io.ReadSeeker) (float64, error) {
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return 0, errors.Wrap(err, "failed to seek webm file")
+		return 0, fmt.Errorf("failed to seek webm file: %w", err)
 	}
 
 	// WebM/Matroska 文件的解析比较复杂
@@ -289,7 +289,7 @@ func getWebMDuration(r io.ReadSeeker) (float64, error) {
 	buf := make([]byte, 8192)
 	n, err := r.Read(buf)
 	if err != nil && err != io.EOF {
-		return 0, errors.Wrap(err, "failed to read webm file")
+		return 0, fmt.Errorf("failed to read webm file: %w", err)
 	}
 
 	// 尝试查找 Duration 元素（这是一个简化的方法）
@@ -311,13 +311,13 @@ func getWebMDuration(r io.ReadSeeker) (float64, error) {
 // 使用 gomedia 库来解析 AAC ADTS 帧
 func getAACDuration(r io.ReadSeeker) (float64, error) {
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
-		return 0, errors.Wrap(err, "failed to seek aac file")
+		return 0, fmt.Errorf("failed to seek aac file: %w", err)
 	}
 
 	// 读取整个文件内容
 	data, err := io.ReadAll(r)
 	if err != nil {
-		return 0, errors.Wrap(err, "failed to read aac file")
+		return 0, fmt.Errorf("failed to read aac file: %w", err)
 	}
 
 	var totalFrames int64

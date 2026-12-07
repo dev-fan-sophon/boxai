@@ -14,7 +14,10 @@ values = {}
 for line in text.splitlines():
     if line.strip() and not line.lstrip().startswith('#') and '=' in line:
         key, value = line.split('=', 1)
-        values[key.strip()] = value.strip().strip('\'"')
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        values[key.strip()] = value
 mode = values.get('BOXAI_POSTGRES_MODE', 'local')
 dsn = urlparse(values.get('SQL_DSN', ''))
 if mode == 'external':
@@ -35,7 +38,8 @@ elif mode == 'local':
             for key, value in missing.items():
                 if '\n' in value or '\r' in value:
                     raise SystemExit('Invalid multiline PostgreSQL setting')
-                output.write(f"{key}='{value}'\n")
+                escaped = value.replace("'", "'\\''")
+                output.write(f"{key}='{escaped}'\n")
     print('postgres redis')
 else:
     raise SystemExit('BOXAI_POSTGRES_MODE must be local or external')

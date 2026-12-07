@@ -4,6 +4,8 @@ name: Validate main
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -25,9 +27,14 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+
       - name: Verify deployment and monitoring contracts
         run: |
-          bash -n scripts/deploy-prod.sh scripts/deploy-web.sh scripts/server/start-infra.sh
+          bash -n scripts/deploy-prod.sh scripts/deploy-web.sh scripts/server/start-infra.sh scripts/server/bootstrap-toolchain.sh scripts/server/build-native.sh scripts/client-release/*.sh
           python3 scripts/server/start-infra_test.py
           node --test workers/health-monitor/index.test.mjs
 
@@ -44,3 +51,8 @@ jobs:
           bun run typecheck
           bun x vitest run scripts/docs/build-content.test.ts
           git diff --exit-code -- public/doc-assets src/features/docs/generated
+
+      - name: Verify Go backend
+        run: |
+          go vet ./common/... ./constant/... ./controller/... ./dto/... ./i18n/... ./logger/... ./middleware/... ./model/... ./oauth/... ./pkg/... ./relay/... ./router/... ./service/... ./setting/... ./types/...
+          go test -count=1 ./common/... ./constant/... ./controller/... ./dto/... ./i18n/... ./logger/... ./middleware/... ./model/... ./oauth/... ./pkg/... ./relay/... ./router/... ./service/... ./setting/... ./types/...

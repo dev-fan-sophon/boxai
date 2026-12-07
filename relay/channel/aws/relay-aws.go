@@ -2,7 +2,8 @@ package aws
 
 import (
 	"context"
-	"encoding/json"
+
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,7 +20,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/types"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -53,7 +53,7 @@ func newAwsInvokeError(requestContext context.Context, err error, operation stri
 		options = append(options, types.ErrOptionWithSkipRetry())
 	}
 	return types.NewOpenAIError(
-		errors.Wrap(err, operation),
+		fmt.Errorf("%s: %w", operation, err),
 		types.ErrorCodeAwsInvokeError,
 		getAwsErrorStatusCode(err),
 		options...,
@@ -124,7 +124,7 @@ func doAwsClientRequest(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor,
 		var novaReq *NovaRequest
 		err = common.DecodeJson(requestBody, &novaReq)
 		if err != nil {
-			return nil, types.NewError(errors.Wrap(err, "decode nova request fail"), types.ErrorCodeBadRequestBody)
+			return nil, types.NewError(fmt.Errorf("decode nova request fail: %w", err), types.ErrorCodeBadRequestBody)
 		}
 
 		// 使用InvokeModel API，但使用Nova格式的请求体
@@ -136,7 +136,7 @@ func doAwsClientRequest(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor,
 
 		reqBody, err := common.Marshal(novaReq)
 		if err != nil {
-			return nil, types.NewError(errors.Wrap(err, "marshal nova request"), types.ErrorCodeBadResponseBody)
+			return nil, types.NewError(fmt.Errorf("marshal nova request: %w", err), types.ErrorCodeBadResponseBody)
 		}
 		awsReq.Body = reqBody
 		a.AwsReq = awsReq
@@ -144,7 +144,7 @@ func doAwsClientRequest(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor,
 	} else {
 		awsClaudeReq, err := formatRequest(requestBody, requestHeader)
 		if err != nil {
-			return nil, types.NewError(errors.Wrap(err, "format aws request fail"), types.ErrorCodeBadRequestBody)
+			return nil, types.NewError(fmt.Errorf("format aws request fail: %w", err), types.ErrorCodeBadRequestBody)
 		}
 
 		if info.IsStream {
@@ -155,7 +155,7 @@ func doAwsClientRequest(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor,
 			}
 			awsReq.Body, err = buildAwsRequestBody(c, info, awsClaudeReq)
 			if err != nil {
-				return nil, types.NewError(errors.Wrap(err, "marshal aws request fail"), types.ErrorCodeBadRequestBody)
+				return nil, types.NewError(fmt.Errorf("marshal aws request fail: %w", err), types.ErrorCodeBadRequestBody)
 			}
 			a.AwsReq = awsReq
 			return nil, nil
@@ -167,7 +167,7 @@ func doAwsClientRequest(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor,
 			}
 			awsReq.Body, err = buildAwsRequestBody(c, info, awsClaudeReq)
 			if err != nil {
-				return nil, types.NewError(errors.Wrap(err, "marshal aws request fail"), types.ErrorCodeBadRequestBody)
+				return nil, types.NewError(fmt.Errorf("marshal aws request fail: %w", err), types.ErrorCodeBadRequestBody)
 			}
 			a.AwsReq = awsReq
 			return nil, nil
@@ -180,15 +180,15 @@ func buildAwsRequestBody(c *gin.Context, info *relaycommon.RelayInfo, awsClaudeR
 	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {
 		storage, err := common.GetBodyStorage(c)
 		if err != nil {
-			return nil, errors.Wrap(err, "get request body for pass-through fail")
+			return nil, fmt.Errorf("get request body for pass-through fail: %w", err)
 		}
 		body, err := storage.Bytes()
 		if err != nil {
-			return nil, errors.Wrap(err, "get request body bytes fail")
+			return nil, fmt.Errorf("get request body bytes fail: %w", err)
 		}
 		var data map[string]interface{}
 		if err := common.Unmarshal(body, &data); err != nil {
-			return nil, errors.Wrap(err, "pass-through unmarshal request body fail")
+			return nil, fmt.Errorf("pass-through unmarshal request body fail: %w", err)
 		}
 		delete(data, "model")
 		delete(data, "stream")
@@ -339,8 +339,8 @@ func handleNovaRequest(c *gin.Context, info *relaycommon.RelayInfo, a *Adaptor) 
 		} `json:"usage"`
 	}
 
-	if err := json.Unmarshal(awsResp.Body, &novaResp); err != nil {
-		return types.NewError(errors.Wrap(err, "unmarshal nova response"), types.ErrorCodeBadResponseBody), nil
+	if err := common.Unmarshal(awsResp.Body, &novaResp); err != nil {
+		return types.NewError(fmt.Errorf("unmarshal nova response: %w", err), types.ErrorCodeBadResponseBody), nil
 	}
 
 	// 构造OpenAI格式响应

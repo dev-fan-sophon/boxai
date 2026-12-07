@@ -228,15 +228,15 @@ def make_icns(out_path: Path, make_frame) -> None:
         iconset.mkdir()
         mapping = {
             "icon_16x16.png": 16,
-            "diana.k@example.org": 32,
+            "icon_16x16@2x.png": 32,
             "icon_32x32.png": 32,
-            "ivan.p@example.net": 64,
+            "icon_32x32@2x.png": 64,
             "icon_128x128.png": 128,
-            "wendy.h@example.net": 256,
+            "icon_128x128@2x.png": 256,
             "icon_256x256.png": 256,
-            "wendy.h@example.net": 512,
+            "icon_256x256@2x.png": 512,
             "icon_512x512.png": 512,
-            "walt.e@example.net": 1024,
+            "icon_512x512@2x.png": 1024,
         }
         for name, s in mapping.items():
             make_frame(s).save(iconset / name, "PNG")
@@ -304,25 +304,26 @@ def build_svg(master: Image.Image) -> str | None:
     out = np.zeros_like(arr)
     out[mask] = (*hex_rgb(MARK_MID), 255)
     out[cream] = (*hex_rgb(MARK_CENTER), 255)
-    work = Path(tempfile.mkdtemp()) / "poster.png"
-    Image.fromarray(out).save(work)
-    svg_path = Path(tempfile.mkdtemp()) / "mark.svg"
-    vtracer.convert_image_to_svg_py(
-        str(work),
-        str(svg_path),
-        colormode="color",
-        hierarchical="stacked",
-        mode="spline",
-        filter_speckle=12,
-        color_precision=4,
-        layer_difference=48,
-        corner_threshold=80,
-        length_threshold=5.0,
-        max_iterations=10,
-        splice_threshold=50,
-        path_precision=2,
-    )
-    src = svg_path.read_text()
+    with tempfile.TemporaryDirectory() as td:
+        work = Path(td) / "poster.png"
+        Image.fromarray(out).save(work)
+        svg_path = Path(td) / "mark.svg"
+        vtracer.convert_image_to_svg_py(
+            str(work),
+            str(svg_path),
+            colormode="color",
+            hierarchical="stacked",
+            mode="spline",
+            filter_speckle=12,
+            color_precision=4,
+            layer_difference=48,
+            corner_threshold=80,
+            length_threshold=5.0,
+            max_iterations=10,
+            splice_threshold=50,
+            path_precision=2,
+        )
+        src = svg_path.read_text()
     src = re.sub(r"<\?xml[^>]*\?>\s*", "", src)
     src = re.sub(r"<!--.*?-->\s*", "", src, flags=re.S)
     src = re.sub(r'<path d=""[^/]*/>\s*', "", src)

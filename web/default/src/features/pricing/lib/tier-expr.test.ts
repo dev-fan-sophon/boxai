@@ -50,4 +50,55 @@ describe('OpenAI 12h cache write pricing', () => {
     expect(priced.cost).toBe(151500)
     expect(folded.cost).toBe(151500)
   })
+
+  it('evaluates multi-tier ternary expressions with short-circuiting matchedTier', () => {
+    const expr =
+      'len <= 200000 ? tier("standard", p * 3 + c * 15) : tier("long_context", p * 6 + c * 22.5)'
+    const std = evalExprLocally(expr, 1000, 100, {
+      ...extras,
+      cacheReadTokens: 0,
+      cacheCreateTokens: 0,
+      cacheCreate12hTokens: 0,
+    })
+    expect(std.error).toBeNull()
+    expect(std.matchedTier).toBe('standard')
+    expect(std.cost).toBe(4500)
+
+    const longCtx = evalExprLocally(expr, 250000, 100, {
+      ...extras,
+      cacheReadTokens: 0,
+      cacheCreateTokens: 0,
+      cacheCreate12hTokens: 0,
+    })
+    expect(longCtx.error).toBeNull()
+    expect(longCtx.matchedTier).toBe('long_context')
+    expect(longCtx.cost).toBe(1502250)
+  })
+
+  it('supports version prefixes and allowlisted math helpers', () => {
+    const res = evalExprLocally(
+      'v1:tier("base", max(p * 2, 100) + floor(c * 1.5))',
+      10,
+      5,
+      extras
+    )
+    expect(res.error).toBeNull()
+    expect(res.matchedTier).toBe('base')
+    expect(res.cost).toBe(107)
+  })
+
+  it('rejects arbitrary JS payloads safely', () => {
+    const payloads = [
+      '(() => 1)()',
+      'constructor.constructor("return 42")()',
+      'globalThis.fetch("https://evil.test")',
+      'p + (0, 1)',
+    ]
+    for (const payload of payloads) {
+      const res = evalExprLocally(payload, 10, 10, extras)
+      expect(res.cost).toBe(0)
+      expect(res.matchedTier).toBe('')
+      expect(res.error).toBeTruthy()
+    }
+  })
 })

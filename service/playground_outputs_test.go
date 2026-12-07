@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -163,49 +162,6 @@ func TestPlaygroundRunTaskLinkage(t *testing.T) {
 	assert.Equal(t, otherRun.Id, otherGot.Id)
 	_, err = model.GetPlaygroundRunByTaskId("task-chat", 3)
 	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
-
-	assert.Error(t, model.UpdatePlaygroundRunResult(run.Id, 4, 99, "/wrong-user"))
-	got, err = model.GetPlaygroundRunByTaskId("task-abc", 3)
-	require.NoError(t, err)
-	assert.Equal(t, 0, got.AssetId)
-	require.NoError(t, model.UpdatePlaygroundRunResult(run.Id, 3, 77, "/api/playground/assets/77/content"))
-	got, err = model.GetPlaygroundRunByTaskId("task-abc", 3)
-	require.NoError(t, err)
-	assert.Equal(t, 77, got.AssetId)
-	assert.Equal(t, "/api/playground/assets/77/content", got.ResultURL)
-	otherGot, err = model.GetPlaygroundRunByTaskId("task-abc", 4)
-	require.NoError(t, err)
-	assert.Equal(t, 0, otherGot.AssetId)
-}
-
-func TestUnpersistedVideoRunQuerySkipsIneligibleRows(t *testing.T) {
-	require.NoError(t, model.DB.AutoMigrate(&model.PlaygroundRun{}, &model.Task{}))
-	t.Cleanup(func() {
-		model.DB.Where("user_id = ?", 303).Delete(&model.PlaygroundRun{})
-		model.DB.Where("user_id = ?", 303).Delete(&model.Task{})
-	})
-
-	for i := 0; i < 10; i++ {
-		taskID := fmt.Sprintf("pending-%d", i)
-		require.NoError(t, model.DB.Create(&model.Task{
-			TaskID: taskID, UserId: 303, Status: model.TaskStatusSubmitted,
-		}).Error)
-		require.NoError(t, model.CreatePlaygroundRun(&model.PlaygroundRun{
-			UserId: 303, Modality: "video", TaskId: taskID,
-		}))
-	}
-	require.NoError(t, model.DB.Create(&model.Task{
-		TaskID: "successful-video", UserId: 303, Status: model.TaskStatusSuccess,
-	}).Error)
-	require.NoError(t, model.CreatePlaygroundRun(&model.PlaygroundRun{
-		UserId: 303, Modality: "video", TaskId: "successful-video",
-	}))
-
-	runs, err := model.ListUnpersistedSuccessfulVideoRuns(0, 10)
-	require.NoError(t, err)
-	require.Len(t, runs, 1)
-	assert.Equal(t, "successful-video", runs[0].TaskId)
-	assert.True(t, model.HasUnpersistedSuccessfulVideoRuns())
 }
 
 func TestSeedAndListPlaygroundAgents(t *testing.T) {

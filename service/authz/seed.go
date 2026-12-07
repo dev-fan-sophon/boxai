@@ -42,9 +42,8 @@ func resetBuiltInRolePolicies(db *gorm.DB) error {
 	return db.Where("ptype = ? AND v0 IN ?", "p", subjects).Delete(&model.CasbinRule{}).Error
 }
 
-func seedDefaultPolicies() error {
-	e := currentEnforcer()
-	if e == nil {
+func seedDefaultPolicies(store *policyStore) error {
+	if store == nil {
 		return fmt.Errorf("authz enforcer is not initialized")
 	}
 
@@ -53,7 +52,7 @@ func seedDefaultPolicies() error {
 			continue
 		}
 		for _, permission := range PermissionsForRole(spec.Key) {
-			if _, err := e.AddPolicy(RoleSubject(spec.Key), permission.Resource, permission.Action, EffectAllow); err != nil {
+			if err := store.addPolicy(RoleSubject(spec.Key), permission.Resource, permission.Action, EffectAllow); err != nil {
 				return err
 			}
 		}

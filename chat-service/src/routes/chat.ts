@@ -8,6 +8,7 @@ import {
   readUIMessageStream,
 } from 'ai'
 import type { UIMessage } from 'ai'
+import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 
 import { sessionAuth } from '../auth'
@@ -25,17 +26,23 @@ import {
 import { conversations } from '../db/schema'
 import { registerActiveRun } from '../engine/active-runs'
 import { runAgent } from '../engine/run-agent'
-import { truncateRunes, truncateUtf8 } from '../http'
+import {
+  nowSeconds,
+  readJsonObject,
+  truncateRunes,
+  truncateUtf8,
+} from '../http'
 import { runMemoryMaintenance } from '../memory/maintenance'
 import {
   assetIdFromFilePart,
-  AttachmentError,
   canonicalizeUserMessage,
   cleanupAttachmentAssets,
   storedMessageParts,
 } from '../messages/content'
 import { buildTools } from '../tools'
 import { chatRequestSchema } from './chat-request'
+
+const MAX_ASSISTANT_CONTENT_JSON_BYTES = 400_000
 
 type UIMessagePart = { type: string; text?: string }
 
@@ -52,10 +59,43 @@ function errorMessage(error: unknown): string {
 }
 
 function persistedAssistantParts(parts: UIMessage['parts']): string {
-  try {
-    return JSON.stringify(parts, (key, value) =>
-      key === 'providerMetadata' ? undefined : value
+  const serialize = (value: unknown) =>
+    JSON.stringify(value, (key, val) =>
+      key === 'providerMetadata' ? undefined : val
     )
+  try {
+    const serialized = serialize(parts)
+    if (Buffer.byteLength(serialized, 'utf8') <= MAX_ASSISTANT_CONTENT_JSON_BYTES) {
+      return serialized
+    }
+    const strippedTools = parts.map((part) =>
+      isToolUIPart(part)
+        ? { ...part, input: undefined, output: undefined }
+        : part
+    )
+    const compact = serialize(strippedTools)
+    if (Buffer.byteLength(compact, 'utf8') <= MAX_ASSISTANT_CONTENT_JSON_BYTES) {
+      return compact
+    }
+    const textParts = parts
+      .filter((part) => isTextUIPart(part) && part.text)
+      .map((part) => ({
+        type: 'text',
+        text: isTextUIPart(part) ? truncateUtf8(part.text, 60_000) : '',
+      }))
+    const fallback = serialize(textParts)
+    if (Buffer.byteLength(fallback, 'utf8') <= MAX_ASSISTANT_CONTENT_JSON_BYTES) {
+      return fallback
+    }
+    return JSON.stringify([
+      {
+        type: 'text',
+        text: truncateUtf8(
+          textParts.map((part) => part.text).join('\n'),
+          60_000
+        ),
+      },
+    ])
   } catch {
     return ''
   }
@@ -80,7 +120,8 @@ export const chatRoute = new Hono<AuthEnv>()
 
 chatRoute.post('/', sessionAuth, async (c) => {
   const requestStartedAt = performance.now()
-  const parsed = chatRequestSchema.safeParse(await c.req.json())
+  const rawBody = await readJsonObject(c)
+  const parsed = chatRequestSchema.safeParse(rawBody)
   if (!parsed.success) {
     return c.json({ success: false, message: 'invalid chat request' }, 400)
   }
@@ -108,8 +149,7 @@ chatRoute.post('/', sessionAuth, async (c) => {
         c.req.raw.signal
       )
     } catch (error) {
-      const status = error instanceof AttachmentError ? 400 : 400
-      return c.json({ success: false, message: errorMessage(error) }, status)
+      return c.json({ success: false, message: errorMessage(error) }, 400)
     }
     canonicalizeMs = performance.now() - canonicalizeStartedAt
   } else if (!messageId) {
@@ -121,11 +161,12 @@ chatRoute.post('/', sessionAuth, async (c) => {
 
   const durableStartedAt = performance.now()
   let conversationId = parsed.data.conversationId
+  let createdConversation = false
   if (!conversationId) {
     if (!incoming || messageId || trigger !== 'submit-message') {
       return c.json({ success: false, message: 'conversation not found' }, 404)
     }
-    const now = Math.floor(Date.now() / 1000)
+    const now = nowSeconds()
     const firstFile = incoming.uiMessage.parts.find(
       (part) => part.type === 'file'
     )
@@ -142,8 +183,8 @@ chatRoute.post('/', sessionAuth, async (c) => {
         source: source ?? 'web',
         summary: '',
         summaryTailKey: '',
-        summarySeq: 0,
-        memorySeq: 0,
+        summarySeq: -1,
+        memorySeq: -1,
         revision: 0,
         activeRunId: '',
         activeRunStartedAt: 0,
@@ -158,6 +199,7 @@ chatRoute.post('/', sessionAuth, async (c) => {
       )
     }
     conversationId = created.id
+    createdConversation = true
   }
   c.header('X-Conversation-Id', String(conversationId))
 
@@ -182,6 +224,17 @@ chatRoute.post('/', sessionAuth, async (c) => {
       group,
     })
   } catch (error) {
+    if (createdConversation) {
+      await db
+        .delete(conversations)
+        .where(
+          and(
+            eq(conversations.id, conversationId),
+            eq(conversations.userId, user.id)
+          )
+        )
+        .catch(() => {})
+    }
     const status = error instanceof AgentConflictError ? 409 : 400
     return c.json({ success: false, message: errorMessage(error) }, status)
   }
@@ -241,8 +294,15 @@ chatRoute.post('/', sessionAuth, async (c) => {
       },
     })
   } catch (error) {
-    unregisterRun()
-    await failAgentRun(started.runId, user.id, errorMessage(error))
+    try {
+      if (generationController.signal.aborted) {
+        await stopAgentRun(started.runId, user.id, conversationId)
+      } else {
+        await failAgentRun(started.runId, user.id, errorMessage(error))
+      }
+    } finally {
+      unregisterRun()
+    }
     return c.json({ success: false, message: errorMessage(error) }, 400)
   }
   const contextMs = performance.now() - contextStartedAt
@@ -292,8 +352,15 @@ chatRoute.post('/', sessionAuth, async (c) => {
       },
     })
   } catch (error) {
-    unregisterRun()
-    await failAgentRun(started.runId, user.id, errorMessage(error))
+    try {
+      if (generationController.signal.aborted) {
+        await stopAgentRun(started.runId, user.id, conversationId)
+      } else {
+        await failAgentRun(started.runId, user.id, errorMessage(error))
+      }
+    } finally {
+      unregisterRun()
+    }
     return c.json({ success: false, message: errorMessage(error) }, 400)
   }
   const agentSetupMs = performance.now() - agentSetupStartedAt

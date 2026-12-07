@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"net/url"
 	"sort"
 	"strings"
 
@@ -89,7 +90,7 @@ func InternalPlaygroundTaskStatus(c *gin.Context) {
 		"fail_reason": task.FailReason,
 	}
 	if task.Status == model.TaskStatusSuccess {
-		response["video_url"] = "/v1/videos/" + taskId + "/content"
+		response["video_url"] = "/v1/videos/" + url.PathEscape(taskId) + "/content"
 	}
 	common.ApiSuccess(c, response)
 }

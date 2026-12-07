@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -101,7 +102,7 @@ func UpdateSubscriptionOverage(c *gin.Context) {
 		common.ApiErrorMsg(c, "参数错误")
 		return
 	}
-	if req.LimitUsd < 0 || req.LimitUsd > maxOverageLimitUsd {
+	if math.IsNaN(req.LimitUsd) || math.IsInf(req.LimitUsd, 0) || req.LimitUsd < 0 || req.LimitUsd > maxOverageLimitUsd {
 		common.ApiErrorMsg(c, fmt.Sprintf("额外用量上限需在 0 到 %d 美元之间", maxOverageLimitUsd))
 		return
 	}
@@ -185,16 +186,13 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorMsg(c, "套餐标题不能为空")
 		return
 	}
-	if req.Plan.PriceAmount < 0 {
+	if math.IsNaN(req.Plan.PriceAmount) || math.IsInf(req.Plan.PriceAmount, 0) || req.Plan.PriceAmount < 0 {
 		common.ApiErrorMsg(c, "价格不能为负数")
 		return
 	}
 	if req.Plan.PriceAmount > 9999 {
 		common.ApiErrorMsg(c, "价格不能超过9999")
 		return
-	}
-	if req.Plan.Currency == "" {
-		req.Plan.Currency = "USD"
 	}
 	req.Plan.Currency = "USD"
 	if req.Plan.AllowBalancePay == nil {
@@ -264,7 +262,7 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorMsg(c, "套餐标题不能为空")
 		return
 	}
-	if req.Plan.PriceAmount < 0 {
+	if math.IsNaN(req.Plan.PriceAmount) || math.IsInf(req.Plan.PriceAmount, 0) || req.Plan.PriceAmount < 0 {
 		common.ApiErrorMsg(c, "价格不能为负数")
 		return
 	}
@@ -273,9 +271,6 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 		return
 	}
 	req.Plan.Id = id
-	if req.Plan.Currency == "" {
-		req.Plan.Currency = "USD"
-	}
 	req.Plan.Currency = "USD"
 	if req.Plan.DurationUnit == "" {
 		req.Plan.DurationUnit = model.SubscriptionDurationMonth

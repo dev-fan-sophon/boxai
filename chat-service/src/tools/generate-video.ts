@@ -49,17 +49,32 @@ export function waitForVideoPoll(signal?: AbortSignal): Promise<void> {
   })
 }
 
+const SAFE_TASK_ID = /^[A-Za-z0-9._-]{1,128}$/
+const SAFE_VIDEO_URL = /^\/v1\/videos\/[A-Za-z0-9._-]{1,128}\/content$/
+
+function isSafeTaskId(taskId: string): boolean {
+  return SAFE_TASK_ID.test(taskId) && !taskId.includes('..')
+}
+
 export async function persistGeneratedVideo(
   context: ToolContext,
   taskId: string,
   videoUrl: string,
   signal?: AbortSignal
 ): Promise<ImportedAsset> {
-  if (!videoUrl.startsWith('/v1/videos/')) {
+  if (!isSafeTaskId(taskId)) {
+    throw new Error('video generation returned an invalid task id')
+  }
+  if (!SAFE_VIDEO_URL.test(videoUrl) || videoUrl.includes('..')) {
+    throw new Error('video generation returned an invalid result URL')
+  }
+  const targetUrl = new URL(videoUrl, config.gatewayBaseUrl)
+  const baseUrl = new URL(config.gatewayBaseUrl)
+  if (targetUrl.origin !== baseUrl.origin) {
     throw new Error('video generation returned an invalid result URL')
   }
   const videoResponse = await billedRelayFetch(context.userId, context.group)(
-    `${config.gatewayBaseUrl}${videoUrl}`,
+    targetUrl.toString(),
     { signal }
   )
   if (!videoResponse.ok) {
@@ -120,8 +135,8 @@ export function generateVideoTool(context: ToolContext) {
       const taskId = String(
         body.data?.task_id ?? body.data?.id ?? body.task_id ?? body.id ?? ''
       )
-      if (!taskId) {
-        throw new Error('video generation returned no task')
+      if (!isSafeTaskId(taskId)) {
+        throw new Error('video generation returned an invalid task')
       }
 
       const deadline = Date.now() + POLL_TIMEOUT_MS

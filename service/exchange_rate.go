@@ -191,11 +191,3 @@ func SyncUSDExchangeRate(ctx context.Context) (ExchangeRateQuote, error) {
 func ExchangeRateSyncInterval() time.Duration {
 	return time.Hour
 }
-
-func MinExchangeRateFetchInterval() time.Duration {
-	return minExchangeRateFetchInterval
-}
-
-func FormatUSDExchangeRate(rate float64) string {
-	return strconv.FormatFloat(rate, 'f', -1, 64)
-}

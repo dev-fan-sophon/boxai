@@ -8,7 +8,7 @@
  */
 
 function required(name: string): string {
-  const value = process.env[name]
+  const value = process.env[name]?.trim()
   if (!value) {
     throw new Error(`${name} is required`)
   }
@@ -17,13 +17,25 @@ function required(name: string): string {
 
 export const config = {
   get port() {
-    return Number(process.env.CHAT_SERVICE_PORT ?? 3100)
+    const raw = process.env.CHAT_SERVICE_PORT?.trim()
+    if (!raw) return 3100
+    if (!/^\d+$/.test(raw)) {
+      throw new Error('CHAT_SERVICE_PORT must be a valid port')
+    }
+    const port = Number(raw)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error('CHAT_SERVICE_PORT must be a valid port')
+    }
+    return port
   },
   get host() {
-    return process.env.CHAT_SERVICE_HOST ?? '127.0.0.1'
+    return process.env.CHAT_SERVICE_HOST?.trim() || '127.0.0.1'
   },
   get gatewayBaseUrl() {
-    return process.env.GATEWAY_BASE_URL ?? 'http://127.0.0.1:3000'
+    return (
+      process.env.GATEWAY_BASE_URL?.trim().replace(/\/+$/, '') ||
+      'http://127.0.0.1:3000'
+    )
   },
   get internalSecret() {
     return required('INTERNAL_SERVICE_SECRET')

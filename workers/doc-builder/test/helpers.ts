@@ -1,18 +1,9 @@
 import { SELF } from "cloudflare:test";
 
-export const SECRET = "test-secret";
+import { sign } from "../src/auth";
 
-export async function sign(secret: string, payload: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
-  return [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
+export { sign };
+export const SECRET = "test-secret";
 
 export async function post(
   path: string,

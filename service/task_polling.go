@@ -332,39 +332,6 @@ func failPollingTask(ctx context.Context, task *model.Task, reason string) bool 
 	return true
 }
 
-// DispatchPlatformUpdate 按平台分发轮询更新
-func DispatchPlatformUpdate(ctx context.Context, platform constant.TaskPlatform, taskChannelM map[int][]string, taskM map[string]*model.Task) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	switch platform {
-	case constant.TaskPlatformMidjourney:
-		// MJ 轮询由其自身处理，这里预留入口
-	case constant.TaskPlatformSuno:
-		_ = UpdateSunoTasks(ctx, taskChannelM, taskM)
-	default:
-		if err := UpdateVideoTasks(ctx, platform, taskChannelM, taskM); err != nil {
-			common.SysLog(fmt.Sprintf("UpdateVideoTasks fail: %s", err))
-		}
-	}
-}
-
-// UpdateSunoTasks 按渠道更新所有 Suno 任务
-func UpdateSunoTasks(ctx context.Context, taskChannelM map[int][]string, taskM map[string]*model.Task) error {
-	var jobs []taskPollJob
-	for channelId, taskIds := range taskChannelM {
-		for start := 0; start < len(taskIds); start += 50 {
-			batch := taskIds[start:min(start+50, len(taskIds))]
-			jobs = append(jobs, taskPollJob{channelID: channelId, run: func(ctx context.Context) {
-				if err := updateSunoTasks(ctx, channelId, batch, taskM); err != nil {
-					logger.LogError(ctx, fmt.Sprintf("channel #%d Suno polling: %v", channelId, err))
-				}
-			}})
-		}
-	}
-	return runTaskPollJobs(ctx, jobs)
-}
-
 func updateSunoTasks(ctx context.Context, channelId int, taskIds []string, taskM map[string]*model.Task) error {
 	ctx, cancel := context.WithTimeout(ctx, taskPollRequestTimeout)
 	defer cancel()

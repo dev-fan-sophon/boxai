@@ -297,18 +297,6 @@ func GetCommittedBillingOperation(key string) (*BillingOperation, error) {
 	return &operation, nil
 }
 
-// GetCommittedBillingCharge returns the journal's current committed charge for
-// a canonical initial operation, including reserves and prior settlements.
-// ChargedQuota is the resulting charge after each operation; unlike Delta it
-// also represents pre-journal legacy reservations imported with a zero delta.
-func GetCommittedBillingCharge(referenceKey string) (int, error) {
-	var operation BillingOperation
-	err := DB.
-		Where("reference_key = ? AND state = ?", referenceKey, "committed").
-		Order("id DESC").First(&operation).Error
-	return operation.ChargedQuota, err
-}
-
 func PendingBillingOperationProjections(limit int) []BillingOperation {
 	var operations []BillingOperation
 	_ = DB.Where("state = ? AND cache_projection_completed = ?", "committed", false).Order("id").Limit(limit).Find(&operations).Error

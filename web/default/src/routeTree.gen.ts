@@ -25,7 +25,6 @@ import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedChat2linkRouteImport } from './routes/_authenticated/chat2link'
-import { Route as AuthenticatedDeviceRouteImport } from './routes/_authenticated/device'
 import { Route as AuthenticatedInspirationAdminRouteImport } from './routes/_authenticated/inspiration-admin'
 import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_authenticated/system-settings/route'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
@@ -177,11 +176,6 @@ const errors503Route = errors503RouteImport.update({
 const AuthenticatedChat2linkRoute = AuthenticatedChat2linkRouteImport.update({
   id: '/chat2link',
   path: '/chat2link',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedDeviceRoute = AuthenticatedDeviceRouteImport.update({
-  id: '/device',
-  path: '/device',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedInspirationAdminRoute =
@@ -622,7 +616,6 @@ export interface FileRoutesByFullPath {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
-  '/device': typeof AuthenticatedDeviceRoute
   '/inspiration-admin': typeof AuthenticatedInspirationAdminRoute
   '/create': typeof PublicCreateRouteWithChildren
   '/doc': typeof PublicDocRoute
@@ -710,7 +703,6 @@ export interface FileRoutesByTo {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
-  '/device': typeof AuthenticatedDeviceRoute
   '/inspiration-admin': typeof AuthenticatedInspirationAdminRoute
   '/create': typeof PublicCreateRouteWithChildren
   '/doc': typeof PublicDocRoute
@@ -804,7 +796,6 @@ export interface FileRoutesById {
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
   '/_authenticated/chat2link': typeof AuthenticatedChat2linkRoute
-  '/_authenticated/device': typeof AuthenticatedDeviceRoute
   '/_authenticated/inspiration-admin': typeof AuthenticatedInspirationAdminRoute
   '/_public/create': typeof PublicCreateRouteWithChildren
   '/_public/doc': typeof PublicDocRoute
@@ -898,7 +889,6 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
-    | '/device'
     | '/inspiration-admin'
     | '/create'
     | '/doc'
@@ -986,7 +976,6 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
-    | '/device'
     | '/inspiration-admin'
     | '/create'
     | '/doc'
@@ -1079,7 +1068,6 @@ export interface FileRouteTypes {
     | '/(errors)/500'
     | '/(errors)/503'
     | '/_authenticated/chat2link'
-    | '/_authenticated/device'
     | '/_authenticated/inspiration-admin'
     | '/_public/create'
     | '/_public/doc'
@@ -1282,13 +1270,6 @@ declare module '@tanstack/react-router' {
       path: '/chat2link'
       fullPath: '/chat2link'
       preLoaderRoute: typeof AuthenticatedChat2linkRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/device': {
-      id: '/_authenticated/device'
-      path: '/device'
-      fullPath: '/device'
-      preLoaderRoute: typeof AuthenticatedDeviceRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/inspiration-admin': {
@@ -1905,7 +1886,6 @@ const AuthenticatedSystemSettingsRouteRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
-  AuthenticatedDeviceRoute: typeof AuthenticatedDeviceRoute
   AuthenticatedInspirationAdminRoute: typeof AuthenticatedInspirationAdminRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedConnectAuthorizeRoute: typeof AuthenticatedConnectAuthorizeRoute
@@ -1941,7 +1921,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemSettingsRouteRoute:
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
-  AuthenticatedDeviceRoute: AuthenticatedDeviceRoute,
   AuthenticatedInspirationAdminRoute: AuthenticatedInspirationAdminRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedConnectAuthorizeRoute: AuthenticatedConnectAuthorizeRoute,

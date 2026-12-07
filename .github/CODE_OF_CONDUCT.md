@@ -36,9 +36,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement at:
-
-**Email:** support@quantumnous.com
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the BoxAI project maintainers via the repository at `https://github.com/dev-fan-sophon/boxai`.
 
 All complaints will be reviewed and investigated promptly and fairly.
 

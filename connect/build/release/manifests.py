@@ -41,7 +41,7 @@ def manifests(stage, version, commit, notes, published_at):
         dict(platform="windows", arch="x86_64", kind="exe", signed=False,
              minimum_os="10", filename=installer, **assets[installer]),
     ])
-    updater = dict(version=version, notes=notes, url="https://you-box.com/downloads",
+    updater = dict(version=version, notes=notes, url="https://you-box.com/connect",
                    assets={app: assets[app], binary: assets[binary]})
     return website, updater
 

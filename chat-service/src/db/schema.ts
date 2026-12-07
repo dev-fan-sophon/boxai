@@ -3,7 +3,6 @@ import {
   bigserial,
   boolean,
   index,
-  integer,
   pgTable,
   text,
   uniqueIndex,
@@ -32,8 +31,8 @@ export const conversations = pgTable(
     source: varchar('source', { length: 20 }).default(''),
     summary: text('summary').default(''),
     summaryTailKey: varchar('summary_tail_key', { length: 64 }).default(''),
-    summarySeq: integer('summary_seq'),
-    memorySeq: integer('memory_seq'),
+    summarySeq: bigint('summary_seq', { mode: 'number' }),
+    memorySeq: bigint('memory_seq', { mode: 'number' }),
     revision: bigint('revision', { mode: 'number' }).default(0),
     activeRunId: varchar('active_run_id', { length: 64 }).default(''),
     activeRunStartedAt: bigint('active_run_started_at', {
@@ -63,8 +62,8 @@ export const messages = pgTable(
     clientKey: varchar('client_key', { length: 64 }).default(''),
     source: varchar('source', { length: 20 }).default(''),
     status: varchar('status', { length: 20 }).default(''),
-    activeRevision: integer('active_revision').default(0),
-    seq: integer('seq').notNull(),
+    activeRevision: bigint('active_revision', { mode: 'number' }).default(0),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).default(0),
   },
@@ -84,7 +83,7 @@ export const messageRevisions = pgTable(
     messageId: bigint('message_id', { mode: 'number' }).notNull(),
     conversationId: bigint('conversation_id', { mode: 'number' }).notNull(),
     userId: bigint('user_id', { mode: 'number' }).notNull(),
-    revision: integer('revision').notNull(),
+    revision: bigint('revision', { mode: 'number' }).notNull(),
     content: text('content').default(''),
     contentJson: text('content_json').default(''),
     model: varchar('model', { length: 191 }).default(''),
@@ -157,131 +156,4 @@ export const personas = pgTable(
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   },
   (table) => [index('idx_playground_personas_user_id').on(table.userId)]
-)
-
-export const projects = pgTable(
-  'playground_projects',
-  {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    userId: bigint('user_id', { mode: 'number' }).notNull(),
-    modality: varchar('modality', { length: 20 }).notNull(),
-    title: varchar('title', { length: 255 }).default(''),
-    model: varchar('model', { length: 191 }).default(''),
-    group: varchar('group', { length: 50 }).default(''),
-    clientKey: varchar('client_key', { length: 64 }).default(''),
-    lastPrompt: text('last_prompt').default(''),
-    previewUrls: text('preview_urls').default(''),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
-  },
-  (table) => [index('idx_playground_projects_user_id').on(table.userId)]
-)
-
-export const runs = pgTable(
-  'playground_runs',
-  {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    userId: bigint('user_id', { mode: 'number' }).notNull(),
-    projectId: bigint('project_id', { mode: 'number' }).default(0),
-    modality: varchar('modality', { length: 20 }).notNull(),
-    model: varchar('model', { length: 191 }).default(''),
-    prompt: text('prompt').default(''),
-    resultUrl: varchar('result_url', { length: 1024 }).default(''),
-    assetId: bigint('asset_id', { mode: 'number' }).default(0),
-    quota: integer('quota').default(0),
-    taskId: varchar('task_id', { length: 191 }).default(''),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  },
-  (table) => [index('idx_playground_runs_user_id').on(table.userId)]
-)
-
-export const voices = pgTable(
-  'playground_voices',
-  {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    userId: bigint('user_id', { mode: 'number' }).notNull(),
-    name: varchar('name', { length: 128 }).notNull(),
-    assetId: bigint('asset_id', { mode: 'number' }).default(0),
-    providerVoiceId: varchar('provider_voice_id', { length: 191 }).default(''),
-    status: varchar('status', { length: 40 }).default(''),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  },
-  (table) => [index('idx_playground_voices_user_id').on(table.userId)]
-)
-
-export const agents = pgTable(
-  'playground_agents',
-  {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    slug: varchar('slug', { length: 64 }).notNull(),
-    title: varchar('title', { length: 255 }).notNull(),
-    description: text('description').default(''),
-    category: varchar('category', { length: 64 }).default(''),
-    icon: varchar('icon', { length: 64 }).default(''),
-    actionType: varchar('action_type', { length: 20 }).default(''),
-    actionValue: varchar('action_value', { length: 255 }).default(''),
-    actionPrompt: text('action_prompt').default(''),
-    accent: varchar('accent', { length: 128 }).default(''),
-    sortOrder: integer('sort_order').default(0),
-    enabled: boolean('enabled').default(false),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  },
-  (table) => [uniqueIndex('idx_playground_agents_slug').on(table.slug)]
-)
-
-export const canvasProjects = pgTable(
-  'playground_canvas_projects',
-  {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    userId: bigint('user_id', { mode: 'number' }).notNull(),
-    title: varchar('title', { length: 255 }).notNull(),
-    doc: text('doc').default(''),
-    cover: varchar('cover', { length: 500 }).default(''),
-    // Legacy inspiration-canvas columns kept NOT NULL by the original
-    // migration; writes must keep populating them.
-    snapshot: text('snapshot').notNull(),
-    revision: integer('revision').notNull(),
-    inspirationTemplateId: bigint('inspiration_template_id', {
-      mode: 'number',
-    }).notNull(),
-    inspirationVersionId: bigint('inspiration_version_id', {
-      mode: 'number',
-    }).notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
-  },
-  (table) => [index('idx_playground_canvas_projects_user_id').on(table.userId)]
-)
-
-export const canvasVersions = pgTable(
-  'playground_canvas_versions',
-  {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    projectId: bigint('project_id', { mode: 'number' }).notNull(),
-    userId: bigint('user_id', { mode: 'number' }).notNull(),
-    title: varchar('title', { length: 255 }).notNull(),
-    doc: text('doc').default(''),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-  },
-  (table) => [
-    index('idx_playground_canvas_versions_project_id').on(table.projectId),
-  ]
-)
-
-export const canvasShares = pgTable(
-  'playground_canvas_shares',
-  {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    projectId: bigint('project_id', { mode: 'number' }).notNull(),
-    userId: bigint('user_id', { mode: 'number' }).notNull(),
-    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
-    expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
-    revokedAt: bigint('revoked_at', { mode: 'number' }).notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
-    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
-  },
-  (table) => [
-    uniqueIndex('idx_playground_canvas_shares_project_id').on(table.projectId),
-    uniqueIndex('idx_playground_canvas_shares_token_hash').on(table.tokenHash),
-  ]
 )

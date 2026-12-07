@@ -209,13 +209,12 @@ func TestSetUserPermissionsInTxRollbackLeavesNoPolicy(t *testing.T) {
 	assert.Equal(t, int64(0), count)
 }
 
-func TestAdapterAddPolicyIsIdempotent(t *testing.T) {
+func TestStoreAddPolicyIsIdempotent(t *testing.T) {
 	db := newAuthzTestDB(t)
-	adapter := newGormAdapter(db)
-	rule := []string{UserSubject(55), ResourceChannel, ActionSensitiveWrite, EffectAllow}
+	store := newPolicyStore(db)
 
-	require.NoError(t, adapter.AddPolicy("p", "p", rule))
-	require.NoError(t, adapter.AddPolicy("p", "p", rule))
+	require.NoError(t, store.addPolicy(UserSubject(55), ResourceChannel, ActionSensitiveWrite, EffectAllow))
+	require.NoError(t, store.addPolicy(UserSubject(55), ResourceChannel, ActionSensitiveWrite, EffectAllow))
 
 	var count int64
 	require.NoError(t, db.Model(&model.CasbinRule{}).Where(

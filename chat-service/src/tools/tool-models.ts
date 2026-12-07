@@ -1,6 +1,5 @@
 import { toolModels } from '../gateway/client'
 import type { ToolModels } from '../gateway/client'
-import type { ToolContext } from './index'
 
 /**
  * Platform-selected tool models per (user, group), cached briefly: the

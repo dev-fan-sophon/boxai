@@ -40,4 +40,21 @@ describe("request authentication", () => {
     });
     expect(response.status).toBe(401);
   });
+
+  it("rejects a non-digit signature timestamp", async () => {
+    const raw = JSON.stringify(buildBody());
+    const badTs = "1e10";
+    const signature = await sign("test-secret", `${badTs}.${raw}`);
+    const response = await SELF.fetch("https://doc-builder.test/v1/build", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-boxai-timestamp": badTs,
+        "x-boxai-signature": signature,
+      },
+      body: raw,
+    });
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({ error: "invalid signature timestamp" });
+  });
 });

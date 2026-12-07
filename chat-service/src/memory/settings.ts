@@ -5,8 +5,10 @@
  */
 
 function intEnv(name: string, fallback: number): number {
-  const parsed = Number(process.env[name])
-  return Number.isInteger(parsed) ? parsed : fallback
+  const raw = process.env[name]?.trim()
+  if (!raw || !/^-?\d+$/.test(raw)) return fallback
+  const parsed = Number(raw)
+  return Number.isSafeInteger(parsed) ? parsed : fallback
 }
 
 function clamp(value: number, min: number, max: number, fallback: number) {
@@ -27,11 +29,27 @@ export type MemorySettings = {
 }
 
 export function memorySettings(): MemorySettings {
+  const summaryTriggerMessages = clamp(
+    intEnv('PLAYGROUND_MEMORY_SUMMARY_TRIGGER', 24),
+    8,
+    500,
+    24
+  )
+  const rawKeepRecent = clamp(
+    intEnv('PLAYGROUND_MEMORY_SUMMARY_KEEP', 12),
+    4,
+    100,
+    12
+  )
+  const summaryKeepRecent =
+    rawKeepRecent >= summaryTriggerMessages
+      ? Math.max(1, summaryTriggerMessages - 1)
+      : rawKeepRecent
   return {
     enabled: process.env.PLAYGROUND_MEMORY_ENABLED === 'true',
-    baseUrl: process.env.PLAYGROUND_MEMORY_BASE_URL ?? '',
-    apiKey: process.env.PLAYGROUND_MEMORY_API_KEY ?? '',
-    model: process.env.PLAYGROUND_MEMORY_MODEL ?? '',
+    baseUrl: (process.env.PLAYGROUND_MEMORY_BASE_URL ?? '').trim(),
+    apiKey: (process.env.PLAYGROUND_MEMORY_API_KEY ?? '').trim(),
+    model: (process.env.PLAYGROUND_MEMORY_MODEL ?? '').trim(),
     summaryEnabled: process.env.PLAYGROUND_MEMORY_SUMMARY_ENABLED !== 'false',
     extractEveryMessages: clamp(
       intEnv('PLAYGROUND_MEMORY_EXTRACT_EVERY', 8),
@@ -40,24 +58,17 @@ export function memorySettings(): MemorySettings {
       8
     ),
     maxMemories: clamp(intEnv('PLAYGROUND_MEMORY_MAX', 50), 1, 200, 50),
-    summaryTriggerMessages: clamp(
-      intEnv('PLAYGROUND_MEMORY_SUMMARY_TRIGGER', 24),
-      8,
-      500,
-      24
-    ),
-    summaryKeepRecent: clamp(
-      intEnv('PLAYGROUND_MEMORY_SUMMARY_KEEP', 12),
-      4,
-      100,
-      12
-    ),
+    summaryTriggerMessages,
+    summaryKeepRecent,
     timeoutSeconds: clamp(intEnv('PLAYGROUND_MEMORY_TIMEOUT', 60), 1, 300, 60),
   }
 }
 
 export function memoryReady(settings: MemorySettings): boolean {
   return Boolean(
-    settings.enabled && settings.baseUrl && settings.apiKey && settings.model
+    settings.enabled &&
+      settings.baseUrl.trim() &&
+      settings.apiKey.trim() &&
+      settings.model.trim()
   )
 }

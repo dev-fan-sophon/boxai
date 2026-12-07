@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -20,7 +21,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/pkg/errors"
 
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/dto"
@@ -328,7 +328,7 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq, in
 		r.Model = "kling-v1"
 	}
 	if err := taskcommon.UnmarshalMetadata(req.Metadata, &r); err != nil {
-		return nil, errors.Wrap(err, "unmarshal metadata failed")
+		return nil, fmt.Errorf("unmarshal metadata failed: %w", err)
 	}
 	return &r, nil
 }
@@ -393,7 +393,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 	resPayload := responsePayload{}
 	err := common.Unmarshal(respBody, &resPayload)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to unmarshal response body")
+		return nil, fmt.Errorf("failed to unmarshal response body: %w", err)
 	}
 	taskInfo.Code = resPayload.Code
 	taskInfo.TaskID = resPayload.Data.TaskId
@@ -462,7 +462,7 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, erro
 	}
 	var klingResp responsePayload
 	if err := common.Unmarshal(originTask.Data, &klingResp); err != nil {
-		return nil, errors.Wrap(err, "unmarshal kling task data failed")
+		return nil, fmt.Errorf("unmarshal kling task data failed: %w", err)
 	}
 
 	openAIVideo := dto.NewOpenAIVideo()

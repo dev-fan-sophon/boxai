@@ -43,10 +43,3 @@ func SetCloudflareAccountID(accountID string) {
 	defer cloudflareMutex.Unlock()
 	cloudflareSettings.AccountID = strings.TrimSpace(accountID)
 }
-
-// CloudflareConfigured reports whether enough credentials exist to call the API.
-// The account id is optional; only zone-scoped operations are exposed today.
-func CloudflareConfigured() bool {
-	settings := GetCloudflareSettings()
-	return settings.APIToken != "" && settings.ZoneID != ""
-}

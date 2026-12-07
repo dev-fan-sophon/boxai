@@ -27,6 +27,7 @@ class FeedTests(unittest.TestCase):
 
     def test_contract_and_exact_bytes(self):
         website, updater = self.generate()
+        self.assertEqual(updater["url"], "https://you-box.com/connect")
         self.assertEqual(set(updater["assets"]), {"magpie-darwin-arm64.zip", "magpie-windows-amd64.exe"})
         self.assertEqual(updater["assets"]["magpie-windows-amd64.exe"]["sha256"],
                          hashlib.sha256(b"executable").hexdigest())

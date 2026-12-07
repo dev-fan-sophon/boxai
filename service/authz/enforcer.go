@@ -3,34 +3,41 @@ package authz
 import (
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dev-fan-sophon/boxai/common"
-	"github.com/casbin/casbin/v2"
-	casbinmodel "github.com/casbin/casbin/v2/model"
+	"github.com/dev-fan-sophon/boxai/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-var (
-	enforcerMu sync.RWMutex
-	enforcer   *casbin.SyncedEnforcer
-)
+type policyStore struct {
+	db       *gorm.DB
+	mu       sync.RWMutex
+	policies map[string]map[Permission]string
+}
 
-const modelText = `
-[request_definition]
-r = sub, obj, act
+var defaultStore atomic.Pointer[policyStore]
 
-[policy_definition]
-p = sub, obj, act, eft
+func newPolicyStore(db *gorm.DB) *policyStore {
+	return &policyStore{
+		db:       db,
+		policies: make(map[string]map[Permission]string),
+	}
+}
 
-[policy_effect]
-e = some(where (p.eft == allow))
+func currentStore() *policyStore {
+	return defaultStore.Load()
+}
 
-[matchers]
-m = r.sub == p.sub && r.obj == p.obj && r.act == p.act && p.eft == "allow"
-`
-
+// Init initializes the in-memory policy store backed by casbin_rule. Master
+// nodes seed built-in roles and default role baseline policies before loading.
 func Init(db *gorm.DB) error {
+	if db == nil {
+		return fmt.Errorf("authz database is required")
+	}
+	store := newPolicyStore(db)
 	if common.IsMasterNode {
 		if err := seedBuiltInRoles(db); err != nil {
 			return err
@@ -38,49 +45,28 @@ func Init(db *gorm.DB) error {
 		if err := resetBuiltInRolePolicies(db); err != nil {
 			return err
 		}
+		if err := seedDefaultPolicies(store); err != nil {
+			return err
+		}
 	}
-
-	m, err := casbinmodel.NewModelFromString(modelText)
-	if err != nil {
+	if err := store.reload(); err != nil {
 		return err
 	}
-	e, err := casbin.NewSyncedEnforcer(m, newGormAdapter(db))
-	if err != nil {
-		return err
-	}
-	e.EnableAutoSave(true)
-
-	enforcerMu.Lock()
-	enforcer = e
-	enforcerMu.Unlock()
-
-	if !common.IsMasterNode {
-		return nil
-	}
-	return seedDefaultPolicies()
+	defaultStore.Store(store)
+	return nil
 }
 
-func currentEnforcer() *casbin.SyncedEnforcer {
-	enforcerMu.RLock()
-	defer enforcerMu.RUnlock()
-	return enforcer
-}
-
+// ReloadPolicy reloads authorization policies from casbin_rule.
 func ReloadPolicy() error {
-	enforcerMu.Lock()
-	defer enforcerMu.Unlock()
-	if enforcer == nil {
+	store := currentStore()
+	if store == nil {
 		return fmt.Errorf("authz enforcer is not initialized")
 	}
-	return enforcer.LoadPolicy()
+	return store.reload()
 }
 
-// StartPolicySync periodically reloads the authorization policy from the database.
-// The enforcer keeps an in-memory snapshot, and permission changes are written
-// straight to the DB (see SetUserPermissionsInTx) with only the local node's
-// snapshot refreshed afterwards. Without this loop other instances in a
-// multi-node deployment would keep serving stale permissions (including not
-// honoring a revoked grant) until restart. Mirrors model.SyncOptions polling.
+// StartPolicySync periodically reloads authorization policies from the database
+// so multi-node deployments observe role/override updates.
 func StartPolicySync(frequency int) {
 	if frequency <= 0 {
 		return
@@ -91,4 +77,117 @@ func StartPolicySync(frequency int) {
 			common.SysError("failed to reload authz policy: " + err.Error())
 		}
 	}
+}
+
+func (s *policyStore) reload() error {
+	var rules []model.CasbinRule
+	if err := s.db.Order("id asc").Find(&rules).Error; err != nil {
+		return err
+	}
+	next := make(map[string]map[Permission]string)
+	for _, rule := range rules {
+		if rule.Ptype != "p" || rule.V0 == "" || rule.V1 == "" || rule.V2 == "" {
+			continue
+		}
+		effect := rule.V3
+		if effect == "" {
+			effect = EffectAllow
+		}
+		if next[rule.V0] == nil {
+			next[rule.V0] = make(map[Permission]string)
+		}
+		next[rule.V0][Permission{Resource: rule.V1, Action: rule.V2}] = effect
+	}
+	s.mu.Lock()
+	s.policies = next
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *policyStore) addPolicy(subject, resource, action, effect string) error {
+	if effect == "" {
+		effect = EffectAllow
+	}
+	var count int64
+	if err := s.db.Model(&model.CasbinRule{}).
+		Where("ptype = ? AND v0 = ? AND v1 = ? AND v2 = ? AND v3 = ? AND v4 = ? AND v5 = ?",
+			"p", subject, resource, action, effect, "", "").
+		Count(&count).Error; err != nil {
+		return err
+	}
+	if count == 0 {
+		row := newRule("p", []string{subject, resource, action, effect})
+		if err := s.db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row).Error; err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	if s.policies[subject] == nil {
+		s.policies[subject] = make(map[Permission]string)
+	}
+	s.policies[subject][Permission{Resource: resource, Action: action}] = effect
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *policyStore) removeSubjectResourcePolicies(subject, resource string) error {
+	if err := s.db.Where("ptype = ? AND v0 = ? AND v1 = ?", "p", subject, resource).
+		Delete(&model.CasbinRule{}).Error; err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if subjectPolicies := s.policies[subject]; subjectPolicies != nil {
+		for perm := range subjectPolicies {
+			if perm.Resource == resource {
+				delete(subjectPolicies, perm)
+			}
+		}
+		if len(subjectPolicies) == 0 {
+			delete(s.policies, subject)
+		}
+	}
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *policyStore) subjectEffect(subject string, permission Permission) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	effect, ok := s.policies[subject][permission]
+	return effect, ok
+}
+
+func (s *policyStore) subjectResourceActions(subject, resource string) map[string]bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	subjectPolicies := s.policies[subject]
+	if len(subjectPolicies) == 0 {
+		return nil
+	}
+	var actions map[string]bool
+	for perm, effect := range subjectPolicies {
+		if perm.Resource != resource || !isKnownPermission(perm) {
+			continue
+		}
+		if effect != EffectAllow && effect != EffectDeny {
+			continue
+		}
+		if actions == nil {
+			actions = make(map[string]bool)
+		}
+		actions[perm.Action] = effect == EffectAllow
+	}
+	return actions
+}
+
+func newRule(ptype string, policy []string) model.CasbinRule {
+	rule := model.CasbinRule{Ptype: ptype}
+	values := []*string{&rule.V0, &rule.V1, &rule.V2, &rule.V3, &rule.V4, &rule.V5}
+	for idx, value := range policy {
+		if idx >= len(values) {
+			break
+		}
+		*values[idx] = value
+	}
+	return rule
 }

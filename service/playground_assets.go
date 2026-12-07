@@ -79,12 +79,6 @@ const (
 	MimePptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 )
 
-// PlaygroundAssetsRoot returns the absolute directory for the local storage
-// backend. Kept for the local content path and backfill tooling.
-func PlaygroundAssetsRoot() string {
-	return storage.LocalRoot()
-}
-
 // NormalizePlaygroundMime maps common sniff/browser variants onto the allowlist key.
 func NormalizePlaygroundMime(mimeType string) string {
 	mimeType = strings.ToLower(strings.TrimSpace(mimeType))
@@ -125,12 +119,6 @@ func DetectPlaygroundAssetKind(mimeType string) (string, error) {
 		return "document", nil
 	}
 	return "", fmt.Errorf("unsupported mime type: %s", mimeType)
-}
-
-// IsPlaygroundMimeAllowed reports whether mime is on the allowlist.
-func IsPlaygroundMimeAllowed(mimeType string) bool {
-	_, err := DetectPlaygroundAssetKind(mimeType)
-	return err == nil
 }
 
 // SniffPlaygroundMime reads up to 512 bytes (does not consume beyond peek via Tee/multi),
@@ -438,7 +426,7 @@ func ResolvePlaygroundAssetPath(storageKey string) (string, error) {
 	if strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) {
 		return "", fmt.Errorf("invalid storage key")
 	}
-	root := PlaygroundAssetsRoot()
+	root := storage.LocalRoot()
 	full := filepath.Join(root, clean)
 	rel, err := filepath.Rel(root, full)
 	if err != nil || strings.HasPrefix(rel, "..") {

@@ -79,6 +79,7 @@ export function webSearchTool() {
     inputSchema: z.object({
       query: z
         .string()
+        .trim()
         .min(1)
         .max(2000)
         .describe('The search query, in the language of the expected sources'),
@@ -87,7 +88,12 @@ export function webSearchTool() {
       const normalized = query.trim()
       let result = resultsByQuery.get(normalized)
       if (!result) {
-        result = tavilySearch(normalized, options?.abortSignal)
+        result = tavilySearch(normalized, options?.abortSignal).catch(
+          (error) => {
+            resultsByQuery.delete(normalized)
+            throw error
+          }
+        )
         resultsByQuery.set(normalized, result)
       }
       return result

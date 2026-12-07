@@ -160,11 +160,11 @@ def main():
     for name, body in feeds.items():
         (stage / name).write_bytes(body)
     if args.publish:
-        # Publication is only allowed for the exact checked-out, pushed main commit.
+        # Publication requires a clean checkout already reachable on origin/main.
         subprocess.run(["git", "fetch", "origin", "main"], cwd=ROOT, check=True)
-        main_commit = subprocess.check_output(["git", "rev-parse", "origin/main"], cwd=ROOT, text=True).strip()
-        if commit != main_commit or subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip():
-            raise ValueError("Publish requires a clean checkout of current origin/main")
+        is_ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "origin/main"], cwd=ROOT).returncode == 0
+        if not is_ancestor or subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip():
+            raise ValueError("Publish requires a clean checkout merged into origin/main")
         import boto3
         token = os.environ.get("BOXAI_CLOUDFLARE_API_TOKEN") or os.environ["CLOUDFLARE_API_TOKEN"]
         client = boto3.client("s3", endpoint_url=f"https://{ACCOUNT}.r2.cloudflarestorage.com", region_name="auto",

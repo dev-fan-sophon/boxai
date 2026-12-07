@@ -7,7 +7,7 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/dto"
-	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
+
 	"github.com/dev-fan-sophon/boxai/service/relayconvert/internal/customtool"
 	relaymedia "github.com/dev-fan-sophon/boxai/service/relayconvert/internal/media"
 	sharedclaude "github.com/dev-fan-sophon/boxai/service/relayconvert/internal/shared/claude"
@@ -15,14 +15,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting/model_setting"
 	"github.com/gin-gonic/gin"
 )
-
-func convertOpenAIResponsesRequestToClaudeMessages(c *gin.Context, _ *relaycommon.RelayInfo, request any) (any, error) {
-	responsesRequest, err := OpenAIResponsesRequestFromAny(request)
-	if err != nil {
-		return nil, err
-	}
-	return OpenAIResponsesRequestToClaudeMessages(c, responsesRequest)
-}
 
 func OpenAIResponsesRequestToClaudeMessages(c *gin.Context, req *dto.OpenAIResponsesRequest) (*dto.ClaudeRequest, error) {
 	if req == nil {

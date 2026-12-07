@@ -3,6 +3,7 @@ package ali
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,7 +21,6 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 )
 
 // ============================
@@ -150,18 +150,18 @@ func (a *TaskAdaptor) BuildRequestHeader(c *gin.Context, req *http.Request, info
 func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayInfo) (io.Reader, error) {
 	taskReq, err := relaycommon.GetTaskRequest(c)
 	if err != nil {
-		return nil, errors.Wrap(err, "get_task_request_failed")
+		return nil, fmt.Errorf("get_task_request_failed: %w", err)
 	}
 
 	aliReq, err := a.convertToAliRequest(info, taskReq)
 	if err != nil {
-		return nil, errors.Wrap(err, "convert_to_ali_request_failed")
+		return nil, fmt.Errorf("convert_to_ali_request_failed: %w", err)
 	}
 	logger.LogJson(c, "ali video request body", aliReq)
 
 	bodyBytes, err := common.Marshal(aliReq)
 	if err != nil {
-		return nil, errors.Wrap(err, "marshal_ali_request_failed")
+		return nil, fmt.Errorf("marshal_ali_request_failed: %w", err)
 	}
 	return bytes.NewReader(bodyBytes), nil
 }
@@ -412,7 +412,7 @@ func (a *TaskAdaptor) convertToAliRequest(info *relaycommon.RelayInfo, req relay
 	} else if req.Seconds != "" {
 		seconds, err := strconv.Atoi(req.Seconds)
 		if err != nil {
-			return nil, errors.Wrap(err, "convert seconds to int failed")
+			return nil, fmt.Errorf("convert seconds to int failed: %w", err)
 		} else {
 			aliReq.Parameters.Duration = seconds
 		}
@@ -426,10 +426,10 @@ func (a *TaskAdaptor) convertToAliRequest(info *relaycommon.RelayInfo, req relay
 		if metadataBytes, err := common.Marshal(req.Metadata); err == nil {
 			err = common.Unmarshal(metadataBytes, aliReq)
 			if err != nil {
-				return nil, errors.Wrap(err, "unmarshal metadata failed")
+				return nil, fmt.Errorf("unmarshal metadata failed: %w", err)
 			}
 		} else {
-			return nil, errors.Wrap(err, "marshal metadata failed")
+			return nil, fmt.Errorf("marshal metadata failed: %w", err)
 		}
 	}
 
@@ -489,7 +489,7 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	// 解析阿里响应
 	var aliResp AliVideoResponse
 	if err := common.Unmarshal(responseBody, &aliResp); err != nil {
-		taskErr = service.TaskErrorWrapper(errors.Wrapf(err, "body: %s", responseBody), "unmarshal_response_body_failed", http.StatusInternalServerError)
+		taskErr = service.TaskErrorWrapper(fmt.Errorf("body: %s: %w", responseBody, err), "unmarshal_response_body_failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -560,7 +560,7 @@ func (a *TaskAdaptor) GetChannelName() string {
 func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, error) {
 	var aliResp AliVideoResponse
 	if err := common.Unmarshal(respBody, &aliResp); err != nil {
-		return nil, errors.Wrap(err, "unmarshal task result failed")
+		return nil, fmt.Errorf("unmarshal task result failed: %w", err)
 	}
 
 	taskResult := relaycommon.TaskInfo{
@@ -596,7 +596,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 	var aliResp AliVideoResponse
 	if err := common.Unmarshal(task.Data, &aliResp); err != nil {
-		return nil, errors.Wrap(err, "unmarshal ali response failed")
+		return nil, fmt.Errorf("unmarshal ali response failed: %w", err)
 	}
 
 	openAIResp := dto.NewOpenAIVideo()

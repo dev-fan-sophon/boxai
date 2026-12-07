@@ -16,7 +16,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
-	"github.com/thanhpk/randstr"
 	waffo "github.com/waffo-com/waffo-go"
 	"github.com/waffo-com/waffo-go/config"
 	"github.com/waffo-com/waffo-go/core"
@@ -51,13 +50,6 @@ func getWaffoSDK() (*waffo.Waffo, error) {
 
 func getWaffoUserEmail(user *model.User) string {
 	return fmt.Sprintf("%d@examples.com", user.Id)
-}
-
-func getWaffoCurrency() string {
-	if setting.WaffoCurrency != "" {
-		return setting.WaffoCurrency
-	}
-	return model.TopUpFaceCurrencyVND
 }
 
 func buildWaffoTopUpGoodsInfo(cents int64) *order.GoodsInfo {
@@ -170,7 +162,7 @@ func RequestWaffoPay(c *gin.Context) {
 	// resolvedPayMethodType/Name 为空时，Waffo 自动选择支付方式
 
 	// 生成唯一订单号，paymentRequestId 与 merchantOrderId 保持一致，简化追踪
-	merchantOrderId := fmt.Sprintf("WAFFO-%d-%d-%s", id, time.Now().UnixMilli(), randstr.String(6))
+	merchantOrderId := fmt.Sprintf("WAFFO-%d-%d-%s", id, time.Now().UnixMilli(), common.GetRandomString(6))
 	paymentRequestId := merchantOrderId
 
 	// 创建本地订单

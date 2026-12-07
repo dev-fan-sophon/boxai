@@ -5,8 +5,6 @@ const config: KnipConfig = {
   // i18n tooling keeps runtime-built keys, and .d.ts files only augment modules.
   entry: ['src/main.tsx', 'src/**/*.test.{ts,tsx}', 'src/i18n/static-keys.ts'],
   ignore: ['src/components/ui/**', 'src/**/*.d.ts'],
-  // These are only referenced by the ignored src/components/ui primitives.
-  ignoreDependencies: ['react-resizable-panels', 'embla-carousel-react'],
 }
 
 export default config

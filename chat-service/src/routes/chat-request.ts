@@ -29,5 +29,12 @@ export const chatRequestSchema = z.object({
     .default('submit-message'),
   messageId: z.string().min(1).max(64).optional(),
   requestKey: z.string().uuid(),
-  message: z.unknown().optional(),
+  message: z
+    .object({
+      id: z.string().min(1).max(64),
+      role: z.literal('user'),
+      parts: z.array(z.object({ type: z.string().min(1) }).passthrough()).max(64),
+    })
+    .passthrough()
+    .optional(),
 })

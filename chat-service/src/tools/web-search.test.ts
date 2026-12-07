@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import { tavilySearch } from './web-search'
+import { tavilySearch, webSearchTool } from './web-search'
 
 const originalFetch = globalThis.fetch
 
@@ -53,4 +53,33 @@ test('Tavily fast search returns bounded safe excerpts and sources', async () =>
       },
     ],
   })
+})
+
+test('webSearchTool rejects whitespace-only query and evicts rejected cached searches', async () => {
+  process.env.TAVILY_API_KEY = 'test-tavily-key'
+  const toolDef = webSearchTool()
+  const schema = toolDef.inputSchema as { safeParse: (v: unknown) => { success: boolean } }
+  expect(schema.safeParse({ query: '   ' }).success).toBe(false)
+
+  let calls = 0
+  globalThis.fetch = Object.assign(
+    async () => {
+      calls += 1
+      if (calls === 1) {
+        return new Response('boom', { status: 503 })
+      }
+      return Response.json({
+        results: [{ title: 'Recovered', url: 'https://example.com', content: 'ok' }],
+      })
+    },
+    { preconnect: () => {} }
+  )
+
+  await expect(toolDef.execute!({ query: 'retryable' }, {} as never)).rejects.toThrow()
+  const recovered = await toolDef.execute!({ query: 'retryable' }, {} as never)
+  expect(recovered).toEqual({
+    text: '1. Recovered\nURL: https://example.com/\nok',
+    sources: [{ href: 'https://example.com/', title: 'Recovered', domain: 'example.com' }],
+  })
+  expect(calls).toBe(2)
 })

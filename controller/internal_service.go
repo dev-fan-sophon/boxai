@@ -2,6 +2,7 @@ package controller
 
 import (
 	"errors"
+	"net/http"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
@@ -28,7 +29,10 @@ func ValidateInternalSession(c *gin.Context) {
 			common.ApiErrorMsg(c, "session user not found")
 			return
 		}
-		common.ApiError(c, err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"success": false,
+			"message": "session lookup unavailable",
+		})
 		return
 	}
 	if user.Status != common.UserStatusEnabled {

@@ -2,13 +2,14 @@ package oauth
 
 import (
 	"context"
-	"encoding/json"
+
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/i18n"
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/model"
@@ -93,7 +94,7 @@ func (p *FacebookProvider) ExchangeToken(ctx context.Context, code string, c *gi
 	logger.LogDebug(ctx, "[OAuth-Facebook] ExchangeToken response status: %d", res.StatusCode)
 
 	var facebookResponse facebookOAuthResponse
-	err = json.NewDecoder(res.Body).Decode(&facebookResponse)
+	err = common.DecodeJson(res.Body, &facebookResponse)
 	if err != nil {
 		logger.LogError(ctx, fmt.Sprintf("[OAuth-Facebook] ExchangeToken decode error: %s", err.Error()))
 		return nil, err
@@ -146,7 +147,7 @@ func (p *FacebookProvider) GetUserInfo(ctx context.Context, token *OAuthToken) (
 	}
 
 	var facebookUser facebookUser
-	err = json.NewDecoder(res.Body).Decode(&facebookUser)
+	err = common.DecodeJson(res.Body, &facebookUser)
 	if err != nil {
 		logger.LogError(ctx, fmt.Sprintf("[OAuth-Facebook] GetUserInfo decode error: %s", err.Error()))
 		return nil, err

@@ -32,7 +32,7 @@ func shouldUseSMTPLoginAuth() bool {
 	if SMTPForceAuthLogin {
 		return true
 	}
-	return isOutlookServer(SMTPAccount) || slices.Contains(EmailLoginAuthServerList, SMTPServer)
+	return strings.Contains(SMTPAccount, "outlook") || strings.Contains(SMTPAccount, "onmicrosoft") || slices.Contains(EmailLoginAuthServerList, SMTPServer)
 }
 
 func getSMTPAuth() smtp.Auth {

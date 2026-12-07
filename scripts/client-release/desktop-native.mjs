@@ -146,10 +146,18 @@ try {
   writeFileSync(join(stage, `${filename}.assertion.json`), `${JSON.stringify(report, null, 2)}\n`);
   console.log(`NATIVE_OK ${filename} SHA256 ${digest}`);
 } finally {
-  if (mounted) execFileSync("hdiutil", ["detach", join(scratch, "volume")]);
-  // Windows uninstall owns registry/shortcut cleanup, not just its directory.
-  if (platform === "win32" && existsSync(join(install, "Uninstall BoxAI Desktop.exe"))) {
-    execFileSync(join(install, "Uninstall BoxAI Desktop.exe"), ["/S", `_?=${install}`]);
+  try {
+    if (mounted) execFileSync("hdiutil", ["detach", join(scratch, "volume")]);
+  } catch (err) {
+    console.error("cleanup warning (hdiutil detach):", err);
+  }
+  try {
+    // Windows uninstall owns registry/shortcut cleanup, not just its directory.
+    if (platform === "win32" && existsSync(join(install, "Uninstall BoxAI Desktop.exe"))) {
+      execFileSync(join(install, "Uninstall BoxAI Desktop.exe"), ["/S", `_?=${install}`]);
+    }
+  } catch (err) {
+    console.error("cleanup warning (Windows uninstall):", err);
   }
   rmSync(scratch, { recursive: true, force: true });
   rmSync(profile, { recursive: true, force: true });

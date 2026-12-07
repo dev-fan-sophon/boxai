@@ -49,10 +49,6 @@ func PlaygroundVideo(c *gin.Context) {
 	playgroundRelay(c, types.RelayFormatTask, true)
 }
 
-func playgroundExecutionError(c *gin.Context, status int, message string) {
-	c.JSON(status, gin.H{"error": map[string]any{"message": message, "type": "invalid_request_error"}})
-}
-
 func playgroundRelay(c *gin.Context, relayFormat types.RelayFormat, task bool) {
 	if !preparePlaygroundRelay(c) {
 		return

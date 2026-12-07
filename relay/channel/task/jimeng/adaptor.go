@@ -20,7 +20,6 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/dto"
@@ -168,7 +167,7 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 
 	body, err := a.convertToRequestPayload(&req, info)
 	if err != nil {
-		return nil, errors.Wrap(err, "convert request payload failed")
+		return nil, fmt.Errorf("convert request payload failed: %w", err)
 	}
 	data, err := common.Marshal(body)
 	if err != nil {
@@ -194,7 +193,7 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	// Parse Jimeng response
 	var jResp responsePayload
 	if err := common.Unmarshal(responseBody, &jResp); err != nil {
-		taskErr = service.TaskErrorWrapper(errors.Wrapf(err, "body: %s", responseBody), "unmarshal_response_body_failed", http.StatusInternalServerError)
+		taskErr = service.TaskErrorWrapper(fmt.Errorf("body: %s: %w", responseBody, err), "unmarshal_response_body_failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -233,7 +232,7 @@ func (a *TaskAdaptor) FetchTaskWithContext(ctx context.Context, baseUrl, key str
 	}
 	payloadBytes, err := common.Marshal(payload)
 	if err != nil {
-		return nil, errors.Wrap(err, "marshal fetch task payload failed")
+		return nil, fmt.Errorf("marshal fetch task payload failed: %w", err)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, uri, bytes.NewBuffer(payloadBytes))
@@ -255,7 +254,7 @@ func (a *TaskAdaptor) FetchTaskWithContext(ctx context.Context, baseUrl, key str
 		secretKey := strings.TrimSpace(keyParts[1])
 
 		if err := a.signRequest(req, accessKey, secretKey); err != nil {
-			return nil, errors.Wrap(err, "sign request failed")
+			return nil, fmt.Errorf("sign request failed: %w", err)
 		}
 	}
 	client, err := service.GetHttpClientWithProxy(proxy)
@@ -280,7 +279,7 @@ func (a *TaskAdaptor) signRequest(req *http.Request, accessKey, secretKey string
 	if req.Body != nil {
 		bodyBytes, err = io.ReadAll(req.Body)
 		if err != nil {
-			return errors.Wrap(err, "read request body failed")
+			return fmt.Errorf("read request body failed: %w", err)
 		}
 		_ = req.Body.Close()
 		req.Body = io.NopCloser(bytes.NewBuffer(bodyBytes)) // Rewind
@@ -405,7 +404,7 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq, in
 		}
 	}
 	if err := taskcommon.UnmarshalMetadata(req.Metadata, &r); err != nil {
-		return nil, errors.Wrap(err, "unmarshal metadata failed")
+		return nil, fmt.Errorf("unmarshal metadata failed: %w", err)
 	}
 
 	// 即梦视频3.0 ReqKey转换
@@ -433,7 +432,7 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq, in
 func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, error) {
 	resTask := responseTask{}
 	if err := common.Unmarshal(respBody, &resTask); err != nil {
-		return nil, errors.Wrap(err, "unmarshal task result failed")
+		return nil, fmt.Errorf("unmarshal task result failed: %w", err)
 	}
 	taskResult := relaycommon.TaskInfo{}
 	if resTask.Code == 10000 {
@@ -459,7 +458,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, error) {
 	var jimengResp responseTask
 	if err := common.Unmarshal(originTask.Data, &jimengResp); err != nil {
-		return nil, errors.Wrap(err, "unmarshal jimeng task data failed")
+		return nil, fmt.Errorf("unmarshal jimeng task data failed: %w", err)
 	}
 
 	openAIVideo := dto.NewOpenAIVideo()

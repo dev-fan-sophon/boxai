@@ -2,7 +2,6 @@ package service
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -85,40 +84,4 @@ Contract
 		}
 	}
 	return b.String()
-}
-
-var playgroundDocumentFence = regexp.MustCompile("(?s)```[ \t]*([A-Za-z0-9_+-]*)[ \t]*\r?\n(.*?)```")
-
-// ExtractPlaygroundDocumentCode pulls the build script out of a chat reply.
-//
-// Models add commentary around the block no matter how firmly the prompt forbids it, and weaker
-// ones emit several blocks — a sketch followed by the real script. The last python block is the
-// one they meant; an untagged block is accepted as a fallback so a missing language tag does not
-// cost the user a retry.
-func ExtractPlaygroundDocumentCode(reply string) string {
-	selected := ""
-	for _, match := range playgroundDocumentFence.FindAllStringSubmatch(reply, -1) {
-		language := strings.ToLower(strings.TrimSpace(match[1]))
-		code := strings.TrimSpace(match[2])
-		if code == "" {
-			continue
-		}
-		if language == "python" || language == "py" {
-			selected = code
-			continue
-		}
-		if language == "" && selected == "" {
-			selected = code
-		}
-	}
-	if selected != "" {
-		return selected
-	}
-	// No fence at all. Some models answer with bare code; accept it only when it actually looks
-	// like a script rather than an apology.
-	trimmed := strings.TrimSpace(reply)
-	if strings.Contains(trimmed, "import ") && strings.Contains(trimmed, "/workspace/out") {
-		return trimmed
-	}
-	return ""
 }

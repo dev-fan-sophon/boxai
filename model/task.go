@@ -50,7 +50,7 @@ const (
 const TaskRefundLegacyCutoff int64 = 1771718400 // 2026-02-22 00:00:00 UTC
 
 type Task struct {
-	ID             int64                 `json:"id" gorm:"primary_key;AUTO_INCREMENT"`
+	ID             int64                 `json:"id" gorm:"primaryKey"`
 	CreatedAt      int64                 `json:"created_at" gorm:"index"`
 	UpdatedAt      int64                 `json:"updated_at"`
 	TaskID         string                `json:"task_id" gorm:"type:varchar(191);index"` // 第三方id，不一定有/ song id\ Task id
@@ -435,17 +435,6 @@ func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
 	return tasks
 }
 
-func GetAllUnFinishSyncTasks(limit int) []*Task {
-	var tasks []*Task
-	var err error
-	// get all tasks progress is not 100%
-	err = DB.Where("progress != ?", "100%").Where("status != ?", TaskStatusFailure).Where("status != ?", TaskStatusSuccess).Limit(limit).Order("id").Find(&tasks).Error
-	if err != nil {
-		return nil
-	}
-	return tasks
-}
-
 // GetDueSyncTasks orders by persisted due time, not ID alone: a full batch of
 // long-running tasks cannot permanently hide newer work. NULL handles upgrades.
 func GetDueSyncTasks(ctx context.Context, now int64, limit int) ([]*Task, error) {
@@ -499,20 +488,6 @@ func HasUnfinishedSyncTasks() bool {
 		Limit(1).
 		Pluck("id", &id).Error
 	return err == nil && id != 0
-}
-
-func GetByOnlyTaskId(taskId string) (*Task, bool, error) {
-	if taskId == "" {
-		return nil, false, nil
-	}
-	var task *Task
-	var err error
-	err = DB.Where("task_id = ?", taskId).First(&task).Error
-	exist, err := RecordExist(err)
-	if err != nil {
-		return nil, false, err
-	}
-	return task, exist, err
 }
 
 func GetByUpstreamTaskID(upstreamID string) (*Task, bool, error) {
@@ -662,31 +637,6 @@ func (t *Task) UpdateIfUnchanged(from taskSnapshot) (bool, error) {
 		return nil
 	})
 	return updated, err
-}
-
-// TaskBulkUpdate performs an unconditional bulk UPDATE by upstream task_id strings.
-// Same caveats as TaskBulkUpdateByID — no CAS guard.
-func TaskBulkUpdate(taskIds []string, params map[string]any) error {
-	if len(taskIds) == 0 {
-		return nil
-	}
-	return DB.Model(&Task{}).
-		Where("task_id in (?)", taskIds).
-		Updates(params).Error
-}
-
-// TaskBulkUpdateByID performs an unconditional bulk UPDATE by primary key IDs.
-// WARNING: This function has NO CAS (Compare-And-Swap) guard — it will overwrite
-// any concurrent status changes. DO NOT use in billing/quota lifecycle flows
-// (e.g., timeout, success, failure transitions that trigger refunds or settlements).
-// For status transitions that involve billing, use Task.UpdateWithStatus() instead.
-func TaskBulkUpdateByID(ids []int64, params map[string]any) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	return DB.Model(&Task{}).
-		Where("id in (?)", ids).
-		Updates(params).Error
 }
 
 type TaskQuotaUsage struct {

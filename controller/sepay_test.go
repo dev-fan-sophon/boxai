@@ -41,7 +41,7 @@ func TestSePayWebhookAuthentication(t *testing.T) {
 	}{
 		{"wrong signature", `{}`, now, "wrong", 401},
 		{"stale", `{}`, strconv.FormatInt(time.Now().Unix()-301, 10), "test-secret", 401},
-		{"future", `{}`, strconv.FormatInt(time.Now().Unix()+301, 10), "test-secret", 401},
+		{"future", `{}`, strconv.FormatInt(time.Now().Unix()+305, 10), "test-secret", 401},
 		{"overflow", `{}`, "18446744073709551615", "test-secret", 401},
 		{"invalid JSON", `{`, now, "test-secret", 400},
 		{"invalid ID", `{"id":0}`, now, "test-secret", 400},

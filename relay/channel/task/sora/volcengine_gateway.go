@@ -3,6 +3,7 @@ package sora
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -18,7 +19,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting/system_setting"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 )
 
 // volcengineGatewayHost is the Seedance edge gateway from the Volcengine AIGC
@@ -110,15 +110,15 @@ type gatewayTaskResponse struct {
 func (a *TaskAdaptor) buildVolcengineGatewayBody(c *gin.Context, info *relaycommon.RelayInfo) (io.Reader, error) {
 	storage, err := common.GetBodyStorage(c)
 	if err != nil {
-		return nil, errors.Wrap(err, "get_request_body_failed")
+		return nil, fmt.Errorf("get_request_body_failed: %w", err)
 	}
 	cachedBody, err := storage.Bytes()
 	if err != nil {
-		return nil, errors.Wrap(err, "read_body_bytes_failed")
+		return nil, fmt.Errorf("read_body_bytes_failed: %w", err)
 	}
 	var body map[string]interface{}
 	if err := common.Unmarshal(cachedBody, &body); err != nil {
-		return nil, errors.Wrap(err, "unmarshal_request_failed")
+		return nil, fmt.Errorf("unmarshal_request_failed: %w", err)
 	}
 	if err := normalizeSeedancePassthroughBody(body, info.UpstreamModelName); err != nil {
 		return nil, err
@@ -347,7 +347,7 @@ func ParseVolcengineGatewayCallback(body []byte) (*relaycommon.TaskInfo, error) 
 func parseVolcengineGatewayTask(respBody []byte) (*relaycommon.TaskInfo, error) {
 	resTask := gatewayTaskResponse{}
 	if err := common.Unmarshal(respBody, &resTask); err != nil {
-		return nil, errors.Wrap(err, "unmarshal gateway task result failed")
+		return nil, fmt.Errorf("unmarshal gateway task result failed: %w", err)
 	}
 	taskResult := relaycommon.TaskInfo{Code: 0}
 	switch resTask.Status {
@@ -380,7 +380,7 @@ func parseVolcengineGatewayTask(respBody []byte) (*relaycommon.TaskInfo, error) 
 func convertVolcengineGatewayToOpenAIVideo(task *model.Task) ([]byte, error) {
 	var resp gatewayTaskResponse
 	if err := common.Unmarshal(task.Data, &resp); err != nil {
-		return nil, errors.Wrap(err, "unmarshal gateway task data failed")
+		return nil, fmt.Errorf("unmarshal gateway task data failed: %w", err)
 	}
 	openAIVideo := dto.NewOpenAIVideo()
 	openAIVideo.ID = task.TaskID

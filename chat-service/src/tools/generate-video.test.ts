@@ -82,3 +82,29 @@ test('completed videos are uploaded as durable owner-scoped assets', async () =>
     expect(headers.get('X-BoxAI-Act-As-User')).toBe('42')
   }
 })
+
+test('persistGeneratedVideo rejects path-traversal and malformed URLs or task IDs', async () => {
+  await expect(
+    persistGeneratedVideo(
+      { userId: 42, group: 'default', modelId: 'chat-model' },
+      '../escape',
+      '/v1/videos/task_public/content'
+    )
+  ).rejects.toThrow('invalid task id')
+
+  await expect(
+    persistGeneratedVideo(
+      { userId: 42, group: 'default', modelId: 'chat-model' },
+      'task_public',
+      '/v1/videos/../internal/secret/content'
+    )
+  ).rejects.toThrow('invalid result URL')
+
+  await expect(
+    persistGeneratedVideo(
+      { userId: 42, group: 'default', modelId: 'chat-model' },
+      'task_public',
+      'https://evil.example/v1/videos/task_public/content'
+    )
+  ).rejects.toThrow('invalid result URL')
+})

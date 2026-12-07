@@ -207,12 +207,6 @@ func UserCriticalRateLimit(scope string) func(c *gin.Context) {
 	})
 }
 
-func DownloadRateLimit() func(c *gin.Context) {
-	return rateLimitFactory("DW", func() (bool, int, int64) {
-		return common.DownloadRateLimitEnable, common.DownloadRateLimitNum, common.DownloadRateLimitDuration
-	})
-}
-
 func UploadRateLimit() func(c *gin.Context) {
 	return rateLimitFactory("UP", func() (bool, int, int64) {
 		return common.UploadRateLimitEnable, common.UploadRateLimitNum, common.UploadRateLimitDuration

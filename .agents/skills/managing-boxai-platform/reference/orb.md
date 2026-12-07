@@ -151,22 +151,19 @@ Expected signals:
 
 - Public API status returns JSON with `success: true`.
 - Authenticated user request succeeds without exposing the token.
-- SSH host-key verification succeeds; `boxai` systemd unit is `active`; infra compose shows healthy **postgres** and **redis** only (no app container).
+- SSH host-key verification succeeds; `boxai` systemd unit is `active`; on OVH production, `docker compose -f docker-compose.infra.yml --env-file .env ps` shows healthy **redis** (managed PostgreSQL runs externally via `BOXAI_POSTGRES_MODE=external`; local environments also run `postgres`).
 - CF token verify returns `success: true` / active; account name is `123592844@qq.com's Account`.
 - Sub2API admin groups list returns `code: 0` (do not print `SUB2API_ADMIN_API_KEY`).
+
 ## 6. Deploy
 
-**Preferred:** push/merge to `main` and let GitHub Actions **Deploy production** run.
-
-Emergency from an orb or laptop with SSH secrets:
+Push to `main` validates code only; production release requires explicit user confirmation in conversation, then run:
 
 ```bash
 make deploy
 ```
 
 Application deploys are native (build on host, restart systemd). Do not `docker compose build` the app.
-
-GitHub Actions repository secrets (not Amp orb secrets): `BOXAI_SSH_HOST`, `BOXAI_SSH_USER`, `BOXAI_SSH_PORT`, `BOXAI_SSH_PRIVATE_KEY`, `BOXAI_SSH_HOST_KEY`, `BOXAI_BASE_URL`, plus Environment `production`.
 
 ## Canonical production names
 

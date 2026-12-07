@@ -42,7 +42,7 @@ type CustomOAuthProvider struct {
 	Name                  string `json:"name" gorm:"type:varchar(64);not null"`                          // Display name, e.g., "GitHub Enterprise"
 	Slug                  string `json:"slug" gorm:"type:varchar(64);uniqueIndex;not null"`              // URL identifier, e.g., "github-enterprise"
 	Icon                  string `json:"icon" gorm:"type:varchar(128);default:''"`                       // Icon name from @lobehub/icons
-	Enabled               bool   `json:"enabled" gorm:"default:false"`                                   // Whether this provider is enabled
+	Enabled               bool   `json:"enabled"`                                                          // Whether this provider is enabled
 	ClientId              string `json:"client_id" gorm:"type:varchar(256)"`                             // OAuth client ID
 	ClientSecret          string `json:"-" gorm:"type:varchar(512)"`                                     // OAuth client secret (not returned to frontend)
 	AuthorizationEndpoint string `json:"authorization_endpoint" gorm:"type:varchar(512)"`                // Authorization URL
@@ -77,27 +77,10 @@ func GetAllCustomOAuthProviders() ([]*CustomOAuthProvider, error) {
 	return providers, err
 }
 
-// GetEnabledCustomOAuthProviders returns all enabled custom OAuth providers
-func GetEnabledCustomOAuthProviders() ([]*CustomOAuthProvider, error) {
-	var providers []*CustomOAuthProvider
-	err := DB.Where("enabled = ?", true).Order("id asc").Find(&providers).Error
-	return providers, err
-}
-
 // GetCustomOAuthProviderById returns a custom OAuth provider by ID
 func GetCustomOAuthProviderById(id int) (*CustomOAuthProvider, error) {
 	var provider CustomOAuthProvider
 	err := DB.First(&provider, id).Error
-	if err != nil {
-		return nil, err
-	}
-	return &provider, nil
-}
-
-// GetCustomOAuthProviderBySlug returns a custom OAuth provider by slug
-func GetCustomOAuthProviderBySlug(slug string) (*CustomOAuthProvider, error) {
-	var provider CustomOAuthProvider
-	err := DB.Where("slug = ?", slug).First(&provider).Error
 	if err != nil {
 		return nil, err
 	}

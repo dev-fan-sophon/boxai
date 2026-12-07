@@ -5,24 +5,17 @@ import { sessionAuth } from '../auth'
 import type { AuthEnv } from '../auth'
 import { db } from '../db'
 import { userMemories } from '../db/schema'
-import { fail, ok, truncateRunes } from '../http'
+import {
+  fail,
+  nowSeconds,
+  ok,
+  parsePositiveId,
+  readJsonObject,
+  truncateRunes,
+} from '../http'
+import { memoryReady, memorySettings } from '../memory/settings'
 
 const MAX_MEMORY_INPUT_RUNES = 400
-
-/**
- * The gateway derived `enabled` from the admin-configured extraction endpoint
- * (system_setting playground_memory). This service has no access to that
- * setting store, so the same three-part readiness check is read from the
- * environment instead.
- */
-function memoryExtractionReady(): boolean {
-  return (
-    process.env.PLAYGROUND_MEMORY_ENABLED === 'true' &&
-    (process.env.PLAYGROUND_MEMORY_BASE_URL ?? '').trim() !== '' &&
-    (process.env.PLAYGROUND_MEMORY_API_KEY ?? '').trim() !== '' &&
-    (process.env.PLAYGROUND_MEMORY_MODEL ?? '').trim() !== ''
-  )
-}
 
 type MemoryRow = typeof userMemories.$inferSelect
 
@@ -48,18 +41,19 @@ memoriesRoute.get('/', async (c) => {
     .from(userMemories)
     .where(eq(userMemories.userId, c.get('user').id))
     .orderBy(asc(userMemories.id))
-  return ok(c, { items: rows.map(toDTO), enabled: memoryExtractionReady() })
+  return ok(c, {
+    items: rows.map(toDTO),
+    enabled: memoryReady(memorySettings()),
+  })
 })
 
 memoriesRoute.patch('/:id', async (c) => {
-  const id = Number(c.req.param('id'))
-  if (!Number.isInteger(id)) {
+  const id = parsePositiveId(c.req.param('id'))
+  if (id === null) {
     return fail(c, 'invalid id')
   }
-  let body: { content?: unknown; category?: unknown }
-  try {
-    body = await c.req.json()
-  } catch {
+  const body = await readJsonObject(c)
+  if (!body) {
     return fail(c, 'invalid request body')
   }
   const content = truncateRunes(
@@ -69,7 +63,7 @@ memoriesRoute.patch('/:id', async (c) => {
   if (content === '') {
     return fail(c, 'content is required')
   }
-  const updates: Partial<MemoryRow> = { content, updatedAt: Math.floor(Date.now() / 1000) }
+  const updates: Partial<MemoryRow> = { content, updatedAt: nowSeconds() }
   // An absent category keeps the stored classification; only an explicit
   // value is normalized (unknown values fall back to "other").
   if (body.category !== undefined && body.category !== null) {
@@ -91,8 +85,8 @@ memoriesRoute.patch('/:id', async (c) => {
 })
 
 memoriesRoute.delete('/:id', async (c) => {
-  const id = Number(c.req.param('id'))
-  if (!Number.isInteger(id)) {
+  const id = parsePositiveId(c.req.param('id'))
+  if (id === null) {
     return fail(c, 'invalid id')
   }
   const deleted = await db

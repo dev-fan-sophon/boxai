@@ -150,15 +150,6 @@ func GetSSRFProtectedHTTPClient() *http.Client {
 	return ssrfProtectedHTTPClient
 }
 
-// GetSSRFProtectedDirectHTTPClient fetches an untrusted URL without delegating
-// DNS resolution to an HTTP proxy, preserving dial-time SSRF validation.
-func GetSSRFProtectedDirectHTTPClient() *http.Client {
-	if fetchSetting := system_setting.GetFetchSetting(); fetchSetting != nil && !fetchSetting.EnableSSRFProtection {
-		return GetHttpClient()
-	}
-	return ssrfProtectedDirectHTTPClient
-}
-
 // GetStrictUntrustedMediaHTTPClient always uses direct DNS and rejects
 // private/reserved destinations at dial time, independent of fetch settings.
 func GetStrictUntrustedMediaHTTPClient() *http.Client {
@@ -205,12 +196,6 @@ func NormalizeProxyURL(rawProxyURL string) (string, error) {
 		warnLegacyProxyURLOnce(config)
 	}
 	return config.cacheKey, nil
-}
-
-// ValidateProxyURL validates a channel proxy URL without connecting to it.
-func ValidateProxyURL(rawProxyURL string) error {
-	_, err := common.ParseProxyURLStrict(rawProxyURL)
-	return err
 }
 
 func (cache *proxyHTTPClientCache) store(fullKey string, client *http.Client) {
@@ -377,10 +362,6 @@ func newHTTPClientWithPolicyAndTLS(policy HTTPTransportPolicy, tlsConfig *tls.Co
 	return newDirectHTTPClient(policy, tlsConfig)
 }
 
-func newProxyHTTPClient(proxyURL *url.URL) (*http.Client, error) {
-	return newHTTPClientFromPolicy(defaultHTTPTransportPolicy(), proxyURL, nil)
-}
-
 // GetHttpClientWithProxy returns the default client or a cached proxy-enabled client.
 func GetHttpClientWithProxy(rawProxyURL string) (*http.Client, error) {
 	return GetHttpClientWithProxySettings(rawProxyURL, dto.ChannelSettings{})
@@ -461,10 +442,4 @@ func ResetProxyClientCache() {
 	}
 	defaultClient.CloseIdleConnections()
 	proxyClients.store(clientCacheKey("", defaultHTTPTransportPolicy()), defaultClient)
-}
-
-// NewProxyHttpClient is kept for compatibility.
-// Deprecated: use GetHttpClientWithProxy.
-func NewProxyHttpClient(proxyURL string) (*http.Client, error) {
-	return GetHttpClientWithProxy(proxyURL)
 }

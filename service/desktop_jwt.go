@@ -149,24 +149,6 @@ func randomJWTID() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// IssueDesktopSession mints the access/refresh pair handed to the desktop app
-// after the user approves a device authorization request.
-func IssueDesktopSession(user *model.User, relayTokenId int) (accessToken string, refreshToken string, expiresIn int, err error) {
-	desktop := system_setting.GetDesktopSettings()
-	accessTTL := time.Duration(desktop.AccessTokenMinutes) * time.Minute
-	refreshTTL := time.Duration(desktop.RefreshTokenDays) * 24 * time.Hour
-
-	accessToken, err = issueDesktopToken(user, relayTokenId, DesktopTokenTypeAccess, accessTTL)
-	if err != nil {
-		return "", "", 0, err
-	}
-	refreshToken, err = issueDesktopToken(user, relayTokenId, DesktopTokenTypeRefresh, refreshTTL)
-	if err != nil {
-		return "", "", 0, err
-	}
-	return accessToken, refreshToken, int(accessTTL.Seconds()), nil
-}
-
 func ParseDesktopToken(tokenString string, expectedType string) (*DesktopClaims, error) {
 	key, err := loadDesktopSigningKey()
 	if err != nil {

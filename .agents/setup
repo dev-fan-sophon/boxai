@@ -139,11 +139,6 @@ echo 'Installing and building embedded web assets...'
   cd web
   bun install --frozen-lockfile
   (cd default && bun run build)
-  # The production/default frontend is the supported orb build. main.go still
-  # embeds the optional legacy theme, so provide the minimum embed target
-  # without making orb setup depend on its incompatible date-fns dependency.
-  mkdir -p classic/dist
-  printf '<!doctype html><html><body>Classic theme is not built in Amp orbs.</body></html>\n' >classic/dist/index.html
 )
 
 mkdir -p "$HOME/.ssh"

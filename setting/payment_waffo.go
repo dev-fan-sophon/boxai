@@ -6,21 +6,21 @@ import (
 )
 
 var (
-	WaffoEnabled           bool
-	WaffoApiKey            string
-	WaffoPrivateKey        string
-	WaffoPublicCert         string
-	WaffoSandboxPublicCert  string
-	WaffoSandboxApiKey     string
-	WaffoSandboxPrivateKey string
-	WaffoSandbox           bool
-	WaffoMerchantId        string
+	WaffoEnabled               bool
+	WaffoApiKey                string
+	WaffoPrivateKey            string
+	WaffoPublicCert            string
+	WaffoSandboxPublicCert     string
+	WaffoSandboxApiKey         string
+	WaffoSandboxPrivateKey     string
+	WaffoSandbox               bool
+	WaffoMerchantId            string
 	WaffoNotifyUrl             string
 	WaffoReturnUrl             string
 	WaffoSubscriptionReturnUrl string
-	WaffoCurrency          string
-	WaffoUnitPrice         float64 = 1.0
-	WaffoMinTopUp          int     = 1
+	WaffoCurrency              string
+	WaffoUnitPrice             float64 = 1.0
+	WaffoMinTopUp              int     = 1
 )
 
 // GetWaffoPayMethods 从 options 读取 Waffo 支付方式配置
@@ -37,18 +37,6 @@ func GetWaffoPayMethods() []constant.WaffoPayMethod {
 		return copyDefaultWaffoPayMethods()
 	}
 	return methods
-}
-
-// SetWaffoPayMethods 序列化 Waffo 支付方式配置并更新 OptionMap
-func SetWaffoPayMethods(methods []constant.WaffoPayMethod) error {
-	jsonBytes, err := common.Marshal(methods)
-	if err != nil {
-		return err
-	}
-	common.OptionMapRWMutex.Lock()
-	common.OptionMap["WaffoPayMethods"] = string(jsonBytes)
-	common.OptionMapRWMutex.Unlock()
-	return nil
 }
 
 func copyDefaultWaffoPayMethods() []constant.WaffoPayMethod {

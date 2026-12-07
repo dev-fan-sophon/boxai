@@ -8,7 +8,7 @@ import (
 	oaichat "github.com/dev-fan-sophon/boxai/service/relayconvert/internal/oai_chat"
 	oairesponses "github.com/dev-fan-sophon/boxai/service/relayconvert/internal/oai_responses"
 	sharedgemini "github.com/dev-fan-sophon/boxai/service/relayconvert/internal/shared/gemini"
-	"github.com/dev-fan-sophon/boxai/setting/model_setting"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -46,10 +46,6 @@ func OpenAIResponsesRequestToClaudeMessages(c *gin.Context, req *dto.OpenAIRespo
 
 func OpenAIResponsesRequestToGeminiChat(c *gin.Context, req *dto.OpenAIResponsesRequest, info *relaycommon.RelayInfo) (*dto.GeminiChatRequest, error) {
 	return oairesponses.OpenAIResponsesRequestToGeminiChat(c, req, info)
-}
-
-func ShouldChatCompletionsUseResponsesPolicy(policy model_setting.ChatCompletionsToResponsesPolicy, channelID int, channelType int, model string) bool {
-	return oaichat.ShouldChatCompletionsUseResponsesPolicy(policy, channelID, channelType, model)
 }
 
 func ShouldChatCompletionsUseResponsesGlobal(channelID int, channelType int, model string) bool {

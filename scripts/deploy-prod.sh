@@ -47,11 +47,11 @@ source "$ROOT/deploy/production.env"
 : "${BOXAI_SSH_USER:?BOXAI_SSH_USER required}"
 
 if [[ -z "$REF" ]]; then
-  REF="$(git rev-parse --short HEAD)"
+  REF="HEAD"
 fi
-# Prefer full short from git when ref is a commit
-if git rev-parse --verify "$REF" >/dev/null 2>&1; then
-  REF="$(git rev-parse --short=12 "$REF")"
+if ! REF="$(git rev-parse --verify --short=12 "${REF}^{commit}" 2>/dev/null)"; then
+  echo "invalid git ref: ${REF}" >&2
+  exit 2
 fi
 
 # SSH materials: prefer explicit files, else materialize from env (GitHub Actions).
@@ -182,10 +182,10 @@ REMOTE
 # 1) Upload source as release tarball
 echo "==> upload release ${REF}"
 git archive --format=tar --prefix="${REF}/" "${REF}" | "${SSH[@]}" \
-  "rm -rf ${APP_ROOT}/releases/${REF} && mkdir -p ${APP_ROOT}/releases && tar -x -C ${APP_ROOT}/releases"
+  "rm -rf '${APP_ROOT}/releases/${REF}' && mkdir -p '${APP_ROOT}/releases' && tar -x -C '${APP_ROOT}/releases'"
 
 # 2) Upload deploy assets + build scripts into release
-"${SSH[@]}" "mkdir -p ${APP_ROOT}/releases/${REF}/deploy ${APP_ROOT}/releases/${REF}/scripts/server"
+"${SSH[@]}" "mkdir -p '${APP_ROOT}/releases/${REF}/deploy' '${APP_ROOT}/releases/${REF}/scripts/server'"
 scp -i "$KEY_FILE" -P "$PORT" \
   -o BatchMode=yes -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS" \
@@ -196,7 +196,7 @@ scp -i "$KEY_FILE" -P "$PORT" \
   -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS" \
   scripts/server/bootstrap-toolchain.sh scripts/server/build-native.sh scripts/server/start-infra.sh \
   "${BOXAI_SSH_USER}@${BOXAI_SSH_HOST}:${APP_ROOT}/releases/${REF}/scripts/server/"
-"${SSH[@]}" "chmod +x ${APP_ROOT}/releases/${REF}/scripts/server/*.sh"
+"${SSH[@]}" "chmod +x '${APP_ROOT}/releases/${REF}/scripts/server/'*.sh"
 
 # 3) Optional bootstrap: toolchain + infra-only compose + env host rewrite
 if [[ "$BOOTSTRAP" -eq 1 ]]; then
@@ -222,7 +222,7 @@ orig = text
 # Preserve the managed database address during host bootstrap.
 if not re.search(r"^BOXAI_POSTGRES_MODE=['\"]?external['\"]?\s*$", text, re.M):
     text = re.sub(
-        r"(SQL_DSN=postgresql://[^@]+@)[^:/?\s]+",
+        r"(SQL_DSN=postgres(?:ql)?://[^@]+@)[^:/?\s]+",
         r"\g<1>127.0.0.1",
         text,
     )
@@ -279,11 +279,7 @@ if ! grep -q '^TAVILY_API_KEY=.' "${APP_ROOT}/chat.env"; then
   exit 1
 fi
 # Ensure infra compose is present even without --bootstrap
-if [[ ! -f "${APP_ROOT}/docker-compose.infra.yml" ]]; then
-  cp -f "${APP_ROOT}/releases/${REF}/deploy/docker-compose.infra.yml" "${APP_ROOT}/docker-compose.infra.yml"
-else
-  cp -f "${APP_ROOT}/releases/${REF}/deploy/docker-compose.infra.yml" "${APP_ROOT}/docker-compose.infra.yml"
-fi
+cp -f "${APP_ROOT}/releases/${REF}/deploy/docker-compose.infra.yml" "${APP_ROOT}/docker-compose.infra.yml"
 # Keep infra up; never use legacy app compose
 cd "$APP_ROOT"
 rm -f docker-compose.yml
@@ -296,8 +292,9 @@ bash "${APP_ROOT}/releases/${REF}/scripts/server/start-infra.sh"
 cp -f "${APP_ROOT}/releases/${REF}/deploy/boxai.service" "/etc/systemd/system/${SERVICE_NAME}.service"
 systemctl daemon-reload
 systemctl enable "${SERVICE_NAME}.service"
-# Build
-bash "${APP_ROOT}/releases/${REF}/scripts/server/build-native.sh" "${APP_ROOT}/releases/${REF}"
+# Build and stage web + go binary without flipping /opt/boxai/web prematurely
+BOXAI_BUILD_VERSION="$REF" bash "${APP_ROOT}/releases/${REF}/scripts/server/build-native.sh" --stage-web-only "${APP_ROOT}/releases/${REF}"
+PREV_CURRENT="$(readlink -f "${APP_ROOT}/current" 2>/dev/null || true)"
 # Only expose a release to systemd after every build/install step succeeded.
 ln -sfn "${APP_ROOT}/releases/${REF}" "${APP_ROOT}/current"
 # Ensure docker app is not holding the port
@@ -307,9 +304,8 @@ for c in boxai boxai2; do
     docker rm -f "$c" 2>/dev/null || true
   fi
 done
-# Start and verify the new chat service before the gateway exposes the new
-# embedded frontend. The previous gateway process keeps serving the old
-# frontend until this readiness gate passes.
+# Start and verify the new chat service before exposing the new frontend or gateway.
+# The previous gateway process keeps serving the old SPA until this readiness gate passes.
 cp -f "${APP_ROOT}/releases/${REF}/deploy/boxai-chat.service" /etc/systemd/system/boxai-chat.service
 systemctl daemon-reload
 systemctl enable boxai-chat.service
@@ -325,9 +321,21 @@ done
 if [[ "$chat_ready" -ne 1 ]]; then
   echo "CHAT_READY_FAIL" >&2
   journalctl -u boxai-chat -n 50 --no-pager || true
+  if [[ -n "$PREV_CURRENT" && -d "$PREV_CURRENT" ]]; then
+    ln -sfn "$PREV_CURRENT" "${APP_ROOT}/current"
+    systemctl restart boxai-chat.service || true
+  fi
   exit 1
 fi
 echo "CHAT_READY_OK"
+# Atomically promote staged SPA symlink alongside the already-built gateway binary
+if [[ -f "${APP_ROOT}/web-releases/${REF}/index.html" ]]; then
+  tmp_web="${APP_ROOT}/web.next.$$"
+  rm -f "$tmp_web"
+  ln -s "${APP_ROOT}/web-releases/${REF}" "$tmp_web"
+  mv -Tf "$tmp_web" "${APP_ROOT}/web"
+  echo "==> WEB_DIST ${APP_ROOT}/web → ${APP_ROOT}/web-releases/${REF}"
+fi
 # Publish the already-built gateway binary only after its required chat
 # service is healthy. Until this atomic rename, a crash or reboot still starts
 # the previous production gateway and embedded frontend.
@@ -335,26 +343,30 @@ mv -f "${APP_ROOT}/bin/new-api.next" "${APP_ROOT}/bin/new-api"
 systemctl restart "${SERVICE_NAME}.service"
 sleep 2
 systemctl --no-pager --full status "${SERVICE_NAME}.service" | head -25
-# Prune old releases (keep current + one previous)
+# Prune old releases & web-releases (keep current + one previous)
 python3 - <<PY
-import os, shutil
+import shutil
 from pathlib import Path
 app_root = Path("${APP_ROOT}")
-cur = (app_root / "current").resolve().name
-rel = app_root / "releases"
-entries = sorted([p for p in rel.iterdir() if p.is_dir()], key=lambda p: p.stat().st_mtime, reverse=True)
-keep = set()
-if cur:
-    keep.add(cur)
-for p in entries:
-    if len(keep) >= 2:
-        break
-    keep.add(p.name)
-for p in entries:
-    if p.name not in keep:
-        print(f"removing old release {p.name}")
-        shutil.rmtree(p, ignore_errors=True)
-print("KEEP_RELEASES", sorted(keep))
+for dir_name, link_name in (("releases", "current"), ("web-releases", "web")):
+    rel = app_root / dir_name
+    if not rel.is_dir():
+        continue
+    link = app_root / link_name
+    cur = link.resolve().name if link.exists() else ""
+    entries = sorted([p for p in rel.iterdir() if p.is_dir()], key=lambda p: p.stat().st_mtime, reverse=True)
+    keep = set()
+    if cur:
+        keep.add(cur)
+    for p in entries:
+        if len(keep) >= 2:
+            break
+        keep.add(p.name)
+    for p in entries:
+        if p.name not in keep:
+            print(f"removing old {dir_name}/{p.name}")
+            shutil.rmtree(p, ignore_errors=True)
+    print(f"KEEP_{dir_name.upper().replace('-', '_')}", sorted(keep))
 PY
 # Drop obsolete app images (keep postgres/redis)
 while read -r img; do
@@ -377,9 +389,9 @@ REMOTE
 
 echo "==> public health"
 if [[ -n "${BOXAI_BASE_URL:-}" ]]; then
-  curl -fsS "${BOXAI_BASE_URL}/api/status" | head -c 200
+  curl -fsS "${BOXAI_BASE_URL%/}/api/status" | head -c 200
   echo
-  curl -fsS "${BOXAI_BASE_URL}/chat-api/readyz" | head -c 200
+  curl -fsS "${BOXAI_BASE_URL%/}/chat-api/readyz" | head -c 200
   echo
 fi
 echo "DEPLOY_OK ${REF}"

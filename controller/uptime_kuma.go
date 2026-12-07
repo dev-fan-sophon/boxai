@@ -2,7 +2,7 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
+
 	"errors"
 	"net/http"
 	"strconv"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/setting/console_setting"
 
+	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/sync/errgroup"
 )
@@ -51,7 +52,7 @@ func getAndDecode(ctx context.Context, client *http.Client, url string, dest int
 		return errors.New("non-200 status")
 	}
 
-	return json.NewDecoder(resp.Body).Decode(dest)
+	return common.DecodeJson(resp.Body, dest)
 }
 
 func fetchGroupData(ctx context.Context, client *http.Client, groupConfig map[string]interface{}) UptimeGroupResult {

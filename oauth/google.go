@@ -2,13 +2,14 @@ package oauth
 
 import (
 	"context"
-	"encoding/json"
+
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/i18n"
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/model"
@@ -94,7 +95,7 @@ func (p *GoogleProvider) ExchangeToken(ctx context.Context, code string, c *gin.
 	logger.LogDebug(ctx, "[OAuth-Google] ExchangeToken response status: %d", res.StatusCode)
 
 	var googleResponse googleOAuthResponse
-	err = json.NewDecoder(res.Body).Decode(&googleResponse)
+	err = common.DecodeJson(res.Body, &googleResponse)
 	if err != nil {
 		logger.LogError(ctx, fmt.Sprintf("[OAuth-Google] ExchangeToken decode error: %s", err.Error()))
 		return nil, err
@@ -150,7 +151,7 @@ func (p *GoogleProvider) GetUserInfo(ctx context.Context, token *OAuthToken) (*O
 	}
 
 	var googleUser googleUser
-	err = json.NewDecoder(res.Body).Decode(&googleUser)
+	err = common.DecodeJson(res.Body, &googleUser)
 	if err != nil {
 		logger.LogError(ctx, fmt.Sprintf("[OAuth-Google] GetUserInfo decode error: %s", err.Error()))
 		return nil, err

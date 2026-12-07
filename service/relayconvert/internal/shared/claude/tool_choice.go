@@ -1,6 +1,9 @@
 package claude
 
-import "github.com/dev-fan-sophon/boxai/dto"
+import (
+	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/dev-fan-sophon/boxai/dto"
+)
 
 func MapOpenAIToolChoice(toolChoice any, parallelToolCalls *bool) *dto.ClaudeToolChoice {
 	var claudeToolChoice *dto.ClaudeToolChoice
@@ -38,7 +41,7 @@ func MapOpenAIToolChoice(toolChoice any, parallelToolCalls *bool) *dto.ClaudeToo
 			}
 		}
 		if claudeToolChoice.Type != "none" {
-			claudeToolChoice.DisableParallelToolUse = !*parallelToolCalls
+			claudeToolChoice.DisableParallelToolUse = common.GetPointer(!*parallelToolCalls)
 		}
 	}
 

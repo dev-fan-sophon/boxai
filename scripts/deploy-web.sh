@@ -101,11 +101,12 @@ fi
 SSH=(ssh -i "$KEY_FILE" -p "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS" \
   -- "${BOXAI_SSH_USER}@${BOXAI_SSH_HOST}")
-SCP=(scp -i "$KEY_FILE" -P "$PORT" -o BatchMode=yes -o IdentitiesOnly=yes \
-  -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS")
 
-VERSION="$(tr -d '[:space:]' < VERSION 2>/dev/null || echo dev)"
 GIT_SHA="$(git rev-parse --short=12 HEAD 2>/dev/null || echo nogit)"
+VERSION="$GIT_SHA"
+if [[ "$VERSION" == "nogit" ]]; then
+  VERSION="$(tr -d '[:space:]' < VERSION 2>/dev/null || echo dev)"
+fi
 RELEASE_ID="$(date -u +%Y%m%dT%H%M%SZ)-${GIT_SHA}"
 
 echo "==> deploy-web release=${RELEASE_ID} version=${VERSION} host=${BOXAI_SSH_HOST}"

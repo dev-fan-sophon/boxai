@@ -127,8 +127,8 @@ func GetAndValidAudioRequest(c *gin.Context, relayMode int) (*dto.AudioRequest, 
 }
 
 func GetAndValidateRerankRequest(c *gin.Context) (*dto.RerankRequest, error) {
-	var rerankRequest *dto.RerankRequest
-	err := common.UnmarshalBodyReusable(c, &rerankRequest)
+	rerankRequest := &dto.RerankRequest{}
+	err := common.UnmarshalBodyReusable(c, rerankRequest)
 	if err != nil {
 		logger.LogError(c, fmt.Sprintf("getAndValidateTextRequest failed: %s", err.Error()))
 		return nil, types.NewError(err, types.ErrorCodeInvalidRequest, types.ErrOptionWithSkipRetry())
@@ -144,8 +144,8 @@ func GetAndValidateRerankRequest(c *gin.Context) (*dto.RerankRequest, error) {
 }
 
 func GetAndValidateEmbeddingRequest(c *gin.Context, relayMode int) (*dto.EmbeddingRequest, error) {
-	var embeddingRequest *dto.EmbeddingRequest
-	err := common.UnmarshalBodyReusable(c, &embeddingRequest)
+	embeddingRequest := &dto.EmbeddingRequest{}
+	err := common.UnmarshalBodyReusable(c, embeddingRequest)
 	if err != nil {
 		logger.LogError(c, fmt.Sprintf("getAndValidateTextRequest failed: %s", err.Error()))
 		return nil, types.NewError(err, types.ErrorCodeInvalidRequest, types.ErrOptionWithSkipRetry())
@@ -398,6 +398,9 @@ func GetAndValidateClaudeRequest(c *gin.Context) (textRequest *dto.ClaudeRequest
 	if exceedsMaxTokensLimit(textRequest.MaxTokens, textRequest.MaxTokensToSample) {
 		return nil, errors.New("max_tokens is invalid")
 	}
+	if textRequest.Thinking != nil && invalidThinkingBudget(textRequest.Thinking.BudgetTokens) {
+		return nil, errors.New("budget_tokens is invalid")
+	}
 
 	//if textRequest.Stream {
 	//	relayInfo.IsStream = true
@@ -498,6 +501,9 @@ func GetAndValidateGeminiRequest(c *gin.Context) (*dto.GeminiChatRequest, error)
 func validateGeminiChatRequestContent(request *dto.GeminiChatRequest, path string) error {
 	if exceedsMaxTokensLimit(request.GenerationConfig.MaxOutputTokens) {
 		return errors.New("maxOutputTokens is invalid")
+	}
+	if tc := request.GenerationConfig.ThinkingConfig; tc != nil && tc.ThinkingBudget != nil && (*tc.ThinkingBudget < -1 || *tc.ThinkingBudget > maxTokensLimit) {
+		return errors.New("thinkingBudget is invalid")
 	}
 	for i := range request.Requests {
 		if err := validateGeminiChatRequestContent(&request.Requests[i], fmt.Sprintf("%srequests[%d].", path, i)); err != nil {

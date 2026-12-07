@@ -143,10 +143,3 @@ func OptionalSecureVerification() gin.HandlerFunc {
 		c.Next()
 	}
 }
-
-// ClearSecureVerification 清除安全验证状态
-// 用于用户登出或需要强制重新验证的场景
-func ClearSecureVerification(c *gin.Context) {
-	session := sessions.Default(c)
-	clearSecureVerificationSession(session)
-}

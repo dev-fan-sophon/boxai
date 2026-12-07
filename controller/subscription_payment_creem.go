@@ -14,7 +14,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting"
 	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
 	"github.com/gin-gonic/gin"
-	"github.com/thanhpk/randstr"
 )
 
 type SubscriptionCreemPayRequest struct {
@@ -83,7 +82,7 @@ func SubscriptionRequestCreemPay(c *gin.Context) {
 		}
 	}
 
-	reference := "sub-creem-ref-" + randstr.String(6)
+	reference := "sub-creem-ref-" + common.GetRandomString(6)
 	referenceId := "sub_ref_" + common.Sha1([]byte(reference+time.Now().String()+user.Username))
 
 	// create pending order first

@@ -27,20 +27,24 @@
 *.jpg binary
 *.jpeg binary
 *.gif binary
+*.webp binary
+*.mp4 binary
+*.webm binary
 *.ico binary
+*.icns binary
+*.car binary
 *.woff binary
 *.woff2 binary
 
 # ============================================
 # GitHub Linguist - Language Detection
 # ============================================
-electron/** linguist-vendored
 web/** linguist-vendored
 
-# connect/ is a vendored fork of CC Switch (MIT); it should not dominate the
-# repository's language statistics.
+# connect/ is a fork of Magpie (MIT); desktop/ is a fork of pi-desktop; keep
+# vendored/large third-party bases from skewing repository language statistics.
 connect/** linguist-vendored
+desktop/** linguist-vendored
 
-# Un-vendor core frontend source to keep JavaScript visible in language stats
-web/src/components/** linguist-vendored=false
-web/src/pages/** linguist-vendored=false
+# Un-vendor core frontend source to keep TypeScript/React visible in language stats
+web/default/src/** linguist-vendored=false

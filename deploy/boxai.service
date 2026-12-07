@@ -12,7 +12,7 @@ Type=simple
 User=root
 Group=root
 WorkingDirectory=/opt/boxai/data
-EnvironmentFile=-/opt/boxai/.env
+EnvironmentFile=/opt/boxai/.env
 # Host-local data plane (published by docker-compose.infra.yml)
 Environment=GIN_MODE=release
 Environment=TZ=Asia/Shanghai

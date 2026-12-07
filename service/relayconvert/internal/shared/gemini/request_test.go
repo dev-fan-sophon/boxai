@@ -38,7 +38,8 @@ func TestApplyThinkingConfigMapsEffortSuffixPerModel(t *testing.T) {
 
 			require.NotNil(t, request.GenerationConfig.ThinkingConfig)
 			assert.Equal(t, tt.wantLevel, request.GenerationConfig.ThinkingConfig.ThinkingLevel)
-			assert.True(t, request.GenerationConfig.ThinkingConfig.IncludeThoughts)
+			require.NotNil(t, request.GenerationConfig.ThinkingConfig.IncludeThoughts)
+			assert.True(t, *request.GenerationConfig.ThinkingConfig.IncludeThoughts)
 			assert.Equal(t, tt.wantLevel, info.ReasoningEffort)
 		})
 	}

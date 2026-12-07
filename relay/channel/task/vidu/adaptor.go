@@ -19,8 +19,6 @@ import (
 	taskcommon "github.com/dev-fan-sophon/boxai/relay/channel/task/taskcommon"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	"github.com/dev-fan-sophon/boxai/service"
-
-	"github.com/pkg/errors"
 )
 
 // ============================
@@ -172,7 +170,7 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	var vResp responsePayload
 	err = common.Unmarshal(responseBody, &vResp)
 	if err != nil {
-		taskErr = service.TaskErrorWrapper(errors.Wrap(err, fmt.Sprintf("%s", responseBody)), "unmarshal_response_failed", http.StatusInternalServerError)
+		taskErr = service.TaskErrorWrapper(fmt.Errorf("%s: %w", responseBody, err), "unmarshal_response_failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -240,7 +238,7 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq, in
 		Bgm:               false,
 	}
 	if err := taskcommon.UnmarshalMetadata(req.Metadata, &r); err != nil {
-		return nil, errors.Wrap(err, "unmarshal metadata failed")
+		return nil, fmt.Errorf("unmarshal metadata failed: %w", err)
 	}
 	return &r, nil
 }
@@ -251,7 +249,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 	var taskResp taskResultResponse
 	err := common.Unmarshal(respBody, &taskResp)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to unmarshal response body")
+		return nil, fmt.Errorf("failed to unmarshal response body: %w", err)
 	}
 
 	state := taskResp.State
@@ -280,7 +278,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, error) {
 	var viduResp taskResultResponse
 	if err := common.Unmarshal(originTask.Data, &viduResp); err != nil {
-		return nil, errors.Wrap(err, "unmarshal vidu task data failed")
+		return nil, fmt.Errorf("unmarshal vidu task data failed: %w", err)
 	}
 
 	openAIVideo := dto.NewOpenAIVideo()

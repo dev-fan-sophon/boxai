@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 from urllib.parse import urlparse
+from xml.sax.saxutils import escape as xml_escape
 
 
 def _sign_key(key: bytes, msg: str) -> bytes:
@@ -95,11 +96,12 @@ def build_cors_xml(origins: list[str]) -> bytes:
         "  <CORSRule>",
     ]
     for origin in origins:
-        lines.append(f"    <AllowedOrigin>{origin}</AllowedOrigin>")
+        lines.append(f"    <AllowedOrigin>{xml_escape(origin)}</AllowedOrigin>")
     lines.extend(
         [
             "    <AllowedMethod>GET</AllowedMethod>",
             "    <AllowedMethod>HEAD</AllowedMethod>",
+            "    <AllowedMethod>PUT</AllowedMethod>",
             "    <AllowedHeader>*</AllowedHeader>",
             "    <ExposeHeader>ETag</ExposeHeader>",
             "    <ExposeHeader>Content-Type</ExposeHeader>",
@@ -180,15 +182,21 @@ def main() -> int:
         payload=b"",
     )
     req = urllib.request.Request(url, method="GET", headers=get_headers)
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = resp.read().decode("utf-8", "replace")
-        print(f"get_cors_status={resp.status}")
-        got = parse_cors_origins(data)
-        print(f"origins={got}")
-        missing = [o for o in origins if o not in got]
-        if missing:
-            print(f"missing_origins={missing}")
-            return 1
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = resp.read().decode("utf-8", "replace")
+            print(f"get_cors_status={resp.status}")
+            got = parse_cors_origins(data)
+            print(f"origins={got}")
+            missing = [o for o in origins if o not in got]
+            if missing:
+                print(f"missing_origins={missing}")
+                return 1
+    except urllib.error.HTTPError as exc:
+        err = exc.read().decode("utf-8", "replace")[:800]
+        print(f"get_cors_status={exc.code}")
+        print(f"get_cors_error={err}")
+        return 1
     print(f"bucket={bucket}")
     print("cors_applied=true")
     return 0

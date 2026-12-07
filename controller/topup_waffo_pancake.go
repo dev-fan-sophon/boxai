@@ -15,7 +15,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
-	"github.com/thanhpk/randstr"
 )
 
 type WaffoPancakePayRequest struct {
@@ -316,7 +315,7 @@ func RequestWaffoPancakePay(c *gin.Context) {
 		return
 	}
 
-	tradeNo := fmt.Sprintf("WAFFO_PANCAKE-%d-%d-%s", id, time.Now().UnixMilli(), randstr.String(6))
+	tradeNo := fmt.Sprintf("WAFFO_PANCAKE-%d-%d-%s", id, time.Now().UnixMilli(), common.GetRandomString(6))
 	topUp := &model.TopUp{
 		UserId:          id,
 		TradeNo:         tradeNo,

@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rsa"
 	"crypto/x509"
-	"encoding/json"
+
 	"encoding/pem"
 	"net/http"
 	"net/url"
@@ -231,7 +231,7 @@ func exchangeJwtForAccessTokenWithProxy(ctx context.Context, signedJWT string, p
 	defer resp.Body.Close()
 
 	var result map[string]interface{}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := common.DecodeJson(resp.Body, &result); err != nil {
 		return "", err
 	}
 

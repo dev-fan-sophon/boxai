@@ -67,14 +67,12 @@ export function generateImageTool(context: ToolContext) {
             )
           )
         } else if (item.b64_json) {
-          const bytes = Uint8Array.from(atob(item.b64_json), (ch) =>
-            ch.charCodeAt(0)
-          )
+          const bytes = Buffer.from(item.b64_json, 'base64')
           assets.push(
             await uploadAsset(
               context.userId,
               new Blob([bytes], { type: 'image/png' }),
-              `generated-${Date.now()}.png`,
+              `generated-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.png`,
               signal
             )
           )

@@ -17,81 +17,10 @@ func setupPlaygroundSessionTestDB(t *testing.T) {
 	t.Helper()
 	db := setupVideoProxyTestDB(t)
 	require.NoError(t, db.AutoMigrate(
-		&model.PlaygroundConversation{},
-		&model.PlaygroundMessage{},
 		&model.PlaygroundProject{},
 		&model.PlaygroundRun{},
 		&model.PlaygroundAsset{},
 	))
-}
-
-func TestCreateConversationAcceptsDuoKindAndMeta(t *testing.T) {
-	setupPlaygroundSessionTestDB(t)
-	gin.SetMode(gin.TestMode)
-
-	recorder := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(recorder)
-	ctx.Request = httptest.NewRequest(
-		http.MethodPost,
-		"/api/playground/conversations",
-		strings.NewReader(`{"title":"Duo thread","model":"gpt-4o","group":"default","kind":"duo","meta_json":{"answerModels":["a","b"],"summaryModel":"c"}}`),
-	)
-	ctx.Request.Header.Set("Content-Type", "application/json")
-	ctx.Set("id", 7)
-
-	CreatePlaygroundConversation(ctx)
-
-	require.Contains(t, recorder.Body.String(), `"success":true`)
-	var payload struct {
-		Data model.PlaygroundConversation `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &payload))
-	assert.Equal(t, "duo", payload.Data.Kind)
-	assert.Contains(t, payload.Data.MetaJson, "answerModels")
-	assert.Equal(t, 7, payload.Data.UserId)
-}
-
-func TestPutConversationMessagesStoresPerTurnMetadata(t *testing.T) {
-	setupPlaygroundSessionTestDB(t)
-	gin.SetMode(gin.TestMode)
-
-	conv := &model.PlaygroundConversation{
-		UserId: 3,
-		Title:  "New chat",
-		Model:  "gpt-4o",
-		Group:  "default",
-		Kind:   "chat",
-	}
-	require.NoError(t, model.CreatePlaygroundConversation(conv))
-
-	body := `{"messages":[{"role":"user","content":"hi","model":"gpt-4o","client_key":"u1"},{"role":"assistant","content":"hello","model":"claude-x","client_key":"a1","tool_json":{"modelChangeFrom":"gpt-4o","modelChangeTo":"claude-x"}}]}`
-	recorder := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(recorder)
-	ctx.Request = httptest.NewRequest(
-		http.MethodPut,
-		"/api/playground/conversations/1/messages",
-		strings.NewReader(body),
-	)
-	ctx.Request.Header.Set("Content-Type", "application/json")
-	ctx.Params = gin.Params{{Key: "id", Value: "1"}}
-	ctx.Set("id", 3)
-
-	PutPlaygroundConversationMessages(ctx)
-	require.Contains(t, recorder.Body.String(), `"success":true`)
-
-	msgs, err := model.ListPlaygroundMessages(conv.Id, 3)
-	require.NoError(t, err)
-	require.Len(t, msgs, 2)
-	assert.Equal(t, "gpt-4o", msgs[0].Model)
-	assert.Equal(t, "u1", msgs[0].ClientKey)
-	assert.Equal(t, "claude-x", msgs[1].Model)
-	assert.Equal(t, "a1", msgs[1].ClientKey)
-	assert.Contains(t, msgs[1].ToolJson, "modelChangeTo")
-
-	// Auto-title from first user message.
-	updated, err := model.GetPlaygroundConversation(conv.Id, 3)
-	require.NoError(t, err)
-	assert.Equal(t, "hi", updated.Title)
 }
 
 func TestCreateProjectAndLinkRun(t *testing.T) {

@@ -59,6 +59,7 @@ POST /v1/build
   "sleep_after_sec":   120,
   "timeout_ms":        120000,
   "max_artifact_bytes": 20971520,
+  "artifact_prefix":   "uploads/user-1/build-123",
   "inputs":            [{ "path": "data.xlsx",         "r2_key": "…" }],
   "previous":          [{ "path": "build.py",          "r2_key": "…" }]
 }

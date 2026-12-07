@@ -38,10 +38,6 @@ func seedanceOutputFromSize(size string) (resolution string, ratio string) {
 	return relaycommon.SeedanceOutputFromSize(size)
 }
 
-func seedanceResolutionRatio(resolution string) float64 {
-	return relaycommon.SeedanceResolutionRatio(resolution)
-}
-
 func bodyString(body map[string]interface{}, key string) string {
 	value, ok := body[key].(string)
 	if !ok {

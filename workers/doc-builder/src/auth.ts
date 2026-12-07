@@ -24,8 +24,9 @@ export async function verifySignature(request: Request, env: Env, rawBody: strin
   const provided = request.headers.get(SIGNATURE_HEADER) ?? "";
   if (!timestamp || !provided) throw new HttpError(401, "missing signature");
 
+  if (!/^\d+$/.test(timestamp)) throw new HttpError(401, "invalid signature timestamp");
   const issued = Number(timestamp);
-  if (!Number.isInteger(issued) || issued <= 0) throw new HttpError(401, "invalid signature timestamp");
+  if (!Number.isSafeInteger(issued) || issued <= 0) throw new HttpError(401, "invalid signature timestamp");
   if (Math.abs(Math.floor(Date.now() / 1000) - issued) > SIGNATURE_WINDOW_SECONDS) {
     throw new HttpError(401, "signature expired");
   }

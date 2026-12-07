@@ -1,11 +1,12 @@
-# Production data plane only — Postgres + Redis.
+# Production data plane only — Redis (plus optional local Postgres via profile).
 # The BoxAI application runs natively via systemd (not Docker).
 #
-# Usage on server:
-#   cd /opt/boxai && docker compose -f docker-compose.infra.yml up -d
+# Usage on server (via start-infra.sh):
+#   cd /opt/boxai && docker compose -f docker-compose.infra.yml --env-file .env up -d redis
 
 services:
   postgres:
+    profiles: ["local-postgres"]
     image: postgres:18-alpine
     container_name: boxai-postgres
     restart: always

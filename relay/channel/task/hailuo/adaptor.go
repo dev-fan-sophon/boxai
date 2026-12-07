@@ -14,7 +14,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/dto"
@@ -76,7 +75,7 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 		body, err = a.convertToRequestPayload(&req, info)
 	}
 	if err != nil {
-		return nil, errors.Wrap(err, "convert request payload failed")
+		return nil, fmt.Errorf("convert request payload failed: %w", err)
 	}
 
 	data, err := common.Marshal(body)
@@ -123,7 +122,7 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 
 	var hResp VideoResponse
 	if err := common.Unmarshal(responseBody, &hResp); err != nil {
-		taskErr = service.TaskErrorWrapper(errors.Wrapf(err, "body: %s", responseBody), "unmarshal_response_body_failed", http.StatusInternalServerError)
+		taskErr = service.TaskErrorWrapper(fmt.Errorf("body: %s: %w", responseBody, err), "unmarshal_response_body_failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -203,7 +202,7 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq, in
 		Resolution: resolution,
 	}
 	if err := req.UnmarshalMetadata(&videoRequest); err != nil {
-		return nil, errors.Wrap(err, "unmarshal metadata to video request failed")
+		return nil, fmt.Errorf("unmarshal metadata to video request failed: %w", err)
 	}
 
 	return videoRequest, nil
@@ -227,14 +226,14 @@ func (a *TaskAdaptor) parseResolutionFromSize(size string, modelConfig ModelConf
 func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, error) {
 	var v2 h3Response
 	if err := common.Unmarshal(respBody, &v2); err != nil {
-		return nil, errors.Wrap(err, "unmarshal task result failed")
+		return nil, fmt.Errorf("unmarshal task result failed: %w", err)
 	}
 	if a.h3 || v2.Task != nil || v2.Error != nil {
 		return parseH3Task(v2)
 	}
 	resTask := QueryTaskResponse{}
 	if err := common.Unmarshal(respBody, &resTask); err != nil {
-		return nil, errors.Wrap(err, "unmarshal task result failed")
+		return nil, fmt.Errorf("unmarshal task result failed: %w", err)
 	}
 
 	taskResult := relaycommon.TaskInfo{}
@@ -276,7 +275,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, error) {
 	var v2 h3Response
 	if err := common.Unmarshal(originTask.Data, &v2); err != nil {
-		return nil, errors.Wrap(err, "unmarshal hailuo task data failed")
+		return nil, fmt.Errorf("unmarshal hailuo task data failed: %w", err)
 	}
 	if isH3Model(originTask.Properties.UpstreamModelName) || isH3Model(originTask.Properties.OriginModelName) || v2.Task != nil || originTask.Action == h3GenerateAction {
 		// Before the first poll Data still contains the create response.
@@ -306,7 +305,7 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, erro
 
 	var hailuoResp QueryTaskResponse
 	if err := common.Unmarshal(originTask.Data, &hailuoResp); err != nil {
-		return nil, errors.Wrap(err, "unmarshal hailuo task data failed")
+		return nil, fmt.Errorf("unmarshal hailuo task data failed: %w", err)
 	}
 
 	openAIVideo := originTask.ToOpenAIVideo()
@@ -319,7 +318,7 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, erro
 
 	jsonData, err := common.Marshal(openAIVideo)
 	if err != nil {
-		return nil, errors.Wrap(err, "marshal openai video failed")
+		return nil, fmt.Errorf("marshal openai video failed: %w", err)
 	}
 
 	return jsonData, nil
@@ -364,15 +363,6 @@ func (a *TaskAdaptor) buildVideoURL(_, fileID string) string {
 }
 
 func contains(slice []string, item string) bool {
-	for _, s := range slice {
-		if s == item {
-			return true
-		}
-	}
-	return false
-}
-
-func containsInt(slice []int, item int) bool {
 	for _, s := range slice {
 		if s == item {
 			return true

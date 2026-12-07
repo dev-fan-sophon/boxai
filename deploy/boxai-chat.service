@@ -15,7 +15,7 @@ WorkingDirectory=/opt/boxai/current/chat-service
 EnvironmentFile=/opt/boxai/chat.env
 Environment=NODE_ENV=production
 Environment=TZ=Asia/Shanghai
-ExecStart=/root/.bun/bin/bun run src/index.ts
+ExecStart=/usr/local/bin/bun run src/index.ts
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=1048576

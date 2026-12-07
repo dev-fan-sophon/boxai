@@ -7,6 +7,7 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/service"
+	"github.com/dev-fan-sophon/boxai/setting/system_setting"
 	"github.com/gin-gonic/gin"
 )
 
@@ -17,6 +18,21 @@ func desktopNoStore(c *gin.Context) {
 func desktopOAuthError(c *gin.Context, status int, code, description string) {
 	desktopNoStore(c)
 	c.JSON(status, gin.H{"error": code, "error_description": description})
+}
+func desktopBaseURL() string {
+	return strings.TrimSuffix(strings.TrimSpace(system_setting.ServerAddress), "/")
+}
+
+// GetDesktopJWKS publishes the desktop token signing key so the connector
+// broker can verify sessions at the edge.
+func GetDesktopJWKS(c *gin.Context) {
+	keys, err := service.DesktopJWKS()
+	if err != nil {
+		common.SysError("failed to build desktop JWKS: " + err.Error())
+		c.JSON(http.StatusInternalServerError, gin.H{"keys": []any{}})
+		return
+	}
+	c.JSON(http.StatusOK, keys)
 }
 
 func CreateDesktopAuthorization(c *gin.Context) {

@@ -221,7 +221,10 @@ async function fileModelContent(
     }
     return content
   }
-  let parse = await getAssetParse(userId, asset.id, signal).catch(() => null)
+  let parse = await getAssetParse(userId, asset.id, signal).catch((error) => {
+    if (signal?.aborted) throw error
+    return null
+  })
   if (!parse || parse.status !== 'done') {
     parse = await ensureAssetParse(userId, asset.id, group, signal)
   }
@@ -282,45 +285,41 @@ async function runDocumentOCR(
     throw new AttachmentError('invalid document OCR contract')
   }
 
+  // Transport/quota/provider failures are retryable. Keep the owner-scoped
+  // OCR token live instead of poisoning the shared content-hash cache.
   const chunks: string[] = []
-  try {
-    for (
-      let start = 0;
-      start < ocr.page_count;
-      start += OCR_PAGES_PER_REQUEST
-    ) {
-      const pageNumbers = Array.from(
-        { length: Math.min(OCR_PAGES_PER_REQUEST, ocr.page_count - start) },
-        (_, index) => start + index + 1
+  for (
+    let start = 0;
+    start < ocr.page_count;
+    start += OCR_PAGES_PER_REQUEST
+  ) {
+    const pageNumbers = Array.from(
+      { length: Math.min(OCR_PAGES_PER_REQUEST, ocr.page_count - start) },
+      (_, index) => start + index + 1
+    )
+    const pageImages = await Promise.all(
+      pageNumbers.map((page) =>
+        getAssetParsePageBytes(userId, assetId, page, signal)
       )
-      const pageImages = await Promise.all(
-        pageNumbers.map((page) =>
-          getAssetParsePageBytes(userId, assetId, page, signal)
-        )
-      )
-      const result = await generateText({
-        model: userModel(userId, ocr.model, group),
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: ocr.prompt },
-              ...pageImages.map((data) => ({
-                type: 'file' as const,
-                data,
-                mediaType: 'image/jpeg',
-              })),
-            ],
-          },
-        ],
-        abortSignal: signal,
-      })
-      if (result.text.trim()) chunks.push(result.text.trim())
-    }
-  } catch (error) {
-    // Transport/quota/provider failures are retryable. Keep the owner-scoped
-    // OCR token live instead of poisoning the shared content-hash cache.
-    throw error
+    )
+    const result = await generateText({
+      model: userModel(userId, ocr.model, group),
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: ocr.prompt },
+            ...pageImages.map((data) => ({
+              type: 'file' as const,
+              data,
+              mediaType: 'image/jpeg',
+            })),
+          ],
+        },
+      ],
+      abortSignal: signal,
+    })
+    if (result.text.trim()) chunks.push(result.text.trim())
   }
 
   return importAssetParse(
@@ -428,12 +427,22 @@ export async function canonicalizeUserMessage(
   group: string,
   signal?: AbortSignal
 ): Promise<CanonicalUserMessage> {
-  if (message.role !== 'user' || !message.id || message.id.length > 64) {
+  if (
+    !message ||
+    typeof message !== 'object' ||
+    message.role !== 'user' ||
+    typeof message.id !== 'string' ||
+    !message.id ||
+    message.id.length > 64 ||
+    !Array.isArray(message.parts)
+  ) {
     throw new Error('invalid user message')
   }
-  const incoming = (message.parts ?? []).filter(
+  const incoming = message.parts.filter(
     (part): part is PersistedPart =>
-      part.type === 'text' || part.type === 'file'
+      Boolean(part) &&
+      typeof part === 'object' &&
+      (part.type === 'text' || part.type === 'file')
   )
   // Resolve the submitted turn once, retaining enough accounting metadata for
   // context assembly to reuse it without bypassing the conversation-wide

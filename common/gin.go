@@ -2,6 +2,7 @@ package common
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"github.com/dev-fan-sophon/boxai/constant"
-	"github.com/pkg/errors"
 
 	"github.com/gin-gonic/gin"
 )
@@ -71,7 +71,7 @@ func GetRequestBody(c *gin.Context) (io.Seeker, error) {
 
 	if err != nil {
 		if IsRequestBodyTooLargeError(err) {
-			return nil, errors.Wrap(ErrRequestBodyTooLarge, fmt.Sprintf("request body exceeds %d MB", maxMB))
+			return nil, fmt.Errorf("request body exceeds %d MB: %w", maxMB, ErrRequestBodyTooLarge)
 		}
 		return nil, err
 	}
@@ -172,10 +172,6 @@ func GetContextKeyInt(c *gin.Context, key constant.ContextKey) int {
 
 func GetContextKeyBool(c *gin.Context, key constant.ContextKey) bool {
 	return c.GetBool(string(key))
-}
-
-func GetContextKeyStringSlice(c *gin.Context, key constant.ContextKey) []string {
-	return c.GetStringSlice(string(key))
 }
 
 func GetContextKeyStringMap(c *gin.Context, key constant.ContextKey) map[string]any {

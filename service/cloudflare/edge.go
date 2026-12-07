@@ -3,12 +3,12 @@ package cloudflare
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/dev-fan-sophon/boxai/common"
 	"net/http"
 	"sort"
 	"strings"
-
-	"github.com/pkg/errors"
 )
 
 // managedRuleTag prefixes every rule this console writes. Rules created by hand
@@ -204,7 +204,7 @@ func (c *Client) GetZoneSettings(ctx context.Context) (map[string]any, error) {
 			continue
 		}
 		var value any
-		if err := json.Unmarshal(setting.Value, &value); err != nil {
+		if err := common.Unmarshal(setting.Value, &value); err != nil {
 			continue
 		}
 		result[setting.ID] = value

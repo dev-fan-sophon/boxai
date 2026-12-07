@@ -29,10 +29,6 @@ func StreamResponseOpenAI2Claude(openAIResponse *dto.ChatCompletionsStreamRespon
 	return oaichat.StreamResponseOpenAI2Claude(openAIResponse, info)
 }
 
-func StopReasonClaudeToOpenAI(reason string) string {
-	return claudemessages.StopReasonClaudeToOpenAI(reason)
-}
-
 func StreamResponseClaude2OpenAI(claudeResponse *dto.ClaudeResponse) *dto.ChatCompletionsStreamResponse {
 	return claudemessages.StreamResponseClaude2OpenAI(claudeResponse)
 }
@@ -95,10 +91,6 @@ func ChatCompletionsResponseToResponsesResponseWithCustomTools(resp *dto.OpenAIT
 	return oaichat.ChatCompletionsResponseToResponsesResponseWithCustomTools(resp, id, info)
 }
 
-func ResponsesStatusFromChatFinishReason(finishReason string) (string, *dto.IncompleteDetails) {
-	return oaichat.ResponsesStatusFromChatFinishReason(finishReason)
-}
-
 func UsageFromChatUsage(src *dto.Usage) *dto.Usage {
 	return oaichat.UsageFromChatUsage(src)
 }
@@ -129,10 +121,6 @@ func UsageFromResponsesUsage(src *dto.Usage) *dto.Usage {
 
 func ExtractOutputTextFromResponses(resp *dto.OpenAIResponsesResponse) string {
 	return oairesponses.ExtractOutputTextFromResponses(resp)
-}
-
-func ExtractReasoningTextFromResponses(resp *dto.OpenAIResponsesResponse) string {
-	return oairesponses.ExtractReasoningTextFromResponses(resp)
 }
 
 func NewResponsesToChatStreamState(model string, includeUsage bool) *ResponsesToChatStreamState {

@@ -168,7 +168,7 @@ func applyGeminiModelModifiers(req *dto.GeminiChatRequest, model string, off boo
 	case strings.HasPrefix(bare, "gemini-2.5-"):
 		// Gemini 2.5 takes a per-model token budget; 2.5 Pro cannot disable
 		// thinking, so off becomes its minimum budget.
-		config := &dto.GeminiThinkingConfig{IncludeThoughts: !off}
+		config := &dto.GeminiThinkingConfig{IncludeThoughts: common.GetPointer(!off)}
 		switch {
 		case off:
 			config.ThinkingBudget = common.GetPointer(sharedgemini.ClampThinkingBudget(bare, 0))
@@ -191,6 +191,6 @@ func applyGeminiModelModifiers(req *dto.GeminiChatRequest, model string, off boo
 		if level == "minimal" && strings.Contains(bare, "-pro") {
 			level = "low"
 		}
-		req.GenerationConfig.ThinkingConfig = &dto.GeminiThinkingConfig{IncludeThoughts: !off, ThinkingLevel: level}
+		req.GenerationConfig.ThinkingConfig = &dto.GeminiThinkingConfig{IncludeThoughts: common.GetPointer(!off), ThinkingLevel: level}
 	}
 }

@@ -192,13 +192,17 @@ async function exportArtifacts(
   }
   let total = 0;
   const exported: ExportedArtifact[] = [];
+  const seenNames = new Set<string>();
   for (const entry of entries) {
     const nameProblem = artifactNameProblem(entry.name);
     if (nameProblem) return { exported, error: `${entry.name}: ${nameProblem}` };
-    total += entry.bytes;
-    if (entry.bytes > build.maxArtifactBytes || total > build.maxArtifactBytes) {
-      return { exported, error: `artifacts exceed the ${build.maxArtifactBytes} byte limit` };
+    const outputName = entry.name.endsWith(HTML_PDF_SUFFIX)
+      ? entry.name.slice(0, -".html".length)
+      : entry.name;
+    if (seenNames.has(outputName)) {
+      return { exported, error: `duplicate artifact output path: ${outputName}` };
     }
+    seenNames.add(outputName);
 
     if (entry.name.endsWith(HTML_PDF_SUFFIX)) {
       if (entry.bytes > MAX_HTML_SOURCE_BYTES) {
@@ -207,11 +211,14 @@ async function exportArtifacts(
       const source = (await session.readFile(`${WORKSPACE}/out/${entry.name}`)) as { content: string };
       const rendered = await renderHtmlToPdf(env, source.content);
       if (typeof rendered === "string") return { exported, error: rendered };
-      const name = entry.name.slice(0, -".html".length);
-      const key = `${build.artifactPrefix}/${name}`;
+      if (rendered.byteLength > build.maxArtifactBytes || total + rendered.byteLength > build.maxArtifactBytes) {
+        return { exported, error: `artifacts exceed the ${build.maxArtifactBytes} byte limit` };
+      }
+      total += rendered.byteLength;
+      const key = `${build.artifactPrefix}/${outputName}`;
       await env.R2.put(key, rendered, { httpMetadata: { contentType: "application/pdf" } });
       exported.push({
-        name,
+        name: outputName,
         r2_key: key,
         bytes: rendered.byteLength,
         mime: "application/pdf",
@@ -220,9 +227,17 @@ async function exportArtifacts(
       continue;
     }
 
+    if (entry.bytes > build.maxArtifactBytes) {
+      return { exported, error: `artifacts exceed the ${build.maxArtifactBytes} byte limit` };
+    }
     const file = (await session.readFile(`${WORKSPACE}/out/${entry.name}`, {
       encoding: "none",
     })) as StreamedFile;
+    if (!Number.isFinite(file.size) || file.size < 0 || file.size > build.maxArtifactBytes || total + file.size > build.maxArtifactBytes) {
+      await file.content.cancel().catch(() => undefined);
+      return { exported, error: `artifacts exceed the ${build.maxArtifactBytes} byte limit` };
+    }
+    total += file.size;
     const key = `${build.artifactPrefix}/${entry.name}`;
     await env.R2.put(key, file.content.pipeThrough(new FixedLengthStream(file.size)), {
       httpMetadata: { contentType: file.mimeType },
@@ -230,7 +245,7 @@ async function exportArtifacts(
     exported.push({
       name: entry.name,
       r2_key: key,
-      bytes: entry.bytes,
+      bytes: file.size,
       mime: file.mimeType,
       verified: entry.verified,
     });
@@ -279,6 +294,7 @@ async function renderHtmlToPdf(env: Env, html: string): Promise<ArrayBuffer | st
     return `Chromium PDF rendering is unavailable (${err instanceof Error ? err.message : "unknown error"}); write the PDF with reportlab instead.`;
   }
   if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
     return `Chromium PDF rendering failed with status ${response.status}; write the PDF with reportlab instead.`;
   }
   const bytes = await response.arrayBuffer();
@@ -296,12 +312,36 @@ async function renderHtmlToPdf(env: Env, html: string): Promise<ArrayBuffer | st
  * the user sees, so the marker is stripped rather than passed through.
  */
 function splitManifest(stdout: string): { manifest: { artifacts: ManifestEntry[]; error: string } | null; stdout: string } {
-  const index = stdout.lastIndexOf(MANIFEST_MARKER);
+  let index = -1;
+  if (stdout.startsWith(MANIFEST_MARKER)) {
+    index = 0;
+  } else {
+    const nlIndex = stdout.lastIndexOf(`\n${MANIFEST_MARKER}`);
+    if (nlIndex >= 0) index = nlIndex + 1;
+  }
   if (index < 0) return { manifest: null, stdout };
   const payload = stdout.slice(index + MANIFEST_MARKER.length).trim();
   try {
     const parsed = JSON.parse(payload) as { artifacts?: unknown; error?: unknown };
-    const artifacts = Array.isArray(parsed.artifacts) ? (parsed.artifacts as ManifestEntry[]) : [];
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Array.isArray(parsed.artifacts)) {
+      return { manifest: null, stdout };
+    }
+    const artifacts: ManifestEntry[] = [];
+    for (const item of parsed.artifacts) {
+      if (
+        !item ||
+        typeof item !== "object" ||
+        Array.isArray(item) ||
+        typeof (item as ManifestEntry).name !== "string" ||
+        typeof (item as ManifestEntry).bytes !== "number" ||
+        !Number.isFinite((item as ManifestEntry).bytes) ||
+        (item as ManifestEntry).bytes < 0 ||
+        typeof (item as ManifestEntry).verified !== "boolean"
+      ) {
+        return { manifest: null, stdout };
+      }
+      artifacts.push(item as ManifestEntry);
+    }
     return {
       manifest: { artifacts, error: typeof parsed.error === "string" ? parsed.error : "" },
       stdout: stdout.slice(0, index).trimEnd(),
@@ -332,6 +372,16 @@ function requireMatch(body: Record<string, unknown>, key: string, pattern: RegEx
   return value;
 }
 
+function isSafeRelativePath(value: string): boolean {
+  if (!SAFE_PATH.test(value)) return false;
+  return value.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+function isSafeR2Key(value: string): boolean {
+  if (!value || value.startsWith("/") || /[\p{C}\\]/u.test(value)) return false;
+  return value.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
 function parseBuildRequest(raw: string, env: Env): BuildRequest {
   const body = parseObject(raw);
   const code = str(body, "code");
@@ -341,16 +391,21 @@ function parseBuildRequest(raw: string, env: Env): BuildRequest {
   const jobId = requireMatch(body, "job_id", SAFE_ID);
   let prefix = str(body, "artifact_prefix");
   if (prefix) {
-    if (!SAFE_PATH.test(prefix) || prefix.includes("..")) badRequest("artifact_prefix is malformed");
+    if (!isSafeRelativePath(prefix)) badRequest("artifact_prefix is malformed");
   } else {
     prefix = `${env.ARTIFACT_PREFIX}/${jobId}`;
+  }
+
+  const rawInstance = str(body, "instance");
+  if (rawInstance !== "" && rawInstance !== "basic" && rawInstance !== "standard-2") {
+    badRequest("instance must be basic or standard-2");
   }
 
   return {
     jobId,
     sandboxKey: requireMatch(body, "sandbox_key", SAFE_ID),
     code,
-    instance: str(body, "instance") === "standard-2" ? "standard-2" : "basic",
+    instance: rawInstance === "standard-2" ? "standard-2" : "basic",
     sleepAfterSeconds: positiveInt(body, "sleep_after_sec", 120, MAX_SLEEP_AFTER_SECONDS),
     timeoutMs: positiveInt(body, "timeout_ms", 120_000, MAX_TIMEOUT_MS),
     maxArtifactBytes: positiveInt(body, "max_artifact_bytes", DEFAULT_ARTIFACT_BYTES, DEFAULT_ARTIFACT_BYTES),
@@ -366,10 +421,12 @@ function parseFileRefs(body: Record<string, unknown>, key: string): FileRef[] {
   if (!Array.isArray(value)) badRequest(`${key} must be an array`);
   if (value.length > MAX_FILES) badRequest(`${key} holds too many entries`);
   return value.map((entry) => {
-    if (!entry || typeof entry !== "object") badRequest(`${key} entries must be objects`);
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) badRequest(`${key} entries must be objects`);
     const record = entry as Record<string, unknown>;
-    const path = requireMatch(record, "path", SAFE_PATH);
-    if (path.includes("..")) badRequest(`${key} path may not traverse`);
-    return { path, r2Key: required(record, "r2_key") };
+    const path = required(record, "path");
+    if (!isSafeRelativePath(path)) badRequest("path is malformed");
+    const r2Key = required(record, "r2_key");
+    if (!isSafeR2Key(r2Key)) badRequest(`${key} r2_key is malformed`);
+    return { path, r2Key };
   });
 }

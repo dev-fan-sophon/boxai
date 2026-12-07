@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,8 +13,6 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/setting/system_setting"
-
-	"github.com/pkg/errors"
 )
 
 const apiBaseURL = "https://api.cloudflare.com/client/v4"
@@ -111,7 +110,7 @@ func (c *Client) request(ctx context.Context, method string, path string, payloa
 
 	res, err := c.httpClient.Do(req)
 	if err != nil {
-		return errors.Wrap(err, "Cloudflare API request failed")
+		return fmt.Errorf("Cloudflare API request failed: %w", err)
 	}
 	defer res.Body.Close()
 
@@ -122,7 +121,7 @@ func (c *Client) request(ctx context.Context, method string, path string, payloa
 
 	var parsed envelope
 	if err := common.Unmarshal(raw, &parsed); err != nil {
-		return errors.Wrapf(err, "unexpected Cloudflare API response (status %d)", res.StatusCode)
+		return fmt.Errorf("unexpected Cloudflare API response (status %d): %w", res.StatusCode, err)
 	}
 	if !parsed.Success {
 		return &APIError{StatusCode: res.StatusCode, Errors: parsed.Errors}

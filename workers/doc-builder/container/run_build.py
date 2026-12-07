@@ -76,11 +76,22 @@ def collect_artifacts():
     """
     artifacts = []
     failures = []
-    for root, _, names in os.walk(OUT_DIR):
+    real_out = os.path.realpath(OUT_DIR)
+    for root, dirs, names in os.walk(OUT_DIR, followlinks=False):
+        dirs[:] = [
+            d
+            for d in sorted(dirs)
+            if not d.startswith(".") and not os.path.islink(os.path.join(root, d))
+        ]
         for name in sorted(names):
             if name.startswith("."):
                 continue
             absolute = os.path.join(root, name)
+            if os.path.islink(absolute) or not os.path.isfile(absolute):
+                continue
+            real_file = os.path.realpath(absolute)
+            if os.path.commonpath([real_out, real_file]) != real_out:
+                continue
             relative = os.path.relpath(absolute, OUT_DIR)
             extension = os.path.splitext(name)[1].lower()
             entry = {
@@ -101,18 +112,22 @@ def collect_artifacts():
     return artifacts, failures
 
 
-def emit(payload, code):
+def emit(payload, code, stream=None):
+    out = stream or sys.stdout
     sys.stdout.flush()
-    print(f"{MANIFEST_MARKER} {json.dumps(payload, ensure_ascii=False)}")
-    sys.stdout.flush()
+    if out is not sys.stdout:
+        out.flush()
+    out.write(f"\n{MANIFEST_MARKER} {json.dumps(payload, ensure_ascii=False)}\n")
+    out.flush()
     sys.exit(code)
 
 
 def main():
+    manifest_stdout = sys.stdout
     os.makedirs(OUT_DIR, exist_ok=True)
     if not os.path.exists(SCRIPT):
         print(f"{SCRIPT} was never written", file=sys.stderr)
-        emit({"artifacts": [], "error": "missing build script"}, EXIT_SCRIPT_ERROR)
+        emit({"artifacts": [], "error": "missing build script"}, EXIT_SCRIPT_ERROR, manifest_stdout)
 
     os.chdir(WORKSPACE)
     try:
@@ -120,21 +135,21 @@ def main():
     except SystemExit as err:
         if err.code not in (0, None):
             traceback.print_exc()
-            emit({"artifacts": [], "error": f"script exited with {err.code}"}, EXIT_SCRIPT_ERROR)
+            emit({"artifacts": [], "error": f"script exited with {err.code}"}, EXIT_SCRIPT_ERROR, manifest_stdout)
     except BaseException:
         traceback.print_exc()
-        emit({"artifacts": [], "error": "script raised"}, EXIT_SCRIPT_ERROR)
+        emit({"artifacts": [], "error": "script raised"}, EXIT_SCRIPT_ERROR, manifest_stdout)
 
     artifacts, failures = collect_artifacts()
     if not artifacts:
         print(f"build script wrote nothing to {OUT_DIR}", file=sys.stderr)
-        emit({"artifacts": [], "error": "no artifacts"}, EXIT_NO_ARTIFACTS)
+        emit({"artifacts": [], "error": "no artifacts"}, EXIT_NO_ARTIFACTS, manifest_stdout)
     if failures:
         for failure in failures:
             print(f"verification failed: {failure}", file=sys.stderr)
-        emit({"artifacts": artifacts, "error": "; ".join(failures)}, EXIT_VERIFICATION_FAILED)
+        emit({"artifacts": artifacts, "error": "; ".join(failures)}, EXIT_VERIFICATION_FAILED, manifest_stdout)
 
-    emit({"artifacts": artifacts, "error": ""}, 0)
+    emit({"artifacts": artifacts, "error": ""}, 0, manifest_stdout)
 
 
 if __name__ == "__main__":

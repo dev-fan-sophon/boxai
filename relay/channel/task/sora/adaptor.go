@@ -22,7 +22,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/service"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 	"github.com/tidwall/sjson"
 )
 
@@ -334,11 +333,11 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 	}
 	storage, err := common.GetBodyStorage(c)
 	if err != nil {
-		return nil, errors.Wrap(err, "get_request_body_failed")
+		return nil, fmt.Errorf("get_request_body_failed: %w", err)
 	}
 	cachedBody, err := storage.Bytes()
 	if err != nil {
-		return nil, errors.Wrap(err, "read_body_bytes_failed")
+		return nil, fmt.Errorf("read_body_bytes_failed: %w", err)
 	}
 	contentType := c.GetHeader("Content-Type")
 
@@ -348,7 +347,7 @@ func (a *TaskAdaptor) BuildRequestBody(c *gin.Context, info *relaycommon.RelayIn
 			bodyMap["model"] = info.UpstreamModelName
 			if info.Action != constant.TaskActionRemix && isSeedanceModel(info.UpstreamModelName) {
 				if err := normalizeSeedancePassthroughBody(bodyMap, info.UpstreamModelName); err != nil {
-					return nil, errors.Wrap(err, "normalize_seedance_request_failed")
+					return nil, fmt.Errorf("normalize_seedance_request_failed: %w", err)
 				}
 			}
 			if newBody, err := common.Marshal(bodyMap); err == nil {
@@ -446,7 +445,7 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 	// Parse Sora response
 	var dResp responseTask
 	if err := common.Unmarshal(responseBody, &dResp); err != nil {
-		taskErr = service.TaskErrorWrapper(errors.Wrapf(err, "body: %s", responseBody), "unmarshal_response_body_failed", http.StatusInternalServerError)
+		taskErr = service.TaskErrorWrapper(fmt.Errorf("body: %s: %w", responseBody, err), "unmarshal_response_body_failed", http.StatusInternalServerError)
 		return
 	}
 
@@ -510,7 +509,7 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 	}
 	resTask := responseTask{}
 	if err := common.Unmarshal(respBody, &resTask); err != nil {
-		return nil, errors.Wrap(err, "unmarshal task result failed")
+		return nil, fmt.Errorf("unmarshal task result failed: %w", err)
 	}
 
 	taskResult := relaycommon.TaskInfo{
@@ -548,14 +547,14 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 	data := task.Data
 	var err error
 	if data, err = sjson.SetBytes(data, "id", task.TaskID); err != nil {
-		return nil, errors.Wrap(err, "set id failed")
+		return nil, fmt.Errorf("set id failed: %w", err)
 	}
 	if task.Status == model.TaskStatusSuccess && service.SuperGPTVideoProfiles(task.Properties.UpstreamModelName) != nil {
 		// Supplier content URLs contain private upstream IDs. Clients must
 		// download through BoxAI with their public task ID and gateway key.
 		data, err = sjson.SetBytes(data, "content_url", "/v1/videos/"+task.TaskID+"/content")
 		if err != nil {
-			return nil, errors.Wrap(err, "set content URL failed")
+			return nil, fmt.Errorf("set content URL failed: %w", err)
 		}
 	}
 	return data, nil

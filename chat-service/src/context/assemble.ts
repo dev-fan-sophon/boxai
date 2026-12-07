@@ -148,6 +148,7 @@ export async function assembleContext(
         )
         continue
       } catch (error) {
+        if (options.signal?.aborted) throw error
         console.warn(
           `could not hydrate historical attachments (message ${row.id}):`,
           error

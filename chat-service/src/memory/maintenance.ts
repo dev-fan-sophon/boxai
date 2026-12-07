@@ -1,7 +1,9 @@
 import { and, eq, sql } from 'drizzle-orm'
+import { z } from 'zod'
 
 import { db } from '../db'
 import { conversations, messages, userMemories } from '../db/schema'
+import { nowSeconds, truncateRunes } from '../http'
 import { memoryReady, memorySettings } from './settings'
 import type { MemorySettings } from './settings'
 
@@ -35,6 +37,26 @@ Rules:
 const SUMMARY_PROMPT = `You compress chat history for an AI assistant. Merge the previous summary (if any) with the new conversation excerpt into one updated summary.
 Keep: user goals and constraints, decisions made, key facts and numbers, unresolved questions, and the current state of any task. Drop pleasantries and repetition. Write compact prose or bullets in the conversation's main language, at most 300 words. Reply with the summary text only.`
 
+const memoryOpsSchema = z.object({
+  add: z
+    .array(
+      z.object({
+        content: z.string().optional(),
+        category: z.string().optional(),
+      })
+    )
+    .nullish(),
+  update: z
+    .array(
+      z.object({
+        id: z.number().int().positive().optional(),
+        content: z.string().optional(),
+      })
+    )
+    .nullish(),
+  delete: z.array(z.number().int().positive()).nullish(),
+})
+
 type MemoryOps = {
   add?: Array<{ content?: string; category?: string }>
   update?: Array<{ id?: number; content?: string }>
@@ -42,6 +64,10 @@ type MemoryOps = {
 }
 
 type MessageRow = typeof messages.$inferSelect
+type TranscriptMessage = Pick<
+  MessageRow,
+  'id' | 'role' | 'content' | 'clientKey' | 'seq'
+>
 type ConversationRow = typeof conversations.$inferSelect
 type MemoryWriter = Pick<typeof db, 'delete' | 'insert' | 'update'>
 
@@ -52,13 +78,9 @@ function noteFailure() {
   failureUntil = Date.now() + FAILURE_COOLDOWN_MS
 }
 
-function truncateRunes(value: string, max: number): string {
-  const runes = Array.from(value)
-  return runes.length <= max ? value : runes.slice(0, max).join('')
-}
-
-function transcriptOf(rows: MessageRow[]): string {
-  let out = ''
+function transcriptOf(rows: TranscriptMessage[]): string {
+  const lines: string[] = []
+  let totalRunes = 0
   for (const row of rows) {
     if (row.role !== 'user' && row.role !== 'assistant') {
       continue
@@ -67,19 +89,18 @@ function transcriptOf(rows: MessageRow[]): string {
     if (!content) {
       continue
     }
-    const line = `${row.role}: ${truncateRunes(content, MAX_TURN_RUNES)}\n`
-    if (
-      Array.from(out).length + Array.from(line).length >
-      MAX_TRANSCRIPT_RUNES
-    ) {
+    const line = `${row.role}: ${truncateRunes(content, MAX_TURN_RUNES)}`
+    const lineRunes = Array.from(line).length + (lines.length > 0 ? 1 : 0)
+    if (totalRunes + lineRunes > MAX_TRANSCRIPT_RUNES) {
       break
     }
-    out += line
+    lines.push(line)
+    totalRunes += lineRunes
   }
-  return out.trim()
+  return lines.join('\n')
 }
 
-function messageClientKey(row: MessageRow): string {
+function messageClientKey(row: TranscriptMessage): string {
   return row.clientKey || `srv-${row.id}`
 }
 
@@ -91,7 +112,17 @@ export function parseMemoryOps(raw: string): MemoryOps {
   if (start < 0 || end <= start) {
     throw new Error('memory model returned no JSON object')
   }
-  return JSON.parse(raw.slice(start, end + 1)) as MemoryOps
+  const parsed = memoryOpsSchema.safeParse(
+    JSON.parse(raw.slice(start, end + 1))
+  )
+  if (!parsed.success) {
+    throw new Error('memory model returned invalid JSON schema')
+  }
+  return {
+    add: parsed.data.add ?? undefined,
+    update: parsed.data.update ?? undefined,
+    delete: parsed.data.delete ?? undefined,
+  }
 }
 
 async function callMemoryModel(
@@ -139,7 +170,7 @@ async function callMemoryModel(
 async function maintainSummary(
   settings: MemorySettings,
   conv: ConversationRow,
-  rows: MessageRow[]
+  rows: TranscriptMessage[]
 ): Promise<void> {
   if (rows.length < settings.summaryTriggerMessages) {
     return
@@ -175,7 +206,6 @@ async function maintainSummary(
       summary,
       summaryTailKey: messageClientKey(tail),
       summarySeq: tail.seq,
-      updatedAt: Math.floor(Date.now() / 1000),
     })
     .where(
       and(
@@ -190,7 +220,7 @@ async function maintainSummary(
 async function maintainUserMemories(
   settings: MemorySettings,
   conv: ConversationRow,
-  rows: MessageRow[]
+  rows: TranscriptMessage[]
 ): Promise<void> {
   const memorySeq = conv.memorySeq ?? -1
   const maxSeq = rows[rows.length - 1]!.seq
@@ -248,11 +278,16 @@ async function maintainUserMemories(
     ) {
       return
     }
+    const currentMemories = await tx
+      .select()
+      .from(userMemories)
+      .where(eq(userMemories.userId, conv.userId))
+      .orderBy(userMemories.id)
     await applyMemoryOpsWithWriter(
       tx,
       conv.userId,
       conv.id,
-      existing,
+      currentMemories,
       ops,
       settings.maxMemories
     )
@@ -270,7 +305,7 @@ async function applyMemoryOpsWithWriter(
 ): Promise<void> {
   const owned = new Map(existing.map((memory) => [memory.id, memory]))
   const contents = new Set(existing.map((memory) => memory.content ?? ''))
-  const now = Math.floor(Date.now() / 1000)
+  const now = nowSeconds()
 
   for (const id of ops.delete ?? []) {
     const current = owned.get(id)
@@ -324,23 +359,6 @@ async function applyMemoryOpsWithWriter(
   }
 }
 
-export async function applyMemoryOps(
-  userId: number,
-  conversationId: number,
-  existing: Array<typeof userMemories.$inferSelect>,
-  ops: MemoryOps,
-  maxMemories: number
-): Promise<void> {
-  await applyMemoryOpsWithWriter(
-    db,
-    userId,
-    conversationId,
-    existing,
-    ops,
-    maxMemories
-  )
-}
-
 /**
  * Entry point, fire-and-forget from the append path and the agent loop's
  * onFinish. Serialized per conversation; endpoint failures put the whole
@@ -374,7 +392,13 @@ export async function runMemoryMaintenance(
       return
     }
     const rows = await db
-      .select()
+      .select({
+        id: messages.id,
+        role: messages.role,
+        content: messages.content,
+        clientKey: messages.clientKey,
+        seq: messages.seq,
+      })
       .from(messages)
       .where(
         and(
@@ -394,7 +418,7 @@ export async function runMemoryMaintenance(
         )
       )
     }
-    if (longMemory) {
+    if (longMemory && Date.now() >= failureUntil) {
       await maintainUserMemories(settings, conv, rows).catch((error) =>
         console.error(
           `memory extraction failed (user ${userId}, conversation ${conversationId}):`,

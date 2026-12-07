@@ -65,11 +65,29 @@ async function gatewayFetch<T>(
       response.status
     )
   }
-  const body = (await response.json()) as GatewayEnvelope<T>
-  if (!body.success) {
-    throw new GatewayError(body.message || `gateway ${path} failed`)
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    throw new GatewayError(
+      `gateway ${path} returned invalid JSON`,
+      response.status
+    )
   }
-  return body.data as T
+  if (!body || typeof body !== 'object') {
+    throw new GatewayError(
+      `gateway ${path} returned invalid envelope`,
+      response.status
+    )
+  }
+  const envelope = body as GatewayEnvelope<T>
+  if (!envelope.success) {
+    throw new GatewayError(
+      envelope.message || `gateway ${path} failed`,
+      response.status
+    )
+  }
+  return envelope.data as T
 }
 
 /** Resolves a browser session cookie (forwarded verbatim) into the user. */
@@ -78,6 +96,7 @@ export async function resolveSession(
 ): Promise<GatewayUser> {
   return gatewayFetch<GatewayUser>('/api/internal/session', {
     headers: { Cookie: cookieHeader },
+    signal: AbortSignal.timeout(5_000),
   })
 }
 

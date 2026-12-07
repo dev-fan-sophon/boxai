@@ -79,34 +79,63 @@ function ChartContainer({
   )
 }
 
-const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
+const SAFE_CHART_ID_RE = /^[A-Za-z0-9_-]+$/
+const SAFE_CHART_KEY_RE = /^[A-Za-z0-9_-]+$/
+const SAFE_CSS_COLOR_RE = /^[#(),.%a-zA-Z0-9\s/_-]+$/
+const UNSAFE_CSS_FUNC_RE = /(?:url|expression|import)\s*\(/i
+
+export function buildChartStyleCss(id: string, config: ChartConfig): string {
+  if (!SAFE_CHART_ID_RE.test(id)) {
+    return ''
+  }
+
   const colorConfig = Object.entries(config).filter(
-    ([, config]) => config.theme ?? config.color
+    ([key, itemConfig]) =>
+      SAFE_CHART_KEY_RE.test(key) &&
+      Boolean(itemConfig.theme ?? itemConfig.color)
   )
 
   if (!colorConfig.length) {
+    return ''
+  }
+
+  let hasRule = false
+  const blocks = Object.entries(THEMES).map(([theme, prefix]) => {
+    const declarations = colorConfig
+      .map(([key, itemConfig]) => {
+        const rawColor =
+          itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
+          itemConfig.color
+        if (!rawColor) return null
+        const color = rawColor.trim()
+        if (
+          !color ||
+          !SAFE_CSS_COLOR_RE.test(color) ||
+          UNSAFE_CSS_FUNC_RE.test(color)
+        ) {
+          return null
+        }
+        hasRule = true
+        return `  --color-${key}: ${color};`
+      })
+      .filter((line): line is string => line !== null)
+    return `${prefix} [data-chart=${id}] {\n${declarations.join('\n')}\n}`
+  })
+
+  return hasRule ? blocks.join('\n') : ''
+}
+
+const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
+  const css = buildChartStyleCss(id, config)
+  if (!css) {
     return null
   }
 
   return (
     <style
+      // eslint-disable-next-line react/no-danger -- id, keys, and CSS color values are strictly allowlisted above
       dangerouslySetInnerHTML={{
-        __html: Object.entries(THEMES)
-          .map(
-            ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
-${colorConfig
-  .map(([key, itemConfig]) => {
-    const color =
-      itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
-      itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
-  })
-  .join('\n')}
-}
-`
-          )
-          .join('\n'),
+        __html: css,
       }}
     />
   )

@@ -19,7 +19,7 @@ Public site: `https://you-box.com`. Product name: **BoxAI**.
 
 ## Tech Stack
 
-- **Backend**: Go 1.22+, Gin web framework, GORM v2 ORM
+- **Backend**: Go 1.26+, Gin web framework, GORM v2 ORM
 - **Frontend**: React 19, TypeScript, Rsbuild, Base UI, Tailwind CSS
 - **Databases**: SQLite, MySQL, PostgreSQL (all three must be supported)
 - **Cache**: Redis (go-redis) + in-memory cache
@@ -229,8 +229,6 @@ set -a; source .env.cloudflare; set +a
 ```
 
 **Sub2API** (`https://sub2api.origingame.dev`, host `/opt/sub2api` on `bwg`) is a separate AI subscription pool (simple mode). Keys and admin API live under `SUB2API_*` in `.env.boxai-admin` / Amp. Full map: [`docs/environment.md`](docs/environment.md) § Sub2API. Amp checklist: [`.agents/skills/managing-boxai-platform/reference/orb.md`](.agents/skills/managing-boxai-platform/reference/orb.md).
-
-Amp orb setup checklist: [`.agents/skills/managing-boxai-platform/reference/orb.md`](.agents/skills/managing-boxai-platform/reference/orb.md).
 
 ### Cloudflare foundation (required for edge features)
 

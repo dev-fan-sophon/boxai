@@ -5,11 +5,10 @@
 upload
 *.exe
 *.db
-build
+/build
 *.db-journal
 logs
 web/default/dist
-web/classic/dist
 web/node_modules
 web/dist
 /node_modules/
@@ -34,7 +33,6 @@ plans
 .cursor
 
 data/
-.gomodcache/
 .gocache-temp
 .gopath
 .test
