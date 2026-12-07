@@ -173,8 +173,18 @@ func TestOpenAIChatToOllamaChatReasoningConfiguration(t *testing.T) {
 			wantThink: "false",
 		},
 		{
-			name:      "unsupported effort",
+			name:      "minimal maps to the lowest Ollama level",
 			request:   dto.GeneralOpenAIRequest{ReasoningEffort: "minimal"},
+			wantThink: `"low"`,
+		},
+		{
+			name:      "xhigh maps to the highest Ollama level",
+			request:   dto.GeneralOpenAIRequest{Reasoning: []byte(`{"effort":"xhigh"}`)},
+			wantThink: `"high"`,
+		},
+		{
+			name:      "unsupported effort",
+			request:   dto.GeneralOpenAIRequest{ReasoningEffort: "extreme"},
 			wantError: "unsupported ollama reasoning effort",
 		},
 		{
