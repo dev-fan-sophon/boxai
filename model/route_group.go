@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/samber/lo"
 	"gorm.io/gorm"
 )
 
@@ -91,9 +93,9 @@ func (group *RouteGroup) decode() error {
 	return nil
 }
 
-// Normalize trims names and model names and drops empty model entries.
+// Normalize trims model names and drops empty model entries. A route serves
+// one model and is named after it.
 func (group *RouteGroup) Normalize() {
-	group.Name = strings.TrimSpace(group.Name)
 	models := make([]string, 0, len(group.Models))
 	for _, name := range group.Models {
 		if name = strings.TrimSpace(name); name != "" && !slices.Contains(models, name) {
@@ -101,6 +103,10 @@ func (group *RouteGroup) Normalize() {
 		}
 	}
 	group.Models = models
+	group.Name = strings.TrimSpace(group.Name)
+	if len(models) == 1 {
+		group.Name = models[0]
+	}
 	for i := range group.Tiers {
 		for j := range group.Tiers[i].Members {
 			member := &group.Tiers[i].Members[j]
@@ -118,8 +124,8 @@ func ValidateRouteGroup(group *RouteGroup) []string {
 	if group.Name == "" {
 		problems = append(problems, "name is required")
 	}
-	if len(group.Models) == 0 {
-		problems = append(problems, "at least one model is required")
+	if len(group.Models) != 1 {
+		problems = append(problems, "a route must name exactly one model")
 	}
 	if len(group.Tiers) == 0 {
 		problems = append(problems, "at least one tier is required")
@@ -190,7 +196,7 @@ func ValidateRouteGroup(group *RouteGroup) []string {
 			}
 			for _, name := range group.Models {
 				if slices.Contains(other.Models, name) {
-					problems = append(problems, fmt.Sprintf("model %s is already routed by group %s", name, other.Name))
+					problems = append(problems, fmt.Sprintf("model %s already has a route", name))
 				}
 			}
 		}
@@ -338,6 +344,54 @@ func RollbackRouteGroup(id int, revision int, userID int) (*RouteGroup, error) {
 		return nil, err
 	}
 	return &restored, nil
+}
+
+// LiveModelChannels returns every model that an enabled channel serves, with
+// those channels (keys omitted).
+func LiveModelChannels() (map[string][]*Channel, error) {
+	var abilities []Ability
+	if err := DB.Select("model", "channel_id").Where("enabled = ?", true).Find(&abilities).Error; err != nil {
+		return nil, err
+	}
+	ids := lo.Uniq(lo.Map(abilities, func(a Ability, _ int) int { return a.ChannelId }))
+	var channels []*Channel
+	if len(ids) > 0 {
+		if err := DB.Omit("key").Where("id IN ? AND status = ?", ids, common.ChannelStatusEnabled).Order("id ASC").Find(&channels).Error; err != nil {
+			return nil, err
+		}
+	}
+	byID := lo.KeyBy(channels, func(c *Channel) int { return c.Id })
+	live := map[string][]*Channel{}
+	for _, ability := range abilities {
+		channel := byID[ability.ChannelId]
+		if channel == nil || slices.Contains(live[ability.Model], channel) {
+			continue
+		}
+		live[ability.Model] = append(live[ability.Model], channel)
+	}
+	return live, nil
+}
+
+// DefaultModelRoute turns channel priorities into a route for one model: each
+// priority level, highest first, becomes a tier, weighted like priority
+// routing weights channels (weight + 10).
+func DefaultModelRoute(modelName string, channels []*Channel) *RouteGroup {
+	sorted := slices.Clone(channels)
+	slices.SortStableFunc(sorted, func(a, b *Channel) int {
+		if a.GetPriority() != b.GetPriority() {
+			return cmp.Compare(b.GetPriority(), a.GetPriority())
+		}
+		return cmp.Compare(a.Id, b.Id)
+	})
+	route := &RouteGroup{Name: modelName, Models: []string{modelName}, Enabled: true}
+	for i, channel := range sorted {
+		if i == 0 || channel.GetPriority() != sorted[i-1].GetPriority() {
+			route.Tiers = append(route.Tiers, RouteTier{})
+		}
+		tier := &route.Tiers[len(route.Tiers)-1]
+		tier.Members = append(tier.Members, RouteMember{ChannelID: channel.Id, Weight: min(channel.GetWeight()+10, routeGroupMaxWeight)})
+	}
+	return route
 }
 
 var (

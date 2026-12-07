@@ -118,7 +118,7 @@ export function diffRouteGroups(
   before: RouteGroupDraft | null,
   after: RouteGroupDraft
 ): RouteGroupChange[] {
-  if (!before) return [{ key: 'New route group', values: {} }]
+  if (!before) return [{ key: 'New route', values: {} }]
   const changes: RouteGroupChange[] = []
   if (before.name !== after.name) {
     changes.push({

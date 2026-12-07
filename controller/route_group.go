@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -174,10 +175,114 @@ func GetRouteGroupCandidates(c *gin.Context) {
 		if !lo.Every(served, models) {
 			continue
 		}
-		candidates = append(candidates, routeGroupCandidate{
-			ID: channel.Id, Name: channel.Name, Type: channel.Type, Status: channel.Status,
-			Priority: channel.GetPriority(), IsMultiKey: channel.ChannelInfo.IsMultiKey, MultiKeySize: channel.ChannelInfo.MultiKeySize,
-		})
+		candidates = append(candidates, routeCandidateOf(channel))
 	}
 	common.ApiSuccess(c, candidates)
+}
+
+type modelRoute struct {
+	Model string            `json:"model"`
+	Route *model.RouteGroup `json:"route"`
+	// Channels are the enabled channels serving the model; Missing lists
+	// those the route does not use.
+	Channels []routeGroupCandidate `json:"channels"`
+	Missing  []int                 `json:"missing_channel_ids"`
+}
+
+func routeCandidateOf(channel *model.Channel) routeGroupCandidate {
+	return routeGroupCandidate{
+		ID: channel.Id, Name: channel.Name, Type: channel.Type, Status: channel.Status,
+		Priority: channel.GetPriority(), IsMultiKey: channel.ChannelInfo.IsMultiKey, MultiKeySize: channel.ChannelInfo.MultiKeySize,
+	}
+}
+
+// GetModelRoutes lists every live model, and every model that has a route,
+// with its route and the channels serving it.
+func GetModelRoutes(c *gin.Context) {
+	live, err := model.LiveModelChannels()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	groups, err := model.GetRouteGroups()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	routes := map[string]*model.RouteGroup{}
+	for _, group := range groups {
+		for _, name := range group.Models {
+			if current := routes[name]; current == nil || !current.Enabled && group.Enabled {
+				routes[name] = group
+			}
+		}
+	}
+	names := lo.Union(lo.Keys(live), lo.Keys(routes))
+	slices.Sort(names)
+	rows := make([]modelRoute, 0, len(names))
+	for _, name := range names {
+		row := modelRoute{Model: name, Route: routes[name], Channels: []routeGroupCandidate{}, Missing: []int{}}
+		used := map[int]bool{}
+		if row.Route != nil {
+			for _, tier := range row.Route.Tiers {
+				for _, member := range tier.Members {
+					used[member.ChannelID] = true
+				}
+			}
+		}
+		for _, channel := range live[name] {
+			row.Channels = append(row.Channels, routeCandidateOf(channel))
+			if row.Route != nil && !used[channel.Id] {
+				row.Missing = append(row.Missing, channel.Id)
+			}
+		}
+		rows = append(rows, row)
+	}
+	common.ApiSuccess(c, rows)
+}
+
+// InitModelRoutes creates a route from the current channel priorities for
+// each requested live model without one; no models means all of them.
+func InitModelRoutes(c *gin.Context) {
+	var request struct {
+		Models []string `json:"models"`
+	}
+	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	live, err := model.LiveModelChannels()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	groups, err := model.GetRouteGroups()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	routed := map[string]bool{}
+	for _, group := range groups {
+		for _, name := range group.Models {
+			routed[name] = true
+		}
+	}
+	names := request.Models
+	if len(names) == 0 {
+		names = lo.Keys(live)
+	}
+	slices.Sort(names)
+	created := []string{}
+	failed := map[string]string{}
+	for _, name := range names {
+		if routed[name] || len(live[name]) == 0 {
+			continue
+		}
+		if err := model.SaveRouteGroup(model.DefaultModelRoute(name, live[name]), c.GetInt("id")); err != nil {
+			failed[name] = err.Error()
+			continue
+		}
+		created = append(created, name)
+	}
+	common.ApiSuccess(c, gin.H{"created": created, "failed": failed})
 }

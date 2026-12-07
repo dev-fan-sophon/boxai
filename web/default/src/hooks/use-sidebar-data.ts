@@ -157,8 +157,8 @@ export function useSidebarData(): SidebarData {
             icon: Radio,
           },
           {
-            title: t('Route groups'),
-            url: '/channels/route-groups',
+            title: t('Model routing'),
+            url: '/channels/model-routing',
             icon: Route,
           },
           {

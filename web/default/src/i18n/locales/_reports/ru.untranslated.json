@@ -40,9 +40,11 @@
   "Set up once, stay in control": "Set up once, stay in control",
   "Seven clients, one sign-in": "Seven clients, one sign-in",
   "Sign in once in your browser. BoxAI Connect writes the endpoint and key into Claude Code, Codex CLI, Gemini CLI, Grok Build, OpenCode and more — backing up what was there and restoring it whenever you want.": "Sign in once in your browser. BoxAI Connect writes the endpoint and key into Claude Code, Codex CLI, Gemini CLI, Grok Build, OpenCode and more — backing up what was there and restoring it whenever you want.",
+  "SLO {{target}}": "SLO {{target}}",
   "Supported clients": "Supported clients",
   "The endpoint, key, and model land in each client’s real config file, in the shape that client expects.": "The endpoint, key, and model land in each client’s real config file, in the shape that client expects.",
   "The model list is whatever your account may actually call. Change plans and the choices follow, with no app update.": "The model list is whatever your account may actually call. Change plans and the choices follow, with no app update.",
+  "TTFT p95": "TTFT p95",
   "welcome-2026": "welcome-2026",
   "What happens to the configuration I already have?": "What happens to the configuration I already have?",
   "Whatever was in the file before is kept. Switch away or sign out and your original configuration comes back.": "Whatever was in the file before is kept. Switch away or sign out and your original configuration comes back.",
@@ -51,7 +53,5 @@
   "Windows": "Windows",
   "Writes the config for you": "Writes the config for you",
   "Yes, outside Connect. The panel shows the official login and the BoxAI entry so the one thing it manages stays obvious, but it never removes providers you configured yourself.": "Yes, outside Connect. The panel shows the official login and the BoxAI entry so the one thing it manages stays obvious, but it never removes providers you configured yourself.",
-  "Yes. Connect signs in to your BoxAI account and configures your clients with a key issued to that account, so usage is billed and rate-limited exactly like the API. You can end the session at any time from <1>your profile</1>.": "Yes. Connect signs in to your BoxAI account and configures your clients with a key issued to that account, so usage is billed and rate-limited exactly like the API. You can end the session at any time from <1>your profile</1>.",
-  "SLO {{target}}": "SLO {{target}}",
-  "TTFT p95": "TTFT p95"
+  "Yes. Connect signs in to your BoxAI account and configures your clients with a key issued to that account, so usage is billed and rate-limited exactly like the API. You can end the session at any time from <1>your profile</1>.": "Yes. Connect signs in to your BoxAI account and configures your clients with a key issued to that account, so usage is billed and rate-limited exactly like the API. You can end the session at any time from <1>your profile</1>."
 }

@@ -5,12 +5,10 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Dialog } from '@/components/dialog'
-import { MultiSelect } from '@/components/multi-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { getEnabledModels } from '@/features/channels/api'
 import { useDebounce } from '@/hooks/use-debounce'
 
 import {
@@ -20,40 +18,56 @@ import {
   saveRouteGroup,
 } from '../api'
 import { diffRouteGroups } from '../lib/tiers'
-import type { RouteGroup, RouteGroupDraft } from '../types'
+import type { RouteCandidate, RouteGroup, RouteGroupDraft } from '../types'
 import { RoutePreviewPanel } from './route-preview-panel'
 import { TierLanes } from './tier-lanes'
 
 type RouteGroupEditorProps = {
-  /** The group being edited, or null for a new group. */
+  model: string
+  /** The model's saved route, or null when it follows channel priority. */
   group: RouteGroup | null
+  /** Enabled channels serving the model, used to start a new route. */
+  channels: RouteCandidate[]
   onClose: () => void
 }
 
-const NEW_GROUP: RouteGroupDraft = {
-  id: 0,
-  name: '',
-  models: [],
-  tiers: [{ members: [] }],
-  first_token_timeout_seconds: 0,
-  enabled: true,
-  revision: 0,
+/** A new route starts as the model's channel priorities: one tier per level. */
+function routeFromPriorities(
+  model: string,
+  channels: RouteCandidate[]
+): RouteGroupDraft {
+  const levels = [...new Set(channels.map((c) => c.priority))].sort(
+    (a, b) => b - a
+  )
+  return {
+    id: 0,
+    name: model,
+    models: [model],
+    tiers:
+      levels.length > 0
+        ? levels.map((level) => ({
+            members: channels
+              .filter((c) => c.priority === level)
+              .map((c) => ({ channel_id: c.id, weight: 100 })),
+          }))
+        : [{ members: [] }],
+    first_token_timeout_seconds: 0,
+    enabled: true,
+    revision: 0,
+  }
 }
 
-/** Edits a route group with a live preview and a change review before save. */
+/** Edits a model's route with a live preview and a change review before save. */
 export function RouteGroupEditor(props: RouteGroupEditorProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState<RouteGroupDraft>(props.group ?? NEW_GROUP)
+  const [draft, setDraft] = useState<RouteGroupDraft>(
+    () => props.group ?? routeFromPriorities(props.model, props.channels)
+  )
   const [reviewing, setReviewing] = useState(false)
   const [problems, setProblems] = useState<string[]>([])
   const previewDraft = useDebounce(draft, 400)
 
-  const models = useQuery({
-    queryKey: ['channels', 'models-enabled'],
-    queryFn: getEnabledModels,
-    staleTime: 60_000,
-  })
   const candidates = useQuery({
     queryKey: routeGroupQueryKeys.candidates(draft.models),
     queryFn: () => listRouteCandidates(draft.models),
@@ -82,9 +96,9 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
       <Dialog
         open
         onOpenChange={(open) => !open && props.onClose()}
-        title={props.group ? t('Edit route group') : t('New route group')}
+        title={t('Route for {{model}}', { model: props.model })}
         description={t(
-          'Requests for these models use the tiers below instead of channel priority.'
+          'Requests for this model try the tiers in order. Channels left out of the route never serve it.'
         )}
         contentClassName='sm:max-w-6xl'
         contentHeight='min(80vh, 820px)'
@@ -95,7 +109,9 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
               {t('Cancel')}
             </Button>
             <Button
-              disabled={changes.length === 0 || save.isPending}
+              disabled={
+                (props.group !== null && changes.length === 0) || save.isPending
+              }
               onClick={() => setReviewing(true)}
             >
               {t('Review and save')}
@@ -103,28 +119,7 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
           </>
         }
       >
-        <div className='grid gap-4 md:grid-cols-[1fr_1fr_auto_auto]'>
-          <div className='space-y-1'>
-            <Label htmlFor='route-group-name'>{t('Name')}</Label>
-            <Input
-              id='route-group-name'
-              value={draft.name}
-              onChange={(e) => update({ name: e.target.value })}
-            />
-          </div>
-          <div className='space-y-1'>
-            <Label htmlFor='route-group-models'>{t('Models')}</Label>
-            <MultiSelect
-              id='route-group-models'
-              options={(models.data?.data ?? []).map((name) => ({
-                label: name,
-                value: name,
-              }))}
-              selected={draft.models}
-              onChange={(values) => update({ models: values })}
-              placeholder={t('Select models')}
-            />
-          </div>
+        <div className='flex flex-wrap items-end gap-4'>
           <div className='space-y-1'>
             <Label htmlFor='route-group-timeout'>
               {t('First token timeout (s)')}
@@ -167,17 +162,11 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
         <div className='grid min-w-0 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]'>
           <div className='min-w-0 space-y-2'>
             <h3 className='text-sm font-medium'>{t('Tiers')}</h3>
-            {draft.models.length === 0 ? (
-              <p className='text-muted-foreground text-sm'>
-                {t('Select models to choose the channels that serve them.')}
-              </p>
-            ) : (
-              <TierLanes
-                tiers={draft.tiers}
-                candidates={candidates.data ?? []}
-                onChange={(tiers) => update({ tiers })}
-              />
-            )}
+            <TierLanes
+              tiers={draft.tiers}
+              candidates={candidates.data ?? []}
+              onChange={(tiers) => update({ tiers })}
+            />
           </div>
           <div className='min-w-0 space-y-2'>
             <h3 className='text-sm font-medium'>{t('Live preview')}</h3>

@@ -3,6 +3,7 @@ import { t } from 'i18next'
 import { api, type ApiRequestConfig } from '@/lib/api'
 
 import type {
+  ModelRoute,
   RouteCandidate,
   RouteGroup,
   RouteGroupDraft,
@@ -43,7 +44,7 @@ function unwrap<T>(response: ApiEnvelope<T>): T {
 
 export const routeGroupQueryKeys = {
   all: ['route-groups'] as const,
-  list: () => [...routeGroupQueryKeys.all, 'list'] as const,
+  models: () => [...routeGroupQueryKeys.all, 'models'] as const,
   revisions: (id: number) =>
     [...routeGroupQueryKeys.all, 'revisions', id] as const,
   candidates: (models: string[]) =>
@@ -52,12 +53,22 @@ export const routeGroupQueryKeys = {
     [...routeGroupQueryKeys.all, 'preview', draft] as const,
 }
 
-export async function listRouteGroups(): Promise<RouteGroup[]> {
-  const res = await api.get<ApiEnvelope<RouteGroup[]>>(
-    '/api/route_groups',
+export async function listModelRoutes(): Promise<ModelRoute[]> {
+  const res = await api.get<ApiEnvelope<ModelRoute[]>>(
+    '/api/route_groups/models',
     quiet
   )
   return unwrap(res.data) ?? []
+}
+
+/** Creates routes from channel priorities; no models means every model. */
+export async function initModelRoutes(
+  models: string[]
+): Promise<{ created: string[]; failed: Record<string, string> }> {
+  const res = await api.post<
+    ApiEnvelope<{ created: string[]; failed: Record<string, string> }>
+  >('/api/route_groups/models/init', { models }, quiet)
+  return unwrap(res.data)
 }
 
 export async function saveRouteGroup(

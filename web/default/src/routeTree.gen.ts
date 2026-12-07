@@ -42,7 +42,7 @@ import { Route as SetupIndexRouteImport } from './routes/setup/index'
 import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
 import { Route as AuthenticatedBillingIndexRouteImport } from './routes/_authenticated/billing/index'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
-import { Route as AuthenticatedChannelsRouteGroupsRouteImport } from './routes/_authenticated/channels/route-groups'
+import { Route as AuthenticatedChannelsModelRoutingRouteImport } from './routes/_authenticated/channels/model-routing'
 import { Route as AuthenticatedChatChatIdRouteImport } from './routes/_authenticated/chat/$chatId'
 import { Route as AuthenticatedConnectAuthorizeRouteImport } from './routes/_authenticated/connect/authorize'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
@@ -270,10 +270,10 @@ const AuthenticatedChannelsIndexRoute =
     path: '/channels/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedChannelsRouteGroupsRoute =
-  AuthenticatedChannelsRouteGroupsRouteImport.update({
-    id: '/channels/route-groups',
-    path: '/channels/route-groups',
+const AuthenticatedChannelsModelRoutingRoute =
+  AuthenticatedChannelsModelRoutingRouteImport.update({
+    id: '/channels/model-routing',
+    path: '/channels/model-routing',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedChatChatIdRoute = AuthenticatedChatChatIdRouteImport.update({
@@ -648,7 +648,7 @@ export interface FileRoutesByFullPath {
   '/oauth/$provider': typeof OauthProviderRoute
   '/setup/': typeof SetupIndexRoute
   '/user/reset': typeof authUserResetRoute
-  '/channels/route-groups': typeof AuthenticatedChannelsRouteGroupsRoute
+  '/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
@@ -738,7 +738,7 @@ export interface FileRoutesByTo {
   '/oauth/$provider': typeof OauthProviderRoute
   '/setup': typeof SetupIndexRoute
   '/user/reset': typeof authUserResetRoute
-  '/channels/route-groups': typeof AuthenticatedChannelsRouteGroupsRoute
+  '/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
@@ -835,7 +835,7 @@ export interface FileRoutesById {
   '/_public/': typeof PublicIndexRoute
   '/setup/': typeof SetupIndexRoute
   '/(auth)/user/reset': typeof authUserResetRoute
-  '/_authenticated/channels/route-groups': typeof AuthenticatedChannelsRouteGroupsRoute
+  '/_authenticated/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
@@ -930,7 +930,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/setup/'
     | '/user/reset'
-    | '/channels/route-groups'
+    | '/channels/model-routing'
     | '/chat/$chatId'
     | '/connect/authorize'
     | '/dashboard/$section'
@@ -1020,7 +1020,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/setup'
     | '/user/reset'
-    | '/channels/route-groups'
+    | '/channels/model-routing'
     | '/chat/$chatId'
     | '/connect/authorize'
     | '/dashboard/$section'
@@ -1116,7 +1116,7 @@ export interface FileRouteTypes {
     | '/_public/'
     | '/setup/'
     | '/(auth)/user/reset'
-    | '/_authenticated/channels/route-groups'
+    | '/_authenticated/channels/model-routing'
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/connect/authorize'
     | '/_authenticated/dashboard/$section'
@@ -1430,11 +1430,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChannelsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/channels/route-groups': {
-      id: '/_authenticated/channels/route-groups'
-      path: '/channels/route-groups'
-      fullPath: '/channels/route-groups'
-      preLoaderRoute: typeof AuthenticatedChannelsRouteGroupsRouteImport
+    '/_authenticated/channels/model-routing': {
+      id: '/_authenticated/channels/model-routing'
+      path: '/channels/model-routing'
+      fullPath: '/channels/model-routing'
+      preLoaderRoute: typeof AuthenticatedChannelsModelRoutingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/chat/$chatId': {
@@ -1947,7 +1947,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
   AuthenticatedInspirationAdminRoute: typeof AuthenticatedInspirationAdminRoute
-  AuthenticatedChannelsRouteGroupsRoute: typeof AuthenticatedChannelsRouteGroupsRoute
+  AuthenticatedChannelsModelRoutingRoute: typeof AuthenticatedChannelsModelRoutingRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedConnectAuthorizeRoute: typeof AuthenticatedConnectAuthorizeRoute
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
@@ -1985,7 +1985,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
   AuthenticatedInspirationAdminRoute: AuthenticatedInspirationAdminRoute,
-  AuthenticatedChannelsRouteGroupsRoute: AuthenticatedChannelsRouteGroupsRoute,
+  AuthenticatedChannelsModelRoutingRoute:
+    AuthenticatedChannelsModelRoutingRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedConnectAuthorizeRoute: AuthenticatedConnectAuthorizeRoute,
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,

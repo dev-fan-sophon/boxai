@@ -106,7 +106,8 @@ func TestRouteGroupValidation(t *testing.T) {
 		{"channel without the model", model.RouteGroup{Name: "g", Models: []string{"m2"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6301}}}}}, "channel #6301 does not serve model m2"},
 		{"empty tier", model.RouteGroup{Name: "g", Models: []string{"m2"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6302}}}, {}}}, "tier 2 has no members"},
 		{"no tiers", model.RouteGroup{Name: "g", Models: []string{"m2"}}, "at least one tier is required"},
-		{"duplicate model across enabled groups", model.RouteGroup{Name: "g", Models: []string{"m1"}, Enabled: true, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6301}}}}}, "model m1 is already routed by group taken"},
+		{"duplicate model across enabled groups", model.RouteGroup{Name: "g", Models: []string{"m1"}, Enabled: true, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6301}}}}}, "model m1 already has a route"},
+		{"more than one model", model.RouteGroup{Models: []string{"m1", "m2"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6301}}}}}, "a route must name exactly one model"},
 		{"key index on a single-key channel", model.RouteGroup{Name: "g", Models: []string{"m2"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6302, KeyIndexes: []int{1}}}}}}, "channel #6302 has no key 1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -140,4 +141,27 @@ func TestRouteGroupRevisionsAndRollback(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, revisions, 3)
 	assert.Equal(t, 6401, selectForModel(t, "default", "m"))
+}
+
+// Configuring a model from its current channels keeps the routing that
+// channel priorities gave it: one tier per priority, highest first.
+func TestDefaultModelRouteMirrorsChannelPriorities(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	createExclusionChannel(t, db, 6501, []string{"default"}, "m", 5)
+	createExclusionChannel(t, db, 6502, []string{"default", "vip"}, "m", 30)
+	createExclusionChannel(t, db, 6503, []string{"vip"}, "m", 30)
+	createExclusionChannel(t, db, 6504, []string{"default"}, "m", 50)
+	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 6504).Update("status", common.ChannelStatusManuallyDisabled).Error)
+	model.InitChannelCache()
+
+	live, err := model.LiveModelChannels()
+	require.NoError(t, err)
+	route := model.DefaultModelRoute("m", live["m"])
+	assert.Equal(t, []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6502, Weight: 110}, {ChannelID: 6503, Weight: 110}}},
+		{Members: []model.RouteMember{{ChannelID: 6501, Weight: 110}}},
+	}, route.Tiers, "disabled channel 6504 is left out; 6502 appears once despite two groups")
+	require.NoError(t, model.SaveRouteGroup(route, 1))
+	assert.Equal(t, "m", route.Name)
+	assert.Equal(t, 6502, selectForModel(t, "default", "m"))
 }

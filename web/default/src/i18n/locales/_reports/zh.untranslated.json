@@ -44,18 +44,18 @@
   "Prompt (EN)": "Prompt (EN)",
   "Responses": "Responses",
   "Responses WebSocket": "Responses WebSocket",
+  "SLO {{target}}": "SLO {{target}}",
   "Source Endpoint": "Source Endpoint",
   "Sync Endpoint": "Sync Endpoint",
   "Sync Endpoints": "Sync Endpoints",
   "Target Endpoint": "Target Endpoint",
   "Temperature": "Temperature",
   "Token Endpoint": "Token Endpoint",
+  "TTFT p95": "TTFT p95",
   "Upscale": "Upscale",
   "User Agent": "User Agent",
   "User Info Endpoint": "User Info Endpoint",
   "welcome-2026": "welcome-2026",
   "Windows": "Windows",
-  "Zalo ID": "Zalo ID",
-  "SLO {{target}}": "SLO {{target}}",
-  "TTFT p95": "TTFT p95"
+  "Zalo ID": "Zalo ID"
 }

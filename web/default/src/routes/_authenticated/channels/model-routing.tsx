@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { RouteGroups } from '@/features/route-groups'
+import { ModelRouting } from '@/features/route-groups'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
-export const Route = createFileRoute('/_authenticated/channels/route-groups')({
+export const Route = createFileRoute('/_authenticated/channels/model-routing')({
   beforeLoad: () => {
     const { auth } = useAuthStore.getState()
 
@@ -14,5 +14,5 @@ export const Route = createFileRoute('/_authenticated/channels/route-groups')({
       })
     }
   },
-  component: RouteGroups,
+  component: ModelRouting,
 })

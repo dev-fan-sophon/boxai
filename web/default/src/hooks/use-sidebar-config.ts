@@ -100,7 +100,7 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/admin/analytics/flow': { section: 'console', module: 'detail' },
   '/admin/analytics/users': { section: 'console', module: 'detail' },
   '/channels': { section: 'admin', module: 'channel' },
-  '/channels/route-groups': { section: 'admin', module: 'channel' },
+  '/channels/model-routing': { section: 'admin', module: 'channel' },
   '/models': { section: 'admin', module: 'models' },
   '/models/metadata': { section: 'admin', module: 'models' },
   '/models/deployments': { section: 'admin', module: 'models' },

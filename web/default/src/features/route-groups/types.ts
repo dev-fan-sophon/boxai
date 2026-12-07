@@ -61,3 +61,11 @@ export type RouteGroupPreview = {
   problems: string[] | null
   tiers: RouteTierPreview[]
 }
+
+/** A live model with its route, or null while it follows channel priority. */
+export type ModelRoute = {
+  model: string
+  route: RouteGroup | null
+  channels: RouteCandidate[]
+  missing_channel_ids: number[]
+}
