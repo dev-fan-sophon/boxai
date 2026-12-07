@@ -72,6 +72,48 @@
     "rates": [{"category":"transcription","unit":"minute","price":0.017}]
   },
   {
+    "models": ["eleven_v4", "eleven_multilingual_v2"],
+    "provider": "elevenlabs", "currency": "USD", "verified_at": "2026-12-05",
+    "source_url": "https://elevenlabs.io/pricing/api?price.calculator=payg",
+    "notes": "Pay-as-you-go API text-to-speech rate. Prices exclude all taxes, levies and duties.",
+    "rates": [{"category":"speech","unit":"thousand_characters","price":0.08}]
+  },
+  {
+    "models": ["eleven_v4_turbo", "eleven_v3_conversational", "eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_turbo_v2", "eleven_flash_v2"],
+    "provider": "elevenlabs", "currency": "USD", "verified_at": "2026-12-05",
+    "source_url": "https://elevenlabs.io/pricing/api?price.calculator=payg",
+    "notes": "Pay-as-you-go low-latency text-to-speech rate. Prices exclude all taxes, levies and duties.",
+    "rates": [{"category":"speech","unit":"thousand_characters","price":0.04}]
+  },
+  {
+    "models": ["scribe_v3", "scribe_v2_medical"],
+    "provider": "elevenlabs", "currency": "USD", "verified_at": "2026-12-05",
+    "source_url": "https://elevenlabs.io/pricing/api?price.calculator=payg",
+    "notes": "Batch speech-to-text pay-as-you-go rate, not the separately priced realtime product.",
+    "rates": [{"category":"transcription","unit":"hour","price":0.20}]
+  },
+  {
+    "models": ["eleven_english_sts_v2"],
+    "provider": "elevenlabs", "currency": "USD", "verified_at": "2026-12-05",
+    "source_url": "https://elevenlabs.io/pricing/api?price.calculator=payg",
+    "notes": "Voice Changer pay-as-you-go product rate.",
+    "rates": [{"category":"voice_conversion","unit":"minute","price":0.12}]
+  },
+  {
+    "models": ["eleven_text_to_sound_v3"],
+    "provider": "elevenlabs", "currency": "USD", "verified_at": "2026-12-05",
+    "source_url": "https://elevenlabs.io/pricing/api?price.calculator=payg",
+    "notes": "Sound Effects pay-as-you-go product reference, not a version-specific quote.",
+    "rates": [{"category":"sound_effects","unit":"minute","price":0.12}]
+  },
+  {
+    "models": ["music_v2_5"],
+    "provider": "elevenlabs", "currency": "USD", "verified_at": "2026-12-05",
+    "source_url": "https://elevenlabs.io/pricing/api?price.calculator=payg",
+    "notes": "Music pay-as-you-go product reference, not a version-specific quote. Commercial use licensing on Starter+ plans.",
+    "rates": [{"category":"music","unit":"minute","price":0.15}]
+  },
+  {
     "models": ["eleven_v3"],
     "provider": "elevenlabs", "currency": "USD", "verified_at": "2026-10-26",
     "source_url": "https://elevenlabs.io/pricing/api?price.calculator=payg",

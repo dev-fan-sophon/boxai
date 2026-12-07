@@ -16,10 +16,14 @@ import (
 // text-to-speech model (https://elevenlabs.io/docs/models).
 func MaxTTSCharacters(modelName string) int {
 	switch strings.TrimSpace(modelName) {
-	case "eleven_v3":
+	case "eleven_v4", "eleven_v4_turbo":
+		return MaxTTSCharactersV4
+	case "eleven_v3", "eleven_v3_conversational":
 		return MaxTTSCharactersV3
 	case "eleven_multilingual_v2", "eleven_multilingual_v1", "eleven_monolingual_v1":
 		return MaxTTSCharactersMultilingual
+	case "eleven_turbo_v2", "eleven_flash_v2":
+		return MaxTTSCharactersV2
 	default:
 		return MaxTTSCharactersDefault
 	}

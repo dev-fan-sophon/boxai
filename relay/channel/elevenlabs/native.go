@@ -52,8 +52,10 @@ const defaultMusicDurationSeconds = 30
 // enforced before pre-consume so a malformed request is rejected with 400
 // instead of being billed and failing upstream.
 const (
+	MaxTTSCharactersV4           = 100000
 	MaxTTSCharactersV3           = 5000
 	MaxTTSCharactersMultilingual = 10000
+	MaxTTSCharactersV2           = 30000
 	MaxTTSCharactersDefault      = 40000
 	MinTTSSpeed                  = 0.7
 	MaxTTSSpeed                  = 1.2
@@ -82,10 +84,23 @@ type NativeUsage struct {
 }
 
 var DefaultModelList = []string{
+	"eleven_v4",
+	"eleven_v4_turbo",
 	DefaultTTSModel,
+	"eleven_v3_conversational",
+	"eleven_multilingual_v2",
+	"eleven_flash_v2_5",
+	"eleven_turbo_v2_5",
+	"eleven_turbo_v2",
+	"eleven_flash_v2",
+	"scribe_v3",
+	"scribe_v2_medical",
 	DefaultSTTModel,
 	DefaultSpeechToSpeechModel,
+	"eleven_english_sts_v2",
+	"eleven_text_to_sound_v3",
 	NativeSoundGenerationModel,
+	"music_v2_5",
 	NativeMusicModel,
 	NativeAudioIsolationModel,
 	NativeForcedAlignmentModel,

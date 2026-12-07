@@ -10,11 +10,18 @@ import { getAudioKind, getModelModality } from './model-modality'
 describe('getAudioKind', () => {
   it.each([
     ['eleven_v3', ['audio-tts'], 'speech'],
+    ['eleven_v4', ['audio-tts'], 'speech'],
+    ['eleven_v4_turbo', ['audio-tts'], 'speech'],
     ['eleven_multilingual_sts_v2', ['audio-speech-to-speech'], 'voice-changer'],
     ['scribe_v2', ['audio-stt'], 'transcribe'],
+    ['scribe_v3', ['audio-stt'], 'transcribe'],
+    ['scribe_v2_medical', ['audio-stt'], 'transcribe'],
+    ['eleven_english_sts_v2', ['audio-speech-to-speech'], 'voice-changer'],
     ['elevenlabs-audio-isolation', ['audio-isolation'], 'isolate'],
     ['eleven_text_to_sound_v2', ['audio-sfx'], 'sfx'],
+    ['eleven_text_to_sound_v3', ['audio-sfx'], 'sfx'],
     ['music_v2', ['audio-music'], 'music'],
+    ['music_v2_5', ['audio-music'], 'music'],
     ['elevenlabs-forced-alignment', ['audio-alignment'], 'align'],
     ['tts-1', ['audio'], 'speech'],
   ])('%s → %s', (model, endpoints, kind) => {
@@ -24,8 +31,10 @@ describe('getAudioKind', () => {
   })
 
   it('recognises ElevenLabs models without catalog metadata', () => {
-    expect(getModelModality({ model_name: 'music_v2' })).toBe('audio')
-    expect(getAudioKind({ model_name: 'scribe_v2' })).toBe('transcribe')
+    expect(getModelModality({ model_name: 'music_v2_5' })).toBe('audio')
+    expect(getAudioKind({ model_name: 'scribe_v3' })).toBe('transcribe')
+    expect(getAudioKind({ model_name: 'eleven_v4' })).toBe('speech')
+    expect(getAudioKind({ model_name: 'eleven_text_to_sound_v3' })).toBe('sfx')
   })
 
   it('leaves non-audio models alone', () => {

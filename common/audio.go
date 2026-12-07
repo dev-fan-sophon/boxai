@@ -1,6 +1,7 @@
 package common
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -15,6 +16,9 @@ import (
 	"github.com/tcolgate/mp3"
 	"github.com/yapingcat/gomedia/go-codec"
 )
+
+// ErrInvalidAudioInput marks user audio that cannot be parsed into a duration.
+var ErrInvalidAudioInput = errors.New("invalid audio input")
 
 // GetAudioDuration 使用纯 Go 库获取音频文件的时长（秒）。
 // 它不再依赖外部的 ffmpeg 或 ffprobe 程序。
@@ -42,10 +46,16 @@ func GetAudioDuration(ctx context.Context, f io.ReadSeeker, ext string) (duratio
 	case ".aac":
 		duration, err = getAACDuration(f)
 	default:
-		return 0, fmt.Errorf("unsupported audio format: %s", ext)
+		return 0, fmt.Errorf("unsupported audio format: %s: %w", ext, ErrInvalidAudioInput)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("%v: %w", err, ErrInvalidAudioInput)
+	}
+	if duration <= 0 {
+		return 0, fmt.Errorf("audio duration is not positive for %s: %w", ext, ErrInvalidAudioInput)
 	}
 	SysLog(fmt.Sprintf("GetAudioDuration: duration=%f", duration))
-	return duration, err
+	return duration, nil
 }
 
 // getMP3Duration 解析 MP3 文件以获取时长。
@@ -192,65 +202,72 @@ func getOGGDuration(r io.ReadSeeker) (float64, error) {
 	return duration, nil
 }
 
-// getOpusDuration 解析 Opus 文件（在 OGG 容器中）以获取时长。
+// getOpusDuration 解析 OGG 容器中的 Opus 音频时长。
+// Opus 的 granule position 按 48kHz 计时；Vorbis 等其他 OGG 编码不是这个口径。
 func getOpusDuration(r io.ReadSeeker) (float64, error) {
-	// Opus 通常封装在 OGG 容器中
-	// 我们需要解析 OGG 页面来获取时长信息
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
 		return 0, fmt.Errorf("failed to seek opus file: %w", err)
 	}
-
-	// 读取 OGG 页面头部
-	var totalGranulePos int64
-	buf := make([]byte, 27) // OGG 页面头部最小大小
-
-	for {
-		n, err := r.Read(buf)
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return 0, fmt.Errorf("failed to read opus/ogg page: %w", err)
-		}
-		if n < 27 {
-			break
-		}
-
-		// 检查 OGG 页面标识 "OggS"
-		if string(buf[0:4]) != "OggS" {
-			// 跳过一些字节继续寻找
-			if _, err := r.Seek(-26, io.SeekCurrent); err != nil {
-				break
-			}
-			continue
-		}
-
-		// 读取 granule position (字节 6-13, 小端序)
-		granulePos := int64(binary.LittleEndian.Uint64(buf[6:14]))
-		if granulePos > totalGranulePos {
-			totalGranulePos = granulePos
-		}
-
-		// 读取段表大小
-		numSegments := int(buf[26])
-		segmentTable := make([]byte, numSegments)
-		if _, err := io.ReadFull(r, segmentTable); err != nil {
-			break
-		}
-
-		// 计算页面数据大小并跳过
-		var pageSize int
-		for _, segSize := range segmentTable {
-			pageSize += int(segSize)
-		}
-		if _, err := r.Seek(int64(pageSize), io.SeekCurrent); err != nil {
-			break
-		}
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return 0, fmt.Errorf("failed to read opus/ogg file: %w", err)
 	}
 
-	// Opus 的采样率固定为 48000 Hz
-	duration := float64(totalGranulePos) / 48000.0
-	return duration, nil
+	var serialNumber uint32
+	var preSkip int64
+	var totalGranulePos int64
+	opusPages := 0
+	for offset := 0; offset < len(data); {
+		if len(data)-offset < 27 {
+			break
+		}
+		if !bytes.Equal(data[offset:offset+4], []byte("OggS")) {
+			next := bytes.Index(data[offset+1:], []byte("OggS"))
+			if next < 0 {
+				break
+			}
+			offset += 1 + next
+			continue
+		}
+		page := data[offset:]
+		segments := int(page[26])
+		headerSize := 27 + segments
+		if len(page) < headerSize {
+			break
+		}
+		granulePos := int64(binary.LittleEndian.Uint64(page[6:14]))
+		pageSerial := binary.LittleEndian.Uint32(page[14:18])
+		pageSize := headerSize
+		for _, segmentSize := range page[27:headerSize] {
+			pageSize += int(segmentSize)
+		}
+		if len(page) < pageSize {
+			break
+		}
+		if opusPages == 0 && pageSize > headerSize && bytes.HasPrefix(page[headerSize:pageSize], []byte("OpusHead")) {
+			if pageSize-headerSize < 12 {
+				return 0, errors.New("invalid Ogg Opus identification header")
+			}
+			serialNumber = pageSerial
+			preSkip = int64(binary.LittleEndian.Uint16(page[headerSize+10 : headerSize+12]))
+		}
+		if pageSerial == serialNumber && opusPages > 0 {
+			if granulePos >= 0 {
+				totalGranulePos = granulePos
+			}
+		}
+		if pageSerial == serialNumber && bytes.HasPrefix(page[headerSize:pageSize], []byte("OpusHead")) {
+			opusPages++
+		}
+		offset += pageSize
+	}
+	if opusPages == 0 {
+		return 0, errors.New("not an Ogg Opus stream")
+	}
+	if totalGranulePos <= preSkip {
+		return 0, errors.New("Ogg Opus stream contains no audio samples")
+	}
+	return float64(totalGranulePos-preSkip) / 48000.0, nil
 }
 
 // getAIFFDuration 解析 AIFF 文件头以获取时长。

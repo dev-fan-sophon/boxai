@@ -61,8 +61,13 @@ export const DEFAULT_ELEVEN_VOICE = {
 } as const
 
 export const ELEVEN_TTS_CHAR_LIMITS: Record<string, number> = {
+  eleven_v4: 100000,
+  eleven_v4_turbo: 100000,
   eleven_v3: 5000,
+  eleven_v3_conversational: 5000,
   eleven_multilingual_v2: 10000,
+  eleven_turbo_v2: 30000,
+  eleven_flash_v2: 30000,
 }
 export const ELEVEN_TTS_DEFAULT_CHAR_LIMIT = 40000
 

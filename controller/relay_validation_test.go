@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/common/limiter"
+	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/types"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -65,4 +68,35 @@ func TestRelayRequestValidationStatus(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestRelayRejectsUnparseableTranscriptionAudioAsBadRequest(t *testing.T) {
+	oldCountToken := constant.CountToken
+	constant.CountToken = true
+	t.Cleanup(func() { constant.CountToken = oldCountToken })
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	require.NoError(t, writer.WriteField("model", "scribe_v2"))
+	part, err := writer.CreateFormFile("file", "fake.ogg")
+	require.NoError(t, err)
+	_, err = part.Write([]byte("this is not an Ogg Opus stream"))
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/audio/transcriptions", &body)
+	c.Request.Header.Set("Content-Type", writer.FormDataContentType())
+	t.Cleanup(func() { common.CleanupBodyStorage(c) })
+
+	Relay(c, types.RelayFormatOpenAIAudio)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	var response struct {
+		Error types.OpenAIError `json:"error"`
+	}
+	require.NoError(t, common.Unmarshal(w.Body.Bytes(), &response))
+	assert.Equal(t, string(types.ErrorCodeInvalidRequest), response.Error.Code)
+	assert.Contains(t, response.Error.Message, "not an Ogg Opus stream")
 }

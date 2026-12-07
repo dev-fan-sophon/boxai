@@ -523,3 +523,25 @@ func TestTestAllChannelsRejectsExistingActiveTask(t *testing.T) {
 	require.Contains(t, recorder.Body.String(), existing.TaskID)
 	require.Contains(t, recorder.Body.String(), "已有通道测试任务正在运行或等待中")
 }
+
+func TestNormalizeChannelTestEndpointUsesElevenLabsAudioRoutes(t *testing.T) {
+	channel := &model.Channel{Type: constant.ChannelTypeElevenLabs}
+	tests := []struct {
+		model string
+		want  constant.EndpointType
+	}{
+		{"eleven_v4", constant.EndpointTypeAudioTTS},
+		{"scribe_v3", constant.EndpointTypeAudioSTT},
+		{"eleven_english_sts_v2", constant.EndpointTypeAudioSpeechToSpeech},
+		{"eleven_text_to_sound_v3", constant.EndpointTypeAudioSFX},
+		{"music_v2_5", constant.EndpointTypeAudioMusic},
+		{"elevenlabs-audio-isolation", constant.EndpointTypeAudioIsolation},
+		{"elevenlabs-forced-alignment", constant.EndpointTypeAudioAlignment},
+	}
+	for _, test := range tests {
+		t.Run(test.model, func(t *testing.T) {
+			assert.Equal(t, string(test.want), normalizeChannelTestEndpoint(channel, test.model, ""))
+		})
+	}
+	assert.Equal(t, "openai", normalizeChannelTestEndpoint(channel, "eleven_v4", "openai"))
+}

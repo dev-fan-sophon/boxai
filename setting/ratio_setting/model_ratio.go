@@ -116,10 +116,23 @@ var defaultModelRatio = map[string]float64{
 	"tts-1-1106":                                7.5,      // 1k characters -> $0.015
 	"tts-1-hd":                                  15,       // 1k characters -> $0.03
 	"tts-1-hd-1106":                             15,       // 1k characters -> $0.03
+	"eleven_v4":                                 50,       // $0.10 / 1K characters
+	"eleven_v4_turbo":                           25,       // $0.05 / 1K characters
 	"eleven_v3":                                 50,       // $0.10 / 1K characters
+	"eleven_v3_conversational":                  25,       // $0.05 / 1K characters
+	"eleven_multilingual_v2":                    50,       // $0.10 / 1K characters
+	"eleven_flash_v2_5":                         25,       // $0.05 / 1K characters
+	"eleven_turbo_v2_5":                         25,       // $0.05 / 1K characters
+	"eleven_turbo_v2":                           25,       // $0.05 / 1K characters
+	"eleven_flash_v2":                           25,       // $0.05 / 1K characters
+	"scribe_v3":                                 1.833333, // $0.22 / hour at 1000 audio units / minute
 	"scribe_v2":                                 1.833333, // $0.22 / hour at 1000 audio units / minute
+	"scribe_v2_medical":                         1.833333, // $0.22 / hour at 1000 audio units / minute
 	"eleven_multilingual_sts_v2":                40,       // $0.08 / minute at 1000 audio units / minute
+	"eleven_english_sts_v2":                     40,       // $0.08 / minute at 1000 audio units / minute
+	"eleven_text_to_sound_v3":                   25,       // $0.05 / 1K characters
 	"eleven_text_to_sound_v2":                   25,       // $0.05 / 1K characters
+	"music_v2_5":                                50,
 	"music_v2":                                  50,
 	"elevenlabs-audio-isolation":                40,
 	"elevenlabs-forced-alignment":               1.833333,

@@ -51,11 +51,14 @@ func oneSecondWAV() []byte {
 	return buffer.Bytes()
 }
 
-func TestDefaultModelListUsesSevenPublicModels(t *testing.T) {
+func TestDefaultModelListIncludesCurrentPublicModels(t *testing.T) {
 	require.Equal(t, []string{
-		"eleven_v3", "scribe_v2", "eleven_multilingual_sts_v2",
-		"eleven_text_to_sound_v2", "music_v2", "elevenlabs-audio-isolation",
-		"elevenlabs-forced-alignment",
+		"eleven_v4", "eleven_v4_turbo", "eleven_v3", "eleven_v3_conversational",
+		"eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_turbo_v2_5",
+		"eleven_turbo_v2", "eleven_flash_v2", "scribe_v3", "scribe_v2_medical",
+		"scribe_v2", "eleven_multilingual_sts_v2", "eleven_english_sts_v2",
+		"eleven_text_to_sound_v3", "eleven_text_to_sound_v2", "music_v2_5",
+		"music_v2", "elevenlabs-audio-isolation", "elevenlabs-forced-alignment",
 	}, DefaultModelList)
 }
 

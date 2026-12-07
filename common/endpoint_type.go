@@ -8,15 +8,17 @@ import (
 
 func elevenLabsEndpointTypes(modelName string) []constant.EndpointType {
 	switch modelName {
-	case "eleven_v3":
+	case "eleven_v3", "eleven_v4", "eleven_v4_turbo", "eleven_v3_conversational",
+		"eleven_multilingual_v2", "eleven_multilingual_v1", "eleven_monolingual_v1",
+		"eleven_flash_v2_5", "eleven_turbo_v2_5", "eleven_turbo_v2", "eleven_flash_v2":
 		return []constant.EndpointType{constant.EndpointTypeAudioTTS}
-	case "scribe_v2":
+	case "scribe_v1", "scribe_v2", "scribe_v3", "scribe_v2_medical":
 		return []constant.EndpointType{constant.EndpointTypeAudioSTT}
-	case "eleven_multilingual_sts_v2":
+	case "eleven_multilingual_sts_v2", "eleven_english_sts_v2":
 		return []constant.EndpointType{constant.EndpointTypeAudioSpeechToSpeech}
-	case "eleven_text_to_sound_v2":
+	case "eleven_text_to_sound_v2", "eleven_text_to_sound_v3":
 		return []constant.EndpointType{constant.EndpointTypeAudioSFX}
-	case "music_v2":
+	case "music_v2", "music_v2_5":
 		return []constant.EndpointType{constant.EndpointTypeAudioMusic}
 	case "elevenlabs-audio-isolation":
 		return []constant.EndpointType{constant.EndpointTypeAudioIsolation}

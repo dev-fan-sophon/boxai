@@ -230,10 +230,23 @@ func TestPricingElevenLabsPublishesFineGrainedAudioCapabilities(t *testing.T) {
 	resetPricingEndpointTestTables(t)
 	insertPricingEndpointChannel(t, 262, constant.ChannelTypeElevenLabs, dto.ChannelOtherSettings{})
 	want := map[string]constant.EndpointType{
+		"eleven_v4":                   constant.EndpointTypeAudioTTS,
+		"eleven_v4_turbo":             constant.EndpointTypeAudioTTS,
 		"eleven_v3":                   constant.EndpointTypeAudioTTS,
+		"eleven_v3_conversational":    constant.EndpointTypeAudioTTS,
+		"eleven_multilingual_v2":      constant.EndpointTypeAudioTTS,
+		"eleven_flash_v2_5":           constant.EndpointTypeAudioTTS,
+		"eleven_turbo_v2_5":           constant.EndpointTypeAudioTTS,
+		"eleven_turbo_v2":             constant.EndpointTypeAudioTTS,
+		"eleven_flash_v2":             constant.EndpointTypeAudioTTS,
+		"scribe_v3":                   constant.EndpointTypeAudioSTT,
 		"scribe_v2":                   constant.EndpointTypeAudioSTT,
+		"scribe_v2_medical":           constant.EndpointTypeAudioSTT,
 		"eleven_multilingual_sts_v2":  constant.EndpointTypeAudioSpeechToSpeech,
+		"eleven_english_sts_v2":       constant.EndpointTypeAudioSpeechToSpeech,
+		"eleven_text_to_sound_v3":     constant.EndpointTypeAudioSFX,
 		"eleven_text_to_sound_v2":     constant.EndpointTypeAudioSFX,
+		"music_v2_5":                  constant.EndpointTypeAudioMusic,
 		"music_v2":                    constant.EndpointTypeAudioMusic,
 		"elevenlabs-audio-isolation":  constant.EndpointTypeAudioIsolation,
 		"elevenlabs-forced-alignment": constant.EndpointTypeAudioAlignment,

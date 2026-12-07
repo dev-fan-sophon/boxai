@@ -53,6 +53,12 @@ func TestValidateNativeRequestBounds(t *testing.T) {
 	}{
 		{"v3 text at limit", "/v1/text-to-speech/v", "eleven_v3", `{"text":"` + strings.Repeat("a", 5000) + `"}`, true},
 		{"v3 text over limit", "/v1/text-to-speech/v", "eleven_v3", `{"text":"` + strings.Repeat("a", 5001) + `"}`, false},
+		{"v4 text at limit", "/v1/text-to-speech/v", "eleven_v4", `{"text":"` + strings.Repeat("a", 100000) + `"}`, true},
+		{"v4 text over limit", "/v1/text-to-speech/v", "eleven_v4", `{"text":"` + strings.Repeat("a", 100001) + `"}`, false},
+		{"v4 turbo text at limit", "/v1/text-to-speech/v", "eleven_v4_turbo", `{"text":"` + strings.Repeat("a", 100000) + `"}`, true},
+		{"v3 conversational limit", "/v1/text-to-speech/v", "eleven_v3_conversational", `{"text":"` + strings.Repeat("a", 5001) + `"}`, false},
+		{"v2 turbo text at limit", "/v1/text-to-speech/v", "eleven_turbo_v2", `{"text":"` + strings.Repeat("a", 30000) + `"}`, true},
+		{"v2 turbo text over limit", "/v1/text-to-speech/v", "eleven_turbo_v2", `{"text":"` + strings.Repeat("a", 30001) + `"}`, false},
 		{"body model_id decides limit", "/v1/text-to-speech/v", "eleven_flash_v2_5", `{"model_id":"eleven_v3","text":"` + strings.Repeat("a", 5001) + `"}`, false},
 		{"empty text", "/v1/text-to-speech/v", "eleven_v3", `{"text":"  "}`, false},
 		{"speed in range", "/v1/text-to-speech/v", "eleven_v3", `{"text":"hi","voice_settings":{"speed":0.7,"stability":0,"style":1}}`, true},

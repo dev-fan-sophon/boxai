@@ -3,10 +3,12 @@ package controller
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -20,6 +22,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/pkg/billingexpr"
 	"github.com/dev-fan-sophon/boxai/relay"
+	"github.com/dev-fan-sophon/boxai/relay/channel/elevenlabs"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	relayconstant "github.com/dev-fan-sophon/boxai/relay/constant"
 	"github.com/dev-fan-sophon/boxai/relay/helper"
@@ -55,8 +58,22 @@ func normalizeChannelTestEndpoint(channel *model.Channel, modelName, endpointTyp
 		normalizedModel == "grok-imagine-edit" {
 		return string(constant.EndpointTypeImageGeneration)
 	}
-	if channel != nil && channel.Type == constant.ChannelTypeCodex {
-		return string(constant.EndpointTypeOpenAIResponse)
+	if channel != nil {
+		switch channel.Type {
+		case constant.ChannelTypeCodex:
+			return string(constant.EndpointTypeOpenAIResponse)
+		case constant.ChannelTypeElevenLabs:
+			for _, endpointType := range common.GetEndpointTypesByChannelType(channel.Type, modelName) {
+				switch endpointType {
+				case constant.EndpointTypeAudioTTS, constant.EndpointTypeAudioSTT,
+					constant.EndpointTypeAudioSpeechToSpeech, constant.EndpointTypeAudioSFX,
+					constant.EndpointTypeAudioMusic, constant.EndpointTypeAudioIsolation,
+					constant.EndpointTypeAudioAlignment:
+					return string(endpointType)
+				}
+			}
+			return normalized
+		}
 	}
 	return normalized
 }
@@ -129,7 +146,33 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 	requestPath := "/v1/chat/completions"
 
 	// 如果指定了端点类型，使用指定的端点类型
-	if endpointType != "" {
+	nativeElevenLabs := channel.Type == constant.ChannelTypeElevenLabs &&
+		endpointType != "" && constant.EndpointType(endpointType) != constant.EndpointTypeAudioTTS &&
+		constant.EndpointType(endpointType) != constant.EndpointTypeAudioSTT
+	if channel.Type == constant.ChannelTypeElevenLabs {
+		switch constant.EndpointType(endpointType) {
+		case constant.EndpointTypeAudioTTS:
+			requestPath = "/v1/audio/speech"
+		case constant.EndpointTypeAudioSTT:
+			requestPath = "/v1/audio/transcriptions"
+		case constant.EndpointTypeAudioSpeechToSpeech:
+			voiceID, err := elevenlabs.ResolveSpeechVoiceID("alloy")
+			if err != nil {
+				return testResult{localErr: err}
+			}
+			requestPath = "/elevenlabs/v1/speech-to-speech/" + voiceID
+		case constant.EndpointTypeAudioSFX:
+			requestPath = "/elevenlabs/v1/sound-generation"
+		case constant.EndpointTypeAudioMusic:
+			requestPath = "/elevenlabs/v1/music"
+		case constant.EndpointTypeAudioIsolation:
+			requestPath = "/elevenlabs/v1/audio-isolation"
+		case constant.EndpointTypeAudioAlignment:
+			requestPath = "/elevenlabs/v1/forced-alignment"
+		default:
+			return testResult{localErr: fmt.Errorf("ElevenLabs model %s has no testable endpoint", testModel)}
+		}
+	} else if endpointType != "" {
 		if endpointInfo, ok := common.GetDefaultEndpointInfo(constant.EndpointType(endpointType)); ok {
 			requestPath = endpointInfo.Path
 		}
@@ -218,6 +261,8 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			relayFormat = types.RelayFormatOpenAIImage
 		case constant.EndpointTypeEmbeddings:
 			relayFormat = types.RelayFormatEmbedding
+		case constant.EndpointTypeAudio, constant.EndpointTypeAudioTTS, constant.EndpointTypeAudioSTT:
+			relayFormat = types.RelayFormatOpenAIAudio
 		default:
 			relayFormat = types.RelayFormatOpenAI
 		}
@@ -261,6 +306,9 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 
 	info.IsStream = isStream
 	info.IsChannelTest = true
+	if nativeElevenLabs {
+		info.RelayMode = relayconstant.RelayModeUnknown
+	}
 	info.InitChannelMeta(c)
 
 	err = attachTestBillingRequestInput(info, request)
@@ -279,6 +327,10 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			localErr:    err,
 			newAPIError: types.NewError(err, types.ErrorCodeChannelModelMappedError),
 		}
+	}
+
+	if nativeElevenLabs {
+		return testNativeElevenLabsChannel(c, w, channel, testModel, endpointType, requestPath, tik)
 	}
 
 	testModel = info.UpstreamModelName
@@ -355,6 +407,42 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 				newAPIError: types.NewError(errors.New("invalid rerank request type"), types.ErrorCodeConvertRequestFailed),
 			}
 		}
+	case relayconstant.RelayModeAudioSpeech:
+		if audioReq, ok := request.(*dto.AudioRequest); ok {
+			convertedRequest, err = adaptor.ConvertAudioRequest(c, info, *audioReq)
+		} else {
+			return testResult{
+				context:     c,
+				localErr:    errors.New("invalid audio request type"),
+				newAPIError: types.NewError(errors.New("invalid audio request type"), types.ErrorCodeConvertRequestFailed),
+			}
+		}
+	case relayconstant.RelayModeAudioTranscription, relayconstant.RelayModeAudioTranslation:
+		if audioReq, ok := request.(*dto.AudioRequest); ok {
+			var form bytes.Buffer
+			writer := multipart.NewWriter(&form)
+			_ = writer.WriteField("model", audioReq.Model)
+			part, partErr := writer.CreateFormFile("file", "channel-test.wav")
+			if partErr != nil {
+				return testResult{context: c, localErr: partErr, newAPIError: types.NewError(partErr, types.ErrorCodeConvertRequestFailed)}
+			}
+			if _, partErr = part.Write(oneSecondPCMWave()); partErr != nil {
+				return testResult{context: c, localErr: partErr, newAPIError: types.NewError(partErr, types.ErrorCodeConvertRequestFailed)}
+			}
+			if partErr = writer.Close(); partErr != nil {
+				return testResult{context: c, localErr: partErr, newAPIError: types.NewError(partErr, types.ErrorCodeConvertRequestFailed)}
+			}
+			common.CleanupBodyStorage(c)
+			c.Request.Body = io.NopCloser(bytes.NewReader(form.Bytes()))
+			c.Request.Header.Set("Content-Type", writer.FormDataContentType())
+			convertedRequest, err = adaptor.ConvertAudioRequest(c, info, *audioReq)
+		} else {
+			return testResult{
+				context:     c,
+				localErr:    errors.New("invalid audio request type"),
+				newAPIError: types.NewError(errors.New("invalid audio request type"), types.ErrorCodeConvertRequestFailed),
+			}
+		}
 	case relayconstant.RelayModeResponses:
 		// Response 请求 - request 已经是正确的类型
 		if responseReq, ok := request.(*dto.OpenAIResponsesRequest); ok {
@@ -409,44 +497,59 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			newAPIError: types.NewError(err, types.ErrorCodeConvertRequestFailed),
 		}
 	}
-	jsonData, err := common.Marshal(convertedRequest)
-	if err != nil {
-		return testResult{
-			context:     c,
-			localErr:    err,
-			newAPIError: types.NewError(err, types.ErrorCodeJsonMarshalFailed),
-		}
-	}
-
-	//jsonData, err = relaycommon.RemoveDisabledFields(jsonData, info.ChannelOtherSettings)
-	//if err != nil {
-	//	return testResult{
-	//		context:     c,
-	//		localErr:    err,
-	//		newAPIError: types.NewError(err, types.ErrorCodeConvertRequestFailed),
-	//	}
-	//}
-
-	if len(info.ParamOverride) > 0 {
-		jsonData, err = relaycommon.ApplyParamOverrideWithRelayInfo(jsonData, info)
-		if err != nil {
-			if fixedErr, ok := relaycommon.AsParamOverrideReturnError(err); ok {
-				return testResult{
-					context:     c,
-					localErr:    fixedErr,
-					newAPIError: relaycommon.NewAPIErrorFromParamOverride(fixedErr),
-				}
+	var requestBody io.Reader
+	if info.RelayMode == relayconstant.RelayModeAudioSpeech ||
+		info.RelayMode == relayconstant.RelayModeAudioTranscription ||
+		info.RelayMode == relayconstant.RelayModeAudioTranslation {
+		audioBody, ok := convertedRequest.(io.Reader)
+		if !ok {
+			return testResult{
+				context:     c,
+				localErr:    fmt.Errorf("invalid converted audio request type: %T", convertedRequest),
+				newAPIError: types.NewError(fmt.Errorf("invalid converted audio request type: %T", convertedRequest), types.ErrorCodeConvertRequestFailed),
 			}
+		}
+		requestBody = audioBody
+	} else {
+		jsonData, err := common.Marshal(convertedRequest)
+		if err != nil {
 			return testResult{
 				context:     c,
 				localErr:    err,
-				newAPIError: types.NewError(err, types.ErrorCodeChannelParamOverrideInvalid),
+				newAPIError: types.NewError(err, types.ErrorCodeJsonMarshalFailed),
 			}
 		}
+
+		//jsonData, err = relaycommon.RemoveDisabledFields(jsonData, info.ChannelOtherSettings)
+		//if err != nil {
+		//	return testResult{
+		//		context:     c,
+		//		localErr:    err,
+		//		newAPIError: types.NewError(err, types.ErrorCodeConvertRequestFailed),
+		//	}
+		//}
+
+		if len(info.ParamOverride) > 0 {
+			jsonData, err = relaycommon.ApplyParamOverrideWithRelayInfo(jsonData, info)
+			if err != nil {
+				if fixedErr, ok := relaycommon.AsParamOverrideReturnError(err); ok {
+					return testResult{
+						context:     c,
+						localErr:    fixedErr,
+						newAPIError: relaycommon.NewAPIErrorFromParamOverride(fixedErr),
+					}
+				}
+				return testResult{
+					context:     c,
+					localErr:    err,
+					newAPIError: types.NewError(err, types.ErrorCodeChannelParamOverrideInvalid),
+				}
+			}
+		}
+		requestBody = bytes.NewReader(jsonData)
+		c.Request.Body = io.NopCloser(bytes.NewReader(jsonData))
 	}
 
-	requestBody := bytes.NewBuffer(jsonData)
-	c.Request.Body = io.NopCloser(bytes.NewBuffer(jsonData))
 	resp, err := adaptor.DoRequest(c, info, requestBody)
 	if err != nil {
 		return testResult{
@@ -773,6 +876,15 @@ func buildTestRequest(model string, endpointType string, channel *model.Channel,
 					MaxOutputTokens: lo.ToPtr(uint(3000)),
 				},
 			}
+		case constant.EndpointTypeAudio, constant.EndpointTypeAudioTTS:
+			return &dto.AudioRequest{
+				Model:          model,
+				Input:          "hello from channel test",
+				Voice:          "alloy",
+				ResponseFormat: "mp3",
+			}
+		case constant.EndpointTypeAudioSTT:
+			return &dto.AudioRequest{Model: model}
 		case constant.EndpointTypeOpenAI:
 			req := &dto.GeneralOpenAIRequest{
 				Model:  model,
@@ -850,6 +962,134 @@ func buildTestRequest(model string, endpointType string, channel *model.Channel,
 	}
 
 	return testRequest
+}
+
+func testNativeElevenLabsChannel(c *gin.Context, w *httptest.ResponseRecorder, channel *model.Channel, testModel, endpointType, requestPath string, started time.Time) testResult {
+	upstreamPath := elevenlabs.UpstreamPathFromProxyPath(requestPath)
+	endpoint, ok := elevenlabs.MatchNativeEndpoint(http.MethodPost, upstreamPath)
+	if !ok {
+		return testResult{context: c, localErr: fmt.Errorf("ElevenLabs endpoint is not testable: %s", requestPath)}
+	}
+
+	var body bytes.Buffer
+	switch constant.EndpointType(endpointType) {
+	case constant.EndpointTypeAudioSFX:
+		body.WriteString(`{"model_id":` + strconv.Quote(testModel) + `,"text":"channel test","duration_seconds":0.5}`)
+		c.Request.Header.Set("Content-Type", "application/json")
+	case constant.EndpointTypeAudioMusic:
+		body.WriteString(`{"model_id":` + strconv.Quote(testModel) + `,"prompt":"channel test","music_length_ms":3000}`)
+		c.Request.Header.Set("Content-Type", "application/json")
+	default:
+		writer := multipart.NewWriter(&body)
+		_ = writer.WriteField("model_id", testModel)
+		fieldName := "audio"
+		if constant.EndpointType(endpointType) == constant.EndpointTypeAudioAlignment {
+			fieldName = "file"
+			_ = writer.WriteField("text", "channel test")
+		}
+		part, err := writer.CreateFormFile(fieldName, "channel-test.wav")
+		if err != nil {
+			return testResult{context: c, localErr: err}
+		}
+		if _, err := part.Write(oneSecondPCMWave()); err != nil {
+			return testResult{context: c, localErr: err}
+		}
+		if err := writer.Close(); err != nil {
+			return testResult{context: c, localErr: err}
+		}
+		c.Request.Header.Set("Content-Type", writer.FormDataContentType())
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(body.Bytes()))
+	common.CleanupBodyStorage(c)
+
+	info, err := relaycommon.GenRelayInfo(c, types.RelayFormatOpenAI, &dto.BaseRequest{}, nil)
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeGenRelayInfoFailed)}
+	}
+	info.IsStream = false
+	info.IsChannelTest = true
+	info.InitChannelMeta(c)
+	if err := helper.ModelMappedHelper(c, info, &dto.BaseRequest{}); err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeChannelModelMappedError)}
+	}
+	validationModel := info.UpstreamModelName
+	if validationModel == "" {
+		validationModel = info.OriginModelName
+	}
+	if err := elevenlabs.ValidateNativeRequest(c, endpoint, validationModel); err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeInvalidRequest, types.ErrOptionWithStatusCode(http.StatusBadRequest), types.ErrOptionWithSkipRetry())}
+	}
+	usage, err := elevenlabs.EstimateNativeUsage(c, endpoint, info.OriginModelName)
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeInvalidRequest, types.ErrOptionWithStatusCode(http.StatusBadRequest), types.ErrOptionWithSkipRetry())}
+	}
+	if _, err := elevenlabs.NativePriceData(c, info); err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusBadRequest))}
+	}
+	usageDTO := elevenlabs.UsageDTO(usage)
+	quota, err := service.CalculateAudioQuotaForUsage(info, usageDTO)
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusBadRequest), types.ErrOptionWithSkipRetry())}
+	}
+
+	resp, err := elevenlabs.NativeProxy(c, info, upstreamPath)
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewOpenAIError(err, types.ErrorCodeDoRequestFailed, http.StatusInternalServerError)}
+	}
+	statusCode := resp.StatusCode
+	usage = elevenlabs.UpdateUsageFromResponseHeaders(usage, resp.Header)
+	if err := elevenlabs.CopyNativeResponse(c, resp); err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewOpenAIError(err, types.ErrorCodeReadResponseBodyFailed, http.StatusInternalServerError)}
+	}
+	if statusCode != http.StatusOK {
+		return testResult{context: c, localErr: fmt.Errorf("ElevenLabs upstream returned HTTP %d", statusCode), newAPIError: types.NewErrorWithStatusCode(fmt.Errorf("ElevenLabs upstream returned HTTP %d", statusCode), types.ErrorCodeBadResponse, statusCode)}
+	}
+	result := w.Result()
+	respBody, err := io.ReadAll(result.Body)
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewErrorWithStatusCode(err, types.ErrorCodeReadResponseBodyFailed, http.StatusInternalServerError)}
+	}
+	if len(bytes.TrimSpace(respBody)) == 0 {
+		return testResult{context: c, localErr: errors.New("ElevenLabs response body is empty"), newAPIError: types.NewError(errors.New("ElevenLabs response body is empty"), types.ErrorCodeEmptyResponse)}
+	}
+	usageDTO = elevenlabs.UsageDTO(usage)
+	quota, err = service.CalculateAudioQuotaForUsage(info, usageDTO)
+	if err != nil {
+		return testResult{context: c, localErr: err, newAPIError: types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusBadRequest), types.ErrOptionWithSkipRetry())}
+	}
+	model.RecordConsumeLog(c, c.GetInt("id"), model.RecordConsumeLogParams{
+		ChannelId:        channel.Id,
+		PromptTokens:     usageDTO.PromptTokens,
+		CompletionTokens: usageDTO.CompletionTokens,
+		ModelName:        info.OriginModelName,
+		TokenName:        "模型测试",
+		Quota:            quota,
+		Content:          "模型测试",
+		UseTimeSeconds:   int(time.Since(started).Seconds()),
+		IsStream:         false,
+		Group:            info.UsingGroup,
+	})
+	return testResult{context: c}
+}
+
+func oneSecondPCMWave() []byte {
+	const sampleRate = 8000
+	const dataSize = sampleRate * 2
+	buffer := bytes.NewBuffer(make([]byte, 0, 44+dataSize))
+	buffer.WriteString("RIFF")
+	_ = binary.Write(buffer, binary.LittleEndian, uint32(36+dataSize))
+	buffer.WriteString("WAVEfmt ")
+	_ = binary.Write(buffer, binary.LittleEndian, uint32(16))
+	_ = binary.Write(buffer, binary.LittleEndian, uint16(1))
+	_ = binary.Write(buffer, binary.LittleEndian, uint16(1))
+	_ = binary.Write(buffer, binary.LittleEndian, uint32(sampleRate))
+	_ = binary.Write(buffer, binary.LittleEndian, uint32(sampleRate*2))
+	_ = binary.Write(buffer, binary.LittleEndian, uint16(2))
+	_ = binary.Write(buffer, binary.LittleEndian, uint16(16))
+	buffer.WriteString("data")
+	_ = binary.Write(buffer, binary.LittleEndian, uint32(dataSize))
+	buffer.Write(make([]byte, dataSize))
+	return buffer.Bytes()
 }
 
 func TestChannel(c *gin.Context) {
