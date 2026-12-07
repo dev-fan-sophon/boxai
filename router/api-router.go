@@ -385,6 +385,7 @@ func SetApiRouter(router *gin.Engine) {
 			pricingRoute.POST("/references/preview", controller.FetchUpstreamRatios)
 		}
 		registerChannelRoutes(apiRouter)
+		registerRouteGroupRoutes(apiRouter)
 		registerAuthzRoutes(apiRouter)
 		tokenRoute := apiRouter.Group("/token")
 		tokenRoute.Use(middleware.UserAuth())

@@ -16,6 +16,30 @@ type permissionRoute struct {
 	handler    gin.HandlerFunc
 }
 
+func registerRouteGroupRoutes(apiRouter *gin.RouterGroup) {
+	routeGroupRoute := apiRouter.Group("/route_groups")
+	routeGroupRoute.Use(middleware.AdminAuth())
+	for _, route := range routeGroupPermissionRoutes {
+		routeGroupRoute.Handle(route.method, route.path,
+			middleware.RequirePermission(route.permission),
+			route.handler,
+		)
+	}
+}
+
+var routeGroupPermissionRoutes = []permissionRoute{
+	{method: http.MethodGet, path: "", permission: authz.ChannelRead, handler: controller.GetRouteGroups},
+	{method: http.MethodGet, path: "/", permission: authz.ChannelRead, handler: controller.GetRouteGroups},
+	{method: http.MethodPost, path: "/preview", permission: authz.ChannelRead, handler: controller.PreviewRouteGroup},
+	{method: http.MethodGet, path: "/:id", permission: authz.ChannelRead, handler: controller.GetRouteGroup},
+	{method: http.MethodGet, path: "/:id/revisions", permission: authz.ChannelRead, handler: controller.GetRouteGroupRevisions},
+	{method: http.MethodPost, path: "", permission: authz.ChannelWrite, handler: controller.CreateRouteGroup},
+	{method: http.MethodPost, path: "/", permission: authz.ChannelWrite, handler: controller.CreateRouteGroup},
+	{method: http.MethodPut, path: "/:id", permission: authz.ChannelWrite, handler: controller.UpdateRouteGroup},
+	{method: http.MethodDelete, path: "/:id", permission: authz.ChannelWrite, handler: controller.DeleteRouteGroup},
+	{method: http.MethodPost, path: "/:id/rollback", permission: authz.ChannelWrite, handler: controller.RollbackRouteGroup},
+}
+
 func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 	channelRoute := apiRouter.Group("/channel")
 	channelRoute.Use(middleware.AdminAuth())
@@ -45,6 +69,10 @@ var channelPermissionRoutes = []permissionRoute{
 	{method: http.MethodGet, path: "/models_enabled", permission: authz.ChannelRead, handler: controller.EnabledListModels},
 	{method: http.MethodGet, path: "/ops", permission: authz.ChannelRead, handler: controller.GetChannelOps},
 	{method: http.MethodGet, path: "/:id", permission: authz.ChannelRead, handler: controller.GetChannel},
+	{method: http.MethodGet, path: "/key_health/summary", permission: authz.ChannelRead, handler: controller.GetChannelKeyHealthSummary},
+	{method: http.MethodGet, path: "/:id/key_health", permission: authz.ChannelRead, handler: controller.GetChannelKeyHealth},
+	{method: http.MethodPost, path: "/:id/key_health/clear", permission: authz.ChannelOperate, handler: controller.ClearChannelKeyRest},
+	{method: http.MethodPost, path: "/:id/key_health/probe", permission: authz.ChannelOperate, handler: controller.ProbeChannelKey},
 	{method: http.MethodGet, path: "/test", permission: authz.ChannelOperate, handler: controller.TestAllChannels},
 	{method: http.MethodGet, path: "/test/:id", permission: authz.ChannelOperate, handler: controller.TestChannel},
 	{method: http.MethodGet, path: "/update_balance", permission: authz.ChannelOperate, handler: controller.UpdateAllChannelsBalance},

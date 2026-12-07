@@ -116,6 +116,19 @@ var PreConsumedQuota = 500
 
 var RetryTimes = 0
 
+// RelayFailoverMaxSeconds bounds the wall time one relay request may spend
+// failing over between channels and keys; 0 disables the bound.
+var RelayFailoverMaxSeconds = 60
+
+// RelayFirstTokenTimeoutSeconds aborts a streaming attempt whose upstream sends
+// no byte within the deadline so it can fail over; 0 disables it. A route group
+// timeout overrides it for that group's models.
+var RelayFirstTokenTimeoutSeconds = 0
+
+// KeyHealthProbeEnabled lets the key health prober test keys and single-key
+// channels that were automatically disabled and re-enable them on success.
+var KeyHealthProbeEnabled = true
+
 //var RootUserEmail = ""
 
 var IsMasterNode bool
