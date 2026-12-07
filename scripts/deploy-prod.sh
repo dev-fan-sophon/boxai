@@ -389,9 +389,11 @@ REMOTE
 
 echo "==> public health"
 if [[ -n "${BOXAI_BASE_URL:-}" ]]; then
-  curl -fsS "${BOXAI_BASE_URL%/}/api/status" | head -c 200
-  echo
-  curl -fsS "${BOXAI_BASE_URL%/}/chat-api/readyz" | head -c 200
-  echo
+  # Read each full body before truncating: piping into `head -c` closes the
+  # pipe early, so curl exits 23 and pipefail fails a successful deploy.
+  status_body="$(curl -fsS "${BOXAI_BASE_URL%/}/api/status")"
+  echo "${status_body:0:200}"
+  chat_body="$(curl -fsS "${BOXAI_BASE_URL%/}/chat-api/readyz")"
+  echo "${chat_body:0:200}"
 fi
 echo "DEPLOY_OK ${REF}"
