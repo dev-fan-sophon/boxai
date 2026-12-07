@@ -172,6 +172,7 @@ export type SLAReportRow = {
   availability_target: number
   availability: number | null
   met: boolean
+  insufficient_data: boolean
   requests: number
   eligible: number
   successes: number

@@ -95,6 +95,7 @@ func TestClassifyRelayErrorExcludesClientErrorsAndCancellations(t *testing.T) {
 		{504, "", "upstream", false, model.RelayErrorClassTimeout},
 		{429, "", "upstream", false, model.RelayErrorClass429},
 		{500, "", "upstream", false, model.RelayErrorClass5xx},
+		{500, string(types.ErrorCodeConvertRequestFailed), "local", false, model.RelayErrorClassGateway},
 		{401, "", "upstream", false, model.RelayErrorClassOther},
 	}
 	for _, tc := range cases {
@@ -316,4 +317,5 @@ func TestMonitorQueriesAggregateStoredHealth(t *testing.T) {
 	require.Len(t, report.Rows, 1)
 	assert.Equal(t, int64(1), report.Rows[0].DowntimeMinutes)
 	assert.False(t, report.Rows[0].Met)
+	assert.True(t, report.Rows[0].InsufficientData, "2 eligible requests are too few to judge a month")
 }

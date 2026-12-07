@@ -200,6 +200,8 @@ func classifyRelayError(status int, errorCode string, source string, clientGone 
 		return model.RelayErrorClassCancelled
 	case status == 429:
 		return model.RelayErrorClass429
+	case status >= 500 && source == "local":
+		return model.RelayErrorClassGateway
 	case status >= 500:
 		return model.RelayErrorClass5xx
 	case status == 400 || status == 413 || status == 422:
@@ -250,7 +252,7 @@ func aggregateRelayAttempts(health map[relayHealthKey]*model.RelayHealthCounters
 			counters.ErrTimeout++
 		case model.RelayErrorClassCancelled:
 			counters.ErrCancelled++
-		case model.RelayErrorClassOther:
+		case model.RelayErrorClassOther, model.RelayErrorClassGateway:
 			counters.ErrOther++
 		}
 		if !attempt.IsFinal {
@@ -263,7 +265,11 @@ func aggregateRelayAttempts(health map[relayHealthKey]*model.RelayHealthCounters
 		switch {
 		case attempt.Success:
 			counters.Successes++
-			counters.ObserveLatency(attempt.ElapsedMs)
+			// A streamed response's total time follows its output length;
+			// streams are measured by TTFT instead.
+			if !attempt.IsStream {
+				counters.ObserveLatency(attempt.ElapsedMs)
+			}
 			if attempt.IsStream && attempt.TtftMs > 0 {
 				counters.ObserveTTFT(attempt.TtftMs)
 			}

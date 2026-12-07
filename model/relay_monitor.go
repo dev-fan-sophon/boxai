@@ -17,6 +17,9 @@ const (
 	RelayErrorClassTimeout   = "timeout"
 	RelayErrorClassCancelled = "cancelled"
 	RelayErrorClassOther     = "other"
+	// RelayErrorClassGateway is a server error the gateway raised itself,
+	// such as a request conversion failure; it is not an upstream 5xx.
+	RelayErrorClassGateway = "gateway"
 )
 
 // RelayHistogramBoundsMs are the upper bounds of the latency and TTFT

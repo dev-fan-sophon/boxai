@@ -94,7 +94,7 @@ export function SLASection() {
                 <TableHead>{t('Target')}</TableHead>
                 <TableHead>{t('SLA')}</TableHead>
                 <TableHead>{t('Requests')}</TableHead>
-                <TableHead>{t('p95 latency')}</TableHead>
+                <TableHead>{t('Non-stream p95 latency')}</TableHead>
                 <TableHead>{t('TTFT p95')}</TableHead>
                 <TableHead>{t('Downtime (min)')}</TableHead>
                 <TableHead>{t('Incidents')}</TableHead>
@@ -123,9 +123,18 @@ export function SLASection() {
                     {formatPercent(row.availability_target)}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={row.met ? 'success' : 'destructive'}>
-                      {row.met ? t('Met') : t('Missed')}
-                    </Badge>
+                    {row.insufficient_data ? (
+                      <Badge
+                        variant='secondary'
+                        title={t('Fewer than 100 eligible requests this month')}
+                      >
+                        {t('Insufficient data')}
+                      </Badge>
+                    ) : (
+                      <Badge variant={row.met ? 'success' : 'destructive'}>
+                        {row.met ? t('Met') : t('Missed')}
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell className='tabular-nums'>{row.requests}</TableCell>
                   <TableCell className='tabular-nums'>

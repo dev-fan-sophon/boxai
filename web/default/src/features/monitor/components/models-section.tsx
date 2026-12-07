@@ -116,7 +116,7 @@ function ModelCard(props: {
             value={formatPercent(stats.availability)}
           />
           <Metric
-            label={t('p95 latency')}
+            label={t('Non-stream p95 latency')}
             value={formatMs(stats.latency_p95_ms)}
           />
           <Metric label={t('TTFT p95')} value={formatMs(stats.ttft_p95_ms)} />

@@ -667,18 +667,25 @@ func ListMonitorAttemptChains(query model.RelayAttemptQuery) ([]MonitorAttemptCh
 }
 
 // SLAReportRow is the monthly SLA result of one model.
+// SLAMinEligibleRequests is the fewest eligible requests in a month for its
+// availability to be judged against the target.
+const SLAMinEligibleRequests = 100
+
 type SLAReportRow struct {
 	ModelName          string   `json:"model_name"`
 	AvailabilityTarget float64  `json:"availability_target"`
 	Availability       *float64 `json:"availability"`
 	Met                bool     `json:"met"`
-	Requests           int64    `json:"requests"`
-	Eligible           int64    `json:"eligible"`
-	Successes          int64    `json:"successes"`
-	LatencyP95Ms       int64    `json:"latency_p95_ms"`
-	TtftP95Ms          int64    `json:"ttft_p95_ms"`
-	DowntimeMinutes    int64    `json:"downtime_minutes"`
-	Incidents          int      `json:"incidents"`
+	// InsufficientData marks a month with too few eligible requests for
+	// its availability to mean anything; the report shows it instead of Met.
+	InsufficientData bool  `json:"insufficient_data"`
+	Requests         int64 `json:"requests"`
+	Eligible         int64 `json:"eligible"`
+	Successes        int64 `json:"successes"`
+	LatencyP95Ms     int64 `json:"latency_p95_ms"`
+	TtftP95Ms        int64 `json:"ttft_p95_ms"`
+	DowntimeMinutes  int64 `json:"downtime_minutes"`
+	Incidents        int   `json:"incidents"`
 }
 
 type SLAReport struct {
@@ -723,6 +730,7 @@ func GetSLAReport(month time.Time) (*SLAReport, error) {
 		stats := SummarizeHealth(total, operation_setting.GetSLOTargets(name))
 		row.Availability, row.Requests, row.Eligible, row.Successes = stats.Availability, stats.Requests, stats.Eligible, stats.Successes
 		row.LatencyP95Ms, row.TtftP95Ms = stats.LatencyP95Ms, stats.TtftP95Ms
+		row.InsufficientData = row.Eligible < SLAMinEligibleRequests
 		row.Met = row.Availability == nil || *row.Availability >= row.AvailabilityTarget
 		for _, incident := range incidents {
 			if incident.Kind == IncidentModelAvailability && incident.ModelName == name {

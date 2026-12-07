@@ -99,7 +99,7 @@ export function OverviewSection(props: OverviewSectionProps) {
         <StatCard
           label={t('Failover rate')}
           value={formatPercent(global.failover_rate * 100)}
-          hint={t('p95 latency {{p95}} · TTFT p95 {{ttft}}', {
+          hint={t('Non-stream p95 {{p95}} · TTFT p95 {{ttft}}', {
             p95: formatMs(global.latency_p95_ms),
             ttft: formatMs(global.ttft_p95_ms),
           })}
