@@ -164,6 +164,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		newAPIError = types.NewError(err, types.ErrorCodeGenRelayInfoFailed)
 		return
 	}
+	// Queues the attempt chain for availability monitoring; never blocks.
+	defer func() {
+		service.RecordRelayAttempts(c, relayInfo, newAPIError)
+	}()
 
 	// Claude clients time out a stream that stays silent; keep it alive while
 	// media is fetched, billing is prepared and channels are retried.
@@ -657,6 +661,13 @@ func RelayTask(c *gin.Context) {
 		if taskErr != nil && relayInfo.Billing != nil {
 			relayInfo.Billing.Refund(c)
 		}
+	}()
+	defer func() {
+		var finalErr *types.NewAPIError
+		if taskErr != nil {
+			finalErr = taskPolicyError(taskErr)
+		}
+		service.RecordRelayAttempts(c, relayInfo, finalErr)
 	}()
 
 	retryParam := &service.RetryParam{
