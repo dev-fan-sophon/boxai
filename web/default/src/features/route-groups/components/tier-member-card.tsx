@@ -51,7 +51,7 @@ export function TierMemberCard(props: TierMemberCardProps) {
           type='number'
           min={0}
           max={10000}
-          className='h-7 w-20'
+          className='h-7 w-16 shrink-0'
           value={props.member.weight}
           onChange={(e) =>
             props.onChange(

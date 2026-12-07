@@ -25,7 +25,7 @@ type TierLanesProps = {
 const DRAG_TYPE = 'application/x-route-member'
 
 /**
- * Tiers as columns. Members drag between and within tiers; the arrow buttons
+ * Tiers as wrapping columns. Members drag between and within tiers; the arrow buttons
  * on each card move it to the neighbouring tier for keyboard users.
  */
 export function TierLanes(props: TierLanesProps) {
@@ -55,7 +55,7 @@ export function TierLanes(props: TierLanesProps) {
   }
 
   return (
-    <div className='flex min-w-0 gap-3 overflow-x-auto pb-2'>
+    <div className='flex min-w-0 flex-wrap gap-3 pb-2'>
       {props.tiers.map((tier, tierIndex) => (
         <section
           // Tiers are positional: tier N is the Nth failover level, so its
@@ -192,7 +192,7 @@ export function TierLanes(props: TierLanesProps) {
       ))}
       <Button
         variant='outline'
-        className='h-auto w-28 shrink-0 flex-col gap-1 border-dashed'
+        className='h-auto min-h-24 w-28 shrink-0 flex-col gap-1 border-dashed'
         onClick={() => props.onChange([...props.tiers, { members: [] }])}
       >
         <Plus className='h-4 w-4' />

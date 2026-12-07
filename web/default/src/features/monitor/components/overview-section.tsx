@@ -7,6 +7,7 @@ import { Activity, AlertTriangle, Gauge, Shuffle } from '@/components/icons'
 import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 
 import { getMonitorOverview } from '../api'
 import { monitorRefetchInterval } from '../hooks/use-monitor-stream'
@@ -86,7 +87,12 @@ export function OverviewSection(props: OverviewSectionProps) {
             <Progress
               value={budgetProgress(global.error_budget_remaining)}
               aria-label={t('Error budget remaining')}
-              className='w-full'
+              className={cn(
+                'w-full',
+                global.error_budget_remaining > 0.25
+                  ? '[&_[data-slot=progress-indicator]]:bg-success'
+                  : '[&_[data-slot=progress-indicator]]:bg-warning'
+              )}
             />
           }
         />

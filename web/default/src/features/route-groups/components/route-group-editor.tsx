@@ -86,7 +86,7 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
         description={t(
           'Requests for these models use the tiers below instead of channel priority.'
         )}
-        contentClassName='max-w-6xl'
+        contentClassName='sm:max-w-6xl'
         contentHeight='min(80vh, 820px)'
         bodyClassName='space-y-4'
         footer={
