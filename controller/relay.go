@@ -254,12 +254,16 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
 
+	// sameChannel is set when the next attempt should use another key of the
+	// channel that just failed before moving to another channel.
+	var sameChannel *model.Channel
 	for attempt := 0; attempt <= common.RetryTimes; attempt++ {
 		if attempt > 0 {
 			retryParam.IncreaseRetry()
 		}
 		relayInfo.RetryIndex = retryParam.GetRetry()
-		channel, channelErr := getChannel(c, relayInfo, retryParam)
+		channel, channelErr := getChannel(c, relayInfo, retryParam, sameChannel)
+		sameChannel = nil
 		if channelErr != nil {
 			logger.LogError(c, channelErr.Error())
 			if newAPIError == nil {
@@ -299,6 +303,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		if newAPIError == nil {
 			service.MarkRequestPolicySuccess(c, relayInfo.StreamStatus)
+			service.RecordKeySuccess(c)
 			relayInfo.LastError = nil
 			return
 		}
@@ -311,10 +316,14 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		decision := decideRelayRetry(c, newAPIError, common.RetryTimes-attempt)
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		c.Set("relay_retry_attempt", true)
+		service.RecordKeyFailure(c, channel, newAPIError)
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError)
 
 		if decision.Action != "retry" {
 			break
+		}
+		if cached, err := model.CacheGetChannel(channel.Id); err == nil && cached.Status == common.ChannelStatusEnabled && service.NextKeyOnSameChannel(c, cached) {
+			sameChannel = cached
 		}
 	}
 
@@ -378,7 +387,22 @@ func fastTokenCountMetaForPricing(request dto.Request) *types.TokenCountMeta {
 	return meta
 }
 
-func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service.RetryParam) (*model.Channel, *types.NewAPIError) {
+// getChannel selects the channel of the next attempt. A non-nil sameChannel
+// keeps the request on that channel so another of its keys is tried.
+func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service.RetryParam, sameChannel *model.Channel) (*model.Channel, *types.NewAPIError) {
+	if sameChannel != nil {
+		previousKey := service.KeySelectionFor(c, sameChannel.Id).Attempted
+		service.RequestPolicy(c).BeginAttempt(sameChannel, info.UsingGroup)
+		if newAPIError := middleware.SetupContextForSelectedChannel(c, sameChannel, info.OriginModelName); newAPIError != nil {
+			return nil, newAPIError
+		}
+		service.RequestPolicy(c).AddEvent(service.PolicyEvent{ChannelID: sameChannel.Id, Decision: service.PolicyDecision{
+			Action: "key_switch",
+			Reason: fmt.Sprintf("tried_keys_%v_next_key_%d", previousKey, common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex)),
+			Source: "key_health",
+		}})
+		return sameChannel, nil
+	}
 	if info.ChannelMeta == nil {
 		autoBan := c.GetBool("auto_ban")
 		autoBanInt := 1
@@ -430,6 +454,8 @@ func decideRelayRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes i
 		return stop("request_completed", "system")
 	case retryTimes <= 0:
 		return stop("attempt_budget_exhausted", "global")
+	case failoverTimeExceeded(c):
+		return stop("failover_time_exceeded", "global")
 	case c.Request != nil && c.Request.Context().Err() != nil:
 		return stop("client_gone", "system")
 	case c.Writer != nil && c.Writer.Written():
@@ -451,6 +477,10 @@ func decideRelayRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes i
 	if types.IsChannelError(openaiErr) {
 		return retry("channel_error", "system")
 	}
+	if openaiErr.GetErrorCode() == types.ErrorCodeFirstTokenTimeout {
+		// Nothing reached the client, so another channel can still answer.
+		return retry("first_token_timeout", "system")
+	}
 	code := openaiErr.OriginalStatusCode()
 	// A bad payload, policy rejection or oversized body cannot be repaired by
 	// retrying it. Admin status ranges must not override that contract.
@@ -470,6 +500,16 @@ func decideRelayRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes i
 		return retry("retry_status_matched", "global")
 	}
 	return stop("status_not_retryable", "global")
+}
+
+// failoverTimeExceeded reports whether the request already spent the
+// configured failover wall time, counted from the request start.
+func failoverTimeExceeded(c *gin.Context) bool {
+	if common.RelayFailoverMaxSeconds <= 0 {
+		return false
+	}
+	started := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
+	return !started.IsZero() && time.Since(started) > time.Duration(common.RelayFailoverMaxSeconds)*time.Second
 }
 
 func processChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError) {
@@ -685,7 +725,7 @@ func RelayTask(c *gin.Context) {
 			}
 		} else {
 			var channelErr *types.NewAPIError
-			channel, channelErr = getChannel(c, relayInfo, retryParam)
+			channel, channelErr = getChannel(c, relayInfo, retryParam, nil)
 			if channelErr != nil {
 				logger.LogError(c, channelErr.Error())
 				if taskErr == nil {

@@ -359,3 +359,45 @@ export interface AddChannelRequest {
   batch_add_set_key_prefix_2_name?: boolean
   channel: Partial<Channel>
 }
+
+// ============================================================================
+// Key Health Types
+// ============================================================================
+
+export type KeyHealthStatus = 'healthy' | 'resting' | 'disabled' | 'probing'
+
+export type KeyModelRest = {
+  model: string
+  rest_until: number
+}
+
+export type KeyHealth = {
+  index: number
+  status: KeyHealthStatus
+  rest_until?: number
+  reason?: string
+  last_error?: string
+  last_error_at?: number
+  last_success_at?: number
+  success_count: number
+  failure_count: number
+  model_rests?: KeyModelRest[]
+  next_probe_at?: number
+}
+
+export type KeyHealthSummary = {
+  alive: number
+  total: number
+}
+
+export type ChannelKeyHealth = {
+  channel_id: number
+  keys: KeyHealth[]
+  summary: KeyHealthSummary
+}
+
+export type KeyProbeResult = {
+  probe_ok: boolean
+  probe_error: string
+  keys: KeyHealth[]
+}

@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -33,6 +33,9 @@ import {
   enableAllMultiKeys,
   disableAllMultiKeys,
   deleteDisabledMultiKeys,
+  getChannelKeyHealth,
+  clearChannelKeyRest,
+  probeChannelKey,
 } from '../../api'
 import { MULTI_KEY_FILTER_OPTIONS } from '../../constants'
 import {
@@ -44,6 +47,7 @@ import {
 } from '../../lib'
 import type { KeyStatus, MultiKeyConfirmAction } from '../../types'
 import { useChannels } from '../channels-provider'
+import { KeyHealthActions, KeyHealthCell } from './key-health-cell'
 import { StatisticsCard } from './multi-key-statistics-card'
 import { MultiKeyTableRowActions } from './multi-key-table-row-actions'
 
@@ -82,6 +86,57 @@ export function MultiKeyManageDialog({
   const [confirmAction, setConfirmAction] =
     useState<MultiKeyConfirmAction | null>(null)
   const [isPerformingAction, setIsPerformingAction] = useState(false)
+
+  // Key health: in-memory rests and probes, refreshed while the dialog is open
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [healthBusyKey, setHealthBusyKey] = useState<number | null>(null)
+  const keyHealthQuery = useQuery({
+    queryKey: [...channelsQueryKeys.all, 'key-health', currentRow?.id],
+    queryFn: () => getChannelKeyHealth(currentRow?.id ?? 0),
+    enabled: open && Boolean(currentRow),
+    refetchInterval: 15_000,
+  })
+  const healthByIndex = new Map(
+    (keyHealthQuery.data?.keys ?? []).map((health) => [health.index, health])
+  )
+
+  useEffect(() => {
+    if (!open) return
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [open])
+
+  const runKeyHealthAction = async (
+    keyIndex: number,
+    action: 'clear' | 'probe'
+  ) => {
+    if (!currentRow) return
+    setHealthBusyKey(keyIndex)
+    try {
+      if (action === 'clear') {
+        await clearChannelKeyRest(currentRow.id, keyIndex)
+        toast.success(t('Rest cleared'))
+      } else {
+        const result = await probeChannelKey(currentRow.id, keyIndex)
+        if (result.probe_ok) {
+          toast.success(t('Probe succeeded'))
+        } else {
+          toast.error(
+            t('Probe failed: {{error}}', { error: result.probe_error })
+          )
+        }
+        loadKeyStatus()
+        queryClient.invalidateQueries({ queryKey: channelsQueryKeys.lists() })
+      }
+      await keyHealthQuery.refetch()
+    } catch (error: unknown) {
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
+    } finally {
+      setHealthBusyKey(null)
+    }
+  }
 
   // Reset and load data when dialog opens
   useEffect(() => {
@@ -234,7 +289,7 @@ export function MultiKeyManageDialog({
     tableContent = (
       <StaticDataTable
         className='rounded-none border-0'
-        tableClassName='min-w-[800px]'
+        tableClassName='min-w-[1000px]'
         data={keys}
         getRowKey={(key) => key.index}
         columns={[
@@ -266,16 +321,35 @@ export function MultiKeyManageDialog({
             cell: (key) => formatKeyTimestamp(key.disabled_time),
           },
           {
+            id: 'health',
+            header: t('Health'),
+            className: 'min-w-[200px]',
+            cell: (key) => (
+              <KeyHealthCell
+                health={healthByIndex.get(key.index)}
+                nowMs={nowMs}
+              />
+            ),
+          },
+          {
             id: 'actions',
             header: t('Actions'),
             className: 'text-right',
             cell: (key) => (
-              <MultiKeyTableRowActions
-                keyIndex={key.index}
-                status={key.status}
-                canDelete={canEditSensitive}
-                onAction={setConfirmAction}
-              />
+              <div className='flex items-center justify-end gap-1'>
+                <KeyHealthActions
+                  health={healthByIndex.get(key.index)}
+                  busy={healthBusyKey === key.index}
+                  onClearRest={() => runKeyHealthAction(key.index, 'clear')}
+                  onProbe={() => runKeyHealthAction(key.index, 'probe')}
+                />
+                <MultiKeyTableRowActions
+                  keyIndex={key.index}
+                  status={key.status}
+                  canDelete={canEditSensitive}
+                  onAction={setConfirmAction}
+                />
+              </div>
             ),
           },
         ]}
@@ -367,7 +441,10 @@ export function MultiKeyManageDialog({
               <Button
                 variant='outline'
                 size='sm'
-                onClick={() => loadKeyStatus()}
+                onClick={() => {
+                  loadKeyStatus()
+                  keyHealthQuery.refetch()
+                }}
                 disabled={isLoading}
               >
                 <RefreshCw className='h-4 w-4' />

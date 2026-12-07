@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
@@ -107,6 +108,10 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 	selectGroup := param.TokenGroup
 	userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
 	excludedChannelIds := attemptedChannelIds(param.Ctx)
+
+	if routeGroup := model.RouteGroupForModel(param.ModelName); routeGroup != nil {
+		return selectRouteGroupChannel(param, routeGroup, userGroup, excludedChannelIds)
+	}
 
 	if param.TokenGroup == "auto" {
 		autoGroups := GetRequestAutoGroups(param.Ctx, userGroup)
@@ -214,16 +219,20 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 const maxFilteredChannelSkips = 256
 
 // getFilteredRandomSatisfiedChannel selects from group while skipping channels
-// rejected by param.ChannelFilter. It returns the exclusions it accumulated so
-// an auto-group scan keeps skipping them in later groups. Untried channels win;
-// when every candidate was already attempted, param.AllowReplay adds one pass
-// over those channels, which is what lets a rejected task submission replay.
+// rejected by param.ChannelFilter and channels whose keys all rest. It returns
+// the exclusions it accumulated so an auto-group scan keeps skipping them in
+// later groups. Untried channels win; when every candidate was already
+// attempted, param.AllowReplay adds one pass over those channels, which is
+// what lets a rejected task submission replay. When only resting channels
+// remain, the one whose rest ends soonest is used as a last resort.
 func getFilteredRandomSatisfiedChannel(param *RetryParam, group string, retry int, excludedChannelIds []int) (*model.Channel, []int, error) {
 	exclusions := excludedChannelIds
+	var resting *model.Channel
+	var restingUntil time.Time
 	for pass := range 2 {
 		skips := exclusions
 		if pass == 1 {
-			if !param.AllowReplay || len(excludedChannelIds) == 0 {
+			if resting != nil || !param.AllowReplay || len(excludedChannelIds) == 0 {
 				break
 			}
 			// Replay pass: channels this request already sent to may be picked
@@ -239,13 +248,38 @@ func getFilteredRandomSatisfiedChannel(param *RetryParam, group string, retry in
 				break
 			}
 			if param.ChannelFilter == nil || param.ChannelFilter(channel) {
-				return channel, exclusions, nil
+				until, isResting := model.ChannelRestUntil(channel, param.ModelName, nil)
+				if !isResting {
+					return channel, exclusions, nil
+				}
+				recordRestingSkip(param.Ctx, channel.Id, until)
+				if resting == nil || until.Before(restingUntil) {
+					resting, restingUntil = channel, until
+				}
 			}
 			skips = append(slices.Clone(skips), channel.Id)
 			exclusions = append(slices.Clone(exclusions), channel.Id)
 		}
 	}
+	if resting != nil {
+		recordRestingFallback(param.Ctx, resting.Id)
+		return resting, exclusions, nil
+	}
 	return nil, exclusions, nil
+}
+
+func recordRestingSkip(c *gin.Context, channelID int, until time.Time) {
+	if c == nil {
+		return
+	}
+	RequestPolicy(c).AddEvent(PolicyEvent{ChannelID: channelID, Decision: PolicyDecision{Action: "skip", Reason: "resting_until_" + until.UTC().Format(time.RFC3339), Source: "key_health"}, Health: "resting"})
+}
+
+func recordRestingFallback(c *gin.Context, channelID int) {
+	if c == nil {
+		return
+	}
+	RequestPolicy(c).AddEvent(PolicyEvent{ChannelID: channelID, Decision: PolicyDecision{Action: "fallback", Reason: "all_candidates_resting", Source: "key_health"}, Health: "resting"})
 }
 
 // attemptedChannelIds returns the channel IDs this request has already been sent to.

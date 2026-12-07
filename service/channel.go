@@ -66,7 +66,11 @@ func ShouldDisableChannel(err *types.NewAPIError) bool {
 	if types.IsSkipRetryError(err) {
 		return false
 	}
-	if operation_setting.ShouldDisableByStatusCode(err.OriginalStatusCode()) {
+	// Rate limits, timeouts and server errors are transient: the key health
+	// tracker rests the key instead, even when an admin status range lists them.
+	status := err.OriginalStatusCode()
+	transient := status == 408 || status == 429 || status >= 500 && status <= 599
+	if operation_setting.ShouldDisableByStatusCode(status) && !transient {
 		return true
 	}
 
@@ -85,7 +89,7 @@ func isLocalRelayError(err *types.NewAPIError) bool {
 		return false
 	}
 	switch err.GetErrorCode() {
-	case types.ErrorCodeDoRequestFailed, types.ErrorCodeReadResponseBodyFailed, types.ErrorCodeBadResponseStatusCode,
+	case types.ErrorCodeDoRequestFailed, types.ErrorCodeFirstTokenTimeout, types.ErrorCodeReadResponseBodyFailed, types.ErrorCodeBadResponseStatusCode,
 		types.ErrorCodeBadResponse, types.ErrorCodeBadResponseBody, types.ErrorCodeEmptyResponse, types.ErrorCodeAwsInvokeError:
 		return false
 	}

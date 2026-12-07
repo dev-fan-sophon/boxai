@@ -97,6 +97,14 @@ func main() {
 		go model.SyncChannelCache(common.SyncFrequency)
 	}
 
+	if err := model.InitRouteGroupCache(); err != nil {
+		common.SysLog("failed to load route groups: " + err.Error())
+	}
+	go model.SyncRouteGroupCache(common.SyncFrequency)
+	if common.IsMasterNode {
+		go service.StartKeyHealthProber(controller.KeyHealthProbeTester)
+	}
+
 	// Warm pricing after channel cache initialization so Advanced Custom
 	// endpoint inference can read cached route settings on first request.
 	model.GetPricing()

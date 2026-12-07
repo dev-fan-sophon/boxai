@@ -50,6 +50,7 @@ func InitOptionMap() {
 	common.OptionMap["RegisterEnabled"] = strconv.FormatBool(common.RegisterEnabled)
 	common.OptionMap["AutomaticDisableChannelEnabled"] = strconv.FormatBool(common.AutomaticDisableChannelEnabled)
 	common.OptionMap["AutomaticEnableChannelEnabled"] = strconv.FormatBool(common.AutomaticEnableChannelEnabled)
+	common.OptionMap["KeyHealthProbeEnabled"] = strconv.FormatBool(common.KeyHealthProbeEnabled)
 	common.OptionMap["LogConsumeEnabled"] = strconv.FormatBool(common.LogConsumeEnabled)
 	common.OptionMap["DisplayInCurrencyEnabled"] = strconv.FormatBool(common.DisplayInCurrencyEnabled)
 	common.OptionMap["DisplayTokenStatEnabled"] = strconv.FormatBool(common.DisplayTokenStatEnabled)
@@ -185,6 +186,8 @@ func InitOptionMap() {
 	//common.OptionMap["ChatLink2"] = common.ChatLink2
 	common.OptionMap["QuotaPerUnit"] = strconv.FormatFloat(common.QuotaPerUnit, 'f', -1, 64)
 	common.OptionMap["RetryTimes"] = strconv.Itoa(common.RetryTimes)
+	common.OptionMap["RelayFailoverMaxSeconds"] = strconv.Itoa(common.RelayFailoverMaxSeconds)
+	common.OptionMap["RelayFirstTokenTimeoutSeconds"] = strconv.Itoa(common.RelayFirstTokenTimeoutSeconds)
 	common.OptionMap["DataExportInterval"] = strconv.Itoa(common.DataExportInterval)
 	common.OptionMap["DataExportDefaultTime"] = common.DataExportDefaultTime
 	common.OptionMap["DefaultCollapseSidebar"] = strconv.FormatBool(common.DefaultCollapseSidebar)
@@ -448,6 +451,8 @@ func updateOptionMap(key string, value string) (err error) {
 			common.AutomaticDisableChannelEnabled = boolValue
 		case "AutomaticEnableChannelEnabled":
 			common.AutomaticEnableChannelEnabled = boolValue
+		case "KeyHealthProbeEnabled":
+			common.KeyHealthProbeEnabled = boolValue
 		case "LogConsumeEnabled":
 			common.LogConsumeEnabled = boolValue
 		case "DisplayInCurrencyEnabled":
@@ -710,6 +715,10 @@ func updateOptionMap(key string, value string) (err error) {
 		system_setting.SetCloudflareAccountID(value)
 	case "RetryTimes":
 		common.RetryTimes, _ = strconv.Atoi(value)
+	case "RelayFailoverMaxSeconds":
+		err = setBoundedSeconds(&common.RelayFailoverMaxSeconds, key, value, 3600)
+	case "RelayFirstTokenTimeoutSeconds":
+		err = setBoundedSeconds(&common.RelayFirstTokenTimeoutSeconds, key, value, 600)
 	case "DataExportInterval":
 		common.DataExportInterval, _ = strconv.Atoi(value)
 	case "DataExportDefaultTime":
@@ -808,4 +817,15 @@ func handleConfigUpdate(key, value string) bool {
 	}
 
 	return true // 已处理
+}
+
+// setBoundedSeconds stores a seconds option in [0, max], keeping the previous
+// value when the new one is not a valid bounded integer.
+func setBoundedSeconds(target *int, key string, value string, max int) error {
+	seconds, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil || seconds < 0 || seconds > max {
+		return fmt.Errorf("%s must be an integer between 0 and %d", key, max)
+	}
+	*target = seconds
+	return nil
 }

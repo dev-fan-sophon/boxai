@@ -1,6 +1,8 @@
 package channel
 
 import (
+	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	common2 "github.com/dev-fan-sophon/boxai/common"
+	rootconstant "github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/relay/common"
 	"github.com/dev-fan-sophon/boxai/relay/constant"
@@ -573,7 +576,21 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	}
 
 	service.RecordUpstreamRequestOrigin(c, req.URL.String())
+	var firstByte *firstTokenGuard
+	if info.IsStream {
+		if timeout := firstTokenTimeout(c); timeout > 0 {
+			firstByte = startFirstTokenGuard(req, timeout)
+			req = firstByte.req
+		}
+	}
 	resp, err := relayClient.Do(req)
+	if firstByte != nil {
+		resp, err = firstByte.await(resp, err)
+		if errors.Is(err, errFirstTokenTimeout) {
+			logger.LogWarn(c, err.Error())
+			return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeFirstTokenTimeout, http.StatusGatewayTimeout)
+		}
+	}
 	if err != nil {
 		logger.LogError(c, "do request failed: "+err.Error())
 		return nil, types.NewError(err, types.ErrorCodeDoRequestFailed, types.ErrOptionWithHideErrMsg("upstream error: do request failed"))
@@ -626,4 +643,62 @@ func DoTaskApiRequest(a TaskAdaptor, c *gin.Context, info *common.RelayInfo, req
 		return nil, fmt.Errorf("do request failed: %w", err)
 	}
 	return resp, nil
+}
+
+var errFirstTokenTimeout = errors.New("upstream sent no first byte before the first token timeout")
+
+// firstTokenTimeout is the route group first-token timeout of this request,
+// falling back to the global option; zero disables it.
+func firstTokenTimeout(c *gin.Context) time.Duration {
+	seconds := common2.GetContextKeyInt(c, rootconstant.ContextKeyFirstTokenTimeoutSeconds)
+	if seconds <= 0 {
+		seconds = common2.RelayFirstTokenTimeoutSeconds
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+// firstTokenGuard cancels a streaming upstream request that produces neither
+// response headers nor a first body byte within the timeout.
+type firstTokenGuard struct {
+	req    *http.Request
+	cancel context.CancelFunc
+	timer  *time.Timer
+}
+
+func startFirstTokenGuard(req *http.Request, timeout time.Duration) *firstTokenGuard {
+	ctx, cancel := context.WithCancel(req.Context())
+	return &firstTokenGuard{req: req.WithContext(ctx), cancel: cancel, timer: time.AfterFunc(timeout, cancel)}
+}
+
+// await waits for the first body byte. On time it hands back a response whose
+// body still yields that byte and releases the guard when closed.
+func (guard *firstTokenGuard) await(resp *http.Response, err error) (*http.Response, error) {
+	if err == nil && resp != nil {
+		reader := bufio.NewReader(resp.Body)
+		_, _ = reader.Peek(1)
+		if guard.timer.Stop() {
+			resp.Body = &guardedBody{Reader: reader, body: resp.Body, cancel: guard.cancel}
+			return resp, nil
+		}
+		_ = resp.Body.Close()
+		guard.cancel()
+		return nil, errFirstTokenTimeout
+	}
+	fired := !guard.timer.Stop()
+	guard.cancel()
+	if fired {
+		return nil, errFirstTokenTimeout
+	}
+	return resp, err
+}
+
+type guardedBody struct {
+	*bufio.Reader
+	body   io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (body *guardedBody) Close() error {
+	defer body.cancel()
+	return body.body.Close()
 }

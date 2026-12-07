@@ -42,6 +42,17 @@ const (
 	ContextKeyChannelMultiKeyIndex     ContextKey = "channel_multi_key_index"
 	ContextKeyChannelKey               ContextKey = "channel_key"
 
+	// ContextKeyChannelAttemptedKeys maps channel id to the key indexes this
+	// request has already sent to, so a retry picks another key.
+	ContextKeyChannelAttemptedKeys ContextKey = "channel_attempted_keys"
+	// ContextKeyRouteGroupKeyIndexes maps channel id to the key index subset a
+	// route group member allows; absent channels may use every key.
+	ContextKeyRouteGroupKeyIndexes ContextKey = "route_group_key_indexes"
+	// ContextKeyRouteGroupName names the route group that selected the channel.
+	ContextKeyRouteGroupName ContextKey = "route_group_name"
+	// ContextKeyFirstTokenTimeoutSeconds is the route group first-token timeout.
+	ContextKeyFirstTokenTimeoutSeconds ContextKey = "first_token_timeout_seconds"
+
 	// ContextKeyUpstreamRequestOrigin is the scheme and host of the last upstream
 	// request, which differs from the base URL for absolute Advanced Custom routes
 	// and for adaptors that build official endpoints themselves.

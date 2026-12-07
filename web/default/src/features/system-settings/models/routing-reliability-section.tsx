@@ -55,6 +55,9 @@ type ChannelTestMode = (typeof channelTestModes)[number]
 const routingReliabilitySchema = z
   .object({
     RetryTimes: z.coerce.number().min(0).max(10),
+    RelayFailoverMaxSeconds: z.coerce.number().int().min(0).max(3600),
+    RelayFirstTokenTimeoutSeconds: z.coerce.number().int().min(0).max(600),
+    KeyHealthProbeEnabled: z.boolean(),
     ChannelDisableThreshold: numericString,
     AutomaticDisableChannelEnabled: z.boolean(),
     AutomaticEnableChannelEnabled: z.boolean(),
@@ -104,6 +107,9 @@ type RoutingReliabilityFormInput = z.input<typeof routingReliabilitySchema>
 type RoutingReliabilitySectionProps = {
   defaultValues: {
     RetryTimes: number
+    RelayFailoverMaxSeconds: number
+    RelayFirstTokenTimeoutSeconds: number
+    KeyHealthProbeEnabled: boolean
     ChannelDisableThreshold: string
     AutomaticDisableChannelEnabled: boolean
     AutomaticEnableChannelEnabled: boolean
@@ -122,6 +128,9 @@ function normalizeLineEndings(value: string) {
 
 type NormalizedRoutingReliabilityValues = {
   RetryTimes: number
+  RelayFailoverMaxSeconds: number
+  RelayFirstTokenTimeoutSeconds: number
+  KeyHealthProbeEnabled: boolean
   ChannelDisableThreshold: string
   AutomaticDisableChannelEnabled: boolean
   AutomaticEnableChannelEnabled: boolean
@@ -144,6 +153,9 @@ const buildFormDefaults = (
   defaults: RoutingReliabilitySectionProps['defaultValues']
 ): RoutingReliabilityFormInput => ({
   RetryTimes: defaults.RetryTimes ?? 0,
+  RelayFailoverMaxSeconds: defaults.RelayFailoverMaxSeconds ?? 60,
+  RelayFirstTokenTimeoutSeconds: defaults.RelayFirstTokenTimeoutSeconds ?? 0,
+  KeyHealthProbeEnabled: defaults.KeyHealthProbeEnabled ?? true,
   ChannelDisableThreshold: defaults.ChannelDisableThreshold ?? '',
   AutomaticDisableChannelEnabled: defaults.AutomaticDisableChannelEnabled,
   AutomaticEnableChannelEnabled: defaults.AutomaticEnableChannelEnabled,
@@ -167,6 +179,9 @@ const normalizeDefaults = (
   defaults: RoutingReliabilitySectionProps['defaultValues']
 ): NormalizedRoutingReliabilityValues => ({
   RetryTimes: defaults.RetryTimes ?? 0,
+  RelayFailoverMaxSeconds: defaults.RelayFailoverMaxSeconds ?? 60,
+  RelayFirstTokenTimeoutSeconds: defaults.RelayFirstTokenTimeoutSeconds ?? 0,
+  KeyHealthProbeEnabled: defaults.KeyHealthProbeEnabled ?? true,
   ChannelDisableThreshold: (defaults.ChannelDisableThreshold ?? '').trim(),
   AutomaticDisableChannelEnabled: defaults.AutomaticDisableChannelEnabled,
   AutomaticEnableChannelEnabled: defaults.AutomaticEnableChannelEnabled,
@@ -192,6 +207,9 @@ const normalizeFormValues = (
   values: RoutingReliabilityFormValues
 ): NormalizedRoutingReliabilityValues => ({
   RetryTimes: values.RetryTimes,
+  RelayFailoverMaxSeconds: values.RelayFailoverMaxSeconds,
+  RelayFirstTokenTimeoutSeconds: values.RelayFirstTokenTimeoutSeconds,
+  KeyHealthProbeEnabled: values.KeyHealthProbeEnabled,
   ChannelDisableThreshold: values.ChannelDisableThreshold.trim(),
   AutomaticDisableChannelEnabled: values.AutomaticDisableChannelEnabled,
   AutomaticEnableChannelEnabled: values.AutomaticEnableChannelEnabled,
@@ -352,6 +370,77 @@ export function RoutingReliabilitySection({
                 )}
               />
             </div>
+          </div>
+
+          <div className='grid min-w-0 gap-6 lg:grid-cols-3'>
+            <FormField
+              control={form.control}
+              name='RelayFailoverMaxSeconds'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Max failover time (seconds)')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      type='number'
+                      min='0'
+                      max='3600'
+                      {...safeNumberFieldProps(field)}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Stop retrying other keys and channels once a request has run this long (0 = no limit)'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name='RelayFirstTokenTimeoutSeconds'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('First token timeout (seconds)')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      type='number'
+                      min='0'
+                      max='600'
+                      {...safeNumberFieldProps(field)}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Fail over a stream whose upstream sends nothing within this time; route groups can override it (0 = off)'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name='KeyHealthProbeEnabled'
+              render={({ field }) => (
+                <SettingsSwitchItem>
+                  <SettingsSwitchContent>
+                    <FormLabel>{t('Probe disabled keys')}</FormLabel>
+                    <FormDescription>
+                      {t(
+                        'Retest auto-disabled keys with backoff (15 min to 6 h) and re-enable them when they work'
+                      )}
+                    </FormDescription>
+                  </SettingsSwitchContent>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </SettingsSwitchItem>
+              )}
+            />
           </div>
 
           <Separator />

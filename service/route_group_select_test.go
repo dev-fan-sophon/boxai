@@ -1,0 +1,143 @@
+package service
+
+import (
+	"testing"
+
+	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/dev-fan-sophon/boxai/model"
+	"github.com/dev-fan-sophon/boxai/pkg/keyhealth"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+)
+
+func setupRouteGroupTest(t *testing.T) *gorm.DB {
+	t.Helper()
+	db := setupChannelSelectAutoGroupsTest(t)
+	require.NoError(t, db.AutoMigrate(&model.RouteGroup{}, &model.RouteGroupRevision{}))
+	// Registered after the DB setup, so it runs before the DB is restored.
+	t.Cleanup(func() {
+		db.Exec("DELETE FROM route_groups")
+		require.NoError(t, model.InitRouteGroupCache())
+	})
+	useServiceKeyHealth(t)
+	return db
+}
+
+func selectForModel(t *testing.T, group string, modelName string, attempted ...*model.Channel) int {
+	t.Helper()
+	ctx := newExclusionRetryContext("default")
+	for _, channel := range attempted {
+		recordAttempt(ctx, channel)
+	}
+	channel, _, err := CacheGetRandomSatisfiedChannel(&RetryParam{Ctx: ctx, TokenGroup: group, ModelName: modelName, RequestPath: "/v1/chat/completions", Retry: common.GetPointer(0)})
+	require.NoError(t, err)
+	if channel == nil {
+		return 0
+	}
+	return channel.Id
+}
+
+func TestRouteGroupSelectionFollowsTiersAndWeights(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	const routed = "routed-model"
+	// Channel priorities say the opposite of the route group: they must not matter.
+	createExclusionChannel(t, db, 6101, []string{"default"}, routed, 0)
+	createExclusionChannel(t, db, 6102, []string{"default"}, routed, 0)
+	createExclusionChannel(t, db, 6103, []string{"default"}, routed, 100)
+	createExclusionChannel(t, db, 6104, []string{"vip"}, routed, 0)
+	model.InitChannelCache()
+
+	group := &model.RouteGroup{Name: "primary", Models: []string{routed}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6104, Weight: 1000}, {ChannelID: 6101, Weight: 100}, {ChannelID: 6102, Weight: 0}}},
+		{Members: []model.RouteMember{{ChannelID: 6103, Weight: 1}}},
+	}}
+	require.NoError(t, model.SaveRouteGroup(group, 1))
+	channel := func(id int) *model.Channel { return &model.Channel{Id: id} }
+
+	for range 20 {
+		assert.Equal(t, 6101, selectForModel(t, "default", routed), "6104 lacks a default-group ability; 6102 has zero weight")
+	}
+	assert.Equal(t, 6102, selectForModel(t, "default", routed, channel(6101)), "fail over within the tier first")
+	assert.Equal(t, 6103, selectForModel(t, "default", routed, channel(6101), channel(6102)), "then the next tier")
+	assert.Equal(t, 0, selectForModel(t, "default", routed, channel(6101), channel(6102), channel(6103)))
+	assert.Equal(t, 6104, selectForModel(t, "vip", routed), "token group restrictions still apply")
+
+	keyhealth.Default.RecordFailure(keyhealth.Failure{ChannelID: 6101, Class: keyhealth.ClassServer})
+	assert.Equal(t, 6102, selectForModel(t, "default", routed), "a resting member is skipped")
+	keyhealth.Default.RecordFailure(keyhealth.Failure{ChannelID: 6102, Class: keyhealth.ClassServer})
+	assert.Equal(t, 6103, selectForModel(t, "default", routed), "a resting tier falls through")
+	keyhealth.Default.RecordFailure(keyhealth.Failure{ChannelID: 6103, Class: keyhealth.ClassRateLimit})
+	assert.Equal(t, 6101, selectForModel(t, "default", routed), "all resting: the soonest recovery is the last resort")
+}
+
+// Models without a route group keep priority routing exactly as before.
+func TestModelsWithoutRouteGroupKeepPrioritySelection(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	const routed, plain = "routed-model", "plain-model"
+	createExclusionChannel(t, db, 6201, []string{"default"}, routed+","+plain, 0)
+	createExclusionChannel(t, db, 6202, []string{"default"}, plain, 10)
+	createExclusionChannel(t, db, 6203, []string{"default"}, plain, 5)
+	require.NoError(t, db.Create(&model.Ability{Group: "default", Model: routed, ChannelId: 6201, Enabled: true}).Error)
+	model.InitChannelCache()
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Name: "other", Models: []string{routed}, Enabled: true, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6201, Weight: 1}}}}}, 1))
+
+	for range 20 {
+		assert.Equal(t, 6202, selectForModel(t, "default", plain))
+	}
+	assert.Equal(t, 6203, selectForModel(t, "default", plain, &model.Channel{Id: 6202}))
+	assert.Equal(t, 6201, selectForModel(t, "default", plain, &model.Channel{Id: 6202}, &model.Channel{Id: 6203}))
+	assert.Equal(t, 6201, selectForModel(t, "default", routed))
+}
+
+func TestRouteGroupValidation(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	createExclusionChannel(t, db, 6301, []string{"default"}, "m1", 0)
+	createExclusionChannel(t, db, 6302, []string{"default"}, "m2", 0)
+	model.InitChannelCache()
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Name: "taken", Models: []string{"m1"}, Enabled: true, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6301}}}}}, 1))
+
+	for _, tc := range []struct {
+		name  string
+		group model.RouteGroup
+		want  string
+	}{
+		{"unknown channel", model.RouteGroup{Name: "g", Models: []string{"m2"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 9999}}}}}, "channel #9999 does not exist"},
+		{"channel without the model", model.RouteGroup{Name: "g", Models: []string{"m2"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6301}}}}}, "channel #6301 does not serve model m2"},
+		{"empty tier", model.RouteGroup{Name: "g", Models: []string{"m2"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6302}}}, {}}}, "tier 2 has no members"},
+		{"no tiers", model.RouteGroup{Name: "g", Models: []string{"m2"}}, "at least one tier is required"},
+		{"duplicate model across enabled groups", model.RouteGroup{Name: "g", Models: []string{"m1"}, Enabled: true, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6301}}}}}, "model m1 is already routed by group taken"},
+		{"key index on a single-key channel", model.RouteGroup{Name: "g", Models: []string{"m2"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6302, KeyIndexes: []int{1}}}}}}, "channel #6302 has no key 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Contains(t, model.ValidateRouteGroup(&tc.group), tc.want)
+		})
+	}
+	disabledDuplicate := model.RouteGroup{Name: "g", Models: []string{"m1"}, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6301}}}}}
+	assert.Empty(t, model.ValidateRouteGroup(&disabledDuplicate), "a disabled group may share a model")
+}
+
+func TestRouteGroupRevisionsAndRollback(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	createExclusionChannel(t, db, 6401, []string{"default"}, "m", 0)
+	createExclusionChannel(t, db, 6402, []string{"default"}, "m", 0)
+	model.InitChannelCache()
+	group := &model.RouteGroup{Name: "g", Models: []string{"m"}, Enabled: true, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6401}}}}}
+	require.NoError(t, model.SaveRouteGroup(group, 1))
+	group.Tiers = []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6402}}}}
+	require.NoError(t, model.SaveRouteGroup(group, 1))
+	assert.Equal(t, 2, group.Revision)
+
+	stale := *group
+	stale.Revision = 1
+	assert.ErrorIs(t, model.SaveRouteGroup(&stale, 1), model.ErrRouteGroupConflict)
+
+	restored, err := model.RollbackRouteGroup(group.Id, 1, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 3, restored.Revision)
+	assert.Equal(t, 6401, restored.Tiers[0].Members[0].ChannelID)
+	revisions, err := model.GetRouteGroupRevisions(group.Id)
+	require.NoError(t, err)
+	assert.Len(t, revisions, 3)
+	assert.Equal(t, 6401, selectForModel(t, "default", "m"))
+}
