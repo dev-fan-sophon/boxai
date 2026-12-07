@@ -1,6 +1,9 @@
+import { t } from 'i18next'
+
 import { getGroups as getUserGroups } from '@/features/users/api'
 import { api, type ApiRequestConfig } from '@/lib/api'
 
+import type { PriorityMove, PriorityOrder } from './lib/channel-priority-order'
 import type {
   AddChannelRequest,
   BatchDeleteParams,
@@ -29,6 +32,35 @@ const channelActionConfig = (
   skipBusinessError: true,
   skipErrorHandler: true,
 })
+
+export async function getChannelPriorityOrder(): Promise<PriorityOrder> {
+  const response = await api.get<{
+    success: boolean
+    message?: string
+    data: PriorityOrder
+  }>('/api/channel/priority/order', {
+    disableDuplicate: true,
+    skipBusinessError: true,
+  })
+  if (!response.data.success) {
+    throw new Error(t(response.data.message || 'Request failed'))
+  }
+  return response.data.data
+}
+
+export async function reorderChannelPriority(
+  move: PriorityMove
+): Promise<PriorityOrder> {
+  const response = await api.post<{
+    success: boolean
+    message?: string
+    data: PriorityOrder
+  }>('/api/channel/priority/reorder', move, { skipBusinessError: true })
+  if (!response.data.success) {
+    throw new Error(t(response.data.message || 'Request failed'))
+  }
+  return response.data.data
+}
 
 export type CodexUsageResponse = {
   success: boolean

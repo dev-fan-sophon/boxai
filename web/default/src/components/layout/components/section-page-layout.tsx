@@ -73,7 +73,7 @@ export function SectionPageLayout(props: SectionPageLayoutProps) {
               </h2>
             </div>
             {actions != null && (
-              <div className='flex shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2'>
+              <div className='flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2'>
                 {actions}
               </div>
             )}

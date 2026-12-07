@@ -751,4 +751,8 @@ export const STATIC_I18N_KEYS = [
   'Slow drone shot over Sa Pa rice terraces at sunrise',
   'Street food vendor in Saigon at night, handheld camera, {close-up|wide shot}',
   'Hello! Welcome to BoxAI. How can I help you today?',
+  // Channel priority ordering API errors.
+  'Channel priorities changed. Refresh and try again.',
+  'Invalid channel priority move',
+  'Channel priority is outside the sortable range',
 ] as const

@@ -581,10 +581,11 @@
   /* Table row entrance. The one table stagger in the app: CSS rather than a
    * `motion.tbody`, so every data table gets it without opting in and without
    * the animation runtime. Rows past the tenth share one delay so a long page
-   * never trails behind the first screen. */
+   * never trails behind the first screen. Only fill the entrance delay;
+   * completed animations must release transform/opacity. */
   [data-slot='table'] tbody tr {
     animation: tableRowEnter var(--motion-duration-control)
-      var(--motion-ease-out) both;
+      var(--motion-ease-out) backwards;
   }
   [data-slot='table'] tbody tr:nth-child(2) {
     animation-delay: 25ms;

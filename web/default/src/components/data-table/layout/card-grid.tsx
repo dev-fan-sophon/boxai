@@ -138,6 +138,7 @@ export function DataTableCardGrid<TData>(props: DataTableCardGridProps<TData>) {
           <motion.div
             key={key}
             data-slot='data-table-card'
+            data-sortable-id={row.id}
             data-state={isSelected ? 'selected' : undefined}
             variants={CARD_STAGGER.item}
             // Matches `--card-hover-lift` in index.css. It has to stay a motion
