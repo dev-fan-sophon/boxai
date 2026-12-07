@@ -11,6 +11,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/relay/channel/baidu"
 	"github.com/dev-fan-sophon/boxai/relay/channel/baidu_v2"
 	"github.com/dev-fan-sophon/boxai/relay/channel/claude"
+	"github.com/dev-fan-sophon/boxai/relay/channel/clinepass"
 	"github.com/dev-fan-sophon/boxai/relay/channel/cloudflare"
 	"github.com/dev-fan-sophon/boxai/relay/channel/codex"
 	"github.com/dev-fan-sophon/boxai/relay/channel/codexproxy"
@@ -136,6 +137,8 @@ func GetAdaptor(apiType int) channel.Adaptor {
 		return &newapi.Adaptor{}
 	case constant.APITypeElevenLabs:
 		return &elevenlabs.Adaptor{}
+	case constant.APITypeClinePass:
+		return &clinepass.Adaptor{}
 	}
 	return nil
 }

@@ -8088,6 +8088,11 @@
     "Zone setting updated": "ゾーン設定を更新しました",
     "Zoom": "ズーム",
     "Zoom in": "拡大",
-    "Zoom out": "縮小"
+    "Zoom out": "縮小",
+    "Cline Pass": "Cline Pass",
+    "Default: https://api.cline.bot/api/v1": "デフォルト：https://api.cline.bot/api/v1",
+    "Cline Pass API keys, one per line for multi-key mode": "Cline Pass の API キー（マルチキーモードでは 1 行に 1 つ）",
+    "Cline Pass offers; the cline-pass/ prefix is added automatically": "Cline Pass のモデル。cline-pass/ プレフィックスは自動で付加されます",
+    "Uses Cline Pass subscription API keys. Enable multi-key mode to pool several subscriptions in one channel.": "Cline Pass サブスクリプションの API キーを使用します。マルチキーモードを有効にすると、複数のサブスクリプションを 1 つのチャネルにまとめられます。"
   }
 }

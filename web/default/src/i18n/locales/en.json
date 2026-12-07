@@ -8088,6 +8088,11 @@
     "Zone setting updated": "Zone setting updated",
     "Zoom": "Zoom",
     "Zoom in": "Zoom in",
-    "Zoom out": "Zoom out"
+    "Zoom out": "Zoom out",
+    "Cline Pass": "Cline Pass",
+    "Default: https://api.cline.bot/api/v1": "Default: https://api.cline.bot/api/v1",
+    "Cline Pass API keys, one per line for multi-key mode": "Cline Pass API keys, one per line for multi-key mode",
+    "Cline Pass offers; the cline-pass/ prefix is added automatically": "Cline Pass offers; the cline-pass/ prefix is added automatically",
+    "Uses Cline Pass subscription API keys. Enable multi-key mode to pool several subscriptions in one channel.": "Uses Cline Pass subscription API keys. Enable multi-key mode to pool several subscriptions in one channel."
   }
 }

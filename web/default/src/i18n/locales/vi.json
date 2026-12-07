@@ -8088,6 +8088,11 @@
     "Zone setting updated": "Đã cập nhật thiết lập vùng",
     "Zoom": "Zoom",
     "Zoom in": "Phóng to",
-    "Zoom out": "Thu nhỏ"
+    "Zoom out": "Thu nhỏ",
+    "Cline Pass": "Cline Pass",
+    "Default: https://api.cline.bot/api/v1": "Mặc định: https://api.cline.bot/api/v1",
+    "Cline Pass API keys, one per line for multi-key mode": "Khóa API Cline Pass, mỗi dòng một khóa khi dùng chế độ nhiều khóa",
+    "Cline Pass offers; the cline-pass/ prefix is added automatically": "Các mô hình của Cline Pass; tiền tố cline-pass/ được tự động thêm vào",
+    "Uses Cline Pass subscription API keys. Enable multi-key mode to pool several subscriptions in one channel.": "Sử dụng khóa API của gói đăng ký Cline Pass. Bật chế độ nhiều khóa để gộp nhiều gói đăng ký vào một kênh."
   }
 }

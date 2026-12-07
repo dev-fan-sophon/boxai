@@ -18,6 +18,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/relay/channel/advancedcustom"
+	"github.com/dev-fan-sophon/boxai/relay/channel/clinepass"
 	"github.com/dev-fan-sophon/boxai/relay/channel/codexproxy"
 	"github.com/dev-fan-sophon/boxai/relay/channel/gemini"
 	"github.com/dev-fan-sophon/boxai/relay/channel/ollama"
@@ -374,6 +375,8 @@ func fetchChannelUpstreamModelIDs(channel *model.Channel) ([]string, error) {
 
 	var url string
 	switch channel.Type {
+	case constant.ChannelTypeClinePass:
+		url = strings.TrimSuffix(baseURL, "/") + clinepass.RecommendedModelsPath
 	case constant.ChannelTypeAli:
 		url = fmt.Sprintf("%s/compatible-mode/v1/models", baseURL)
 	case constant.ChannelTypeZhipu_v4:
@@ -412,6 +415,14 @@ func fetchChannelUpstreamModelIDs(channel *model.Channel) ([]string, error) {
 	body, err := getFetchModelsResponseBody(http.MethodGet, url, channel, headers)
 	if err != nil {
 		return nil, sanitizeFetchModelsError(err, key)
+	}
+
+	if channel.Type == constant.ChannelTypeClinePass {
+		models, err := clinepass.ParseRecommendedModels(body)
+		if err != nil {
+			return nil, err
+		}
+		return normalizeModelNames(models), nil
 	}
 
 	var result OpenAIModelsResponse

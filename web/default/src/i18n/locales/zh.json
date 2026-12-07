@@ -8088,6 +8088,11 @@
     "Zone setting updated": "区域设置已更新",
     "Zoom": "缩放",
     "Zoom in": "放大",
-    "Zoom out": "缩小"
+    "Zoom out": "缩小",
+    "Cline Pass": "Cline Pass",
+    "Default: https://api.cline.bot/api/v1": "默认：https://api.cline.bot/api/v1",
+    "Cline Pass API keys, one per line for multi-key mode": "Cline Pass API 密钥，多密钥模式下每行一个",
+    "Cline Pass offers; the cline-pass/ prefix is added automatically": "Cline Pass 提供的模型；会自动添加 cline-pass/ 前缀",
+    "Uses Cline Pass subscription API keys. Enable multi-key mode to pool several subscriptions in one channel.": "使用 Cline Pass 订阅的 API 密钥。启用多密钥模式可在一个渠道中合并多个订阅。"
   }
 }

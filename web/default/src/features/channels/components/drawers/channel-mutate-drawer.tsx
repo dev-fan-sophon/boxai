@@ -63,6 +63,7 @@ import {
   ADD_MODE_OPTIONS,
   CHANNEL_STATUS_LABELS,
   CHANNEL_TYPE_OPTIONS,
+  CLINE_PASS_DEFAULT_MODELS,
   ELEVENLABS_DEFAULT_MODELS,
   SEEDANCE_GATEWAY_DEFAULT_MODELS,
   ERROR_MESSAGES,
@@ -856,6 +857,15 @@ export function ChannelMutateDrawer({
       }
       if (!form.getValues('models')) {
         form.setValue('models', SEEDANCE_GATEWAY_DEFAULT_MODELS.join(','))
+      }
+    }
+
+    if (currentType === 63) {
+      if (!form.getValues('base_url')) {
+        form.setValue('base_url', 'https://api.cline.bot/api/v1')
+      }
+      if (!form.getValues('models')) {
+        form.setValue('models', CLINE_PASS_DEFAULT_MODELS.join(','))
       }
     }
 

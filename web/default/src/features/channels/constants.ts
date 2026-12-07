@@ -63,12 +63,13 @@ export const CHANNEL_TYPES = {
   60: 'New API',
   61: 'Codex Proxy',
   62: 'ElevenLabs',
+  63: 'Cline Pass',
 } as const
 
 const CHANNEL_TYPE_DISPLAY_ORDER: number[] = [
-  1, 61, 62, 14, 33, 24, 43, 3, 41, 48, 58, 59, 60, 42, 34, 20, 4, 40, 27, 25,
-  17, 26, 15, 46, 23, 18, 45, 31, 35, 49, 19, 47, 37, 38, 39, 11, 8, 57, 22, 21,
-  44, 2, 5, 36, 50, 51, 52, 53, 54, 55, 56,
+  1, 61, 62, 63, 14, 33, 24, 43, 3, 41, 48, 58, 59, 60, 42, 34, 20, 4, 40, 27,
+  25, 17, 26, 15, 46, 23, 18, 45, 31, 35, 49, 19, 47, 37, 38, 39, 11, 8, 57, 22,
+  21, 44, 2, 5, 36, 50, 51, 52, 53, 54, 55, 56,
 ]
 
 export const CHANNEL_TYPE_OPTIONS: { value: number; label: string }[] = (() => {
@@ -276,6 +277,18 @@ export const SEEDANCE_GATEWAY_DEFAULT_MODELS = [
   'dreamina-seedance-2-5',
 ] as const
 
+export const CLINE_PASS_DEFAULT_MODELS = [
+  'deepseek-v4-pro',
+  'deepseek-v4.1-flash-1017',
+  'glm-5.3',
+  'glm-5.3-flash',
+  'kimi-k3',
+  'kimi-k3.1-pro',
+  'minimax-m3.1-flash',
+  'muse-spark-1.3-contributor',
+  'qwen3.8-max',
+] as const
+
 export const ELEVENLABS_DEFAULT_MODELS = [
   'eleven_v4',
   'eleven_v4_turbo',
@@ -396,7 +409,7 @@ export const FIELD_DESCRIPTIONS = {
 
 export const MODEL_FETCHABLE_TYPES = new Set([
   1, 4, 14, 17, 20, 23, 24, 25, 26, 27, 31, 34, 35, 40, 42, 43, 47, 48, 57, 58,
-  59, 60, 61, 62,
+  59, 60, 61, 62, 63,
 ])
 
 // Native Responses channels that can carry the persistent Responses
@@ -416,6 +429,7 @@ export const TYPE_TO_KEY_PROMPT: Record<number, string> = {
   60: 'Enter API key for this channel',
   61: 'Enter API key for this channel',
   62: 'Format: xi-api-key from ElevenLabs',
+  63: 'Cline Pass API keys, one per line for multi-key mode',
 }
 
 export const CHANNEL_TYPE_WARNINGS: Record<number, string> = {
@@ -423,4 +437,5 @@ export const CHANNEL_TYPE_WARNINGS: Record<number, string> = {
   8: 'If connecting to upstream One API or New API relay projects, use OpenAI type instead unless you know what you are doing',
   37: 'Dify channels only support chatflow and agent, and agent does not support images',
   62: 'ElevenLabs native API is exposed under /elevenlabs/v1 and /elevenlabs/v2 through an explicit endpoint allowlist.',
+  63: 'Uses Cline Pass subscription API keys. Enable multi-key mode to pool several subscriptions in one channel.',
 }

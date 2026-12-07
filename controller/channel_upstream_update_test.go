@@ -13,6 +13,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -596,4 +597,35 @@ func TestDetectAllChannelUpstreamModelUpdatesRejectsExistingActiveTask(t *testin
 	require.Equal(t, http.StatusConflict, recorder.Code)
 	require.Contains(t, recorder.Body.String(), existing.TaskID)
 	require.Contains(t, recorder.Body.String(), "已有模型更新任务正在运行或等待中")
+}
+
+func TestFetchClinePassModelsReadsRecommendedPassOffers(t *testing.T) {
+	requests := make(chan *http.Request, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r
+		_, _ = w.Write([]byte(`{
+			"clinePass":[
+				{"id":"cline-pass/kimi-k3"},
+				{"id":"cline-pass/glm-5.3"},
+				{"id":"byok-only-model"},
+				{"id":"cline-pass/kimi-k3"}
+			],
+			"recommended":[{"id":"anthropic/claude-sonnet-5"}]
+		}`))
+	}))
+	defer server.Close()
+
+	baseURL := server.URL + "/api/v1"
+	channel := &model.Channel{
+		Type:    constant.ChannelTypeClinePass,
+		Key:     "cline-key",
+		BaseURL: &baseURL,
+	}
+	models, err := fetchChannelUpstreamModelIDs(channel)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"kimi-k3", "glm-5.3"}, models)
+
+	request := <-requests
+	assert.Equal(t, http.MethodGet, request.Method)
+	assert.Equal(t, "/api/v1/ai/cline/recommended-models", request.URL.Path)
 }

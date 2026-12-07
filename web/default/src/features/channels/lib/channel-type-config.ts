@@ -1,5 +1,6 @@
 import {
   CHANNEL_TYPES,
+  CLINE_PASS_DEFAULT_MODELS,
   ELEVENLABS_DEFAULT_MODELS,
   SEEDANCE_GATEWAY_DEFAULT_MODELS,
 } from '../constants'
@@ -187,6 +188,19 @@ export const CHANNEL_TYPE_CONFIGS: Record<number, ChannelTypeConfig> = {
     },
     validation: {
       keyMinLength: 20,
+    },
+  },
+  63: {
+    id: 63,
+    name: CHANNEL_TYPES[63],
+    icon: 'openai',
+    defaultBaseUrl: 'https://api.cline.bot/api/v1',
+    supportedModels: [...CLINE_PASS_DEFAULT_MODELS],
+    hints: {
+      baseUrl: 'Default: https://api.cline.bot/api/v1',
+      key: 'Cline Pass API keys, one per line for multi-key mode',
+      models:
+        'Cline Pass offers; the cline-pass/ prefix is added automatically',
     },
   },
 }
