@@ -32,6 +32,9 @@ func policyAttempt(attempt, channel int, elapsed int64) PolicyEvent {
 func TestBuildRelayAttemptsFailoverThenSuccessCountsAsSuccess(t *testing.T) {
 	attempts := buildRelayAttempts(relayAttemptInput{
 		RequestId: "req", ModelName: "gpt", IsStream: true, TtftMs: 900, Now: 120,
+		// The client often disconnects right after a complete response, before
+		// the attempts are recorded; earlier failovers must keep their class.
+		ClientGone: true,
 		Events: []PolicyEvent{
 			policyAttempt(1, 10, 0),
 			{Attempt: 1, ChannelID: 10, Status: 503, ElapsedMS: 400, Decision: PolicyDecision{Action: "failure"}},

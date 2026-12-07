@@ -123,7 +123,9 @@ func buildRelayAttempts(input relayAttemptInput) []model.RelayAttempt {
 		switch {
 		case event.Decision.Action == "failure":
 			attempt.StatusCode, attempt.ErrorCode = event.Status, event.ErrorCode
-			attempt.ErrorClass = classifyRelayError(event.Status, event.ErrorCode, event.ErrorSource, input.ClientGone)
+			// A failover attempt happened while the client was still waiting;
+			// only the final attempt can be cut short by a client disconnect.
+			attempt.ErrorClass = classifyRelayError(event.Status, event.ErrorCode, event.ErrorSource, false)
 		case event.Decision.Action == "success":
 		case event.Decision.Action == "stop" && event.Decision.Reason == "stream_not_successful":
 			attempt.ErrorClass = model.RelayErrorClassOther
@@ -144,6 +146,9 @@ func buildRelayAttempts(input relayAttemptInput) []model.RelayAttempt {
 	}
 	last := &attempts[len(attempts)-1]
 	last.IsFinal = true
+	if resolved[len(attempts)-1] && !last.Success && input.ClientGone && last.ErrorClass != model.RelayErrorClassTimeout {
+		last.ErrorClass = model.RelayErrorClassCancelled
+	}
 	if !resolved[len(attempts)-1] {
 		// The attempt ended without its own outcome event, e.g. a billing or
 		// setup error after channel selection: the request outcome applies.
