@@ -39,11 +39,17 @@ func TestBuildRelayAttemptsFailoverThenSuccessCountsAsSuccess(t *testing.T) {
 			policyAttempt(1, 10, 0),
 			{Attempt: 1, ChannelID: 10, Status: 503, ElapsedMS: 400, Decision: PolicyDecision{Action: "failure"}},
 			{Attempt: 1, ChannelID: 10, Status: 503, ElapsedMS: 400, Decision: PolicyDecision{Action: "retry"}},
+			// A model route picks the second channel from its second tier.
+			{Attempt: 1, ChannelID: 11, Tier: 2, ElapsedMS: 405, Decision: PolicyDecision{Action: "route", Reason: "route_group:gpt", Source: "route_group"}},
 			policyAttempt(2, 11, 410),
 			{Attempt: 2, ChannelID: 11, KeyIndex: 2, ElapsedMS: 2000, Decision: PolicyDecision{Action: "success"}},
 		},
 	})
 	require.Len(t, attempts, 2)
+	assert.Nil(t, attempts[0].Tier, "the first channel was not picked by a route")
+	require.NotNil(t, attempts[1].Tier)
+	assert.Equal(t, "T2", *attempts[1].Tier)
+	assert.Equal(t, "gpt", *attempts[1].RouteGroup)
 	assert.False(t, attempts[0].IsFinal)
 	assert.False(t, attempts[0].Success)
 	assert.Equal(t, model.RelayErrorClass5xx, attempts[0].ErrorClass)

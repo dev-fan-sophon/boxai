@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import type { TFunction } from 'i18next'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -19,6 +20,7 @@ import type {
   MonitorChannelNode,
   MonitorKeyNode,
   MonitorModelSummary,
+  MonitorTierNode,
   MonitorWindowName,
 } from '../types'
 import {
@@ -135,11 +137,18 @@ function ModelCard(props: {
             </p>
           )}
           {detail.data && (
+            <p className='text-muted-foreground mb-3 text-xs'>
+              {detail.data.routed
+                ? t('Routed by its model route: tiers are tried in order.')
+                : t('No model route: channels are tried by priority.')}
+            </p>
+          )}
+          {detail.data && (
             <ul className='flex flex-col gap-4' aria-label={t('Routing tree')}>
               {(detail.data.tiers ?? []).map((tier) => (
                 <li key={tier.tier}>
                   <p className='text-muted-foreground mb-2 text-xs font-medium'>
-                    {t('Priority {{priority}}', { priority: tier.priority })} ·{' '}
+                    {tierName(tier, t)} ·{' '}
                     {t('{{share}} of traffic', {
                       share: formatPercent(tier.traffic_share * 100, 1),
                     })}
@@ -164,6 +173,14 @@ function ModelCard(props: {
   )
 }
 
+function tierName(tier: MonitorTierNode, t: TFunction) {
+  if (tier.tier === 'unrouted') return t('Not in route (no traffic)')
+  if (tier.tier.startsWith('T')) {
+    return t('Tier {{n}}', { n: tier.tier.slice(1) })
+  }
+  return t('Priority {{priority}}', { priority: tier.priority })
+}
+
 function Metric(props: { label: string; value: string }) {
   return (
     <div className='min-w-0'>
@@ -185,6 +202,8 @@ function ChannelNode(props: { channel: MonitorChannelNode }) {
           #{channel.channel_id} {channel.name}
         </span>
         <span className='text-muted-foreground text-xs tabular-nums'>
+          {channel.weight !== undefined &&
+            `${t('Weight {{weight}}', { weight: channel.weight })} · `}
           {formatPercent(channel.stats.attempt_availability)} ·{' '}
           {formatMs(channel.stats.latency_p95_ms)} ·{' '}
           {t('{{share}} of traffic', {

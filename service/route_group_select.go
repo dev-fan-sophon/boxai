@@ -17,6 +17,7 @@ type routeCandidate struct {
 	channel *model.Channel
 	group   string
 	member  model.RouteMember
+	tier    int
 }
 
 // routeGroupMemberGroup returns the first of groups in which the member
@@ -67,7 +68,7 @@ func selectRouteGroupChannel(param *RetryParam, routeGroup *model.RouteGroup, us
 			if group == "" || param.ChannelFilter != nil && !param.ChannelFilter(channel) {
 				continue
 			}
-			tiers[tierIndex] = append(tiers[tierIndex], routeCandidate{channel: channel, group: group, member: member})
+			tiers[tierIndex] = append(tiers[tierIndex], routeCandidate{channel: channel, group: group, member: member, tier: tierIndex + 1})
 		}
 	}
 	if param.Ctx != nil {
@@ -87,7 +88,7 @@ func selectRouteGroupChannel(param *RetryParam, routeGroup *model.RouteGroup, us
 		common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroup, choice.group)
 	}
 	if param.Ctx != nil {
-		RequestPolicy(param.Ctx).AddEvent(PolicyEvent{ChannelID: choice.channel.Id, Group: choice.group, Decision: PolicyDecision{Action: "route", Reason: "route_group:" + routeGroup.Name, Source: "route_group"}})
+		RequestPolicy(param.Ctx).AddEvent(PolicyEvent{ChannelID: choice.channel.Id, Group: choice.group, Tier: choice.tier, Decision: PolicyDecision{Action: "route", Reason: "route_group:" + routeGroup.Name, Source: "route_group"}})
 	}
 	return choice.channel, choice.group, nil
 }

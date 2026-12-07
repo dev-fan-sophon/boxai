@@ -2,6 +2,8 @@ package service
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -101,16 +103,33 @@ func buildRelayAttempts(input relayAttemptInput) []model.RelayAttempt {
 	var starts []int64
 	resolved := []bool{}
 	current := -1
+	// A model route records which route and tier picked the channel just
+	// before the attempt on it starts.
+	var routed *PolicyEvent
 	for _, event := range input.Events {
+		if event.Decision.Action == "route" && event.Decision.Source == "route_group" {
+			routed = &event
+			continue
+		}
 		if event.Attempt <= 0 {
 			continue
 		}
 		if event.Decision.Action == "attempt" {
-			attempts = append(attempts, model.RelayAttempt{
+			attempt := model.RelayAttempt{
 				CreatedAt: input.Now, RequestId: input.RequestId, ModelName: input.ModelName, UpstreamModel: input.UpstreamModel,
 				UserGroup: input.UserGroup, ChannelId: event.ChannelID, Attempt: event.Attempt, IsStream: input.IsStream,
 				ElapsedMs: event.ElapsedMS,
-			})
+			}
+			if routed != nil && routed.ChannelID == event.ChannelID {
+				// The column holds 64 characters; long model names are cut.
+				route, tier := strings.TrimPrefix(routed.Decision.Reason, "route_group:"), "T"+strconv.Itoa(routed.Tier)
+				if len(route) > 64 {
+					route = route[:64]
+				}
+				attempt.RouteGroup, attempt.Tier = &route, &tier
+			}
+			routed = nil
+			attempts = append(attempts, attempt)
 			starts = append(starts, event.ElapsedMS)
 			resolved = append(resolved, false)
 			current = len(attempts) - 1

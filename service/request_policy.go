@@ -34,6 +34,8 @@ type PolicyEvent struct {
 	ElapsedMS   int64          `json:"elapsed_ms"`
 	Decision    PolicyDecision `json:"decision"`
 	Health      string         `json:"health,omitempty"`
+	// Tier is the 1-based model route tier a route event picked from.
+	Tier int `json:"tier,omitempty"`
 }
 
 // RequestPolicyState records how one request was routed so administrators can

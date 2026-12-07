@@ -2,6 +2,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
@@ -229,4 +230,47 @@ func TestAddChannelToModelRoutes(t *testing.T) {
 	assert.Nil(t, tiersOf("m2"))
 	assert.Equal(t, []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}}}}, tiersOf("m3"))
 	assert.Len(t, tiersOf("m1"), 2, "m1 still has both channels")
+}
+
+// The monitor's routing tree follows the model route: its tiers in order,
+// then the serving channels the route leaves out. A model without a route
+// is grouped by channel priority.
+func TestMonitorModelDetailFollowsModelRoute(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	require.NoError(t, db.AutoMigrate(&model.RelayAttempt{}, &model.RelayHealthMinute{}, &model.MonitorIncident{}))
+	createExclusionChannel(t, db, 6701, []string{"default"}, "rm", 0)
+	createExclusionChannel(t, db, 6702, []string{"default"}, "rm", 10)
+	createExclusionChannel(t, db, 6703, []string{"default"}, "rm", 5)
+	model.InitChannelCache()
+	tierLayout := func() (bool, map[string][]int) {
+		detail, err := GetMonitorModelDetail("rm", ParseMonitorWindow("1h"), time.Now())
+		require.NoError(t, err)
+		layout := map[string][]int{}
+		for _, tier := range detail.Tiers {
+			for _, channel := range tier.Channels {
+				layout[tier.Tier] = append(layout[tier.Tier], channel.ChannelId)
+			}
+		}
+		return detail.Routed, layout
+	}
+	routed, layout := tierLayout()
+	assert.False(t, routed)
+	assert.Equal(t, []int{6702}, layout["P10"])
+	assert.Equal(t, []int{6701}, layout["P0"])
+
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"rm"}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6701, Weight: 7}}},
+		{Members: []model.RouteMember{{ChannelID: 6703, Weight: 3}}},
+	}}, 1))
+	detail, err := GetMonitorModelDetail("rm", ParseMonitorWindow("1h"), time.Now())
+	require.NoError(t, err)
+	assert.True(t, detail.Routed)
+	require.Len(t, detail.Tiers, 3)
+	assert.Equal(t, []string{"T1", "T2", MonitorTierUnrouted}, []string{detail.Tiers[0].Tier, detail.Tiers[1].Tier, detail.Tiers[2].Tier})
+	assert.Equal(t, 6701, detail.Tiers[0].Channels[0].ChannelId)
+	require.NotNil(t, detail.Tiers[0].Channels[0].Weight)
+	assert.Equal(t, 7, *detail.Tiers[0].Channels[0].Weight)
+	assert.Equal(t, 6703, detail.Tiers[1].Channels[0].ChannelId)
+	assert.Equal(t, 6702, detail.Tiers[2].Channels[0].ChannelId)
+	assert.Nil(t, detail.Tiers[2].Channels[0].Weight)
 }

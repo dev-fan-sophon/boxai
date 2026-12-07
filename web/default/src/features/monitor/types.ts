@@ -100,6 +100,8 @@ export type MonitorChannelNode = {
   stats: HealthStats
   series: MonitorSeriesPoint[]
   keys: MonitorKeyNode[] | null
+  /** Route weight within its tier; absent outside a model route. */
+  weight?: number
 }
 
 export type MonitorTierNode = {
@@ -116,6 +118,8 @@ export type MonitorModelDetail = {
   stats: HealthStats
   series: MonitorSeriesPoint[]
   tiers: MonitorTierNode[] | null
+  /** The model has an enabled model route; tiers are "T1", "T2", ... */
+  routed: boolean
   incidents: MonitorIncident[] | null
 }
 
