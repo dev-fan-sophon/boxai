@@ -7,5 +7,6 @@ export function useHomeStats() {
     queryKey: ['home', 'stats'],
     queryFn: getHomeStats,
     staleTime: 5 * 60 * 1000,
+    retry: false,
   })
 }
