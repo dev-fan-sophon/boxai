@@ -3,6 +3,7 @@ package service
 import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
+	"github.com/dev-fan-sophon/boxai/pkg/keyhealth"
 )
 
 // Key health states reported to the availability monitor.
@@ -33,7 +34,7 @@ func channelStatusKeyHealth(channelID int) []KeyHealth {
 		return nil
 	}
 	if !channel.ChannelInfo.IsMultiKey {
-		return []KeyHealth{{Index: 0, Status: keyHealthFromStatus(channel.Status)}}
+		return withRests(channel.Id, []KeyHealth{{Index: 0, Status: keyHealthFromStatus(channel.Status)}})
 	}
 	size := max(channel.ChannelInfo.MultiKeySize, 1)
 	keys := make([]KeyHealth, size)
@@ -46,6 +47,22 @@ func channelStatusKeyHealth(channelID int) []KeyHealth {
 			keys[i].Status = keyHealthFromStatus(status)
 			keys[i].Reason = channel.ChannelInfo.MultiKeyDisabledReason[i]
 		}
+	}
+	return withRests(channel.Id, keys)
+}
+
+// withRests marks enabled keys that the relay's key-health tracker is
+// currently resting, so the monitor shows the same state routing uses.
+func withRests(channelID int, keys []KeyHealth) []KeyHealth {
+	snapshots := keyhealth.Default.Snapshot(channelID)
+	for i := range keys {
+		snapshot, ok := snapshots[keys[i].Index]
+		if !ok || keys[i].Status != KeyHealthEnabled || snapshot.RestUntil.IsZero() {
+			continue
+		}
+		keys[i].Status = KeyHealthResting
+		keys[i].RestingUntil = snapshot.RestUntil.Unix()
+		keys[i].Reason = string(snapshot.RestClass)
 	}
 	return keys
 }
