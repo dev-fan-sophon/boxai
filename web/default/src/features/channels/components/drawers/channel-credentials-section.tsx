@@ -1163,7 +1163,9 @@ export function ChannelCredentialsSection(
               />
             )}
 
-            {!props.isEditing && props.multiKeyMode === 'multi_to_single' && (
+            {(props.isMultiKeyChannel ||
+              (!props.isEditing &&
+                props.multiKeyMode === 'multi_to_single')) && (
               <FormField
                 control={form.control}
                 name='multi_key_type'
