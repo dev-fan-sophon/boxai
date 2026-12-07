@@ -174,8 +174,10 @@ echo "==> public smoke (index + status; API process not restarted)"
 # index.html is no-cache; hashed assets are long-cache. Hit a few paths.
 curl -fsS -o /dev/null -w "GET / → %{http_code}\n" "${BOXAI_BASE_URL%/}/"
 curl -fsS -o /dev/null -w "GET /sign-in → %{http_code}\n" "${BOXAI_BASE_URL%/}/sign-in"
-curl -fsS "${BOXAI_BASE_URL%/}/api/status" | head -c 200
-echo
+# Read the full body before truncating: piping into `head -c` closes the pipe
+# early, so curl can exit 23 and pipefail fails a successful deploy.
+status_body="$(curl -fsS "${BOXAI_BASE_URL%/}/api/status")"
+echo "${status_body:0:200}"
 echo "DEPLOY_WEB_OK ${RELEASE_ID}"
 echo "Note: browser may hold old hashed chunks until hard refresh if CDN/cache sits in front;"
 echo "      index.html is no-cache so new deploys should pick up new asset names on next navigation."
