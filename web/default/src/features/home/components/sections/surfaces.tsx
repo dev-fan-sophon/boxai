@@ -8,7 +8,7 @@ import {
   BarChart3,
   Braces,
   KeyRound,
-  MonitorSmartphone,
+  MessageSquare,
   Sparkles,
   WalletCards,
 } from '@/components/icons'
@@ -20,11 +20,7 @@ import { cn } from '@/lib/utils'
 import { useHomeStats } from '../../hooks'
 import type { HomeStatsPoint } from '../../types'
 import { MarketingSection, SectionIntro } from '../marketing'
-import {
-  DesktopPreview,
-  GatewayPreview,
-  WorkspacePreview,
-} from '../surface-preview'
+import { ChatPreview, GatewayPreview, StudioPreview } from '../surface-preview'
 
 /** Thirty daily points drawn into a 96×28 box, normalised to their own peak. */
 function TrendSparkline(props: { points: HomeStatsPoint[] }) {
@@ -62,22 +58,10 @@ function TrendSparkline(props: { points: HomeStatsPoint[] }) {
 }
 
 /**
- * The product map: BoxAI is a gateway, a browser workspace, and desktop apps
- * behind one account. Every section below drills into one of the three, so this
- * is the only place that states all of them side by side — with what the
- * platform actually carries across them: one balance, one set of keys, one
- * usage history.
+ * The product map: BoxAI is a unified gateway, multi-model Chat, and Creative
+ * Studio behind one account with one balance, one set of keys, and one usage
+ * history.
  */
-/** Media creation lives in the studio; fall back to chat when it is off. */
-function workspaceTarget(modules: {
-  playground: { enabled: boolean }
-  create: { enabled: boolean }
-}): '/studio' | '/playground' | undefined {
-  if (modules.create.enabled) return '/studio'
-  if (modules.playground.enabled) return '/playground'
-  return undefined
-}
-
 export function Surfaces() {
   const { t } = useTranslation()
   const { status } = useStatus()
@@ -109,43 +93,45 @@ export function Surfaces() {
     },
     {
       icon: (
-        <Sparkles className='size-5' strokeWidth={1.5} aria-hidden='true' />
-      ),
-      accent: 'bg-chart-4/10 text-chart-4',
-      rule: 'from-chart-4/60',
-      preview: <WorkspacePreview />,
-      title: t('The workspace'),
-      tagline: t('Chat, images, and video without writing any code'),
-      lines: [
-        t('Chat with any model in the catalog and switch mid-thread'),
-        t('Generate and edit images and video in a continuous feed'),
-        t('Start from the inspiration gallery instead of a blank box'),
-      ],
-      cta: navModules.create.enabled
-        ? t('Open the studio')
-        : t('Try the Workspace'),
-      to: workspaceTarget(navModules),
-    },
-    {
-      icon: (
-        <MonitorSmartphone
+        <MessageSquare
           className='size-5'
           strokeWidth={1.5}
           aria-hidden='true'
         />
       ),
+      accent: 'bg-chart-4/10 text-chart-4',
+      rule: 'from-chart-4/60',
+      preview: <ChatPreview />,
+      title: t('BoxAI Chat'),
+      tagline: t(
+        'Multi-model conversations with real-time reasoning and cost clarity'
+      ),
+      lines: [
+        t('Chat with any model in the catalog and switch mid-thread'),
+        t('Compare models side by side and inspect interactive Artifacts'),
+        t('See token usage, speed, and per-message cost clearly'),
+      ],
+      cta: navModules.playground.enabled ? t('Try Chat') : undefined,
+      to: navModules.playground.enabled ? ('/playground' as const) : undefined,
+    },
+    {
+      icon: (
+        <Sparkles className='size-5' strokeWidth={1.5} aria-hidden='true' />
+      ),
       accent: 'bg-chart-10/10 text-chart-10',
       rule: 'from-chart-10/60',
-      preview: <DesktopPreview />,
-      title: t('The desktop apps'),
-      tagline: t('Your own machine, same account'),
+      preview: <StudioPreview />,
+      title: t('BoxAI Studio'),
+      tagline: t(
+        'Generate images, video, audio, and visual workflows in one place'
+      ),
       lines: [
-        t('Connect repoints your AI coding clients at BoxAI'),
-        t('Desktop gives an AI agent a workspace for your projects'),
-        t('Both sign in from the browser and stay revocable'),
+        t('Create and edit images, video, and audio in a continuous feed'),
+        t('Compose multi-step pipelines on the visual Node Canvas'),
+        t('Preview cost upfront and manage everything in your Library'),
       ],
-      cta: t('Learn more'),
-      to: '/agents' as const,
+      cta: navModules.create.enabled ? t('Open the studio') : undefined,
+      to: navModules.create.enabled ? ('/studio' as const) : undefined,
     },
   ]
 

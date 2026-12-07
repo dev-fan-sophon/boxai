@@ -7,6 +7,7 @@ export type AdminCapabilities = AdminPermissionMatrix
 
 export const ADMIN_PERMISSION_RESOURCES = {
   CHANNEL: 'channel',
+  USER_OPERATIONS: 'user_operations',
 } as const
 
 export const ADMIN_PERMISSION_ACTIONS = {
@@ -15,6 +16,10 @@ export const ADMIN_PERMISSION_ACTIONS = {
   WRITE: 'write',
   SENSITIVE_WRITE: 'sensitive_write',
   SECRET_VIEW: 'secret_view',
+  ANALYTICS: 'analytics',
+  EXPORT: 'export',
+  BULK: 'bulk',
+  CAMPAIGN: 'campaign',
 } as const
 
 // The role whose baseline grants are used as defaults in the permission editor.

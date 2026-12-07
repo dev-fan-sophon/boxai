@@ -9,7 +9,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PanelWrapper } from '@/features/dashboard/components/ui/panel-wrapper'
 import { useDebounce } from '@/hooks/use-debounce'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
 import { formatTimestamp } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   addEmailSuppression,
@@ -30,6 +36,12 @@ const SUPPRESSION_REASON: Record<
 export function EmailSuppressionsPanel() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canSendCampaign = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.USER_OPERATIONS,
+    ADMIN_PERMISSION_ACTIONS.CAMPAIGN
+  )
   const [keyword, setKeyword] = useState('')
   const [email, setEmail] = useState('')
   const debouncedKeyword = useDebounce(keyword, 300)
@@ -86,13 +98,14 @@ export function EmailSuppressionsPanel() {
             className='ml-auto flex gap-2'
             onSubmit={(event) => {
               event.preventDefault()
-              if (email.trim()) addMutation.mutate()
+              if (canSendCampaign && email.trim()) addMutation.mutate()
             }}
           >
             <Input
               type='email'
               className='w-56'
               value={email}
+              disabled={!canSendCampaign}
               aria-label={t('Email to block')}
               placeholder='name@example.com'
               onChange={(event) => setEmail(event.target.value)}
@@ -102,7 +115,14 @@ export function EmailSuppressionsPanel() {
               variant='outline'
               size='sm'
               className='h-9'
-              disabled={!email.trim() || addMutation.isPending}
+              disabled={
+                !canSendCampaign || !email.trim() || addMutation.isPending
+              }
+              title={
+                !canSendCampaign
+                  ? t('No permission to perform this action')
+                  : undefined
+              }
             >
               <Plus />
               {t('Block')}
@@ -147,8 +167,18 @@ export function EmailSuppressionsPanel() {
                           variant='ghost'
                           size='icon-xs'
                           aria-label={t('Remove from suppression list')}
-                          disabled={removeMutation.isPending}
-                          onClick={() => removeMutation.mutate(item.email)}
+                          title={
+                            !canSendCampaign
+                              ? t('No permission to perform this action')
+                              : undefined
+                          }
+                          disabled={
+                            !canSendCampaign || removeMutation.isPending
+                          }
+                          onClick={() => {
+                            if (!canSendCampaign) return
+                            removeMutation.mutate(item.email)
+                          }}
                         >
                           <Trash2 />
                         </Button>

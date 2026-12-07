@@ -8,6 +8,7 @@ import {
   Copy,
   Edit,
   FileCode2,
+  GitBranch,
   MoreHorizontal,
   RefreshCw,
   Trash2,
@@ -40,6 +41,7 @@ interface MessageActionsProps {
   onRegenerate?: (message: Message) => void
   onToggleSource?: (message: Message) => void
   onEdit?: (message: Message) => void
+  onBranch?: (message: Message) => void
   onDelete?: (message: Message) => void
   onSelectVersion?: (message: Message, index: number) => void
   isSourceVisible?: boolean
@@ -103,6 +105,7 @@ export function MessageActions({
   onRegenerate,
   onToggleSource,
   onEdit,
+  onBranch,
   onDelete,
   onSelectVersion,
   isSourceVisible = false,
@@ -130,6 +133,7 @@ export function MessageActions({
   const handleRegenerate = guardAction(() => onRegenerate?.(message))
   const handleToggleSource = () => onToggleSource?.(message)
   const handleEdit = guardAction(() => onEdit?.(message))
+  const handleBranch = guardAction(() => onBranch?.(message))
   const handleDelete = guardAction(() => onDelete?.(message))
 
   const visibilityClass = getMessageActionsVisibilityClass(alwaysVisible)
@@ -171,6 +175,15 @@ export function MessageActions({
       icon: Edit,
       label: MESSAGE_ACTION_LABELS.EDIT,
       onClick: handleEdit,
+    })
+  }
+
+  if ((isAssistant || isUser) && !isLoading && onBranch) {
+    actions.push({
+      disabled: isGenerating,
+      icon: GitBranch,
+      label: 'Branch from here',
+      onClick: handleBranch,
     })
   }
 

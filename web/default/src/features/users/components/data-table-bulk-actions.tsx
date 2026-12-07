@@ -5,6 +5,12 @@ import { useTranslation } from 'react-i18next'
 import { DataTableBulkActions as BulkActionsToolbar } from '@/components/data-table'
 import { Mail, Wand2 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 import type { AdminUserRow } from '../types'
 import { BulkActionsDialog } from './ops/bulk-actions-dialog'
@@ -18,6 +24,17 @@ interface DataTableBulkActionsProps {
 export function DataTableBulkActions({ table }: DataTableBulkActionsProps) {
   const { t } = useTranslation()
   const { triggerRefresh } = useUsers()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canBulkUsers = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.USER_OPERATIONS,
+    ADMIN_PERMISSION_ACTIONS.BULK
+  )
+  const canSendCampaign = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.USER_OPERATIONS,
+    ADMIN_PERMISSION_ACTIONS.CAMPAIGN
+  )
   const [dialogOpen, setDialogOpen] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
 
@@ -31,7 +48,16 @@ export function DataTableBulkActions({ table }: DataTableBulkActionsProps) {
         <Button
           variant='outline'
           size='sm'
-          onClick={() => setDialogOpen(true)}
+          disabled={!canBulkUsers}
+          title={
+            !canBulkUsers
+              ? t('No permission to perform this action')
+              : undefined
+          }
+          onClick={() => {
+            if (!canBulkUsers) return
+            setDialogOpen(true)
+          }}
           aria-label={t('Bulk action')}
         >
           <Wand2 />
@@ -40,7 +66,16 @@ export function DataTableBulkActions({ table }: DataTableBulkActionsProps) {
         <Button
           variant='outline'
           size='sm'
-          onClick={() => setEmailOpen(true)}
+          disabled={!canSendCampaign}
+          title={
+            !canSendCampaign
+              ? t('No permission to perform this action')
+              : undefined
+          }
+          onClick={() => {
+            if (!canSendCampaign) return
+            setEmailOpen(true)
+          }}
           aria-label={t('Send email')}
         >
           <Mail />

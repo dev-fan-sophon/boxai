@@ -17,8 +17,16 @@ export const chatRequestSchema = z.object({
       'medium',
       'high',
       'xhigh',
+      'max',
     ])
     .optional(),
+  temperature: z.number().min(0).max(2).optional(),
+  topP: z.number().min(0).max(1).optional(),
+  maxOutputTokens: z.number().int().min(1).max(1_000_000).optional(),
+  maxTokens: z.number().int().min(1).max(1_000_000).optional(),
+  frequencyPenalty: z.number().min(-2).max(2).optional(),
+  presencePenalty: z.number().min(-2).max(2).optional(),
+  seed: z.number().int().optional(),
   expectedRevision: z.number().int().nonnegative().optional(),
   toolMode: z
     .enum(['auto', 'image', 'video', 'search', 'document'])

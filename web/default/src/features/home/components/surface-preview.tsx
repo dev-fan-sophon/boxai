@@ -2,18 +2,17 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
+  AudioLines,
   Clapperboard,
   ImageIcon,
-  MessageSquare,
+  Network,
   type IconComponent,
 } from '@/components/icons'
-import { CLIENT_APP_LOGO } from '@/features/client-apps/logos'
 import { cn } from '@/lib/utils'
 
 /**
- * Live panels inside the "what you get" cards. They are the product, drawn at
- * a glance: the formats the gateway answers on, the media the workspace makes,
- * and the apps signed in to the account.
+ * Live panels inside the "what you get" cards. They draw the three core
+ * product pillars at a glance: the API gateway, multi-model Chat, and Studio.
  *
  * Everything here is decorative — screen readers get the card's own prose — so
  * each panel is `aria-hidden` and carries no interactive target.
@@ -107,13 +106,53 @@ export function GatewayPreview() {
   )
 }
 
-const WORKSPACE_TILES: { id: string; icon: IconComponent; tone: string }[] = [
-  { id: 'chat', icon: MessageSquare, tone: 'text-chart-4' },
-  { id: 'image', icon: ImageIcon, tone: 'text-chart-5' },
+const CHAT_MODELS = ['Claude', 'GPT', 'Gemini'] as const
+
+export function ChatPreview() {
+  const { t } = useTranslation()
+  const active = useAmbientCycle(CHAT_MODELS.length, ROUTE_CYCLE_MS)
+
+  return (
+    <PreviewFrame className='flex flex-col justify-between'>
+      <div className='flex flex-wrap gap-1'>
+        {CHAT_MODELS.map((model, index) => (
+          <span
+            key={model}
+            className={cn(
+              'transition-ui duration-page rounded-md px-1.5 py-0.5 font-mono text-3xs font-medium',
+              index === active
+                ? 'bg-chart-4/15 text-chart-4'
+                : 'text-muted-foreground/60'
+            )}
+          >
+            {model}
+          </span>
+        ))}
+      </div>
+
+      <div className='border-border/50 bg-background/60 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5'>
+        <span className='text-muted-foreground text-2xs truncate'>
+          {t('Compare two models side by side')}
+        </span>
+        <span className='bg-chart-4 surface-caret inline-block h-3 w-px shrink-0' />
+      </div>
+
+      <div className='text-muted-foreground text-3xs flex items-center justify-between font-mono'>
+        <span>Artifacts · Reasoning</span>
+        <span>$0.002</span>
+      </div>
+    </PreviewFrame>
+  )
+}
+
+const STUDIO_TILES: { id: string; icon: IconComponent; tone: string }[] = [
+  { id: 'image', icon: ImageIcon, tone: 'text-chart-10' },
   { id: 'video', icon: Clapperboard, tone: 'text-chart-2' },
+  { id: 'audio', icon: AudioLines, tone: 'text-chart-5' },
+  { id: 'canvas', icon: Network, tone: 'text-chart-3' },
 ]
 
-export function WorkspacePreview() {
+export function StudioPreview() {
   const { t } = useTranslation()
 
   return (
@@ -122,16 +161,16 @@ export function WorkspacePreview() {
         <span className='text-muted-foreground text-2xs truncate'>
           {t('a product shot on a marble table')}
         </span>
-        <span className='bg-chart-4 surface-caret inline-block h-3 w-px shrink-0' />
+        <span className='bg-chart-10 surface-caret inline-block h-3 w-px shrink-0' />
       </div>
 
-      <div className='grid grid-cols-3 gap-1.5'>
-        {WORKSPACE_TILES.map((tile, index) => (
+      <div className='grid grid-cols-4 gap-1.5'>
+        {STUDIO_TILES.map((tile, index) => (
           <div
             key={tile.id}
             className='border-border/50 bg-background/60 relative flex h-12 items-center justify-center overflow-hidden rounded-lg border'
             style={
-              { '--loop-delay': `${index * 420}ms` } as React.CSSProperties
+              { '--loop-delay': `${index * 360}ms` } as React.CSSProperties
             }
           >
             <tile.icon className={cn('size-4', tile.tone)} strokeWidth={1.5} />
@@ -139,50 +178,6 @@ export function WorkspacePreview() {
           </div>
         ))}
       </div>
-    </PreviewFrame>
-  )
-}
-
-export function DesktopPreview() {
-  const { t } = useTranslation()
-
-  const rows = [
-    {
-      name: 'BoxAI Connect',
-      logo: CLIENT_APP_LOGO.connect.src,
-      status: t('Signed in'),
-    },
-    {
-      name: 'BoxAI Desktop',
-      logo: CLIENT_APP_LOGO.desktop.src,
-      status: t('Signed in'),
-    },
-  ]
-
-  return (
-    <PreviewFrame className='flex flex-col justify-center gap-1.5'>
-      {rows.map((row, index) => (
-        <div
-          key={row.name}
-          className='border-border/50 bg-background/60 flex items-center gap-2 rounded-lg border px-2.5 py-1.5'
-          style={{ '--loop-delay': `${index * 500}ms` } as React.CSSProperties}
-        >
-          <img
-            src={row.logo}
-            alt=''
-            aria-hidden='true'
-            draggable={false}
-            className='size-4 shrink-0 rounded-[22%] object-contain'
-          />
-          <span className='text-foreground/80 text-2xs truncate font-medium'>
-            {row.name}
-          </span>
-          <span className='ml-auto flex shrink-0 items-center gap-1'>
-            <span className='bg-success surface-pulse size-1.5 rounded-full' />
-            <span className='text-muted-foreground text-3xs'>{row.status}</span>
-          </span>
-        </div>
-      ))}
     </PreviewFrame>
   )
 }

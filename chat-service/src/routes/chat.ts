@@ -58,6 +58,97 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+type StructuredAgentError = {
+  message: string
+  code?: string
+  status?: number
+}
+
+function parseErrorPayload(raw: unknown): { message?: string; code?: string } {
+  if (!raw) return {}
+  let obj: unknown = raw
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed.startsWith('{')) return {}
+    try {
+      obj = JSON.parse(trimmed) as unknown
+    } catch {
+      return {}
+    }
+  }
+  if (!obj || typeof obj !== 'object') return {}
+  const rec = obj as {
+    message?: unknown
+    code?: unknown
+    error?: { message?: unknown; code?: unknown } | string
+  }
+  const nestedError =
+    rec.error && typeof rec.error === 'object' ? rec.error : undefined
+  const code =
+    typeof nestedError?.code === 'string' && nestedError.code
+      ? nestedError.code
+      : typeof rec.code === 'string' && rec.code
+        ? rec.code
+        : undefined
+  const message =
+    typeof nestedError?.message === 'string' && nestedError.message
+      ? nestedError.message
+      : typeof rec.error === 'string' && rec.error
+        ? rec.error
+        : typeof rec.message === 'string' && rec.message
+          ? rec.message
+          : undefined
+  return { message, code }
+}
+
+function extractAgentError(
+  error: unknown,
+  depth = 0
+): StructuredAgentError {
+  const fallback = truncateUtf8(errorMessage(error), 500) || 'generation failed'
+  if (!error || typeof error !== 'object' || depth > 3) {
+    return { message: fallback }
+  }
+  const rec = error as {
+    status?: unknown
+    statusCode?: unknown
+    code?: unknown
+    message?: unknown
+    responseBody?: unknown
+    data?: unknown
+    cause?: unknown
+  }
+  const status =
+    typeof rec.statusCode === 'number'
+      ? rec.statusCode
+      : typeof rec.status === 'number'
+        ? rec.status
+        : undefined
+  const fromBody = parseErrorPayload(rec.responseBody)
+  const fromData = parseErrorPayload(rec.data)
+  const fromMsg = parseErrorPayload(rec.message)
+  const code =
+    fromBody.code ||
+    fromData.code ||
+    fromMsg.code ||
+    (typeof rec.code === 'string' && rec.code ? rec.code : undefined)
+  const message =
+    fromBody.message || fromData.message || fromMsg.message || fallback
+  if ((!code || !status) && rec.cause) {
+    const causeErr = extractAgentError(rec.cause, depth + 1)
+    return {
+      message: message || causeErr.message,
+      code: code || causeErr.code,
+      status: status ?? causeErr.status,
+    }
+  }
+  return {
+    message: truncateUtf8(message, 500) || 'generation failed',
+    code,
+    status,
+  }
+}
+
 function persistedAssistantParts(parts: UIMessage['parts']): string {
   const serialize = (value: unknown) =>
     JSON.stringify(value, (key, val) =>
@@ -126,8 +217,22 @@ chatRoute.post('/', sessionAuth, async (c) => {
     return c.json({ success: false, message: 'invalid chat request' }, 400)
   }
   const user = c.get('user')
-  const { model, group, system, trigger, messageId, requestKey, source } =
-    parsed.data
+  const {
+    model,
+    group,
+    system,
+    trigger,
+    messageId,
+    requestKey,
+    source,
+    temperature,
+    topP,
+    maxOutputTokens,
+    maxTokens,
+    frequencyPenalty,
+    presencePenalty,
+    seed,
+  } = parsed.data
   const carryHistory = parsed.data.carryHistory ?? true
   const longMemory = parsed.data.longMemory ?? false
   const maxSteps = parsed.data.maxSteps ?? 8
@@ -298,12 +403,38 @@ chatRoute.post('/', sessionAuth, async (c) => {
       if (generationController.signal.aborted) {
         await stopAgentRun(started.runId, user.id, conversationId)
       } else {
-        await failAgentRun(started.runId, user.id, errorMessage(error))
+        const details = extractAgentError(error)
+        await failAgentRun(started.runId, user.id, details.message, {
+          errorCode: details.code,
+          errorStatus: details.status,
+          assistantClientKey,
+          model,
+          source: source ?? 'web',
+          persistAssistantError: true,
+        })
       }
     } finally {
       unregisterRun()
     }
-    return c.json({ success: false, message: errorMessage(error) }, 400)
+    const details = extractAgentError(error)
+    const status = (
+      details.status && details.status >= 400 && details.status <= 599
+        ? details.status
+        : 400
+    ) as 400
+    return c.json(
+      {
+        success: false,
+        ...(details.code
+          ? {
+              code: details.code,
+              error: { code: details.code, message: details.message },
+            }
+          : {}),
+        message: details.message,
+      },
+      status
+    )
   }
   const contextMs = performance.now() - contextStartedAt
 
@@ -322,7 +453,7 @@ chatRoute.post('/', sessionAuth, async (c) => {
   }
 
   let result
-  let generationError: string | undefined
+  let generationError: StructuredAgentError | undefined
   const agentSetupStartedAt = performance.now()
   try {
     const toolPolicy = buildTools(
@@ -345,23 +476,54 @@ chatRoute.post('/', sessionAuth, async (c) => {
       forceTool: toolPolicy.forceTool,
       maxSteps,
       reasoning: parsed.data.reasoning,
+      temperature,
+      topP,
+      maxOutputTokens: maxOutputTokens ?? maxTokens,
+      frequencyPenalty,
+      presencePenalty,
+      seed,
       abortSignal: generationController.signal,
       onError: (error) => {
-        generationError = truncateUtf8(errorMessage(error), 500) || 'generation failed'
+        generationError = extractAgentError(error)
         console.error(`agent generation failed (run ${started.runId}):`, error)
       },
     })
   } catch (error) {
+    const details = extractAgentError(error)
     try {
       if (generationController.signal.aborted) {
         await stopAgentRun(started.runId, user.id, conversationId)
       } else {
-        await failAgentRun(started.runId, user.id, errorMessage(error))
+        await failAgentRun(started.runId, user.id, details.message, {
+          errorCode: details.code,
+          errorStatus: details.status,
+          assistantClientKey,
+          model,
+          source: source ?? 'web',
+          persistAssistantError: true,
+        })
       }
     } finally {
       unregisterRun()
     }
-    return c.json({ success: false, message: errorMessage(error) }, 400)
+    const status = (
+      details.status && details.status >= 400 && details.status <= 599
+        ? details.status
+        : 400
+    ) as 400
+    return c.json(
+      {
+        success: false,
+        ...(details.code
+          ? {
+              code: details.code,
+              error: { code: details.code, message: details.message },
+            }
+          : {}),
+        message: details.message,
+      },
+      status
+    )
   }
   const agentSetupMs = performance.now() - agentSetupStartedAt
 
@@ -369,12 +531,28 @@ chatRoute.post('/', sessionAuth, async (c) => {
     originalMessages: [originalUserMessage],
     generateMessageId: () => assistantClientKey,
     sendSources: true,
-    onError: (error) =>
-      truncateUtf8(errorMessage(error), 500) || 'generation failed',
+    onError: (error) => {
+      const details = extractAgentError(error)
+      return details.code
+        ? JSON.stringify({
+            message: details.message,
+            code: details.code,
+            status: details.status,
+          })
+        : details.message
+    },
     onEnd: async ({ responseMessage, isAborted }) => {
+      const errorTargetKey = responseMessage.id || assistantClientKey
       try {
         if (generationError && !isAborted) {
-          await failAgentRun(started.runId, user.id, generationError)
+          await failAgentRun(started.runId, user.id, generationError.message, {
+            errorCode: generationError.code,
+            errorStatus: generationError.status,
+            assistantClientKey: errorTargetKey,
+            model,
+            source: source ?? 'web',
+            persistAssistantError: true,
+          })
           return
         }
         const text = truncateUtf8(messageText(responseMessage), 60_000)
@@ -388,7 +566,13 @@ chatRoute.post('/', sessionAuth, async (c) => {
             await failAgentRun(
               started.runId,
               user.id,
-              'generation returned no content'
+              'generation returned no content',
+              {
+                assistantClientKey: errorTargetKey,
+                model,
+                source: source ?? 'web',
+                persistAssistantError: true,
+              }
             )
           }
           return
@@ -410,14 +594,20 @@ chatRoute.post('/', sessionAuth, async (c) => {
           `failed to persist assistant turn (conversation ${conversationId}):`,
           error
         )
-        await failAgentRun(started.runId, user.id, errorMessage(error)).catch(
-          (cleanupError) => {
-            console.error(
-              `failed to clear agent run ${started.runId}:`,
-              cleanupError
-            )
-          }
-        )
+        const details = extractAgentError(error)
+        await failAgentRun(started.runId, user.id, details.message, {
+          errorCode: details.code,
+          errorStatus: details.status,
+          assistantClientKey: errorTargetKey,
+          model,
+          source: source ?? 'web',
+          persistAssistantError: true,
+        }).catch((cleanupError) => {
+          console.error(
+            `failed to clear agent run ${started.runId}:`,
+            cleanupError
+          )
+        })
       } finally {
         unregisterRun()
       }

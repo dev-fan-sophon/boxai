@@ -29,14 +29,13 @@ export function Hero(props: HeroProps) {
   const statsQuery = useHomeStats()
   const stats = statsQuery.data?.data
 
-  // The workspace CTA has to follow the same switch as the header link, or the
-  // hero sends visitors to a route that redirects them straight back here.
-  const workspaceEnabled = useMemo(
+  const navModules = useMemo(
     () =>
-      parseHeaderNavModulesFromStatus(status as Record<string, unknown> | null)
-        .playground.enabled,
+      parseHeaderNavModulesFromStatus(status as Record<string, unknown> | null),
     [status]
   )
+  const chatEnabled = navModules.playground.enabled
+  const studioEnabled = navModules.create.enabled
 
   const facts = stats
     ? [
@@ -66,7 +65,9 @@ export function Hero(props: HeroProps) {
 
   return (
     <section
-      aria-label={t('Unified AI gateway, workspace, and desktop apps')}
+      aria-label={t(
+        'Unified AI API gateway, multi-model Chat, and Creative Studio'
+      )}
       className='relative isolate z-10 overflow-hidden px-4 pt-28 pb-16 sm:px-6 sm:pt-36 sm:pb-24'
     >
       <BrandGlow />
@@ -74,7 +75,7 @@ export function Hero(props: HeroProps) {
       <div className='mx-auto max-w-6xl'>
         <div className='mx-auto flex max-w-3xl flex-col items-center text-center'>
           <Link
-            to='/agents'
+            to={studioEnabled ? '/studio' : '/pricing'}
             className='landing-animate-fade-up group border-border/70 bg-background/70 text-muted-foreground hover:text-foreground hover:border-border transition-ui duration-control mb-6 inline-flex max-w-full items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-xs font-medium opacity-0 shadow-xs backdrop-blur'
           >
             <span className='bg-primary/10 text-primary inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5'>
@@ -82,7 +83,7 @@ export function Hero(props: HeroProps) {
               {t('New')}
             </span>
             <span className='min-w-0 truncate'>
-              {t('Gateway, workspace, and desktop apps')}
+              {t('Chat, Image & Video Studio on you-box.com')}
             </span>
             <ArrowRight
               className='duration-control size-3 shrink-0 transition-transform group-hover:translate-x-0.5'
@@ -102,7 +103,7 @@ export function Hero(props: HeroProps) {
             style={{ animationDelay: '120ms' }}
           >
             {t(
-              'One unified API, a browser workspace, and desktop apps, all on you-box.com.'
+              'One unified API, multi-model Chat, and Creative Studio, all on you-box.com.'
             )}
           </p>
 
@@ -121,20 +122,36 @@ export function Hero(props: HeroProps) {
               {t('Get Started')}
               <ArrowRight className='duration-control size-4 transition-transform group-hover:translate-x-0.5' />
             </Button>
-            <Button
-              variant='outline'
-              size='lg'
-              className='bg-background/70 h-11 px-6 backdrop-blur'
-              render={
-                workspaceEnabled ? (
-                  <Link to='/playground' />
-                ) : (
-                  <Link to='/pricing' />
-                )
-              }
-            >
-              {workspaceEnabled ? t('Try the Workspace') : t('Model Hub')}
-            </Button>
+            {chatEnabled && (
+              <Button
+                variant='outline'
+                size='lg'
+                className='bg-background/70 h-11 px-6 backdrop-blur'
+                render={<Link to='/playground' />}
+              >
+                {t('Try Chat')}
+              </Button>
+            )}
+            {studioEnabled && (
+              <Button
+                variant='outline'
+                size='lg'
+                className='bg-background/70 h-11 px-6 backdrop-blur'
+                render={<Link to='/studio' />}
+              >
+                {t('Open Studio')}
+              </Button>
+            )}
+            {!chatEnabled && !studioEnabled && (
+              <Button
+                variant='outline'
+                size='lg'
+                className='bg-background/70 h-11 px-6 backdrop-blur'
+                render={<Link to='/pricing' />}
+              >
+                {t('Model Hub')}
+              </Button>
+            )}
           </div>
 
           <ul

@@ -35,8 +35,6 @@ const headerNavSchema = z.object({
   console: z.boolean(),
   playgroundEnabled: z.boolean(),
   createEnabled: z.boolean(),
-  agentsEnabled: z.boolean(),
-  inspirationEnabled: z.boolean(),
   pricingEnabled: z.boolean(),
   pricingRequireAuth: z.boolean(),
   rankingsEnabled: z.boolean(),
@@ -67,14 +65,6 @@ const toFormValues = (config: HeaderNavModulesConfig): HeaderNavFormValues => ({
     config.create?.enabled === undefined
       ? HEADER_NAV_DEFAULT.create.enabled
       : Boolean(config.create.enabled),
-  agentsEnabled:
-    config.agents?.enabled === undefined
-      ? HEADER_NAV_DEFAULT.agents.enabled
-      : Boolean(config.agents.enabled),
-  inspirationEnabled:
-    config.inspiration?.enabled === undefined
-      ? HEADER_NAV_DEFAULT.inspiration.enabled
-      : Boolean(config.inspiration.enabled),
   pricingEnabled:
     config.pricing?.enabled === undefined
       ? HEADER_NAV_DEFAULT.pricing.enabled
@@ -131,14 +121,6 @@ export function HeaderNavigationSection({
         enabled: values.createEnabled,
         requireAuth: false,
       },
-      agents: {
-        enabled: values.agentsEnabled,
-        requireAuth: false,
-      },
-      inspiration: {
-        enabled: values.inspirationEnabled,
-        requireAuth: false,
-      },
       pricing: {
         ...(config.pricing ?? HEADER_NAV_DEFAULT.pricing),
         enabled: values.pricingEnabled,
@@ -192,16 +174,6 @@ export function HeaderNavigationSection({
       key: 'createEnabled',
       title: t('Studio'),
       description: t('Image, video and audio creation studio.'),
-    },
-    {
-      key: 'agentsEnabled',
-      title: t('Agents'),
-      description: t('BoxAI Desktop'),
-    },
-    {
-      key: 'inspirationEnabled',
-      title: t('Inspiration'),
-      description: t('Official inspiration templates'),
     },
     {
       key: 'docs',

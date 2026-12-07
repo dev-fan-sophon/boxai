@@ -8,6 +8,8 @@ import {
 } from '@/components/ai-elements/conversation'
 import { Loader } from '@/components/ai-elements/loader'
 import { Message } from '@/components/ai-elements/message'
+import { Button } from '@/components/ui/button'
+import type { PricingModel } from '@/features/pricing/types'
 
 import {
   getChatMessageRenderState,
@@ -27,13 +29,17 @@ import { PlaygroundMessageContent } from '../message/playground-message-content'
 import { PlaygroundMessageEditor } from '../message/playground-message-editor'
 import { PlaygroundEmptyState } from './playground-empty-state'
 
-const MAX_RENDERED_HISTORY_MESSAGES = 24
+const INITIAL_VISIBLE_MESSAGES = 40
+const LOAD_EARLIER_MESSAGES_STEP = 40
 
 interface PlaygroundChatProps {
   messages: MessageType[]
+  model?: string
+  pricingModel?: PricingModel
   onCopyMessage?: (message: MessageType) => void
   onRegenerateMessage?: (message: MessageType) => void
   onEditMessage?: (message: MessageType) => void
+  onBranchMessage?: (messageIndex: number) => void
   onDeleteMessage?: (message: MessageType) => void
   onSelectMessageVersion?: (message: MessageType, index: number) => void
   onSelectPrompt?: (prompt: string) => void
@@ -54,9 +60,12 @@ interface PlaygroundChatProps {
 
 export function PlaygroundChat({
   messages,
+  model,
+  pricingModel,
   onCopyMessage,
   onRegenerateMessage,
   onEditMessage,
+  onBranchMessage,
   onDeleteMessage,
   onSelectMessageVersion,
   onSelectPrompt,
@@ -74,10 +83,26 @@ export function PlaygroundChat({
   const [sourceMessageKeys, setSourceMessageKeys] = useState<
     ReadonlySet<string>
   >(() => new Set())
-  const visibleMessageOffset = Math.max(
+  const [extraVisibleCount, setExtraVisibleCount] = useState(0)
+  const conversationHeadKey = messages[0]?.key ?? ''
+  const [trackedHeadKey, setTrackedHeadKey] = useState(conversationHeadKey)
+  if (conversationHeadKey !== trackedHeadKey) {
+    setTrackedHeadKey(conversationHeadKey)
+    setExtraVisibleCount(0)
+  }
+
+  let visibleMessageOffset = Math.max(
     0,
-    messages.length - MAX_RENDERED_HISTORY_MESSAGES
+    messages.length - (INITIAL_VISIBLE_MESSAGES + extraVisibleCount)
   )
+  if (editingKey) {
+    const editingIndex = messages.findIndex(
+      (message) => message.key === editingKey
+    )
+    if (editingIndex >= 0 && editingIndex < visibleMessageOffset) {
+      visibleMessageOffset = editingIndex
+    }
+  }
   const visibleMessages = messages.slice(visibleMessageOffset)
 
   function handleToggleMessageSource(message: MessageType): void {
@@ -145,6 +170,11 @@ export function PlaygroundChat({
                   onRegenerate={onRegenerateMessage}
                   onToggleSource={handleToggleMessageSource}
                   onEdit={onEditMessage}
+                  onBranch={
+                    onBranchMessage && !isError
+                      ? () => onBranchMessage(messageIndex)
+                      : undefined
+                  }
                   onDelete={onDeleteMessage}
                   onSelectVersion={onSelectMessageVersion}
                   isSourceVisible={isSourceVisible}
@@ -187,7 +217,12 @@ export function PlaygroundChat({
 
   if (visibleMessages.length === 0 && onSelectPrompt) {
     chatContent = [
-      <PlaygroundEmptyState key='empty' onSelectPrompt={onSelectPrompt} />,
+      <PlaygroundEmptyState
+        key='empty'
+        model={model}
+        pricingModel={pricingModel}
+        onSelectPrompt={onSelectPrompt}
+      />,
     ]
   }
 
@@ -223,6 +258,37 @@ export function PlaygroundChat({
       {/* Remove outer padding; apply padding to inner centered container to align with input */}
       <ConversationContent className='p-0'>
         <div className='mx-auto w-full max-w-3xl px-3 py-4 sm:px-4 sm:py-6'>
+          {!isLoadingMessages && visibleMessageOffset > 0 && (
+            <div className='mb-4 flex flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs'>
+              <span className='text-muted-foreground'>
+                {t('{{count}} earlier messages hidden', {
+                  count: visibleMessageOffset,
+                })}
+              </span>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                onClick={() =>
+                  setExtraVisibleCount(
+                    (count) => count + LOAD_EARLIER_MESSAGES_STEP
+                  )
+                }
+              >
+                {t('Load earlier messages')}
+              </Button>
+              {visibleMessageOffset > LOAD_EARLIER_MESSAGES_STEP && (
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='sm'
+                  onClick={() => setExtraVisibleCount(messages.length)}
+                >
+                  {t('Show all')}
+                </Button>
+              )}
+            </div>
+          )}
           {chatContent}
         </div>
       </ConversationContent>

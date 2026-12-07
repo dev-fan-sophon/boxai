@@ -31,6 +31,7 @@ import {
   useApiInfo,
   useDashboardContentVisibility,
 } from '../../hooks/use-status-data'
+import { AdminOpsStrip } from './admin-ops-strip'
 import { AnnouncementsPanel } from './announcements-panel'
 import { ApiInfoPanel } from './api-info-panel'
 import { PerformanceHealthPanel } from './performance-health-panel'
@@ -263,6 +264,8 @@ export function OverviewDashboard() {
           </CardStaggerItem>
         </CardStaggerContainer>
       )}
+
+      {isAdmin && <AdminOpsStrip />}
 
       <SummaryCards />
 

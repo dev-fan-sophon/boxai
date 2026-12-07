@@ -53,7 +53,7 @@ describe('agent chat attachment transport', () => {
 })
 
 describe('agent chat request policy', () => {
-  it('forwards history and tool controls to the server', () => {
+  it('forwards history, max reasoning, sampling params, and tool controls to the server', () => {
     expect(
       agentChatRequestBody({
         conversationId: 3,
@@ -64,7 +64,13 @@ describe('agent chat request policy', () => {
         longMemory: true,
         maxSteps: 4,
         toolMode: 'document',
-        reasoning: 'high',
+        reasoning: 'max',
+        temperature: 0.6,
+        topP: 0.9,
+        maxOutputTokens: 4096,
+        frequencyPenalty: 0.2,
+        presencePenalty: 0.1,
+        seed: 7,
         expectedRevision: 9,
         trigger: 'regenerate-message',
         messageId: 'assistant-1',
@@ -75,7 +81,13 @@ describe('agent chat request policy', () => {
       longMemory: true,
       maxSteps: 4,
       toolMode: 'document',
-      reasoning: 'high',
+      reasoning: 'max',
+      temperature: 0.6,
+      topP: 0.9,
+      maxOutputTokens: 4096,
+      frequencyPenalty: 0.2,
+      presencePenalty: 0.1,
+      seed: 7,
       expectedRevision: 9,
       trigger: 'regenerate-message',
     })
@@ -191,6 +203,26 @@ describe('agent chat history adapters', () => {
       false
     )
     expect(projected.status).toBe('stopped')
+  })
+
+  it('projects persisted errorCode so funding errors show Top Up and retry actions', () => {
+    const projected = agentUIMessageToPlayground(
+      {
+        id: 'assistant-failed',
+        role: 'assistant',
+        parts: [{ type: 'text', text: 'Insufficient balance' }],
+        metadata: {
+          status: 'error',
+          toolJson: JSON.stringify({
+            errorCode: 'insufficient_user_quota',
+            errorStatus: 402,
+          }),
+        },
+      },
+      false
+    )
+    expect(projected.status).toBe('error')
+    expect(projected.errorCode).toBe('insufficient_user_quota')
   })
 
   it('keeps the legacy tool payload when history has no native parts', async () => {

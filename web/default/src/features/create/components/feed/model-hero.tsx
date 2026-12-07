@@ -1,8 +1,10 @@
+import { Link } from '@tanstack/react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
 import {
   ImageIcon,
+  LayoutDashboard,
   Music2,
   Sparkles,
   Video,
@@ -176,6 +178,17 @@ export function ModelHero(props: ModelHeroProps) {
           ))}
         </div>
       )}
+
+      {(props.modality === 'image' || props.modality === 'video') &&
+        !props.compact && (
+          <Link
+            to='/studio/canvas'
+            className='border-border/70 bg-background/80 text-muted-foreground hover:border-border hover:text-foreground transition-ui inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium'
+          >
+            <LayoutDashboard className='size-3.5' aria-hidden='true' />
+            <span>{t('Open Node Canvas')}</span>
+          </Link>
+        )}
 
       {!media && (
         <div className='border-border bg-muted/60 ring-foreground/5 max-h-40 overflow-y-auto rounded-2xl border px-4 py-3 text-left ring-1 ring-inset'>

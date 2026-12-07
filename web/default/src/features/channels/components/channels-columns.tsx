@@ -31,12 +31,18 @@ import {
 import { ChannelHealthCell } from '@/features/monitor/components/channel-health-cell'
 import { toIntlLocale } from '@/i18n/languages'
 import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
+import {
   formatCurrencyFromUSD,
   formatQuotaWithCurrency,
   getCurrencyLabel,
 } from '@/lib/currency'
 import { formatTimestampToDate } from '@/lib/format'
 import { truncateText } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getCodexUsage } from '../api'
 import { CHANNEL_STATUS_CONFIG, MODEL_FETCHABLE_TYPES } from '../constants'
@@ -158,6 +164,12 @@ function UpstreamUpdateTags({ channel }: { channel: Channel }) {
 function PriorityCell({ channel }: { channel: Channel }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canWrite = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.WRITE
+  )
   const isTagRow = isTagAggregateRow(channel)
   const priority = channel.priority
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -172,7 +184,9 @@ function PriorityCell({ channel }: { channel: Channel }) {
       <>
         <NumericSpinnerInput
           value={priority ?? 0}
+          disabled={!canWrite}
           onChange={(value) => {
+            if (!canWrite) return
             setPendingValue(value)
             setConfirmOpen(true)
           }}
@@ -188,7 +202,7 @@ function PriorityCell({ channel }: { channel: Channel }) {
           )}
           confirmText={t('Update')}
           handleConfirm={() => {
-            if (pendingValue !== null) {
+            if (canWrite && pendingValue !== null) {
               handleUpdateTagField(tag, 'priority', pendingValue, queryClient)
             }
             setConfirmOpen(false)
@@ -202,7 +216,9 @@ function PriorityCell({ channel }: { channel: Channel }) {
   return (
     <NumericSpinnerInput
       value={priority ?? 0}
+      disabled={!canWrite}
       onChange={(value) => {
+        if (!canWrite) return
         handleUpdateChannelField(channel.id, 'priority', value, queryClient)
       }}
       min={-999}
@@ -216,6 +232,12 @@ function PriorityCell({ channel }: { channel: Channel }) {
 function WeightCell({ channel }: { channel: Channel }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canWrite = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.WRITE
+  )
   const isTagRow = isTagAggregateRow(channel)
   const weight = channel.weight
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -230,7 +252,9 @@ function WeightCell({ channel }: { channel: Channel }) {
       <>
         <NumericSpinnerInput
           value={weight ?? 0}
+          disabled={!canWrite}
           onChange={(value) => {
+            if (!canWrite) return
             setPendingValue(value)
             setConfirmOpen(true)
           }}
@@ -246,7 +270,7 @@ function WeightCell({ channel }: { channel: Channel }) {
           )}
           confirmText={t('Update')}
           handleConfirm={() => {
-            if (pendingValue !== null) {
+            if (canWrite && pendingValue !== null) {
               handleUpdateTagField(tag, 'weight', pendingValue, queryClient)
             }
             setConfirmOpen(false)
@@ -260,7 +284,9 @@ function WeightCell({ channel }: { channel: Channel }) {
   return (
     <NumericSpinnerInput
       value={weight ?? 0}
+      disabled={!canWrite}
       onChange={(value) => {
+        if (!canWrite) return
         handleUpdateChannelField(channel.id, 'weight', value, queryClient)
       }}
       min={0}
@@ -283,6 +309,12 @@ function BalanceCell({ channel }: { channel: Channel }) {
   const queryClient = useQueryClient()
   const layout = useContext(ChannelRowActionsLayoutContext)
   const { sensitiveVisible } = useChannels()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canOperate = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.OPERATE
+  )
   const isTagRow = isTagAggregateRow(channel)
   const balance = channel.balance || 0
   const usedQuota = channel.used_quota || 0
@@ -370,9 +402,10 @@ function BalanceCell({ channel }: { channel: Channel }) {
 
   // Regular channel row: show used and remaining with click to update
   const variant = getBalanceVariant(balance)
+  const canUpdateBalance = channel.type === 57 || canOperate
 
   const handleClickUpdate = async () => {
-    if (isUpdating) {
+    if (isUpdating || !canUpdateBalance) {
       return
     }
 
@@ -446,14 +479,16 @@ function BalanceCell({ channel }: { channel: Channel }) {
                 size='sm'
                 copyable={false}
                 showDot={false}
-                className='cursor-pointer'
-                onClick={handleClickUpdate}
+                className={canUpdateBalance ? 'cursor-pointer' : 'cursor-help'}
+                onClick={canUpdateBalance ? handleClickUpdate : undefined}
               />
             }
           />
           <TooltipContent>
             <p>{remainingTooltipLabel}</p>
-            {channel.type !== 57 && <p>{t('Click to update balance')}</p>}
+            {channel.type !== 57 && canOperate && (
+              <p>{t('Click to update balance')}</p>
+            )}
           </TooltipContent>
         </Tooltip>
       </div>

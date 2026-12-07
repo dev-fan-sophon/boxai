@@ -2,9 +2,11 @@ package model
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
 
 	"gorm.io/gorm"
 )
@@ -129,6 +131,29 @@ func liveUsers(alias string) *gorm.DB {
 	return DB.Table("users " + alias).Where(alias + ".deleted_at IS NULL")
 }
 
+const defaultFallbackVNDFX = 26000.0
+
+// topUpUSDExpr returns an ANSI SQL expression normalizing one top_ups row into
+// USD across SQLite, MySQL, and PostgreSQL so VND face amounts never sum with USD.
+func topUpUSDExpr() string {
+	quotaPerUnit := common.QuotaPerUnit
+	if quotaPerUnit <= 0 || math.IsNaN(quotaPerUnit) || math.IsInf(quotaPerUnit, 0) {
+		quotaPerUnit = 500000
+	}
+	fallbackVND := operation_setting.USDExchangeRate
+	if fallbackVND <= 0 || math.IsNaN(fallbackVND) || math.IsInf(fallbackVND, 0) {
+		fallbackVND = defaultFallbackVNDFX
+	}
+	return fmt.Sprintf(
+		"(CASE WHEN amount_unit = '%s' AND amount > 0 THEN (amount * 1.0) / 100.0 "+
+			"WHEN amount_unit = '%s' AND amount > 0 THEN (amount * 1.0) / %.6f "+
+			"WHEN UPPER(face_currency) = 'VND' AND face_amount_minor > 0 THEN (face_amount_minor * 1.0) / %.6f "+
+			"WHEN UPPER(face_currency) = 'USD' AND face_amount_minor > 0 THEN (face_amount_minor * 1.0) / 100.0 "+
+			"WHEN money > 0 THEN (money * 1.0) ELSE 0.0 END)",
+		TopUpAmountUnitUSDCent, TopUpAmountUnitQuota, quotaPerUnit, fallbackVND,
+	)
+}
+
 // GetUserGrowthOverview returns headline metrics for [start, end] alongside the
 // immediately preceding window of equal length, plus a daily trend series.
 func GetUserGrowthOverview(start int64, end int64) (*UserGrowthOverview, error) {
@@ -181,10 +206,11 @@ func collectGrowthSummary(start int64, end int64) (*UserGrowthSummary, error) {
 		Orders      int64
 		Revenue     float64
 	}
+	usdExpr := topUpUSDExpr()
 	if err := DB.Table("top_ups").
 		Where("status = ?", common.TopUpStatusSuccess).
 		Where("complete_time BETWEEN ? AND ?", start, end).
-		Select("count(distinct user_id) as paying_users, count(*) as orders, coalesce(sum(money), 0) as revenue").
+		Select(fmt.Sprintf("count(distinct user_id) as paying_users, count(*) as orders, coalesce(sum(%s), 0) as revenue", usdExpr)).
 		Scan(&payments).Error; err != nil {
 		return nil, err
 	}
@@ -263,6 +289,7 @@ func collectGrowthTrend(start int64, end int64) ([]UserGrowthTrendPoint, error) 
 	}
 
 	paymentBucket := dayBucketExpr("complete_time")
+	usdExpr := topUpUSDExpr()
 	var payments []struct {
 		Day     int64
 		Payers  int64
@@ -271,7 +298,7 @@ func collectGrowthTrend(start int64, end int64) ([]UserGrowthTrendPoint, error) 
 	if err := DB.Table("top_ups").
 		Where("status = ?", common.TopUpStatusSuccess).
 		Where("complete_time BETWEEN ? AND ?", start, end).
-		Select(fmt.Sprintf("%s as day, count(distinct user_id) as payers, coalesce(sum(money), 0) as revenue", paymentBucket)).
+		Select(fmt.Sprintf("%s as day, count(distinct user_id) as payers, coalesce(sum(%s), 0) as revenue", paymentBucket, usdExpr)).
 		Group(paymentBucket).
 		Find(&payments).Error; err != nil {
 		return nil, err
@@ -405,6 +432,7 @@ func GetRevenueAnalytics(start int64, end int64) (*RevenueAnalytics, error) {
 	}
 
 	bucket := dayBucketExpr("complete_time")
+	usdExpr := topUpUSDExpr()
 	var topUpTrend []struct {
 		Day     int64
 		Orders  int64
@@ -413,7 +441,7 @@ func GetRevenueAnalytics(start int64, end int64) (*RevenueAnalytics, error) {
 	if err := DB.Table("top_ups").
 		Where("status = ?", common.TopUpStatusSuccess).
 		Where("complete_time BETWEEN ? AND ?", start, end).
-		Select(fmt.Sprintf("%s as day, count(*) as orders, coalesce(sum(money), 0) as revenue", bucket)).
+		Select(fmt.Sprintf("%s as day, count(*) as orders, coalesce(sum(%s), 0) as revenue", bucket, usdExpr)).
 		Group(bucket).
 		Find(&topUpTrend).Error; err != nil {
 		return nil, err
@@ -456,8 +484,8 @@ func GetRevenueAnalytics(start int64, end int64) (*RevenueAnalytics, error) {
 	if err := DB.Table("top_ups").
 		Where("create_time BETWEEN ? AND ?", start, end).
 		Select(fmt.Sprintf(
-			"payment_provider as provider, count(*) as orders, sum(case when status = '%s' then 1 else 0 end) as success_orders, coalesce(sum(case when status = '%s' then money else 0 end), 0) as revenue",
-			common.TopUpStatusSuccess, common.TopUpStatusSuccess,
+			"payment_provider as provider, count(*) as orders, sum(case when status = '%s' then 1 else 0 end) as success_orders, coalesce(sum(case when status = '%s' then %s else 0.0 end), 0) as revenue",
+			common.TopUpStatusSuccess, common.TopUpStatusSuccess, usdExpr,
 		)).
 		Group("payment_provider").
 		Order("revenue DESC").

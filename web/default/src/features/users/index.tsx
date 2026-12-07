@@ -6,6 +6,12 @@ import { SectionPageLayout } from '@/components/layout'
 import { FadeIn } from '@/components/page-enter'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { OpsRangeTabs } from './components/ops/ops-range-tabs'
 import { UserProfileDrawer } from './components/ops/user-profile-drawer'
@@ -65,10 +71,23 @@ function UsersContent() {
   const params = useParams({ strict: false }) as { section?: string }
   const { open, setOpen, currentRow, profileUserId, setProfileUserId } =
     useUsers()
+  const currentUser = useAuthStore((s) => s.auth.user)
   const [rangeDays, setRangeDays] = useState(OPS_DEFAULT_RANGE_DAYS)
 
-  const activeSection = (params.section ??
+  const canViewAnalytics = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.USER_OPERATIONS,
+    ADMIN_PERMISSION_ACTIONS.ANALYTICS
+  )
+  const visibleSections = USERS_SECTION_IDS.filter(
+    (section) =>
+      section === 'directory' || section === 'segments' || canViewAnalytics
+  )
+  const requestedSection = (params.section ??
     USERS_DEFAULT_SECTION) as UsersSectionId
+  const activeSection = visibleSections.includes(requestedSection)
+    ? requestedSection
+    : 'directory'
   const isDirectory = activeSection === 'directory'
   const showRangeTabs =
     activeSection === 'overview' ||
@@ -105,7 +124,7 @@ function UsersContent() {
                 className='w-max'
               >
                 <TabsList>
-                  {USERS_SECTION_IDS.map((section) => (
+                  {visibleSections.map((section) => (
                     <TabsTrigger
                       key={section}
                       value={section}
@@ -118,21 +137,21 @@ function UsersContent() {
               </Tabs>
             </div>
 
-            {activeSection === 'overview' && (
+            {activeSection === 'overview' && canViewAnalytics && (
               <FadeIn>
                 <Suspense fallback={<PanelFallback />}>
                   <LazyGrowthOverview days={rangeDays} />
                 </Suspense>
               </FadeIn>
             )}
-            {activeSection === 'revenue' && (
+            {activeSection === 'revenue' && canViewAnalytics && (
               <FadeIn>
                 <Suspense fallback={<PanelFallback />}>
                   <LazyRevenuePanel days={rangeDays} />
                 </Suspense>
               </FadeIn>
             )}
-            {activeSection === 'acquisition' && (
+            {activeSection === 'acquisition' && canViewAnalytics && (
               <FadeIn>
                 <Suspense fallback={<PanelFallback />}>
                   <LazyAcquisitionPanel days={rangeDays} />

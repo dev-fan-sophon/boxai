@@ -250,7 +250,7 @@ func RefreshUserLifecycle(userIDs []int) error {
 	var payments []paymentRow
 	if err := scopeLifecycleQuery(DB.Table("top_ups"), userIDs).
 		Where("status = ?", common.TopUpStatusSuccess).
-		Select("user_id as user_id, min(complete_time) as first_paid_at, max(complete_time) as last_paid_at, count(*) as topup_count, sum(money) as topup_money, sum(amount) as topup_amount").
+		Select(fmt.Sprintf("user_id as user_id, min(complete_time) as first_paid_at, max(complete_time) as last_paid_at, count(*) as topup_count, coalesce(sum(%s), 0) as topup_money, sum(amount) as topup_amount", topUpUSDExpr())).
 		Group("user_id").
 		Find(&payments).Error; err != nil {
 		return err

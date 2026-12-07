@@ -2,13 +2,14 @@ import { motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Download, Repeat2 } from '@/components/icons'
+import { Check, Download, Repeat2 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import type { PlaygroundRun } from '@/features/playground/api'
 import { downloadGeneratedMedia } from '@/features/playground/lib/download-generated-media'
 import type { StudioRunSummary } from '@/features/playground/lib/session/session-types'
 import { persistedStudioResultUrl } from '@/features/playground/lib/studio/studio-selection'
 import { MOTION_SPRING, MOTION_VARIANTS } from '@/lib/motion'
+import { cn } from '@/lib/utils'
 
 import { parseTranscript } from '../../lib/transcript'
 import { AudioPlayer } from '../feed/audio-player'
@@ -31,6 +32,9 @@ export function LibraryTile(props: {
   summary: StudioRunSummary
   onOpen: () => void
   onReuse: () => void
+  selectable?: boolean
+  selected?: boolean
+  onToggleSelect?: () => void
 }) {
   const { t } = useTranslation()
   const [downloading, setDownloading] = useState(false)
@@ -38,6 +42,9 @@ export function LibraryTile(props: {
   const persistedUrl = persistedStudioResultUrl(props.summary)
   const transcript =
     run.modality === 'audio' ? parseTranscript(run.prompt) : null
+  const canSelect = Boolean(
+    props.selectable && run.modality === 'image' && persistedUrl
+  )
 
   const download = (src: string, kind: 'image' | 'video' | 'audio') => {
     const extension = { image: 'png', video: 'mp4', audio: 'mp3' }[kind]
@@ -54,9 +61,10 @@ export function LibraryTile(props: {
     media = persistedUrl ? (
       <button
         type='button'
-        onClick={props.onOpen}
-        className='focus-visible:ring-ring block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2'
-        aria-label={t('Open image')}
+        onClick={canSelect ? props.onToggleSelect : props.onOpen}
+        aria-pressed={canSelect ? Boolean(props.selected) : undefined}
+        className='focus-visible:ring-ring relative block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2'
+        aria-label={canSelect ? t('Select image') : t('Open image')}
       >
         <img
           src={persistedUrl}
@@ -64,6 +72,19 @@ export function LibraryTile(props: {
           loading='lazy'
           className='bg-muted duration-page aspect-square w-full object-cover transition-transform group-hover:scale-[1.03]'
         />
+        {canSelect && (
+          <span
+            aria-hidden='true'
+            className={cn(
+              'absolute top-2 left-2 flex size-5 items-center justify-center rounded-full border shadow-sm',
+              props.selected
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-white/70 bg-black/45 text-transparent'
+            )}
+          >
+            <Check className='size-3.5' />
+          </span>
+        )}
       </button>
     ) : (
       <ExpiredResult />
@@ -96,7 +117,12 @@ export function LibraryTile(props: {
       {...MOTION_VARIANTS.cardItem}
       whileHover={{ y: -2 }}
       transition={MOTION_SPRING.smooth}
-      className='group border-border/70 bg-card flex flex-col gap-2.5 rounded-2xl border p-2 shadow-xs'
+      className={cn(
+        'group border-border/70 bg-card flex flex-col gap-2.5 rounded-2xl border p-2 shadow-xs',
+        canSelect &&
+          props.selected &&
+          'border-primary/60 ring-primary/40 ring-2'
+      )}
     >
       {media}
       <div className='flex min-h-0 flex-1 flex-col gap-1.5 px-1'>

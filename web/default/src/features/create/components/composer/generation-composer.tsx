@@ -19,6 +19,7 @@ import { MediaReferenceSlot } from '../references/media-reference-slot'
 import { GenerationParamChips } from './generation-param-chips'
 import { PriceHintBadge } from './price-hint'
 import { PromptListEditor } from './prompt-list-editor'
+import { PromptPresetPills } from './prompt-preset-pills'
 
 type GenerationComposerProps = {
   controller: GenerationController
@@ -224,26 +225,34 @@ export function GenerationComposer(props: GenerationComposerProps) {
           </div>
         </div>
       ) : (
-        <ComposerShell
-          text={controller.text}
-          onTextChange={controller.setText}
-          onSubmit={controller.submit}
-          placeholder={draft.placeholder}
-          canSubmit={draft.canSubmit}
-          submitLabel={draft.submitLabel}
-          newlineOnEnter={draft.batchMode}
-          tools={tools}
-          trailing={
-            <PriceHintBadge
-              model={props.pricingModel}
-              group={draft.group}
-              groupRatio={draft.groupRatio}
-              jobCount={draft.jobCount}
-              estimateParams={draft.estimateParams}
-            />
-          }
-          className='px-0'
-        />
+        <div className='grid min-w-0 gap-1.5'>
+          <ComposerShell
+            text={controller.text}
+            onTextChange={controller.setText}
+            onSubmit={controller.submit}
+            placeholder={draft.placeholder}
+            canSubmit={draft.canSubmit}
+            submitLabel={draft.submitLabel}
+            newlineOnEnter={draft.batchMode}
+            tools={tools}
+            trailing={
+              <PriceHintBadge
+                model={props.pricingModel}
+                group={draft.group}
+                groupRatio={draft.groupRatio}
+                jobCount={draft.jobCount}
+                estimateParams={draft.estimateParams}
+              />
+            }
+            className='px-0'
+          />
+          <PromptPresetPills
+            modality={modality}
+            value={controller.text}
+            onChange={controller.setText}
+            className='px-1'
+          />
+        </div>
       )}
     </div>
   )

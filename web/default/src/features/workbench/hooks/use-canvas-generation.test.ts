@@ -12,7 +12,10 @@ import { resolveGenerationSettings } from '../engine/canvas-generation-settings'
 import { shouldRecoverCanvasVideoTask } from '../engine/canvas-video-recovery'
 import { useCanvasStore } from '../store/canvas-store'
 import { CanvasNodeType, type CanvasNodeData } from '../types'
-import { useCanvasGeneration } from './use-canvas-generation'
+import {
+  CanvasGenerationProvider,
+  useCanvasGeneration,
+} from './use-canvas-generation'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -53,11 +56,20 @@ const node: CanvasNodeData = {
 
 function generationActions() {
   let actions!: ReturnType<typeof useCanvasGeneration>
+  let siblingActions!: ReturnType<typeof useCanvasGeneration>
   function Harness() {
     actions = useCanvasGeneration()
+    siblingActions = useCanvasGeneration()
     return null
   }
-  renderToString(createElement(Harness))
+  renderToString(
+    createElement(
+      CanvasGenerationProvider,
+      { enabled: true },
+      createElement(Harness)
+    )
+  )
+  expect(siblingActions).toBe(actions)
   return actions
 }
 

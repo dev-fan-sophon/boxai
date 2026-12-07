@@ -5,16 +5,11 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import {
-  sideDrawerContentClassName,
-  sideDrawerHeaderClassName,
-} from '@/components/drawer-layout'
-import {
   ArrowLeft,
   HelpCircle,
   History,
   Search,
   Share2,
-  Sparkles,
 } from '@/components/icons'
 import {
   AlertDialog,
@@ -33,12 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
 import { Spinner } from '@/components/ui/spinner'
 
 import { getCanvasProject, updateCanvasProject } from '../api'
@@ -48,7 +37,6 @@ import { CanvasNodeType, type CanvasDocument } from '../types'
 import { CanvasShareDialog } from './canvas-share-dialog'
 import { CanvasVersionHistory } from './canvas-version-history'
 import { WorkbenchCanvas } from './workbench-canvas'
-import { WorkbenchInspiration } from './workbench-inspiration'
 
 const AUTOSAVE_DELAY_MS = 1500
 
@@ -71,7 +59,6 @@ export function WorkbenchEditor(props: { projectId: number }) {
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [historyOpen, setHistoryOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
-  const [inspirationOpen, setInspirationOpen] = useState(false)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [conflictBusy, setConflictBusy] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -287,9 +274,7 @@ export function WorkbenchEditor(props: { projectId: number }) {
         </p>
         <Button
           variant='outline'
-          onClick={() =>
-            navigate({ to: '/inspiration', search: { view: 'projects' } })
-          }
+          onClick={() => navigate({ to: '/studio/canvas' })}
         >
           {t('Back to canvases')}
         </Button>
@@ -305,9 +290,7 @@ export function WorkbenchEditor(props: { projectId: number }) {
           variant='ghost'
           className='shrink-0'
           aria-label={t('Back to canvases')}
-          onClick={() =>
-            navigate({ to: '/inspiration', search: { view: 'projects' } })
-          }
+          onClick={() => navigate({ to: '/studio/canvas' })}
         >
           <ArrowLeft />
         </Button>
@@ -325,17 +308,6 @@ export function WorkbenchEditor(props: { projectId: number }) {
           {saveState === 'error' ? t('Not saved') : null}
         </span>
         <div className='ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5'>
-          <Button
-            size='sm'
-            variant='outline'
-            title={t('Inspiration')}
-            aria-label={t('Inspiration')}
-            className='max-sm:size-8 max-sm:px-0'
-            onClick={() => setInspirationOpen(true)}
-          >
-            <Sparkles />
-            <span className='hidden lg:inline'>{t('Inspiration')}</span>
-          </Button>
           <div className='relative'>
             <Button
               size='sm'
@@ -463,17 +435,6 @@ export function WorkbenchEditor(props: { projectId: number }) {
         open={shareOpen}
         onOpenChange={setShareOpen}
       />
-      <Sheet open={inspirationOpen} onOpenChange={setInspirationOpen}>
-        <SheetContent
-          side='right'
-          className={sideDrawerContentClassName('sm:max-w-3xl')}
-        >
-          <SheetHeader className={sideDrawerHeaderClassName()}>
-            <SheetTitle>{t('Inspiration')}</SheetTitle>
-          </SheetHeader>
-          <WorkbenchInspiration onApplied={() => setInspirationOpen(false)} />
-        </SheetContent>
-      </Sheet>
 
       <AlertDialog
         open={conflictOpen}

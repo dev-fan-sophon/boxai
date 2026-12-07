@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -17,6 +17,7 @@ import { usePlaygroundStore } from '@/stores/playground-store'
 
 import type { MediaReference } from '../components/references/media-reference-slot'
 import type { CreateTool } from '../constants'
+import { CreateWorkspaceContext } from '../context/workspace-context'
 import { blobToDataUrl } from '../lib/media'
 import { useGenerationDraft } from './use-generation-draft'
 import type { UseStudioResult } from './use-studio'
@@ -56,6 +57,7 @@ export function useGenerationController(input: {
 }) {
   const { t } = useTranslation()
   const { modality, studio } = input
+  const workspace = useContext(CreateWorkspaceContext)
   const { text, setText } = useComposerText()
   const [promptRows, setPromptRows] = useState<PromptRow[]>(() => [
     newPromptRow(),
@@ -168,7 +170,8 @@ export function useGenerationController(input: {
       )
       return null
     }
-    if (modality === 'image' && !isPlaygroundImageModel(model)) {
+    const catalogModel = workspace?.findCatalogModel(model)
+    if (modality === 'image' && !isPlaygroundImageModel(model, catalogModel)) {
       toast.error(t(UNSUPPORTED_IMAGE_MODEL_MESSAGE))
       return null
     }

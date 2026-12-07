@@ -40,6 +40,16 @@ export function buildSearchParams(
         ...(commonFilters.upstreamRequestId && {
           upstreamRequestId: commonFilters.upstreamRequestId,
         }),
+        ...(commonFilters.quotaSaturation && { quotaSaturation: true }),
+        ...(commonFilters.auditAction && {
+          auditAction: commonFilters.auditAction,
+        }),
+        ...(commonFilters.adminUsername && {
+          adminUsername: commonFilters.adminUsername,
+        }),
+        ...(commonFilters.auditSuccess && {
+          auditSuccess: commonFilters.auditSuccess,
+        }),
       }
     }
     case 'drawing': {
@@ -54,6 +64,8 @@ export function buildSearchParams(
       return {
         ...baseParams,
         ...(taskFilters.taskId && { filter: taskFilters.taskId }),
+        ...(taskFilters.username && { username: taskFilters.username }),
+        ...(taskFilters.userId && { userId: taskFilters.userId }),
       }
     }
     default:

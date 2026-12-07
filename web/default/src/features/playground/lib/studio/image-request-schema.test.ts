@@ -9,6 +9,7 @@ import {
   normalizeImageQuality,
   normalizeImageSize,
   PLAYGROUND_IMAGE_MODEL,
+  UNSUPPORTED_IMAGE_MODEL_MESSAGE,
 } from './image-request-schema'
 
 describe('isPlaygroundImageModel', () => {
@@ -23,6 +24,15 @@ describe('isPlaygroundImageModel', () => {
     'gpt-image-2.6-flare',
     'gpt-image-2.6-sunburst',
     'openai/gpt-image-2.6-sunburst',
+    'gpt-image-1',
+    'gpt-image-1.5',
+    'gpt-image-3',
+    'dall-e-3',
+    'flux-pro',
+    'black-forest-labs/flux-1.1-pro',
+    'imagen-3',
+    'recraft-v3',
+    'ideogram-v3',
     'grok-imagine-image',
     'grok-imagine-image-pro',
     'grok-2-image-1212',
@@ -32,26 +42,44 @@ describe('isPlaygroundImageModel', () => {
     'google/gemini-3.1-flash-image',
     'doubao-seedream-5-0-flash-260915',
     'qwen-image-2.1-turbo',
+    'qwen-image-3.0-pro',
   ])('accepts %s', (model) => {
     expect(isPlaygroundImageModel(model)).toBe(true)
   })
 
+  it('trusts backend endpoint and output_modalities metadata for custom model IDs', () => {
+    expect(
+      isPlaygroundImageModel('custom-brand-renderer-v1', {
+        output_modalities: ['image'],
+      })
+    ).toBe(true)
+    expect(
+      isPlaygroundImageModel('custom-studio-endpoint', {
+        supported_endpoint_types: ['image-generation'],
+      })
+    ).toBe(true)
+    expect(
+      isPlaygroundImageModel('custom-integration-model', {
+        integrations: [
+          {
+            profile_id: 'openai.images.generate',
+            verified: true,
+            source: 'explicit',
+          },
+        ],
+      })
+    ).toBe(true)
+  })
+
   it.each([
-    'gpt-image-1',
-    'gpt-image-1.5',
-    'gpt-image-25',
-    'gpt-image-2.6-unknown',
-    'chatgpt-image-latest',
-    'dall-e-3',
-    'dall-e-2',
-    'flux-pro',
-    'imagen-3',
+    'gpt-4o',
+    'claude-sonnet-4-5',
     'grok-imagine-video',
     'gemini-2.5-flash',
-    'doubao-seedream-5-5-261028',
-    'qwen-image-3.0-pro',
+    'sora-2',
+    'tts-1',
     '',
-  ])('rejects %s', (model) => {
+  ])('rejects non-image model %s', (model) => {
     expect(isPlaygroundImageModel(model)).toBe(false)
   })
 })
@@ -198,8 +226,41 @@ describe('buildImageGenerationRequestBody', () => {
     expect(body.quality).toBe('auto')
   })
 
-  it('rejects models outside the image allowlist', () => {
+  it('builds request bodies for every image family and metadata-classified model', () => {
     for (const model of ['gpt-image-1', 'dall-e-3', 'flux-pro', 'imagen-3']) {
+      expect(
+        buildImageGenerationRequestBody({
+          model,
+          group: 'default',
+          prompt: 'a cat',
+          settings: {},
+        })
+      ).toEqual({
+        model,
+        group: 'default',
+        prompt: 'a cat',
+        n: 1,
+        size: '1024x1024',
+        quality: 'auto',
+      })
+    }
+    expect(
+      buildImageGenerationRequestBody({
+        model: 'custom-brand-renderer-v1',
+        group: 'default',
+        prompt: 'a cat',
+        settings: {},
+        metadata: { output_modalities: ['image'] },
+      })
+    ).toEqual({
+      model: 'custom-brand-renderer-v1',
+      group: 'default',
+      prompt: 'a cat',
+      n: 1,
+      size: '1024x1024',
+      quality: 'auto',
+    })
+    for (const model of ['gpt-4o', 'grok-imagine-video']) {
       expect(() =>
         buildImageGenerationRequestBody({
           model,
@@ -207,7 +268,7 @@ describe('buildImageGenerationRequestBody', () => {
           prompt: 'a cat',
           settings: {},
         })
-      ).toThrow(/Gemini image models/)
+      ).toThrow(UNSUPPORTED_IMAGE_MODEL_MESSAGE)
     }
   })
 

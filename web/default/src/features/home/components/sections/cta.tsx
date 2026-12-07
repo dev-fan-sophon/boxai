@@ -24,11 +24,11 @@ export function CTA(props: CTAProps) {
         <BrandGlow />
         <Eyebrow className='mb-4'>{t('Start Building')}</Eyebrow>
         <h2 className='mx-auto max-w-2xl text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl'>
-          {t('Start with the API, the workspace, or the apps')}
+          {t('Start with the API, Chat, or Studio')}
         </h2>
         <p className='text-muted-foreground mx-auto mt-4 max-w-xl text-sm leading-relaxed text-pretty sm:text-base'>
           {t(
-            'One unified API, a browser workspace, and desktop apps, all on you-box.com.'
+            'One unified API, multi-model Chat, and Creative Studio, all on you-box.com.'
           )}
         </p>
         <div className='mt-8 flex flex-wrap items-center justify-center gap-3'>

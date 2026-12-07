@@ -36,8 +36,6 @@ export const API_ENDPOINTS = {
   PLAYGROUND_TASKS: '/api/playground/tasks',
   PLAYGROUND_RUNS: '/api/playground/runs',
   CHAT_MULTI: '/api/playground/chat/multi',
-  INSPIRATION_CATEGORIES: '/api/playground/inspiration/categories',
-  INSPIRATION_TEMPLATES: '/api/playground/inspiration/templates',
   SKILL: '/api/playground/skill',
   SKILL_MD: '/api/playground/skill.md',
   VOICES: '/api/playground/voices',

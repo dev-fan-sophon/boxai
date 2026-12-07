@@ -495,6 +495,15 @@ export function ChannelsTable() {
     })),
   ]
 
+  const activeStatus = statusFilter[0] || 'all'
+  const selectStatusPill = (value: string) => {
+    handleColumnFiltersChange((previous) => {
+      const withoutStatus = previous.filter((item) => item.id !== 'status')
+      if (value === 'all') return withoutStatus
+      return [...withoutStatus, { id: 'status', value: [value] }]
+    })
+  }
+
   return (
     <KeyHealthSummaryContext.Provider
       value={keyHealthSummaries ?? EMPTY_KEY_HEALTH}
@@ -519,8 +528,32 @@ export function ChannelsTable() {
           role='region'
           aria-label={t('Channels')}
           {...drag.rootEvents}
-          className='relative h-full min-h-0 data-[priority-dragging=true]:select-none data-[priority-dragging=true]:[&_[data-sortable-id]]:pointer-events-none'
+          className='relative flex h-full min-h-0 flex-col gap-3 data-[priority-dragging=true]:select-none data-[priority-dragging=true]:[&_[data-sortable-id]]:pointer-events-none'
         >
+          <div
+            className='flex shrink-0 flex-wrap items-center gap-1.5'
+            role='group'
+            aria-label={t('Filter channels by status')}
+          >
+            {CHANNEL_STATUS_OPTIONS.map((option) => {
+              const active = activeStatus === option.value
+              return (
+                <button
+                  key={option.value}
+                  type='button'
+                  aria-pressed={active}
+                  onClick={() => selectStatusPill(option.value)}
+                  className={
+                    active
+                      ? 'border-primary/40 bg-primary/10 text-primary inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium'
+                      : 'border-border/70 bg-background text-muted-foreground hover:border-border hover:text-foreground transition-ui inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium'
+                  }
+                >
+                  {t(option.label)}
+                </button>
+              )
+            })}
+          </div>
           <DataTablePage
             table={table}
             columns={columns}

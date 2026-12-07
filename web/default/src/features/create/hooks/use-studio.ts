@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { nanoid } from 'nanoid'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 
 import {
   createPlaygroundRun,
@@ -34,6 +34,7 @@ import { buildPlaygroundVideoSubmitInput } from '@/features/playground/lib/studi
 import type { StudioSettings } from '@/features/playground/types'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
+import { CreateWorkspaceContext } from '../context/workspace-context'
 import {
   alignAudio,
   changeVoice,
@@ -69,6 +70,11 @@ export type StudioBatchRequest = Omit<
 
 export function useStudio() {
   const queryClient = useQueryClient()
+  const workspace = useContext(CreateWorkspaceContext)
+  const findCatalogModelRef = useRef(workspace?.findCatalogModel)
+  useEffect(() => {
+    findCatalogModelRef.current = workspace?.findCatalogModel
+  }, [workspace?.findCatalogModel])
   const settings = usePlaygroundStore((state) => state.studioSettings)
   const setSettings = usePlaygroundStore((state) => state.setStudioSettings)
   const [pendingRuns, setPendingRuns] = useState<PendingStudioRun[]>([])
@@ -197,6 +203,7 @@ export function useStudio() {
           staleTime: 5 * 60_000,
         })
         .catch(() => null)
+      const catalogModel = findCatalogModelRef.current?.(generation.model)
       const generated = await generateImages({
         model: generation.model,
         group: generation.group,
@@ -207,6 +214,7 @@ export function useStudio() {
         referenceImages: generation.references.slice(1),
         editMode: generation.references.length > 0,
         capabilities,
+        metadata: catalogModel,
         mask: generation.mask,
       })
       if (generated.length === 0) {
@@ -365,31 +373,38 @@ export function useStudio() {
       if (blob.size === 0) throw new Error('The provider returned no audio.')
 
       const resultUrl = URL.createObjectURL(blob)
-      if (unmountedRef.current) {
-        URL.revokeObjectURL(resultUrl)
-        return
-      }
-      blobUrlsRef.current.push(resultUrl)
       let assetId: number | undefined
       try {
-        const extension = generatedMediaExtension(blob.type, 'audio')
-        const asset = await persistGeneratedMediaAsset(
-          resultUrl,
-          `studio-${audio.tool}-${Date.now()}.${extension}`,
-          'audio'
+        try {
+          const extension = generatedMediaExtension(blob.type, 'audio')
+          const asset = await persistGeneratedMediaAsset(
+            resultUrl,
+            `studio-${audio.tool}-${Date.now()}.${extension}`,
+            'audio'
+          )
+          assetId = asset.id
+        } catch {
+          // The in-tab blob still plays when mounted; history falls back to it.
+        }
+        const projectId = await ensureActiveStudioProjectId(
+          generation.sessionId
         )
-        assetId = asset.id
-      } catch {
-        // The in-tab blob still plays; history falls back to it.
+        await finalizeRun({
+          generation,
+          assetId,
+          fallbackUrl: unmountedRef.current ? undefined : resultUrl,
+          projectId,
+        })
+        await queryClient.invalidateQueries({
+          queryKey: ['playground', 'runs'],
+        })
+      } finally {
+        if (unmountedRef.current) {
+          URL.revokeObjectURL(resultUrl)
+        } else {
+          blobUrlsRef.current.push(resultUrl)
+        }
       }
-      const projectId = await ensureActiveStudioProjectId(generation.sessionId)
-      await finalizeRun({
-        generation,
-        assetId,
-        fallbackUrl: resultUrl,
-        projectId,
-      })
-      await queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
     },
     [finalizeRun, queryClient]
   )

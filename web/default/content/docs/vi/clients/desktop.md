@@ -14,15 +14,11 @@ Hướng dẫn này dành cho ứng dụng hiện tại dựa trên pi-desktop. 
 
 ## Hoàn thành tác vụ đầu tiên
 
-1. [Cài đặt và mở Desktop](/docs/clients/desktop/install) từ [trang tải chính thức](/agents).
+1. [Cài đặt và mở Desktop](/docs/clients/desktop/install) từ [trang bảng điều khiển Desktop](/dashboard/desktop).
 2. [Đăng nhập bằng tài khoản BoxAI](/docs/clients/desktop/sign-in).
 3. [Chọn mô hình và kiểm tra cách tính phí](/docs/clients/desktop/models-and-billing).
 4. [Mở một dự án nhỏ và tạo phiên làm việc](/docs/clients/desktop/projects-and-sessions). Bắt đầu bằng yêu cầu chỉ đọc, chẳng hạn: “Tóm tắt README của dự án này, không sửa tệp.”
 5. [Xem xét yêu cầu dùng công cụ](/docs/clients/desktop/tool-approvals), rồi kiểm tra câu trả lời và mọi thay đổi trong tệp trước khi tiếp tục.
-
-## Xem video hướng dẫn
-
-Mở [video giới thiệu Desktop](/agents#desktop-tour), chọn **Getting started** (Bắt đầu). Bản ghi thực tế trên macOS minh họa chép ứng dụng từ DMG đã mở vào thư mục riêng, cấp quyền trên trình duyệt và thực hiện tác vụ đầu tiên. Video không minh họa tải bộ cài đã phát hành công khai.
 
 ## Tìm cài đặt cơ bản
 

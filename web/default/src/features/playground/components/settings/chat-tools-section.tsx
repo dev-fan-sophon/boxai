@@ -26,6 +26,7 @@ import {
   listPersonas,
   listUserMemories,
 } from '../../api'
+import { SYSTEM_PROMPT_PRESETS } from '../../lib/prompt/system-prompt-presets'
 import { MAX_SYSTEM_PROMPT_CHARS } from '../../lib/workbench/workbench-prefs'
 
 /**
@@ -178,6 +179,30 @@ export function ChatToolsSection() {
         }
       >
         <div className='space-y-3'>
+          <div className='space-y-1.5'>
+            <p className='text-muted-foreground text-xs font-medium'>
+              {t('Presets')}
+            </p>
+            <div className='flex flex-wrap gap-1.5'>
+              {SYSTEM_PROMPT_PRESETS.map((preset) => {
+                const active = draftPrompt.trim() === preset.prompt
+                return (
+                  <button
+                    key={preset.id}
+                    type='button'
+                    onClick={() => setDraftPrompt(preset.prompt)}
+                    className={
+                      active
+                        ? 'border-primary/40 bg-primary/10 text-primary text-2xs rounded-full border px-2.5 py-1 font-medium'
+                        : 'border-border/70 text-muted-foreground hover:border-border hover:text-foreground text-2xs transition-ui rounded-full border px-2.5 py-1 font-medium'
+                    }
+                  >
+                    {t(preset.labelKey)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
           {(personasQuery.data?.length ?? 0) > 0 && (
             <div className='space-y-1.5'>
               <p className='text-muted-foreground text-xs font-medium'>

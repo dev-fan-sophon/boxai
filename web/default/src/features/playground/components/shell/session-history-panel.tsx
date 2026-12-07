@@ -35,6 +35,7 @@ import {
   type PlaygroundSession,
   type SessionModality,
 } from '../../lib'
+import { groupSessionsByRecency } from '../../lib/session/session-groups'
 import { defaultSessionTitle } from '../../lib/session/session-utils'
 
 function formatRelativeTime(
@@ -188,145 +189,156 @@ export function SessionHistoryPanel(props: SessionHistoryPanelProps) {
             </div>
           )}
 
-          {items.map((session) => {
-            const active = activeSession?.id === session.id
-            const subtitle = session.model || t('No model')
-            const isRenaming = renamingId === session.id
-            const showActions = hasSessionContent(session) && !isRenaming
-            const title =
-              session.title === defaultSessionTitle(session.modality)
-                ? t(session.title)
-                : session.title
+          {groupSessionsByRecency(items).map((group) => (
+            <div key={group.id} className='flex flex-col gap-0.5'>
+              <p className='text-muted-foreground text-2xs px-2.5 pt-2 pb-1 font-semibold tracking-wider uppercase'>
+                {t(group.labelKey)}
+              </p>
+              {group.items.map((session) => {
+                const active = activeSession?.id === session.id
+                const subtitle = session.model || t('No model')
+                const isRenaming = renamingId === session.id
+                const showActions = hasSessionContent(session) && !isRenaming
+                const title =
+                  session.title === defaultSessionTitle(session.modality)
+                    ? t(session.title)
+                    : session.title
 
-            return (
-              <div
-                key={session.id}
-                className={cn(
-                  'group relative flex flex-col gap-0.5 rounded-xl px-2.5 py-2 transition-colors',
-                  active
-                    ? 'bg-card ring-primary/30 shadow-xs ring-1'
-                    : 'hover:bg-accent/70'
-                )}
-              >
-                {isRenaming ? (
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault()
-                      handleRenameSubmit(session)
-                    }}
-                    className='flex flex-col gap-1.5'
-                  >
-                    <input
-                      autoFocus
-                      value={renameValue}
-                      onChange={(event) => setRenameValue(event.target.value)}
-                      onBlur={() => handleRenameSubmit(session)}
-                      className='border-border bg-background focus-visible:ring-ring h-8 rounded-md border px-2 text-sm outline-none focus-visible:ring-2'
-                      aria-label={t('Session title')}
-                    />
-                  </form>
-                ) : (
-                  <button
-                    type='button'
-                    onClick={() => {
-                      openSession(session.id)
-                      props.onSelectSession?.()
-                    }}
-                    onDoubleClick={() => {
-                      setRenamingId(session.id)
-                      setRenameValue(session.title)
-                    }}
-                    title={title}
-                    className={cn(
-                      'min-w-0 text-left outline-none',
-                      showActions &&
-                        'group-focus-within:pr-14 group-hover:pr-14 pointer-coarse:pr-14',
-                      showActions && active && 'pr-14'
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'text-ui flex min-w-0 items-center gap-1 font-medium',
-                        active ? 'text-foreground' : 'text-foreground/90'
-                      )}
-                    >
-                      {session.pinned && (
-                        <Pin
-                          className='text-primary size-3 shrink-0'
-                          aria-label={t('Pinned')}
-                        />
-                      )}
-                      <span className='truncate'>{title}</span>
-                    </span>
-                    <span className='text-muted-foreground text-2xs mt-0.5 flex min-w-0 items-center gap-1.5'>
-                      <span className='truncate font-mono'>{subtitle}</span>
-                      <span aria-hidden='true'>·</span>
-                      <span className='shrink-0'>
-                        {formatRelativeTime(session.updatedAt, t)}
-                      </span>
-                    </span>
-                    {session.modality === 'image' &&
-                      (session.previewUrls?.length ?? 0) > 0 && (
-                        <span className='mt-1.5 flex items-center gap-1'>
-                          {(session.previewUrls ?? []).slice(-3).map((url) => (
-                            <img
-                              key={url}
-                              src={url}
-                              alt=''
-                              aria-hidden='true'
-                              loading='lazy'
-                              referrerPolicy='no-referrer'
-                              className='border-border/60 size-9 rounded-md border object-cover'
-                            />
-                          ))}
-                        </span>
-                      )}
-                  </button>
-                )}
-
-                {showActions && (
+                return (
                   <div
+                    key={session.id}
                     className={cn(
-                      'absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-control group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-70',
-                      active && 'opacity-70'
+                      'group relative flex flex-col gap-0.5 rounded-xl px-2.5 py-2 transition-colors',
+                      active
+                        ? 'bg-card ring-primary/30 shadow-xs ring-1'
+                        : 'hover:bg-accent/70'
                     )}
                   >
-                    <button
-                      type='button'
-                      aria-label={session.pinned ? t('Unpin') : t('Pin')}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        togglePinSession(session.id)
-                        if (isChatSession(session) && session.serverId) {
-                          void updateConversation(session.serverId, {
-                            pinned: !session.pinned,
-                          }).catch(() => toast.error(t('Update failed')))
-                        }
-                      }}
-                      className='text-muted-foreground hover:text-primary hover:bg-primary/10 focus-visible:ring-ring flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2'
-                    >
-                      {session.pinned ? (
-                        <PinOff className='size-3.5' aria-hidden='true' />
-                      ) : (
-                        <Pin className='size-3.5' aria-hidden='true' />
-                      )}
-                    </button>
-                    <button
-                      type='button'
-                      aria-label={t('Delete session')}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        setDeleteId(session.id)
-                      }}
-                      className='text-muted-foreground hover:text-destructive hover:bg-destructive/10 focus-visible:ring-ring flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2'
-                    >
-                      <Trash2 className='size-3.5' aria-hidden='true' />
-                    </button>
+                    {isRenaming ? (
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault()
+                          handleRenameSubmit(session)
+                        }}
+                        className='flex flex-col gap-1.5'
+                      >
+                        <input
+                          autoFocus
+                          value={renameValue}
+                          onChange={(event) =>
+                            setRenameValue(event.target.value)
+                          }
+                          onBlur={() => handleRenameSubmit(session)}
+                          className='border-border bg-background focus-visible:ring-ring h-8 rounded-md border px-2 text-sm outline-none focus-visible:ring-2'
+                          aria-label={t('Session title')}
+                        />
+                      </form>
+                    ) : (
+                      <button
+                        type='button'
+                        onClick={() => {
+                          openSession(session.id)
+                          props.onSelectSession?.()
+                        }}
+                        onDoubleClick={() => {
+                          setRenamingId(session.id)
+                          setRenameValue(session.title)
+                        }}
+                        title={title}
+                        className={cn(
+                          'min-w-0 text-left outline-none',
+                          showActions &&
+                            'group-focus-within:pr-14 group-hover:pr-14 pointer-coarse:pr-14',
+                          showActions && active && 'pr-14'
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'text-ui flex min-w-0 items-center gap-1 font-medium',
+                            active ? 'text-foreground' : 'text-foreground/90'
+                          )}
+                        >
+                          {session.pinned && (
+                            <Pin
+                              className='text-primary size-3 shrink-0'
+                              aria-label={t('Pinned')}
+                            />
+                          )}
+                          <span className='truncate'>{title}</span>
+                        </span>
+                        <span className='text-muted-foreground text-2xs mt-0.5 flex min-w-0 items-center gap-1.5'>
+                          <span className='truncate font-mono'>{subtitle}</span>
+                          <span aria-hidden='true'>·</span>
+                          <span className='shrink-0'>
+                            {formatRelativeTime(session.updatedAt, t)}
+                          </span>
+                        </span>
+                        {session.modality === 'image' &&
+                          (session.previewUrls?.length ?? 0) > 0 && (
+                            <span className='mt-1.5 flex items-center gap-1'>
+                              {(session.previewUrls ?? [])
+                                .slice(-3)
+                                .map((url) => (
+                                  <img
+                                    key={url}
+                                    src={url}
+                                    alt=''
+                                    aria-hidden='true'
+                                    loading='lazy'
+                                    referrerPolicy='no-referrer'
+                                    className='border-border/60 size-9 rounded-md border object-cover'
+                                  />
+                                ))}
+                            </span>
+                          )}
+                      </button>
+                    )}
+
+                    {showActions && (
+                      <div
+                        className={cn(
+                          'absolute top-1.5 right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-control group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-70',
+                          active && 'opacity-70'
+                        )}
+                      >
+                        <button
+                          type='button'
+                          aria-label={session.pinned ? t('Unpin') : t('Pin')}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            togglePinSession(session.id)
+                            if (isChatSession(session) && session.serverId) {
+                              void updateConversation(session.serverId, {
+                                pinned: !session.pinned,
+                              }).catch(() => toast.error(t('Update failed')))
+                            }
+                          }}
+                          className='text-muted-foreground hover:text-primary hover:bg-primary/10 focus-visible:ring-ring flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2'
+                        >
+                          {session.pinned ? (
+                            <PinOff className='size-3.5' aria-hidden='true' />
+                          ) : (
+                            <Pin className='size-3.5' aria-hidden='true' />
+                          )}
+                        </button>
+                        <button
+                          type='button'
+                          aria-label={t('Delete session')}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setDeleteId(session.id)
+                          }}
+                          className='text-muted-foreground hover:text-destructive hover:bg-destructive/10 focus-visible:ring-ring flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2'
+                        >
+                          <Trash2 className='size-3.5' aria-hidden='true' />
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            )
-          })}
+                )
+              })}
+            </div>
+          ))}
         </div>
       </ScrollArea>
 

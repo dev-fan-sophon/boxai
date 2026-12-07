@@ -53,6 +53,8 @@ import {
   getCurrencyDisplay,
   getCurrencyLabel,
 } from '@/lib/currency'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   createPlan,
@@ -86,6 +88,9 @@ export function SubscriptionsMutateDrawer({
   const { t } = useTranslation()
   const isEdit = !!currentRow?.plan?.id
   const { triggerRefresh } = useSubscriptions()
+  const isRoot = useAuthStore(
+    (s) => (s.auth.user?.role ?? 0) >= ROLE.SUPER_ADMIN
+  )
   const { meta: currencyMeta } = getCurrencyDisplay()
   const tokensOnly = currencyMeta.kind === 'tokens'
   const currencyLabel = getCurrencyLabel()
@@ -116,25 +121,29 @@ export function SubscriptionsMutateDrawer({
           if (res.success) setGroupOptions(res.data || [])
         })
         .catch(() => {})
-      // Best-effort — empty list still lets the operator use "+ Create".
-      listWaffoPancakeSubscriptionProductOptions()
-        .then((res) => {
-          if (
-            res.message === 'success' &&
-            typeof res.data === 'object' &&
-            res.data &&
-            Array.isArray((res.data as { products?: unknown }).products)
-          ) {
-            setPancakeProducts(
-              (res.data as { products: typeof pancakeProducts }).products
-            )
-          } else {
-            setPancakeProducts([])
-          }
-        })
-        .catch(() => setPancakeProducts([]))
+      // Waffo Pancake option endpoints require root; regular admins skip them cleanly.
+      if (isRoot) {
+        listWaffoPancakeSubscriptionProductOptions()
+          .then((res) => {
+            if (
+              res.message === 'success' &&
+              typeof res.data === 'object' &&
+              res.data &&
+              Array.isArray((res.data as { products?: unknown }).products)
+            ) {
+              setPancakeProducts(
+                (res.data as { products: typeof pancakeProducts }).products
+              )
+            } else {
+              setPancakeProducts([])
+            }
+          })
+          .catch(() => setPancakeProducts([]))
+      } else {
+        setPancakeProducts([])
+      }
     }
-  }, [open, currentRow, form])
+  }, [open, currentRow, form, isRoot])
 
   const durationUnit = form.watch('duration_unit')
   const resetPeriod = form.watch('quota_reset_period')
@@ -793,66 +802,70 @@ export function SubscriptionsMutateDrawer({
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name='waffo_pancake_product_id'
-                render={({ field }) => {
-                  // Raw-ID fallback for IDs not yet in the catalog.
-                  const items = pancakeProducts.map((p) => ({
-                    value: p.id,
-                    label: `${p.name} (${p.id})`,
-                  }))
-                  if (
-                    field.value &&
-                    !pancakeProducts.some((p) => p.id === field.value)
-                  ) {
-                    items.push({ value: field.value, label: field.value })
-                  }
-                  return (
-                    <FormItem>
-                      <FormLabel>{t('Waffo Pancake Product ID')}</FormLabel>
-                      <div className='flex gap-2'>
-                        <Select
-                          items={items}
-                          value={field.value || ''}
-                          onValueChange={(v) => field.onChange(v)}
-                          disabled={items.length === 0}
-                        >
-                          <SelectTrigger className='w-full flex-1'>
-                            <SelectValue placeholder={t('Select a product')} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {items.map((item) => (
-                              <SelectItem key={item.value} value={item.value}>
-                                {item.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          onClick={handleCreatePancakeProduct}
-                          disabled={
-                            creatingPancakeProduct || !pancakeCreateReady
-                          }
-                          className='shrink-0'
-                        >
-                          {creatingPancakeProduct
-                            ? t('Creating...')
-                            : `+ ${t('Create')}`}
-                        </Button>
-                      </div>
-                      <FormDescription>
-                        {t(
-                          'Creates a Pancake product in the saved store using this plan’s title and price. Requires Waffo Pancake to be fully configured in Payment settings first.'
-                        )}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )
-                }}
-              />
+              {isRoot && (
+                <FormField
+                  control={form.control}
+                  name='waffo_pancake_product_id'
+                  render={({ field }) => {
+                    // Raw-ID fallback for IDs not yet in the catalog.
+                    const items = pancakeProducts.map((p) => ({
+                      value: p.id,
+                      label: `${p.name} (${p.id})`,
+                    }))
+                    if (
+                      field.value &&
+                      !pancakeProducts.some((p) => p.id === field.value)
+                    ) {
+                      items.push({ value: field.value, label: field.value })
+                    }
+                    return (
+                      <FormItem>
+                        <FormLabel>{t('Waffo Pancake Product ID')}</FormLabel>
+                        <div className='flex gap-2'>
+                          <Select
+                            items={items}
+                            value={field.value || ''}
+                            onValueChange={(v) => field.onChange(v)}
+                            disabled={items.length === 0}
+                          >
+                            <SelectTrigger className='w-full flex-1'>
+                              <SelectValue
+                                placeholder={t('Select a product')}
+                              />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {items.map((item) => (
+                                <SelectItem key={item.value} value={item.value}>
+                                  {item.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            type='button'
+                            variant='outline'
+                            onClick={handleCreatePancakeProduct}
+                            disabled={
+                              creatingPancakeProduct || !pancakeCreateReady
+                            }
+                            className='shrink-0'
+                          >
+                            {creatingPancakeProduct
+                              ? t('Creating...')
+                              : `+ ${t('Create')}`}
+                          </Button>
+                        </div>
+                        <FormDescription>
+                          {t(
+                            'Creates a Pancake product in the saved store using this plan’s title and price. Requires Waffo Pancake to be fully configured in Payment settings first.'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )
+                  }}
+                />
+              )}
             </SideDrawerSection>
           </form>
         </Form>

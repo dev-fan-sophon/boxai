@@ -37,13 +37,7 @@ export function getModelModality(model: ModelModalityMetadata): StudioModality {
   ].some((profile) => profiles.has(profile))
   if (hasExplicitPlaygroundProfile) {
     if (profiles.has('openai.video.create')) return 'video'
-    // Image profile maps to image only for GPT-format playground models.
-    if (
-      profiles.has('openai.images.generate') &&
-      isPlaygroundImageModel(model.model_name)
-    ) {
-      return 'image'
-    }
+    if (profiles.has('openai.images.generate')) return 'image'
     if (profiles.has('openai.audio.speech')) return 'audio'
     return 'chat'
   }
@@ -54,8 +48,19 @@ export function getModelModality(model: ModelModalityMetadata): StudioModality {
   ) {
     return 'video'
   }
-  // Metadata image tags alone are not enough — only GPT-format image models.
-  if (isPlaygroundImageModel(model.model_name)) {
+  if (
+    output.includes('image') ||
+    endpoints.some(
+      (item) =>
+        item === 'openai-image' ||
+        item === 'image' ||
+        item === 'images' ||
+        item.includes('image-generation') ||
+        item.includes('/images')
+    ) ||
+    /\boutput:image\b/.test(tags) ||
+    isPlaygroundImageModel(model.model_name)
+  ) {
     return 'image'
   }
   if (

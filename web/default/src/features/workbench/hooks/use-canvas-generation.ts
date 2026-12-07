@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -46,6 +56,16 @@ export type GenerateNodeOptions = {
   promptOverride?: string
 }
 
+export type CanvasGenerationActions = {
+  generateNode: (nodeId: string, options?: GenerateNodeOptions) => Promise<void>
+  cancelNode: (nodeId: string) => void
+  isNodeRunning: (nodeId: string) => boolean
+}
+
+const CanvasGenerationContext = createContext<CanvasGenerationActions | null>(
+  null
+)
+
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
 }
@@ -88,11 +108,9 @@ function applyImageToNode(
   })
 }
 
-export function useCanvasGeneration(options: { enabled?: boolean } = {}): {
-  generateNode: (nodeId: string, options?: GenerateNodeOptions) => Promise<void>
-  cancelNode: (nodeId: string) => void
-  isNodeRunning: (nodeId: string) => boolean
-} {
+function useCanvasGenerationManager(
+  options: { enabled?: boolean } = {}
+): CanvasGenerationActions {
   const { t } = useTranslation()
   const controllersRef = useRef(new Map<string, AbortController>())
   const stoppedObservationIdsRef = useRef(new Set<string>())
@@ -591,5 +609,30 @@ export function useCanvasGeneration(options: { enabled?: boolean } = {}): {
     [generateSingleNode, options.enabled, t]
   )
 
-  return { generateNode, cancelNode, isNodeRunning }
+  return useMemo(
+    () => ({ generateNode, cancelNode, isNodeRunning }),
+    [cancelNode, generateNode, isNodeRunning]
+  )
+}
+
+export function CanvasGenerationProvider(props: {
+  enabled?: boolean
+  children?: ReactNode
+}) {
+  const manager = useCanvasGenerationManager({ enabled: props.enabled })
+  return createElement(
+    CanvasGenerationContext.Provider,
+    { value: manager },
+    props.children
+  )
+}
+
+export function useCanvasGeneration(): CanvasGenerationActions {
+  const context = useContext(CanvasGenerationContext)
+  if (!context) {
+    throw new Error(
+      'useCanvasGeneration must be used inside CanvasGenerationProvider'
+    )
+  }
+  return context
 }

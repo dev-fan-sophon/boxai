@@ -15,6 +15,7 @@ import {
   useUsageLogsContext,
 } from './components/usage-logs-provider'
 import { UsageLogsTable } from './components/usage-logs-table'
+import { LOG_TYPE_ALL_VALUE, LOG_TYPE_ENUM } from './constants'
 import {
   isUsageLogsSectionId,
   USAGE_LOGS_DEFAULT_SECTION,
@@ -35,11 +36,14 @@ const SECTION_META: Record<UsageLogsSectionId, { titleKey: string }> = {
   },
 }
 
+type LogSwitchTab = UsageLogsSectionId | 'audit'
+
 function UsageLogsContent() {
   const { t } = useTranslation()
   const {
     mode,
     section: activeCategory,
+    searchParams,
     navigateLogs,
     selectedUserId,
     userInfoDialogOpen,
@@ -65,7 +69,7 @@ function UsageLogsContent() {
     [mode]
   )
   const filteredTabGroups = useSidebarConfig(tabNavGroups)
-  const visibleSections = useMemo(
+  const visibleTaskSections = useMemo(
     () =>
       (filteredTabGroups[0]?.items ?? [])
         .map((item) => {
@@ -78,22 +82,76 @@ function UsageLogsContent() {
     [filteredTabGroups]
   )
 
-  const handleSectionChange = useCallback(
-    (section: string) => {
-      if (!isUsageLogsSectionId(section)) return
-      navigateLogs({ section })
+  const visibleTabs = useMemo<
+    Array<{ value: LogSwitchTab; titleKey: string }>
+  >(() => {
+    const items: Array<{ value: LogSwitchTab; titleKey: string }> = [
+      { value: 'common', titleKey: SECTION_META.common.titleKey },
+      ...visibleTaskSections.map((section) => ({
+        value: section,
+        titleKey: SECTION_META[section].titleKey,
+      })),
+    ]
+    if (mode === 'site') {
+      items.push({ value: 'audit', titleKey: 'Audit Logs' })
+    }
+    return items
+  }, [mode, visibleTaskSections])
+
+  const selectedTypes = Array.isArray(searchParams.type)
+    ? searchParams.type
+    : []
+  const isAuditTabActive =
+    mode === 'site' &&
+    activeCategory === 'common' &&
+    selectedTypes.length === 1 &&
+    selectedTypes[0] === String(LOG_TYPE_ENUM.MANAGE)
+  const activeTab: LogSwitchTab = isAuditTabActive ? 'audit' : activeCategory
+
+  const handleTabChange = useCallback(
+    (tab: string) => {
+      if (tab === 'audit') {
+        navigateLogs({
+          section: 'common',
+          search: {
+            ...searchParams,
+            type: [String(LOG_TYPE_ENUM.MANAGE)],
+            page: 1,
+          },
+        })
+        return
+      }
+      if (!isUsageLogsSectionId(tab)) return
+      if (tab === 'common' && isAuditTabActive) {
+        navigateLogs({
+          section: 'common',
+          search: {
+            ...searchParams,
+            type: [LOG_TYPE_ALL_VALUE],
+            auditAction: undefined,
+            adminUsername: undefined,
+            auditSuccess: undefined,
+            page: 1,
+          },
+        })
+        return
+      }
+      navigateLogs({ section: tab })
     },
-    [navigateLogs]
+    [isAuditTabActive, navigateLogs, searchParams]
   )
 
-  const pageMeta =
-    activeCategory === 'common' ? SECTION_META.common : SECTION_META.task
-  const showTaskSwitcher =
-    activeCategory !== 'common' && visibleSections.length > 1
-  let titleKey = pageMeta.titleKey
+  let titleKey = SECTION_META[activeCategory].titleKey
   if (mode === 'site') {
-    titleKey =
-      activeCategory === 'common' ? 'Site Common Logs' : 'Site Task Logs'
+    if (isAuditTabActive) {
+      titleKey = 'Audit Logs'
+    } else if (activeCategory === 'common') {
+      titleKey = 'Site Common Logs'
+    } else if (activeCategory === 'drawing') {
+      titleKey = 'Site Drawing Logs'
+    } else {
+      titleKey = 'Site Task Logs'
+    }
   }
 
   return (
@@ -102,16 +160,16 @@ function UsageLogsContent() {
         <SectionPageLayout.Title>{t(titleKey)}</SectionPageLayout.Title>
         <SectionPageLayout.Content>
           <div className='flex h-full min-h-0 flex-col gap-4'>
-            {showTaskSwitcher && (
+            {visibleTabs.length > 1 && (
               <Tabs
-                value={activeCategory}
-                onValueChange={handleSectionChange}
+                value={activeTab}
+                onValueChange={handleTabChange}
                 className='-mx-1 max-w-full min-w-0 shrink-0 overflow-x-auto px-1'
               >
                 <TabsList className='w-max justify-start'>
-                  {visibleSections.map((section) => (
-                    <TabsTrigger key={section} value={section}>
-                      {t(SECTION_META[section].titleKey)}
+                  {visibleTabs.map((tab) => (
+                    <TabsTrigger key={tab.value} value={tab.value}>
+                      {t(tab.titleKey)}
                     </TabsTrigger>
                   ))}
                 </TabsList>

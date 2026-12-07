@@ -21,8 +21,9 @@ export const PRICING_CENTER_TABS = [
 
 export type PricingCenterTab = (typeof PRICING_CENTER_TABS)[number]
 
-/** Tabs any admin may open (commerce operations). */
+/** Tabs any admin may open (commerce & subscription operations). */
 export const PRICING_CENTER_ADMIN_TABS = [
+  'subscriptions',
   'redemption',
   'rewards',
   'topup-reviews',

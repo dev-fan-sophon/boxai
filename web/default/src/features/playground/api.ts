@@ -4,18 +4,15 @@ import { api } from '@/lib/api'
 
 import { API_ENDPOINTS } from './constants'
 import type { VideoCapabilities } from './hooks/use-video-capabilities'
-import type {
-  InspirationCollection,
-  InspirationEventType,
-  InspirationLibrary,
-  InspirationRecipe,
-} from './inspiration/types'
 import { parseRequestErrorDetails } from './lib/streaming/request-error-utils'
 import {
   imageMimeFromBase64,
   type ImageModelCapabilities,
 } from './lib/studio/image-capabilities'
-import { buildImageGenerationRequestBody } from './lib/studio/image-request-schema'
+import {
+  buildImageGenerationRequestBody,
+  type ImageModelMetadata,
+} from './lib/studio/image-request-schema'
 import {
   resolveVideoOptions,
   videoSizeForOptions,
@@ -163,6 +160,8 @@ export type ImageGenerateInput = {
   editMode?: boolean
   /** Model contract: decides which option fields are sent. */
   capabilities?: ImageModelCapabilities | null
+  /** Optional catalog metadata for dynamic image model detection. */
+  metadata?: ImageModelMetadata | null
   /** PNG inpainting mask (data URL) for the first reference. */
   mask?: string | null
 }
@@ -182,6 +181,7 @@ export async function generateImages(
     referenceImage: ref,
     referenceImages: extraRefs,
     capabilities: input.capabilities,
+    metadata: input.metadata,
     mask: input.mask,
   })
   const endpoint =
@@ -458,22 +458,66 @@ export async function generateSpeech(input: {
   voiceId?: string
   instructions?: string
 }): Promise<Blob> {
-  const response = await api.post(
-    API_ENDPOINTS.AUDIO_SPEECH,
-    {
-      model: input.model,
-      group: input.group,
-      input: input.text,
-      voice: input.voiceId || input.settings.voice,
-      speed: input.settings.speed,
-      response_format: input.settings.audioFormat,
-      ...(input.instructions !== undefined
-        ? { instructions: input.instructions }
-        : {}),
-    },
-    { responseType: 'blob' }
-  )
-  return response.data as Blob
+  try {
+    const response = await api.post(
+      API_ENDPOINTS.AUDIO_SPEECH,
+      {
+        model: input.model,
+        group: input.group,
+        input: input.text,
+        voice: input.voiceId || input.settings.voice,
+        speed: input.settings.speed,
+        response_format: input.settings.audioFormat,
+        ...(input.instructions !== undefined
+          ? { instructions: input.instructions }
+          : {}),
+      },
+      { responseType: 'blob', skipErrorHandler: true } as Record<
+        string,
+        unknown
+      >
+    )
+    const blob = response.data as Blob
+    if (blob instanceof Blob && blob.type.toLowerCase().includes('json')) {
+      const text = await blob.text()
+      let parsed: unknown = null
+      try {
+        parsed = JSON.parse(text)
+      } catch {
+        parsed = null
+      }
+      const details = parseRequestErrorDetails({ response: { data: parsed } })
+      throw Object.assign(new Error(details.errorMessage), {
+        code: details.errorCode,
+      })
+    }
+    return blob
+  } catch (error) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'response' in error &&
+      (error as { response?: { data?: unknown } }).response?.data instanceof
+        Blob
+    ) {
+      const responseData = (error as { response: { data: Blob } }).response.data
+      try {
+        const parsed = JSON.parse(await responseData.text()) as unknown
+        const details = parseRequestErrorDetails({
+          response: { data: parsed },
+        })
+        throw Object.assign(new Error(details.errorMessage), {
+          code: details.errorCode,
+        })
+      } catch (inner) {
+        if (inner instanceof Error && 'code' in inner) throw inner
+      }
+    }
+    const details = parseRequestErrorDetails(error)
+    throw Object.assign(new Error(details.errorMessage), {
+      code: details.errorCode,
+    })
+  }
 }
 
 // ---- Estimate ----
@@ -1087,142 +1131,6 @@ export async function multiChat(input: {
     throw new Error(res.data?.message || 'Multi-chat failed')
   }
   return res.data.data
-}
-
-// ---- Inspiration ----
-
-export type ApiInspirationCategory = {
-  id: number
-  slug: string
-  name: string
-}
-
-export async function listInspirationCategories(): Promise<
-  ApiInspirationCategory[]
-> {
-  try {
-    const res = await api.get(API_ENDPOINTS.INSPIRATION_CATEGORIES, {
-      skipErrorHandler: true,
-    } as Record<string, unknown>)
-    if (!res.data?.success) return []
-    return (res.data.data ?? []) as ApiInspirationCategory[]
-  } catch {
-    return []
-  }
-}
-
-export async function listInspirationTemplates(params?: {
-  category?: string
-  modality?: string
-  page_size?: number
-}): Promise<InspirationRecipe[]> {
-  const res = await api.get(API_ENDPOINTS.INSPIRATION_TEMPLATES, {
-    params: { page_size: 50, ...params },
-    skipErrorHandler: true,
-  } as Record<string, unknown>)
-  if (!res.data?.success) {
-    throw new Error(res.data?.message || 'Could not load recipes')
-  }
-  return ((res.data.data?.items ?? []) as InspirationRecipe[]).map(
-    normalizeInspirationRecipe
-  )
-}
-
-export async function getInspirationTemplate(
-  slug: string
-): Promise<InspirationRecipe> {
-  const res = await api.get(`${API_ENDPOINTS.INSPIRATION_TEMPLATES}/${slug}`, {
-    skipErrorHandler: true,
-  } as Record<string, unknown>)
-  if (!res.data?.success) {
-    throw new Error(res.data?.message || 'Could not load recipe')
-  }
-  return normalizeInspirationRecipe(res.data.data as InspirationRecipe)
-}
-
-function normalizeInspirationRecipe(
-  recipe: InspirationRecipe
-): InspirationRecipe {
-  return {
-    ...recipe,
-    tags: Array.isArray(recipe.tags) ? recipe.tags : [],
-    variables: Array.isArray(recipe.variables) ? recipe.variables : [],
-    examples: Array.isArray(recipe.examples) ? recipe.examples : [],
-    parameters:
-      recipe.parameters && typeof recipe.parameters === 'object'
-        ? recipe.parameters
-        : {},
-    model_policy: {
-      recommended: Array.isArray(recipe.model_policy?.recommended)
-        ? recipe.model_policy.recommended
-        : [],
-      compatible: Array.isArray(recipe.model_policy?.compatible)
-        ? recipe.model_policy.compatible
-        : [],
-    },
-    covers: recipe.covers ?? { small: '', medium: '', large: '' },
-  }
-}
-
-export async function recordInspirationEvents(
-  recipe: InspirationRecipe,
-  type: InspirationEventType
-): Promise<void> {
-  try {
-    await api.post(
-      '/api/playground/inspiration/events',
-      {
-        events: [
-          {
-            event_id: crypto.randomUUID(),
-            template_id: recipe.id,
-            version_id: recipe.version_id,
-            type,
-          },
-        ],
-      },
-      { skipErrorHandler: true } as Record<string, unknown>
-    )
-  } catch {
-    /* analytics never blocks UX */
-  }
-}
-
-export async function getInspirationLibrary(): Promise<InspirationLibrary> {
-  const res = await api.get('/api/playground/inspiration/library')
-  const data = res.data?.data as Partial<InspirationLibrary> | null | undefined
-  return {
-    collections: Array.isArray(data?.collections) ? data.collections : [],
-    saves: Array.isArray(data?.saves) ? data.saves : [],
-  }
-}
-
-export async function setInspirationFavorite(
-  templateId: number,
-  favorite: boolean
-): Promise<void> {
-  const method = favorite ? api.put : api.delete
-  await method(`/api/playground/inspiration/templates/${templateId}/favorite`)
-}
-
-export async function createInspirationCollection(
-  name: string
-): Promise<InspirationCollection> {
-  const res = await api.post('/api/playground/inspiration/collections', {
-    name,
-  })
-  return res.data.data as InspirationCollection
-}
-
-export async function setInspirationCollectionTemplate(
-  collectionId: number,
-  templateId: number,
-  saved: boolean
-): Promise<void> {
-  const method = saved ? api.put : api.delete
-  await method(
-    `/api/playground/inspiration/collections/${collectionId}/templates/${templateId}`
-  )
 }
 
 // ---- Skill ----

@@ -26,7 +26,13 @@ export type AgentRunInput = {
   tools?: ToolSet
   forceTool?: AgentToolName
   maxSteps?: number
-  reasoning?: LanguageModelCallOptions['reasoning']
+  reasoning?: LanguageModelCallOptions['reasoning'] | 'max'
+  temperature?: number
+  topP?: number
+  maxOutputTokens?: number
+  frequencyPenalty?: number
+  presencePenalty?: number
+  seed?: number
   abortSignal?: AbortSignal
   onError?: (error: unknown) => void
 }
@@ -57,7 +63,21 @@ export async function runAgent(input: AgentRunInput) {
     model: userModel(input.userId, input.modelId, input.group),
     instructions: instructions.length > 0 ? instructions : undefined,
     messages,
-    reasoning: input.reasoning,
+    reasoning: input.reasoning === 'max' ? undefined : input.reasoning,
+    ...(input.temperature !== undefined
+      ? { temperature: input.temperature }
+      : {}),
+    ...(input.topP !== undefined ? { topP: input.topP } : {}),
+    ...(input.maxOutputTokens !== undefined
+      ? { maxOutputTokens: input.maxOutputTokens }
+      : {}),
+    ...(input.frequencyPenalty !== undefined
+      ? { frequencyPenalty: input.frequencyPenalty }
+      : {}),
+    ...(input.presencePenalty !== undefined
+      ? { presencePenalty: input.presencePenalty }
+      : {}),
+    ...(input.seed !== undefined ? { seed: input.seed } : {}),
     tools: input.tools,
     // The gateway speaks OpenAI Chat Completions. Avoid a model fanning one
     // research turn out into several separately billed searches; each search
@@ -66,8 +86,10 @@ export async function runAgent(input: AgentRunInput) {
       boxaiGateway: {
         parallel_tool_calls: false,
         // The compatible provider intentionally treats standardized `none`
-        // as omission. Use its native option to preserve an explicit disable.
-        ...(input.reasoning === 'none' ? { reasoningEffort: 'none' } : {}),
+        // as omission and `max` is outside AI SDK's cross-provider union.
+        ...(input.reasoning === 'none' || input.reasoning === 'max'
+          ? { reasoningEffort: input.reasoning }
+          : {}),
       },
     },
     // Tools can legitimately take minutes, but a lost upstream request must

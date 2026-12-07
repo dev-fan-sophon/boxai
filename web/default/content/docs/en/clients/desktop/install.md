@@ -10,7 +10,7 @@ status: published
 
 ## Before you download
 
-Use the [BoxAI Desktop page](/agents) on `you-box.com`. Official files are served through `dl.you-box.com`; do not use a search-ad mirror or an installer sent by an unknown person.
+Use the [BoxAI Desktop console](/dashboard/desktop) on `you-box.com`. Official files are served through `dl.you-box.com`; do not use a search-ad mirror or an installer sent by an unknown person.
 
 Choose **macOS Apple silicon (arm64)** for an M-series Mac, or **Windows x64** for a 64-bit Intel/AMD PC. These are different installers. Check the release's system requirements before downloading; an Intel Mac or Windows ARM device is not the same target. Packaged users do not need Python, Node.js or Rust.
 

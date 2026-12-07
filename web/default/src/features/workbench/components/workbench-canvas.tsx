@@ -29,7 +29,10 @@ import {
 } from '../engine/canvas-media-transform'
 import { resolveCanvasColor, useCanvasTheme } from '../engine/canvas-theme'
 import { clampCanvasScale, viewportAtScale } from '../engine/canvas-viewport'
-import { useCanvasGeneration } from '../hooks/use-canvas-generation'
+import {
+  CanvasGenerationProvider,
+  useCanvasGeneration,
+} from '../hooks/use-canvas-generation'
 import {
   useCanvasInteractions,
   useCanvasKeyboardShortcuts,
@@ -66,6 +69,14 @@ function guideAlreadySeen() {
 }
 
 export function WorkbenchCanvas(props: { readOnly?: boolean } = {}) {
+  return (
+    <CanvasGenerationProvider enabled={!props.readOnly}>
+      <WorkbenchCanvasInner readOnly={props.readOnly} />
+    </CanvasGenerationProvider>
+  )
+}
+
+function WorkbenchCanvasInner(props: { readOnly?: boolean }) {
   const { t } = useTranslation()
   const theme = useCanvasTheme()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -95,7 +106,7 @@ export function WorkbenchCanvas(props: { readOnly?: boolean } = {}) {
       })
     },
   })
-  const generation = useCanvasGeneration({ enabled: !props.readOnly })
+  const generation = useCanvasGeneration()
   const mediaImport = useCanvasMediaImport()
 
   const nodes = useCanvasStore((state) => state.nodes)

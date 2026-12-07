@@ -20,7 +20,7 @@ Hoàn thành hoặc dừng các tác vụ đang chạy, kiểm tra thay đổi c
 
 ## Cài phiên bản hiện tại
 
-1. Mở [trang tải Desktop chính thức](/agents), so sánh phiên bản đang phát hành với bản đã cài.
+1. Mở [phần tải về trong bảng điều khiển Desktop](/dashboard/desktop), so sánh phiên bản đang phát hành với bản đã cài.
 2. Đọc thông tin phát hành, đặc biệt là thay đổi về yêu cầu hệ thống.
 3. Tải bộ cài đúng hệ điều hành và kiến trúc của ứng dụng đang dùng.
 4. Thoát Desktop. Trên macOS, chép ứng dụng mới vào Applications để thay thế ứng dụng cũ. Trên Windows, chạy bộ cài mới và làm theo hướng dẫn.

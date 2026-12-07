@@ -20,7 +20,11 @@ import {
 } from '@/components/ui/tooltip'
 import { MULTI_GROUP_ENABLED } from '@/lib/multi-group'
 
-import { LOG_TYPE_ALL_VALUE, LOG_TYPE_FILTERS } from '../constants'
+import {
+  LOG_TYPE_ALL_VALUE,
+  LOG_TYPE_ENUM,
+  LOG_TYPE_FILTERS,
+} from '../constants'
 import { buildSearchParams } from '../lib/filter'
 import { getDefaultTimeRange } from '../lib/utils'
 import type { CommonLogFilters } from '../types'
@@ -67,6 +71,10 @@ function buildSearchSourceKey(values: {
   username?: unknown
   requestId?: unknown
   upstreamRequestId?: unknown
+  quotaSaturation?: unknown
+  auditAction?: unknown
+  adminUsername?: unknown
+  auditSuccess?: unknown
   type?: unknown
 }) {
   return [
@@ -79,6 +87,10 @@ function buildSearchSourceKey(values: {
     values.username,
     values.requestId,
     values.upstreamRequestId,
+    values.quotaSaturation ? '1' : '',
+    values.auditAction,
+    values.adminUsername,
+    values.auditSuccess,
     Array.isArray(values.type) ? values.type.join(',') : values.type,
   ]
     .map((value) => String(value ?? ''))
@@ -111,6 +123,10 @@ export function CommonLogsFilterBar<TData>(
       username: searchParams.username,
       requestId: searchParams.requestId,
       upstreamRequestId: searchParams.upstreamRequestId,
+      quotaSaturation: searchParams.quotaSaturation,
+      auditAction: searchParams.auditAction,
+      adminUsername: searchParams.adminUsername,
+      auditSuccess: searchParams.auditSuccess,
       type: searchParams.type,
     }
     const filters: CommonLogFilters = {
@@ -125,6 +141,10 @@ export function CommonLogsFilterBar<TData>(
       username: searchParams.username || undefined,
       requestId: searchParams.requestId || undefined,
       upstreamRequestId: searchParams.upstreamRequestId || undefined,
+      quotaSaturation: searchParams.quotaSaturation || undefined,
+      auditAction: searchParams.auditAction || undefined,
+      adminUsername: searchParams.adminUsername || undefined,
+      auditSuccess: searchParams.auditSuccess || undefined,
     }
     return {
       sourceKey: buildSearchSourceKey(sourceValues),
@@ -141,6 +161,10 @@ export function CommonLogsFilterBar<TData>(
     searchParams.username,
     searchParams.requestId,
     searchParams.upstreamRequestId,
+    searchParams.quotaSaturation,
+    searchParams.auditAction,
+    searchParams.adminUsername,
+    searchParams.auditSuccess,
     searchParams.type,
   ])
   const [draft, setDraft] = useState<CommonLogDraft>(() => searchState)
@@ -150,7 +174,10 @@ export function CommonLogsFilterBar<TData>(
   const logType = activeDraft.logType
 
   const handleChange = useCallback(
-    (field: keyof CommonLogFilters, value: Date | string | undefined) => {
+    (
+      field: keyof CommonLogFilters,
+      value: Date | string | boolean | undefined
+    ) => {
       setDraft((current) => {
         const base =
           current.sourceKey === searchState.sourceKey ? current : searchState
@@ -210,12 +237,23 @@ export function CommonLogsFilterBar<TData>(
     [handleApply]
   )
 
+  const isAuditView =
+    isAdmin &&
+    (logType === String(LOG_TYPE_ENUM.MANAGE) ||
+      !!filters.auditAction ||
+      !!filters.adminUsername ||
+      !!filters.auditSuccess)
+
   const hasExpandedFilters =
     !!filters.token ||
     !!filters.username ||
     !!filters.channel ||
     !!filters.requestId ||
-    !!filters.upstreamRequestId
+    !!filters.upstreamRequestId ||
+    !!filters.quotaSaturation ||
+    !!filters.auditAction ||
+    !!filters.adminUsername ||
+    !!filters.auditSuccess
 
   const hasTypeFilter = logType !== LOG_TYPE_ALL_VALUE
   const hasAdditionalFilters =
@@ -227,6 +265,10 @@ export function CommonLogsFilterBar<TData>(
     isAdmin ? filters.channel : undefined,
     filters.requestId,
     filters.upstreamRequestId,
+    isAdmin ? filters.quotaSaturation : undefined,
+    isAdmin ? filters.auditAction : undefined,
+    isAdmin ? filters.adminUsername : undefined,
+    isAdmin ? filters.auditSuccess : undefined,
   ].filter(Boolean).length
   const sensitiveType = sensitiveVisible ? 'text' : 'password'
   const logTypeItems = useMemo(
@@ -383,8 +425,75 @@ export function CommonLogsFilterBar<TData>(
           onKeyDown={handleKeyDown}
         />
       </LogsFilterField>
+      {isAdmin && (
+        <LogsFilterField>
+          <Button
+            type='button'
+            size='sm'
+            variant={filters.quotaSaturation ? 'default' : 'outline'}
+            onClick={() =>
+              handleChange(
+                'quotaSaturation',
+                filters.quotaSaturation ? undefined : true
+              )
+            }
+          >
+            {t('Quota saturation only')}
+          </Button>
+        </LogsFilterField>
+      )}
     </>
   )
+
+  let auditStatusLabel = t('All results')
+  if (filters.auditSuccess === 'true') {
+    auditStatusLabel = t('Success')
+  } else if (filters.auditSuccess === 'false') {
+    auditStatusLabel = t('Failed')
+  }
+
+  const auditFilters = isAuditView ? (
+    <>
+      <LogsFilterField>
+        <LogsFilterInput
+          placeholder={t('Audit action')}
+          value={filters.auditAction || ''}
+          onChange={(e) => handleChange('auditAction', e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+      </LogsFilterField>
+      <LogsFilterField>
+        <LogsFilterInput
+          placeholder={t('Operator')}
+          value={filters.adminUsername || ''}
+          onChange={(e) => handleChange('adminUsername', e.target.value)}
+          onKeyDown={handleKeyDown}
+        />
+      </LogsFilterField>
+      <LogsFilterField>
+        <Select
+          value={filters.auditSuccess || 'all'}
+          onValueChange={(value) =>
+            handleChange(
+              'auditSuccess',
+              value && value !== 'all' ? value : undefined
+            )
+          }
+        >
+          <SelectTrigger>
+            <SelectValue>{auditStatusLabel}</SelectValue>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              <SelectItem value='all'>{t('All results')}</SelectItem>
+              <SelectItem value='true'>{t('Success')}</SelectItem>
+              <SelectItem value='false'>{t('Failed')}</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </LogsFilterField>
+    </>
+  ) : null
 
   return (
     <LogsFilterToolbar
@@ -397,6 +506,7 @@ export function CommonLogsFilterBar<TData>(
           {modelFilter}
           {(MULTI_GROUP_ENABLED || isAdmin) && groupFilter}
           {typeFilter}
+          {auditFilters}
         </>
       }
       advancedFilters={advancedFilters}
@@ -406,6 +516,7 @@ export function CommonLogsFilterBar<TData>(
           {modelFilter}
           {(MULTI_GROUP_ENABLED || isAdmin) && groupFilter}
           {typeFilter}
+          {auditFilters}
           {advancedFilters}
         </>
       }

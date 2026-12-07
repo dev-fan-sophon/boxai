@@ -2,21 +2,13 @@ import { getStatus } from '@/lib/api'
 
 export type ModuleAccess = { enabled: boolean; requireAuth: boolean }
 
-export type HeaderNavModule =
-  | 'playground'
-  | 'create'
-  | 'agents'
-  | 'inspiration'
-  | 'rankings'
-  | 'pricing'
+export type HeaderNavModule = 'playground' | 'create' | 'rankings' | 'pricing'
 
 export type HeaderNavModules = {
   home: boolean
   console: boolean
   playground: ModuleAccess
   create: ModuleAccess
-  agents: ModuleAccess
-  inspiration: ModuleAccess
   pricing: ModuleAccess
   rankings: ModuleAccess
   docs: boolean
@@ -25,7 +17,7 @@ export type HeaderNavModules = {
 }
 
 // Public strip defaults:
-// Home · Chat · Create · Agents · Inspiration · Model Hub · Docs · Rankings
+// Home · Chat · Studio · Model Hub · Docs · Rankings
 // (+ Dashboard CTA via console flag).
 // About is intentionally off by default — keep it in admin/footer paths only.
 const DEFAULT_HEADER_NAV_MODULES: HeaderNavModules = {
@@ -33,8 +25,6 @@ const DEFAULT_HEADER_NAV_MODULES: HeaderNavModules = {
   console: true,
   playground: { enabled: true, requireAuth: false },
   create: { enabled: true, requireAuth: false },
-  agents: { enabled: true, requireAuth: false },
-  inspiration: { enabled: true, requireAuth: false },
   pricing: { enabled: true, requireAuth: false },
   rankings: { enabled: true, requireAuth: false },
   docs: true,
@@ -44,8 +34,6 @@ const DEFAULT_HEADER_NAV_MODULES: HeaderNavModules = {
 const DEFAULTS: Record<HeaderNavModule, ModuleAccess> = {
   playground: DEFAULT_HEADER_NAV_MODULES.playground,
   create: DEFAULT_HEADER_NAV_MODULES.create,
-  agents: DEFAULT_HEADER_NAV_MODULES.agents,
-  inspiration: DEFAULT_HEADER_NAV_MODULES.inspiration,
   pricing: DEFAULT_HEADER_NAV_MODULES.pricing,
   rankings: DEFAULT_HEADER_NAV_MODULES.rankings,
 }
@@ -55,8 +43,6 @@ function cloneHeaderNavDefaults(): HeaderNavModules {
     ...DEFAULT_HEADER_NAV_MODULES,
     playground: { ...DEFAULT_HEADER_NAV_MODULES.playground },
     create: { ...DEFAULT_HEADER_NAV_MODULES.create },
-    agents: { ...DEFAULT_HEADER_NAV_MODULES.agents },
-    inspiration: { ...DEFAULT_HEADER_NAV_MODULES.inspiration },
     pricing: { ...DEFAULT_HEADER_NAV_MODULES.pricing },
     rankings: { ...DEFAULT_HEADER_NAV_MODULES.rankings },
   }
@@ -118,12 +104,10 @@ export function parseHeaderNavModules(raw: unknown): HeaderNavModules {
   if (!parsed) return result
 
   Object.entries(parsed).forEach(([key, value]) => {
-    if (
-      key === 'playground' ||
-      key === 'create' ||
-      key === 'agents' ||
-      key === 'inspiration'
-    ) {
+    if (key === 'agents' || key === 'inspiration') {
+      return
+    }
+    if (key === 'playground' || key === 'create') {
       result[key] = {
         ...parseAccess(value, result[key]),
         requireAuth: false,

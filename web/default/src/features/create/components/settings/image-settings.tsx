@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -16,8 +17,10 @@ import {
   isGeminiImageModel,
   isPlaygroundImageModel,
   legacyGptImageQuality,
+  UNSUPPORTED_IMAGE_MODEL_MESSAGE,
 } from '@/features/playground/lib/studio/image-request-schema'
 
+import { CreateWorkspaceContext } from '../../context/workspace-context'
 import { useImageOptions } from '../../hooks/use-image-options'
 import { ImageAspectRatioGrid } from './image-aspect-ratio-grid'
 import { SettingRow } from './setting-row'
@@ -41,16 +44,16 @@ function backgroundLabel(background: string, t: (key: string) => string) {
 export function ImageSettings() {
   const { t } = useTranslation()
   const state = useImageOptions()
-  const allowed = isPlaygroundImageModel(state.model)
+  const workspace = useContext(CreateWorkspaceContext)
+  const catalogModel = workspace?.findCatalogModel(state.model)
+  const allowed = isPlaygroundImageModel(state.model, catalogModel)
   const capabilities = state.capabilities
 
   return (
     <div className='space-y-3'>
       {!allowed && (
         <p className='border-destructive/30 bg-destructive/5 text-destructive text-2xs rounded-lg border px-2.5 py-2 text-pretty'>
-          {t(
-            'Image generation supports GPT Image, Grok Imagine, Seedream and Gemini image models. Select one and try again.'
-          )}
+          {t(UNSUPPORTED_IMAGE_MODEL_MESSAGE)}
         </p>
       )}
       {allowed && capabilities && capabilities.maxReferenceImages > 0 && (

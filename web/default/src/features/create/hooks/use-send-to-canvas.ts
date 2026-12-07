@@ -3,10 +3,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { CANVAS_PROJECTS_QUERY_KEY } from '@/features/inspiration/constants'
 import type { StudioRunSummary } from '@/features/playground/lib/session/session-types'
 import { persistedStudioResultUrl } from '@/features/playground/lib/studio/studio-selection'
 import { createCanvasProject } from '@/features/workbench/api'
+import { CANVAS_PROJECTS_QUERY_KEY } from '@/features/workbench/constants'
 import {
   canvasDocumentFromImages,
   type CanvasImageSource,
@@ -109,7 +109,7 @@ export function useSendToCanvas() {
         queryKey: CANVAS_PROJECTS_QUERY_KEY,
       })
       void navigate({
-        to: '/inspiration/$projectId',
+        to: '/studio/canvas/$projectId',
         params: { projectId: String(result.project.id) },
       })
     },

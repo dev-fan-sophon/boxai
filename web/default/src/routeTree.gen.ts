@@ -25,12 +25,11 @@ import { Route as errors404RouteImport } from './routes/(errors)/404'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as AuthenticatedChat2linkRouteImport } from './routes/_authenticated/chat2link'
-import { Route as AuthenticatedInspirationAdminRouteImport } from './routes/_authenticated/inspiration-admin'
 import { Route as AuthenticatedSystemSettingsRouteRouteImport } from './routes/_authenticated/system-settings/route'
 import { Route as PublicIndexRouteImport } from './routes/_public/index'
 import { Route as PublicCreateRouteImport } from './routes/_public/create'
 import { Route as PublicDocRouteImport } from './routes/_public/doc'
-import { Route as PublicInspirationRouteRouteImport } from './routes/_public/inspiration/route'
+import { Route as PublicInspirationRouteImport } from './routes/_public/inspiration'
 import { Route as PublicPrivacyPolicyRouteImport } from './routes/_public/privacy-policy'
 import { Route as PublicStudioRouteRouteImport } from './routes/_public/studio/route'
 import { Route as PublicUnsubscribeRouteImport } from './routes/_public/unsubscribe'
@@ -67,13 +66,11 @@ import { Route as AuthenticatedUsageLogsSectionRouteImport } from './routes/_aut
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedUsersSectionRouteImport } from './routes/_authenticated/users/$section'
 import { Route as PublicAboutIndexRouteImport } from './routes/_public/about/index'
-import { Route as PublicAgentsIndexRouteImport } from './routes/_public/agents/index'
 import { Route as PublicConnectIndexRouteImport } from './routes/_public/connect/index'
 import { Route as PublicCreateSplatRouteImport } from './routes/_public/create.$'
 import { Route as PublicDocsIndexRouteImport } from './routes/_public/docs/index'
 import { Route as PublicDocsSplatRouteImport } from './routes/_public/docs/$'
-import { Route as PublicInspirationIndexRouteImport } from './routes/_public/inspiration/index'
-import { Route as PublicInspirationProjectIdRouteImport } from './routes/_public/inspiration/$projectId'
+import { Route as PublicInspirationSplatRouteImport } from './routes/_public/inspiration.$'
 import { Route as PublicPlaygroundIndexRouteImport } from './routes/_public/playground/index'
 import { Route as PublicPricingIndexRouteImport } from './routes/_public/pricing/index'
 import { Route as PublicRSlugRouteImport } from './routes/_public/r/$slug'
@@ -103,6 +100,8 @@ import { Route as AuthenticatedSystemSettingsSecuritySectionRouteImport } from '
 import { Route as AuthenticatedSystemSettingsSiteIndexRouteImport } from './routes/_authenticated/system-settings/site/index'
 import { Route as AuthenticatedSystemSettingsSiteSectionRouteImport } from './routes/_authenticated/system-settings/site/$section'
 import { Route as PublicPricingModelIdIndexRouteImport } from './routes/_public/pricing/$modelId/index'
+import { Route as PublicStudioCanvasIndexRouteImport } from './routes/_public/studio/canvas/index'
+import { Route as PublicStudioCanvasProjectIdRouteImport } from './routes/_public/studio/canvas/$projectId'
 
 const authRouteRoute = authRouteRouteImport.update({
   id: '/(auth)',
@@ -181,12 +180,6 @@ const AuthenticatedChat2linkRoute = AuthenticatedChat2linkRouteImport.update({
   path: '/chat2link',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedInspirationAdminRoute =
-  AuthenticatedInspirationAdminRouteImport.update({
-    id: '/inspiration-admin',
-    path: '/inspiration-admin',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedSystemSettingsRouteRoute =
   AuthenticatedSystemSettingsRouteRouteImport.update({
     id: '/system-settings',
@@ -208,7 +201,7 @@ const PublicDocRoute = PublicDocRouteImport.update({
   path: '/doc',
   getParentRoute: () => PublicRouteRoute,
 } as any)
-const PublicInspirationRouteRoute = PublicInspirationRouteRouteImport.update({
+const PublicInspirationRoute = PublicInspirationRouteImport.update({
   id: '/inspiration',
   path: '/inspiration',
   getParentRoute: () => PublicRouteRoute,
@@ -416,11 +409,6 @@ const PublicAboutIndexRoute = PublicAboutIndexRouteImport.update({
   path: '/about/',
   getParentRoute: () => PublicRouteRoute,
 } as any)
-const PublicAgentsIndexRoute = PublicAgentsIndexRouteImport.update({
-  id: '/agents/',
-  path: '/agents/',
-  getParentRoute: () => PublicRouteRoute,
-} as any)
 const PublicConnectIndexRoute = PublicConnectIndexRouteImport.update({
   id: '/connect/',
   path: '/connect/',
@@ -441,17 +429,11 @@ const PublicDocsSplatRoute = PublicDocsSplatRouteImport.update({
   path: '/docs/$',
   getParentRoute: () => PublicRouteRoute,
 } as any)
-const PublicInspirationIndexRoute = PublicInspirationIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => PublicInspirationRouteRoute,
+const PublicInspirationSplatRoute = PublicInspirationSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => PublicInspirationRoute,
 } as any)
-const PublicInspirationProjectIdRoute =
-  PublicInspirationProjectIdRouteImport.update({
-    id: '/$projectId',
-    path: '/$projectId',
-    getParentRoute: () => PublicInspirationRouteRoute,
-  } as any)
 const PublicPlaygroundIndexRoute = PublicPlaygroundIndexRouteImport.update({
   id: '/playground/',
   path: '/playground/',
@@ -618,11 +600,21 @@ const PublicPricingModelIdIndexRoute =
     path: '/pricing/$modelId/',
     getParentRoute: () => PublicRouteRoute,
   } as any)
+const PublicStudioCanvasIndexRoute = PublicStudioCanvasIndexRouteImport.update({
+  id: '/canvas/',
+  path: '/canvas/',
+  getParentRoute: () => PublicStudioRouteRoute,
+} as any)
+const PublicStudioCanvasProjectIdRoute =
+  PublicStudioCanvasProjectIdRouteImport.update({
+    id: '/canvas/$projectId',
+    path: '/canvas/$projectId',
+    getParentRoute: () => PublicStudioRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof PublicIndexRoute
   '/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
-  '/inspiration': typeof PublicInspirationRouteRouteWithChildren
   '/studio': typeof PublicStudioRouteRouteWithChildren
   '/forgot-password': typeof authForgotPasswordRoute
   '/oauth': typeof authOauthRoute
@@ -637,9 +629,9 @@ export interface FileRoutesByFullPath {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
-  '/inspiration-admin': typeof AuthenticatedInspirationAdminRoute
   '/create': typeof PublicCreateRouteWithChildren
   '/doc': typeof PublicDocRoute
+  '/inspiration': typeof PublicInspirationRouteWithChildren
   '/privacy-policy': typeof PublicPrivacyPolicyRoute
   '/unsubscribe': typeof PublicUnsubscribeRoute
   '/user-agreement': typeof PublicUserAgreementRoute
@@ -660,7 +652,7 @@ export interface FileRoutesByFullPath {
   '/users/$section': typeof AuthenticatedUsersSectionRoute
   '/create/$': typeof PublicCreateSplatRoute
   '/docs/$': typeof PublicDocsSplatRoute
-  '/inspiration/$projectId': typeof PublicInspirationProjectIdRoute
+  '/inspiration/$': typeof PublicInspirationSplatRoute
   '/r/$slug': typeof PublicRSlugRoute
   '/studio/$tool': typeof PublicStudioToolRoute
   '/studio/library': typeof PublicStudioLibraryRoute
@@ -682,10 +674,8 @@ export interface FileRoutesByFullPath {
   '/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/about/': typeof PublicAboutIndexRoute
-  '/agents/': typeof PublicAgentsIndexRoute
   '/connect/': typeof PublicConnectIndexRoute
   '/docs/': typeof PublicDocsIndexRoute
-  '/inspiration/': typeof PublicInspirationIndexRoute
   '/playground/': typeof PublicPlaygroundIndexRoute
   '/pricing/': typeof PublicPricingIndexRoute
   '/rankings/': typeof PublicRankingsIndexRoute
@@ -700,6 +690,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/operations/$section': typeof AuthenticatedSystemSettingsOperationsSectionRoute
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
+  '/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/admin/analytics/': typeof AuthenticatedAdminAnalyticsIndexRoute
   '/admin/monitor/': typeof AuthenticatedAdminMonitorIndexRoute
   '/admin/usage-logs/': typeof AuthenticatedAdminUsageLogsIndexRoute
@@ -711,6 +702,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/security/': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/system-settings/site/': typeof AuthenticatedSystemSettingsSiteIndexRoute
   '/pricing/$modelId/': typeof PublicPricingModelIdIndexRoute
+  '/studio/canvas/': typeof PublicStudioCanvasIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof PublicIndexRoute
@@ -727,9 +719,9 @@ export interface FileRoutesByTo {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/chat2link': typeof AuthenticatedChat2linkRoute
-  '/inspiration-admin': typeof AuthenticatedInspirationAdminRoute
   '/create': typeof PublicCreateRouteWithChildren
   '/doc': typeof PublicDocRoute
+  '/inspiration': typeof PublicInspirationRouteWithChildren
   '/privacy-policy': typeof PublicPrivacyPolicyRoute
   '/unsubscribe': typeof PublicUnsubscribeRoute
   '/user-agreement': typeof PublicUserAgreementRoute
@@ -750,7 +742,7 @@ export interface FileRoutesByTo {
   '/users/$section': typeof AuthenticatedUsersSectionRoute
   '/create/$': typeof PublicCreateSplatRoute
   '/docs/$': typeof PublicDocsSplatRoute
-  '/inspiration/$projectId': typeof PublicInspirationProjectIdRoute
+  '/inspiration/$': typeof PublicInspirationSplatRoute
   '/r/$slug': typeof PublicRSlugRoute
   '/studio/$tool': typeof PublicStudioToolRoute
   '/studio/library': typeof PublicStudioLibraryRoute
@@ -772,10 +764,8 @@ export interface FileRoutesByTo {
   '/usage-logs': typeof AuthenticatedUsageLogsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
   '/about': typeof PublicAboutIndexRoute
-  '/agents': typeof PublicAgentsIndexRoute
   '/connect': typeof PublicConnectIndexRoute
   '/docs': typeof PublicDocsIndexRoute
-  '/inspiration': typeof PublicInspirationIndexRoute
   '/playground': typeof PublicPlaygroundIndexRoute
   '/pricing': typeof PublicPricingIndexRoute
   '/rankings': typeof PublicRankingsIndexRoute
@@ -790,6 +780,7 @@ export interface FileRoutesByTo {
   '/system-settings/operations/$section': typeof AuthenticatedSystemSettingsOperationsSectionRoute
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
+  '/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsIndexRoute
   '/admin/monitor': typeof AuthenticatedAdminMonitorIndexRoute
   '/admin/usage-logs': typeof AuthenticatedAdminUsageLogsIndexRoute
@@ -801,6 +792,7 @@ export interface FileRoutesByTo {
   '/system-settings/security': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/system-settings/site': typeof AuthenticatedSystemSettingsSiteIndexRoute
   '/pricing/$modelId': typeof PublicPricingModelIdIndexRoute
+  '/studio/canvas': typeof PublicStudioCanvasIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -808,7 +800,6 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/_public': typeof PublicRouteRouteWithChildren
   '/_authenticated/system-settings': typeof AuthenticatedSystemSettingsRouteRouteWithChildren
-  '/_public/inspiration': typeof PublicInspirationRouteRouteWithChildren
   '/_public/studio': typeof PublicStudioRouteRouteWithChildren
   '/(auth)/forgot-password': typeof authForgotPasswordRoute
   '/(auth)/oauth': typeof authOauthRoute
@@ -823,9 +814,9 @@ export interface FileRoutesById {
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
   '/_authenticated/chat2link': typeof AuthenticatedChat2linkRoute
-  '/_authenticated/inspiration-admin': typeof AuthenticatedInspirationAdminRoute
   '/_public/create': typeof PublicCreateRouteWithChildren
   '/_public/doc': typeof PublicDocRoute
+  '/_public/inspiration': typeof PublicInspirationRouteWithChildren
   '/_public/privacy-policy': typeof PublicPrivacyPolicyRoute
   '/_public/unsubscribe': typeof PublicUnsubscribeRoute
   '/_public/user-agreement': typeof PublicUserAgreementRoute
@@ -847,7 +838,7 @@ export interface FileRoutesById {
   '/_authenticated/users/$section': typeof AuthenticatedUsersSectionRoute
   '/_public/create/$': typeof PublicCreateSplatRoute
   '/_public/docs/$': typeof PublicDocsSplatRoute
-  '/_public/inspiration/$projectId': typeof PublicInspirationProjectIdRoute
+  '/_public/inspiration/$': typeof PublicInspirationSplatRoute
   '/_public/r/$slug': typeof PublicRSlugRoute
   '/_public/studio/$tool': typeof PublicStudioToolRoute
   '/_public/studio/library': typeof PublicStudioLibraryRoute
@@ -869,10 +860,8 @@ export interface FileRoutesById {
   '/_authenticated/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_public/about/': typeof PublicAboutIndexRoute
-  '/_public/agents/': typeof PublicAgentsIndexRoute
   '/_public/connect/': typeof PublicConnectIndexRoute
   '/_public/docs/': typeof PublicDocsIndexRoute
-  '/_public/inspiration/': typeof PublicInspirationIndexRoute
   '/_public/playground/': typeof PublicPlaygroundIndexRoute
   '/_public/pricing/': typeof PublicPricingIndexRoute
   '/_public/rankings/': typeof PublicRankingsIndexRoute
@@ -887,6 +876,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/operations/$section': typeof AuthenticatedSystemSettingsOperationsSectionRoute
   '/_authenticated/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/_authenticated/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
+  '/_public/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/_authenticated/admin/analytics/': typeof AuthenticatedAdminAnalyticsIndexRoute
   '/_authenticated/admin/monitor/': typeof AuthenticatedAdminMonitorIndexRoute
   '/_authenticated/admin/usage-logs/': typeof AuthenticatedAdminUsageLogsIndexRoute
@@ -898,13 +888,13 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/security/': typeof AuthenticatedSystemSettingsSecurityIndexRoute
   '/_authenticated/system-settings/site/': typeof AuthenticatedSystemSettingsSiteIndexRoute
   '/_public/pricing/$modelId/': typeof PublicPricingModelIdIndexRoute
+  '/_public/studio/canvas/': typeof PublicStudioCanvasIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/system-settings'
-    | '/inspiration'
     | '/studio'
     | '/forgot-password'
     | '/oauth'
@@ -919,9 +909,9 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
-    | '/inspiration-admin'
     | '/create'
     | '/doc'
+    | '/inspiration'
     | '/privacy-policy'
     | '/unsubscribe'
     | '/user-agreement'
@@ -942,7 +932,7 @@ export interface FileRouteTypes {
     | '/users/$section'
     | '/create/$'
     | '/docs/$'
-    | '/inspiration/$projectId'
+    | '/inspiration/$'
     | '/r/$slug'
     | '/studio/$tool'
     | '/studio/library'
@@ -964,10 +954,8 @@ export interface FileRouteTypes {
     | '/usage-logs/'
     | '/users/'
     | '/about/'
-    | '/agents/'
     | '/connect/'
     | '/docs/'
-    | '/inspiration/'
     | '/playground/'
     | '/pricing/'
     | '/rankings/'
@@ -982,6 +970,7 @@ export interface FileRouteTypes {
     | '/system-settings/operations/$section'
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
+    | '/studio/canvas/$projectId'
     | '/admin/analytics/'
     | '/admin/monitor/'
     | '/admin/usage-logs/'
@@ -993,6 +982,7 @@ export interface FileRouteTypes {
     | '/system-settings/security/'
     | '/system-settings/site/'
     | '/pricing/$modelId/'
+    | '/studio/canvas/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1009,9 +999,9 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/chat2link'
-    | '/inspiration-admin'
     | '/create'
     | '/doc'
+    | '/inspiration'
     | '/privacy-policy'
     | '/unsubscribe'
     | '/user-agreement'
@@ -1032,7 +1022,7 @@ export interface FileRouteTypes {
     | '/users/$section'
     | '/create/$'
     | '/docs/$'
-    | '/inspiration/$projectId'
+    | '/inspiration/$'
     | '/r/$slug'
     | '/studio/$tool'
     | '/studio/library'
@@ -1054,10 +1044,8 @@ export interface FileRouteTypes {
     | '/usage-logs'
     | '/users'
     | '/about'
-    | '/agents'
     | '/connect'
     | '/docs'
-    | '/inspiration'
     | '/playground'
     | '/pricing'
     | '/rankings'
@@ -1072,6 +1060,7 @@ export interface FileRouteTypes {
     | '/system-settings/operations/$section'
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
+    | '/studio/canvas/$projectId'
     | '/admin/analytics'
     | '/admin/monitor'
     | '/admin/usage-logs'
@@ -1083,13 +1072,13 @@ export interface FileRouteTypes {
     | '/system-settings/security'
     | '/system-settings/site'
     | '/pricing/$modelId'
+    | '/studio/canvas'
   id:
     | '__root__'
     | '/(auth)'
     | '/_authenticated'
     | '/_public'
     | '/_authenticated/system-settings'
-    | '/_public/inspiration'
     | '/_public/studio'
     | '/(auth)/forgot-password'
     | '/(auth)/oauth'
@@ -1104,9 +1093,9 @@ export interface FileRouteTypes {
     | '/(errors)/500'
     | '/(errors)/503'
     | '/_authenticated/chat2link'
-    | '/_authenticated/inspiration-admin'
     | '/_public/create'
     | '/_public/doc'
+    | '/_public/inspiration'
     | '/_public/privacy-policy'
     | '/_public/unsubscribe'
     | '/_public/user-agreement'
@@ -1128,7 +1117,7 @@ export interface FileRouteTypes {
     | '/_authenticated/users/$section'
     | '/_public/create/$'
     | '/_public/docs/$'
-    | '/_public/inspiration/$projectId'
+    | '/_public/inspiration/$'
     | '/_public/r/$slug'
     | '/_public/studio/$tool'
     | '/_public/studio/library'
@@ -1150,10 +1139,8 @@ export interface FileRouteTypes {
     | '/_authenticated/usage-logs/'
     | '/_authenticated/users/'
     | '/_public/about/'
-    | '/_public/agents/'
     | '/_public/connect/'
     | '/_public/docs/'
-    | '/_public/inspiration/'
     | '/_public/playground/'
     | '/_public/pricing/'
     | '/_public/rankings/'
@@ -1168,6 +1155,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/operations/$section'
     | '/_authenticated/system-settings/security/$section'
     | '/_authenticated/system-settings/site/$section'
+    | '/_public/studio/canvas/$projectId'
     | '/_authenticated/admin/analytics/'
     | '/_authenticated/admin/monitor/'
     | '/_authenticated/admin/usage-logs/'
@@ -1179,6 +1167,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/security/'
     | '/_authenticated/system-settings/site/'
     | '/_public/pricing/$modelId/'
+    | '/_public/studio/canvas/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1311,13 +1300,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChat2linkRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/inspiration-admin': {
-      id: '/_authenticated/inspiration-admin'
-      path: '/inspiration-admin'
-      fullPath: '/inspiration-admin'
-      preLoaderRoute: typeof AuthenticatedInspirationAdminRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/system-settings': {
       id: '/_authenticated/system-settings'
       path: '/system-settings'
@@ -1350,7 +1332,7 @@ declare module '@tanstack/react-router' {
       id: '/_public/inspiration'
       path: '/inspiration'
       fullPath: '/inspiration'
-      preLoaderRoute: typeof PublicInspirationRouteRouteImport
+      preLoaderRoute: typeof PublicInspirationRouteImport
       parentRoute: typeof PublicRouteRoute
     }
     '/_public/privacy-policy': {
@@ -1605,13 +1587,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicAboutIndexRouteImport
       parentRoute: typeof PublicRouteRoute
     }
-    '/_public/agents/': {
-      id: '/_public/agents/'
-      path: '/agents'
-      fullPath: '/agents/'
-      preLoaderRoute: typeof PublicAgentsIndexRouteImport
-      parentRoute: typeof PublicRouteRoute
-    }
     '/_public/connect/': {
       id: '/_public/connect/'
       path: '/connect'
@@ -1640,19 +1615,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicDocsSplatRouteImport
       parentRoute: typeof PublicRouteRoute
     }
-    '/_public/inspiration/': {
-      id: '/_public/inspiration/'
-      path: '/'
-      fullPath: '/inspiration/'
-      preLoaderRoute: typeof PublicInspirationIndexRouteImport
-      parentRoute: typeof PublicInspirationRouteRoute
-    }
-    '/_public/inspiration/$projectId': {
-      id: '/_public/inspiration/$projectId'
-      path: '/$projectId'
-      fullPath: '/inspiration/$projectId'
-      preLoaderRoute: typeof PublicInspirationProjectIdRouteImport
-      parentRoute: typeof PublicInspirationRouteRoute
+    '/_public/inspiration/$': {
+      id: '/_public/inspiration/$'
+      path: '/$'
+      fullPath: '/inspiration/$'
+      preLoaderRoute: typeof PublicInspirationSplatRouteImport
+      parentRoute: typeof PublicInspirationRoute
     }
     '/_public/playground/': {
       id: '/_public/playground/'
@@ -1857,6 +1825,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PublicPricingModelIdIndexRouteImport
       parentRoute: typeof PublicRouteRoute
     }
+    '/_public/studio/canvas/': {
+      id: '/_public/studio/canvas/'
+      path: '/canvas'
+      fullPath: '/studio/canvas/'
+      preLoaderRoute: typeof PublicStudioCanvasIndexRouteImport
+      parentRoute: typeof PublicStudioRouteRoute
+    }
+    '/_public/studio/canvas/$projectId': {
+      id: '/_public/studio/canvas/$projectId'
+      path: '/canvas/$projectId'
+      fullPath: '/studio/canvas/$projectId'
+      preLoaderRoute: typeof PublicStudioCanvasProjectIdRouteImport
+      parentRoute: typeof PublicStudioRouteRoute
+    }
   }
 }
 
@@ -1946,7 +1928,6 @@ const AuthenticatedSystemSettingsRouteRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
-  AuthenticatedInspirationAdminRoute: typeof AuthenticatedInspirationAdminRoute
   AuthenticatedChannelsModelRoutingRoute: typeof AuthenticatedChannelsModelRoutingRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedConnectAuthorizeRoute: typeof AuthenticatedConnectAuthorizeRoute
@@ -1984,7 +1965,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemSettingsRouteRoute:
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
-  AuthenticatedInspirationAdminRoute: AuthenticatedInspirationAdminRoute,
   AuthenticatedChannelsModelRoutingRoute:
     AuthenticatedChannelsModelRoutingRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
@@ -2025,32 +2005,20 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
-interface PublicInspirationRouteRouteChildren {
-  PublicInspirationProjectIdRoute: typeof PublicInspirationProjectIdRoute
-  PublicInspirationIndexRoute: typeof PublicInspirationIndexRoute
-}
-
-const PublicInspirationRouteRouteChildren: PublicInspirationRouteRouteChildren =
-  {
-    PublicInspirationProjectIdRoute: PublicInspirationProjectIdRoute,
-    PublicInspirationIndexRoute: PublicInspirationIndexRoute,
-  }
-
-const PublicInspirationRouteRouteWithChildren =
-  PublicInspirationRouteRoute._addFileChildren(
-    PublicInspirationRouteRouteChildren,
-  )
-
 interface PublicStudioRouteRouteChildren {
   PublicStudioToolRoute: typeof PublicStudioToolRoute
   PublicStudioLibraryRoute: typeof PublicStudioLibraryRoute
   PublicStudioIndexRoute: typeof PublicStudioIndexRoute
+  PublicStudioCanvasProjectIdRoute: typeof PublicStudioCanvasProjectIdRoute
+  PublicStudioCanvasIndexRoute: typeof PublicStudioCanvasIndexRoute
 }
 
 const PublicStudioRouteRouteChildren: PublicStudioRouteRouteChildren = {
   PublicStudioToolRoute: PublicStudioToolRoute,
   PublicStudioLibraryRoute: PublicStudioLibraryRoute,
   PublicStudioIndexRoute: PublicStudioIndexRoute,
+  PublicStudioCanvasProjectIdRoute: PublicStudioCanvasProjectIdRoute,
+  PublicStudioCanvasIndexRoute: PublicStudioCanvasIndexRoute,
 }
 
 const PublicStudioRouteRouteWithChildren =
@@ -2068,11 +2036,22 @@ const PublicCreateRouteWithChildren = PublicCreateRoute._addFileChildren(
   PublicCreateRouteChildren,
 )
 
+interface PublicInspirationRouteChildren {
+  PublicInspirationSplatRoute: typeof PublicInspirationSplatRoute
+}
+
+const PublicInspirationRouteChildren: PublicInspirationRouteChildren = {
+  PublicInspirationSplatRoute: PublicInspirationSplatRoute,
+}
+
+const PublicInspirationRouteWithChildren =
+  PublicInspirationRoute._addFileChildren(PublicInspirationRouteChildren)
+
 interface PublicRouteRouteChildren {
-  PublicInspirationRouteRoute: typeof PublicInspirationRouteRouteWithChildren
   PublicStudioRouteRoute: typeof PublicStudioRouteRouteWithChildren
   PublicCreateRoute: typeof PublicCreateRouteWithChildren
   PublicDocRoute: typeof PublicDocRoute
+  PublicInspirationRoute: typeof PublicInspirationRouteWithChildren
   PublicPrivacyPolicyRoute: typeof PublicPrivacyPolicyRoute
   PublicUnsubscribeRoute: typeof PublicUnsubscribeRoute
   PublicUserAgreementRoute: typeof PublicUserAgreementRoute
@@ -2080,7 +2059,6 @@ interface PublicRouteRouteChildren {
   PublicDocsSplatRoute: typeof PublicDocsSplatRoute
   PublicRSlugRoute: typeof PublicRSlugRoute
   PublicAboutIndexRoute: typeof PublicAboutIndexRoute
-  PublicAgentsIndexRoute: typeof PublicAgentsIndexRoute
   PublicConnectIndexRoute: typeof PublicConnectIndexRoute
   PublicDocsIndexRoute: typeof PublicDocsIndexRoute
   PublicPlaygroundIndexRoute: typeof PublicPlaygroundIndexRoute
@@ -2090,10 +2068,10 @@ interface PublicRouteRouteChildren {
 }
 
 const PublicRouteRouteChildren: PublicRouteRouteChildren = {
-  PublicInspirationRouteRoute: PublicInspirationRouteRouteWithChildren,
   PublicStudioRouteRoute: PublicStudioRouteRouteWithChildren,
   PublicCreateRoute: PublicCreateRouteWithChildren,
   PublicDocRoute: PublicDocRoute,
+  PublicInspirationRoute: PublicInspirationRouteWithChildren,
   PublicPrivacyPolicyRoute: PublicPrivacyPolicyRoute,
   PublicUnsubscribeRoute: PublicUnsubscribeRoute,
   PublicUserAgreementRoute: PublicUserAgreementRoute,
@@ -2101,7 +2079,6 @@ const PublicRouteRouteChildren: PublicRouteRouteChildren = {
   PublicDocsSplatRoute: PublicDocsSplatRoute,
   PublicRSlugRoute: PublicRSlugRoute,
   PublicAboutIndexRoute: PublicAboutIndexRoute,
-  PublicAgentsIndexRoute: PublicAgentsIndexRoute,
   PublicConnectIndexRoute: PublicConnectIndexRoute,
   PublicDocsIndexRoute: PublicDocsIndexRoute,
   PublicPlaygroundIndexRoute: PublicPlaygroundIndexRoute,

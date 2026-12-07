@@ -952,15 +952,6 @@ func CreatePlaygroundRun(c *gin.Context) {
 	common.ApiSuccess(c, run)
 }
 
-func ListPlaygroundAgents(c *gin.Context) {
-	items, err := model.ListPlaygroundAgents()
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	common.ApiSuccess(c, items)
-}
-
 // ---------- Voices ----------
 
 func ListPlaygroundVoices(c *gin.Context) {
@@ -1114,11 +1105,10 @@ POST %s/pg/audio/speech
 ### Playground data
 GET/POST %s/api/playground/assets
 POST %s/api/playground/estimate
-GET %s/api/playground/inspiration/templates
 GET %s/api/playground/skill
 
 Configure models/channels in the admin console. See docs/playground-p1-p3.md.
-`, base, base, base, base, base, base, base, base, base, base, base, base)
+`, base, base, base, base, base, base, base, base, base, base, base)
 
 	format := c.Query("format")
 	if format == "json" {

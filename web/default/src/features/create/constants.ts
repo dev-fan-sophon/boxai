@@ -2,6 +2,7 @@ import {
   AudioLines,
   FolderOpen,
   ImageIcon,
+  Network,
   Video,
   type IconComponent,
 } from '@/components/icons'
@@ -16,7 +17,7 @@ export function isCreateTool(value: unknown): value is CreateTool {
 
 /** Navigation entries of the studio; labels are English i18n keys. */
 export const CREATE_NAV: Array<{
-  id: CreateTool | 'library'
+  id: CreateTool | 'canvas' | 'library'
   labelKey: string
   descriptionKey: string
   Icon: IconComponent
@@ -38,6 +39,12 @@ export const CREATE_NAV: Array<{
     labelKey: 'Audio',
     descriptionKey: 'Speech, sound effects, music, transcripts and voice tools',
     Icon: AudioLines,
+  },
+  {
+    id: 'canvas',
+    labelKey: 'Canvas',
+    descriptionKey: 'Visual node workflows across models',
+    Icon: Network,
   },
   {
     id: 'library',

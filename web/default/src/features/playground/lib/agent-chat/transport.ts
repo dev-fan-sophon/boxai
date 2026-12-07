@@ -48,6 +48,12 @@ export type AgentChatRequestBodyInput = {
   maxSteps: number
   toolMode: AgentChatToolMode
   reasoning?: PlaygroundReasoningLevel
+  temperature?: number
+  topP?: number
+  maxOutputTokens?: number
+  frequencyPenalty?: number
+  presencePenalty?: number
+  seed?: number
   expectedRevision?: number
   trigger: 'submit-message' | 'regenerate-message'
   messageId?: string
@@ -89,6 +95,8 @@ type ToolPayload = {
   sources?: Message['sources']
   reasoning?: Message['reasoning']
   isReasoningStreaming?: boolean
+  errorCode?: string
+  errorStatus?: number
 }
 
 function parseParts(
@@ -185,6 +193,20 @@ export function agentChatRequestBody(input: AgentChatRequestBodyInput) {
     maxSteps: input.maxSteps,
     toolMode: input.toolMode,
     reasoning: input.reasoning,
+    ...(input.temperature !== undefined
+      ? { temperature: input.temperature }
+      : {}),
+    ...(input.topP !== undefined ? { topP: input.topP } : {}),
+    ...(input.maxOutputTokens !== undefined
+      ? { maxOutputTokens: input.maxOutputTokens }
+      : {}),
+    ...(input.frequencyPenalty !== undefined
+      ? { frequencyPenalty: input.frequencyPenalty }
+      : {}),
+    ...(input.presencePenalty !== undefined
+      ? { presencePenalty: input.presencePenalty }
+      : {}),
+    ...(input.seed !== undefined ? { seed: input.seed } : {}),
     expectedRevision: input.expectedRevision,
     source: 'web' as const,
     trigger: input.trigger,
@@ -382,5 +404,6 @@ export function agentUIMessageToPlayground(
     isReasoningStreaming: persistedTool.isReasoningStreaming,
     isReasoningComplete: Boolean(persistedTool.reasoning),
     status,
+    errorCode: persistedTool.errorCode ?? null,
   }
 }

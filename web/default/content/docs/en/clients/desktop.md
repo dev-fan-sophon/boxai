@@ -14,15 +14,11 @@ This guide covers the current pi-desktop-based app. Instructions for the retired
 
 ## Your first task
 
-1. [Install and open Desktop](/docs/clients/desktop/install) from the [official download page](/agents).
+1. [Install and open Desktop](/docs/clients/desktop/install) from the [Desktop console](/dashboard/desktop).
 2. [Sign in with your BoxAI account](/docs/clients/desktop/sign-in).
 3. [Select a model and check billing](/docs/clients/desktop/models-and-billing).
 4. [Open a small project and start a session](/docs/clients/desktop/projects-and-sessions). Begin with a read-only request such as “Summarize this project's README without changing files.”
 5. [Review tool requests](/docs/clients/desktop/tool-approvals) and inspect the answer and any file changes before continuing.
-
-## Watch the walkthrough
-
-Open the [Desktop video tour](/agents#desktop-tour) and select **Getting started**. The real macOS recording shows copying the app from a mounted DMG into an isolated folder, browser authorization and a first task. It does not demonstrate downloading a publicly released installer.
 
 ## Find basic settings
 

@@ -62,6 +62,10 @@ var auditContentTemplates = map[string]string{
 	"segment.campaign_send":        "Sent campaign ${name} to ${count} users (segment ${segment})",
 	"topup.submission_approve":     "Approved Bank QR payment proof for order ${trade_no}",
 	"topup.submission_reject":      "Rejected Bank QR payment proof for order ${trade_no}",
+	"topup.manual_complete":        "Manually completed top-up order ${trade_no}",
+	"user.token.status":            "Updated API key ${token_name} (ID: ${token_id}) status to ${status}",
+	"user.token.delete":            "Deleted API key ${token_name} (ID: ${token_id})",
+	"user.session.revoke":          "Revoked client session ${session_id}",
 }
 
 // auditContentEN 按 action 模板渲染英文兜底文本；未登记的 action 退回 action 本身。

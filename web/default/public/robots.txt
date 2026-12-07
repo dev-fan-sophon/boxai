@@ -16,8 +16,9 @@ Disallow: /forgot-password
 Disallow: /otp
 Disallow: /share/
 Disallow: /playground
-Disallow: /inspiration
-Disallow: /agents
+Disallow: /chat
+Disallow: /create
+Disallow: /studio
 Disallow: /dashboard
 Disallow: /mj/
 Disallow: /pg/

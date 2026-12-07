@@ -358,7 +358,10 @@ export interface UserProfileModelUsage {
 export interface UserProfileTopUp {
   id: number
   amount: number
+  amount_unit?: string
   money: number
+  face_amount_minor?: number
+  face_currency?: string
   trade_no: string
   payment_method: string
   payment_provider: string
@@ -563,4 +566,36 @@ export interface BulkUserActionRequest {
 export interface BulkUserActionResult {
   targets: number
   applied: number
+}
+
+export interface AdminUserToken {
+  id: number
+  user_id: number
+  name: string
+  masked_key: string
+  status: number
+  created_time: number
+  accessed_time: number
+  expired_time: number
+  remain_quota: number
+  used_quota: number
+  unlimited_quota: boolean
+  group: string
+  model_limits_enabled: boolean
+  model_limits: string
+}
+
+export interface AdminUserHeldQuota {
+  quota: number
+  count: number
+}
+
+export interface AdminUserSession {
+  id: string
+  relay_token_id: number
+  client_name: string
+  created_at: number
+  last_refreshed_at: number
+  expires_at: number
+  revoked_at: number
 }

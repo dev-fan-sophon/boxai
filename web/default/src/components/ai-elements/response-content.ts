@@ -168,3 +168,57 @@ export function parseResponseContent(
 
   return { bodyNodes, footnotes }
 }
+
+/**
+ * Split long markdown documents on top-level blank lines outside fenced code
+ * blocks so large answers keep full markdown rendering instead of falling back
+ * to unformatted text.
+ */
+export function splitMarkdownChunks(
+  content: string,
+  maxChunkChars = 16_000
+): string[] {
+  if (content.length <= maxChunkChars) {
+    return [content]
+  }
+  const lines = content.split('\n')
+  const chunks: string[] = []
+  let current: string[] = []
+  let currentChars = 0
+  let openFenceChar: string | null = null
+  let openFenceLen = 0
+
+  for (const line of lines) {
+    const trimmed = line.trimStart()
+    if (!openFenceChar) {
+      const startMatch = trimmed.match(/^(`{3,}|~{3,})/)
+      if (startMatch) {
+        openFenceChar = startMatch[1][0]
+        openFenceLen = startMatch[1].length
+      }
+    } else if (trimmed.startsWith(openFenceChar.repeat(openFenceLen))) {
+      const rest = trimmed.slice(openFenceLen).trim()
+      if (rest.length === 0 || [...rest].every((ch) => ch === openFenceChar)) {
+        openFenceChar = null
+        openFenceLen = 0
+      }
+    }
+
+    const canSplitHere =
+      !openFenceChar && currentChars >= maxChunkChars && line.trim() === ''
+    if (canSplitHere && current.length > 0) {
+      chunks.push(current.join('\n'))
+      current = []
+      currentChars = 0
+      continue
+    }
+
+    current.push(line)
+    currentChars += line.length + 1
+  }
+
+  if (current.length > 0) {
+    chunks.push(current.join('\n'))
+  }
+  return chunks.length > 0 ? chunks : [content]
+}

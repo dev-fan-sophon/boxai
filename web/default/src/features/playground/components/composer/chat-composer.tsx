@@ -7,6 +7,7 @@ import {
 } from '@/components/ai-elements/prompt-input'
 import {
   Bot,
+  Brain,
   Check,
   FileText,
   Globe,
@@ -31,7 +32,7 @@ import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { getInputControlState, getSubmittableInputText } from '../../lib'
 import { DOCUMENT_ACCEPT } from '../../lib/attachments/document-extract'
-import type { ChatAttachment } from '../../types'
+import type { ChatAttachment, PlaygroundReasoningLevel } from '../../types'
 import { ModelBrandIcon } from '../catalog/model-brand-icon'
 import { ChatAttachmentStrip } from './attachments/chat-attachments'
 import { useChatAttachments } from './attachments/use-chat-attachments'
@@ -39,6 +40,17 @@ import { ComposerShell } from './composer'
 import { useComposerText } from './use-composer'
 
 type ToolMode = 'auto' | 'image' | 'video' | 'search' | 'document'
+
+const REASONING_LABELS: Record<PlaygroundReasoningLevel, string> = {
+  'provider-default': 'Default',
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+}
 
 const TOOL_MODES: Array<{
   value: ToolMode
@@ -63,6 +75,9 @@ type ChatComposerProps = {
   isModelLoading?: boolean
   onOpenModelCatalog?: () => void
   allowAttachments?: boolean
+  reasoningLevels?: PlaygroundReasoningLevel[]
+  reasoningValue?: PlaygroundReasoningLevel
+  onReasoningChange?: (level: PlaygroundReasoningLevel) => void
 }
 
 /**
@@ -290,6 +305,73 @@ export function ChatComposer(props: ChatComposerProps) {
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {props.reasoningLevels &&
+            props.reasoningLevels.length > 0 &&
+            props.onReasoningChange && (
+              <DropdownMenu>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <DropdownMenuTrigger
+                        render={
+                          <PromptInputButton
+                            aria-label={t('Thinking depth')}
+                            aria-pressed={
+                              Boolean(props.reasoningValue) &&
+                              props.reasoningValue !== 'provider-default'
+                            }
+                            className={cn(
+                              'h-8 shrink-0 rounded-full font-medium transition-colors',
+                              props.reasoningValue &&
+                                props.reasoningValue !== 'provider-default'
+                                ? 'bg-primary/10 text-primary hover:bg-primary/15 px-2.5'
+                                : 'text-muted-foreground hover:text-foreground hover:bg-accent w-8'
+                            )}
+                            variant='ghost'
+                          >
+                            <Brain size={16} />
+                            {props.reasoningValue &&
+                              props.reasoningValue !== 'provider-default' && (
+                                <span className='text-xs'>
+                                  {t(REASONING_LABELS[props.reasoningValue])}
+                                </span>
+                              )}
+                          </PromptInputButton>
+                        }
+                      />
+                    }
+                  />
+                  <TooltipContent>
+                    <p>
+                      {t('Thinking depth')} ·{' '}
+                      {t(
+                        REASONING_LABELS[
+                          props.reasoningValue ?? 'provider-default'
+                        ]
+                      )}
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent align='start' sideOffset={8}>
+                  {props.reasoningLevels.map((level) => (
+                    <DropdownMenuItem
+                      key={level}
+                      onClick={() => props.onReasoningChange?.(level)}
+                    >
+                      {t(REASONING_LABELS[level])}
+                      {(props.reasoningValue ?? 'provider-default') ===
+                      level ? (
+                        <Check
+                          className='text-primary ml-auto size-4'
+                          aria-hidden='true'
+                        />
+                      ) : null}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
         </>
       }
     />

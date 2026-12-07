@@ -22,7 +22,13 @@ func GetAllLogs(c *gin.Context) {
 	group := c.Query("group")
 	requestId := c.Query("request_id")
 	upstreamRequestId := c.Query("upstream_request_id")
-	logs, total, err := model.GetAllLogs(logType, startTimestamp, endTimestamp, modelName, username, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), channel, group, requestId, upstreamRequestId)
+	extra := model.LogAdminFilter{
+		QuotaSaturation: c.Query("quota_saturation") == "true" || c.Query("quota_saturation") == "1",
+		AuditAction:     c.Query("audit_action"),
+		AdminUsername:   c.Query("admin_username"),
+		AuditSuccess:    c.Query("audit_success"),
+	}
+	logs, total, err := model.GetAllLogsFiltered(logType, startTimestamp, endTimestamp, modelName, username, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), channel, group, requestId, upstreamRequestId, extra)
 	if err != nil {
 		common.ApiError(c, err)
 		return

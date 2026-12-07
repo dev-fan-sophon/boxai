@@ -45,10 +45,17 @@ var auditRouteActions = map[string]string{
 	"POST /api/user/topup/complete":                    "user.topup_complete",
 	"DELETE /api/user/:id/reset_passkey":               "user.reset_passkey",
 	"DELETE /api/user/:id/oauth/bindings/:provider_id": "user.oauth_unbind",
+	"POST /api/admin/users/bulk":                       "user.bulk_action",
+	"POST /api/admin/users/:id/tokens/:tokenId/status": "user.token_status",
+	"DELETE /api/admin/users/:id/tokens/:tokenId":      "user.token_delete",
+	"DELETE /api/admin/users/:id/sessions/:sessionId":  "user.session_revoke",
 
 	// 系统设置（root）
-	"POST /api/option/payment_compliance":       "option.payment_compliance",
-	"DELETE /api/option/channel_affinity_cache": "option.clear_affinity_cache",
+	"POST /api/option/payment_compliance":               "option.payment_compliance",
+	"DELETE /api/option/channel_affinity_cache":         "option.clear_affinity_cache",
+	"POST /api/option/waffo-pancake/save":               "option.waffo_pancake_save",
+	"POST /api/option/waffo-pancake/pair":               "option.waffo_pancake_pair",
+	"POST /api/option/waffo-pancake/subscription-product": "option.waffo_pancake_product",
 
 	// Cloudflare 边缘防护（root）
 	"PUT /api/cloudflare/dns-proxy":    "cloudflare.dns_proxy",

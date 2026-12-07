@@ -479,7 +479,30 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 	}
 }
 
+type LogAdminFilter struct {
+	QuotaSaturation bool
+	AuditAction     string
+	AdminUsername   string
+	AuditSuccess    string
+}
+
+func applyLogOtherContains(tx *gorm.DB, literal string) *gorm.DB {
+	if literal == "" {
+		return tx
+	}
+	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(literal)
+		return tx.Where("logs.other LIKE ?", "%"+escaped+"%")
+	}
+	escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(literal)
+	return tx.Where("logs.other LIKE ? ESCAPE '!'", "%"+escaped+"%")
+}
+
 func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, startIdx int, num int, channel int, group string, requestId string, upstreamRequestId string) (logs []*Log, total int64, err error) {
+	return GetAllLogsFiltered(logType, startTimestamp, endTimestamp, modelName, username, tokenName, startIdx, num, channel, group, requestId, upstreamRequestId, LogAdminFilter{})
+}
+
+func GetAllLogsFiltered(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, startIdx int, num int, channel int, group string, requestId string, upstreamRequestId string, extra LogAdminFilter) (logs []*Log, total int64, err error) {
 	var tx *gorm.DB
 	if logType == LogTypeUnknown {
 		tx = LOG_DB
@@ -513,6 +536,25 @@ func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName
 	}
 	if group != "" {
 		tx = tx.Where("logs."+logGroupCol+" = ?", group)
+	}
+	if extra.QuotaSaturation {
+		tx = applyLogOtherContains(tx, `"quota_saturation"`)
+	}
+	if auditAction := strings.TrimSpace(extra.AuditAction); auditAction != "" {
+		if encoded, err := common.Marshal(auditAction); err == nil {
+			tx = applyLogOtherContains(tx, `"action":`+string(encoded))
+		}
+	}
+	if adminUser := strings.TrimSpace(extra.AdminUsername); adminUser != "" {
+		if encoded, err := common.Marshal(adminUser); err == nil {
+			tx = applyLogOtherContains(tx, `"admin_username":`+string(encoded))
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(extra.AuditSuccess)) {
+	case "true":
+		tx = applyLogOtherContains(tx, `"success":true`)
+	case "false":
+		tx = applyLogOtherContains(tx, `"success":false`)
 	}
 	err = tx.Model(&Log{}).Count(&total).Error
 	if err != nil {

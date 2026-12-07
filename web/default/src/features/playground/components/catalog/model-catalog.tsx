@@ -106,7 +106,7 @@ export function ModelCatalog(props: ModelCatalogProps) {
       const modelModality = getModelModality(model)
       if (
         modelModality === 'image' &&
-        !isPlaygroundImageModel(model.model_name)
+        !isPlaygroundImageModel(model.model_name, model)
       ) {
         continue
       }
@@ -122,7 +122,7 @@ export function ModelCatalog(props: ModelCatalogProps) {
       const modelModality = getModelModality(model)
       if (
         modelModality === 'image' &&
-        !isPlaygroundImageModel(model.model_name)
+        !isPlaygroundImageModel(model.model_name, model)
       ) {
         return false
       }

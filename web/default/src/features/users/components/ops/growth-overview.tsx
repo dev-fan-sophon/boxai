@@ -13,7 +13,7 @@ import {
 import { StatCard, type StatCardDelta } from '@/components/stat-card'
 import { DashboardSeriesChartView } from '@/features/dashboard/components/ui/dashboard-charts'
 import { PanelWrapper } from '@/features/dashboard/components/ui/panel-wrapper'
-import { formatNumber, formatQuota } from '@/lib/format'
+import { formatCurrencyUSD, formatNumber, formatQuota } from '@/lib/format'
 
 import {
   getUserFunnel,
@@ -171,7 +171,7 @@ export function GrowthOverview(props: { days: number }) {
     {
       key: 'revenue',
       title: t('Revenue'),
-      value: formatNumber(Math.round((current?.revenue ?? 0) * 100) / 100),
+      value: formatCurrencyUSD(Math.round((current?.revenue ?? 0) * 100) / 100),
       delta: periodChange(t, current?.revenue ?? 0, previous?.revenue ?? 0),
       icon: BadgeDollarSign,
       sparkline: trend.map((point) => point.revenue),
@@ -180,7 +180,7 @@ export function GrowthOverview(props: { days: number }) {
     {
       key: 'arpu',
       title: t('ARPU / ARPPU'),
-      value: `${(current?.arpu ?? 0).toFixed(2)} / ${(current?.arppu ?? 0).toFixed(2)}`,
+      value: `${formatCurrencyUSD(current?.arpu ?? 0)} / ${formatCurrencyUSD(current?.arppu ?? 0)}`,
       hint: t('{{count}} paid orders', {
         count: current?.paid_orders ?? 0,
       }),

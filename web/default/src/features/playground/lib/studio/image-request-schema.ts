@@ -112,6 +112,17 @@ export type ImageGenerationRequestBody = {
   mask?: string
 }
 
+export type ImageModelMetadata = {
+  supported_endpoint_types?: string[]
+  output_modalities?: string[]
+  integrations?: Array<{
+    profile_id: string
+    verified?: boolean
+    source?: string
+  }>
+  tags?: string
+}
+
 export function bareModelId(model: string): string {
   const name = model.trim().toLowerCase()
   if (!name) return ''
@@ -154,26 +165,105 @@ export function isSeedreamImageModel(model: string): boolean {
   return bareModelId(model).startsWith('seedream-')
 }
 
-/**
- * Models allowed on the playground image path. All of them are invoked with
- * the same OpenAI Images request shape; the gateway adapts it per provider.
- */
-export function isPlaygroundImageModel(model: string): boolean {
-  const bare = bareModelId(model)
+function hasImageEndpoint(endpoints: string[]): boolean {
+  return endpoints.some((raw) => {
+    const item = raw.toLowerCase()
+    return (
+      item === 'openai-image' ||
+      item === 'image' ||
+      item === 'images' ||
+      item.includes('image-generation') ||
+      item.includes('/images')
+    )
+  })
+}
+
+function isKnownImageModelName(bare: string): boolean {
   if (!bare) return false
+  if (
+    /video|sora|veo|kling|runway|seedance|hailuo|vidu|luma|pixverse|tts|whisper|scribe|music|sfx/.test(
+      bare
+    )
+  ) {
+    return false
+  }
   return (
     isGptImage2Id(bare) ||
     isGrokImagineImageId(bare) ||
     isGeminiImageModel(bare) ||
     isSeedreamImageModel(bare) ||
-    bare === 'doubao-seedream-5-0-flash-260915' ||
-    bare === 'qwen-image-2.1-turbo'
+    bare.startsWith('gpt-image-') ||
+    bare.startsWith('chatgpt-image') ||
+    bare.startsWith('dall-e-') ||
+    bare.startsWith('doubao-seedream-') ||
+    bare.startsWith('qwen-image') ||
+    bare.startsWith('flux') ||
+    bare.startsWith('imagen') ||
+    bare.startsWith('recraft') ||
+    bare.startsWith('ideogram') ||
+    bare.startsWith('midjourney') ||
+    bare.startsWith('mj-') ||
+    bare.startsWith('sdxl') ||
+    bare.startsWith('sd3') ||
+    bare.startsWith('stable-diffusion') ||
+    bare.startsWith('hidream') ||
+    bare.startsWith('kolors') ||
+    bare.startsWith('hunyuan-image') ||
+    bare.startsWith('wanx')
   )
+}
+
+/**
+ * Reports whether a model can run in Image Studio.
+ * Trusts backend capabilities/endpoints/output_modalities/integrations first,
+ * falling back to known image family names when metadata is absent.
+ */
+export function isPlaygroundImageModel(
+  model: string,
+  metadata?: ImageModelMetadata | null
+): boolean {
+  const bare = bareModelId(model)
+  if (!bare) return false
+
+  if (metadata) {
+    const profiles = new Set(
+      (metadata.integrations ?? [])
+        .filter(
+          (integration) =>
+            integration.verified && integration.source === 'explicit'
+        )
+        .map((integration) => integration.profile_id)
+    )
+    if (profiles.has('openai.images.generate')) return true
+    if (
+      profiles.has('openai.chat_completions') ||
+      profiles.has('openai.video.create') ||
+      profiles.has('openai.audio.speech')
+    ) {
+      return isGeminiImageModel(bare)
+    }
+
+    const outputs = metadata.output_modalities ?? []
+    const endpoints = metadata.supported_endpoint_types ?? []
+    const tags = metadata.tags?.toLowerCase() ?? ''
+    if (
+      outputs.includes('image') ||
+      hasImageEndpoint(endpoints) ||
+      /\boutput:image\b/.test(tags)
+    ) {
+      return true
+    }
+    if (outputs.includes('video') || outputs.includes('audio')) {
+      return false
+    }
+  }
+
+  return isKnownImageModelName(bare)
 }
 
 /** Shown when a non-image model is selected on the image path. */
 export const UNSUPPORTED_IMAGE_MODEL_MESSAGE =
-  'Image generation supports GPT Image, Grok Imagine, Seedream and Gemini image models. Select one and try again.'
+  'Select an image generation model and try again.'
 
 const PIXEL_SIZE_PATTERN = /^\d{3,4}x\d{3,4}$/
 
@@ -233,7 +323,6 @@ export function normalizeImageGenerationSettings(
 
 /**
  * Build the JSON body for `/pg/images/generations` or edits.
- * Always GPT Images shape; model must be an allowed playground image model.
  */
 export function buildImageGenerationRequestBody(input: {
   model: string
@@ -244,6 +333,7 @@ export function buildImageGenerationRequestBody(input: {
   referenceImages?: Array<string | null | undefined>
   /** Model contract; when absent only the legacy GPT fields are sent. */
   capabilities?: ImageModelCapabilities | null
+  metadata?: ImageModelMetadata | null
   /** PNG mask (data URL) for GPT Image inpainting of the first reference. */
   mask?: string | null
 }): ImageGenerationRequestBody {
@@ -251,7 +341,7 @@ export function buildImageGenerationRequestBody(input: {
   if (!model) {
     throw new Error('model is required')
   }
-  if (!isPlaygroundImageModel(model)) {
+  if (!input.capabilities && !isPlaygroundImageModel(model, input.metadata)) {
     throw new Error(UNSUPPORTED_IMAGE_MODEL_MESSAGE)
   }
   const prompt = input.prompt.trim()

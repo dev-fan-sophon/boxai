@@ -633,30 +633,109 @@ export async function finishAgentRun(
   })
 }
 
+export type FailAgentRunOptions = {
+  errorCode?: string
+  errorStatus?: number
+  assistantClientKey?: string
+  model?: string
+  source?: string
+  persistAssistantError?: boolean
+}
+
 export async function failAgentRun(
   runId: string,
   userId: number,
-  message: string
+  message: string,
+  options?: FailAgentRunOptions
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const locked = await lockRunAndConversation(tx, runId, userId)
     if (!locked) return
-    const { run } = locked
+    const { run, conversation: conv } = locked
     if (!run || (run.status !== 'running' && run.status !== 'stopping')) {
       return
     }
     const now = nowSeconds()
+    const clippedMessage = message.slice(0, 4000)
+    let assistantId = run.assistantMessageId ?? 0
+    let bumpRevision = false
+
+    if (options?.persistAssistantError) {
+      const toolJson =
+        options.errorCode || options.errorStatus
+          ? JSON.stringify({
+              ...(options.errorCode ? { errorCode: options.errorCode } : {}),
+              ...(options.errorStatus
+                ? { errorStatus: options.errorStatus }
+                : {}),
+            })
+          : ''
+      if (run.assistantMessageId) {
+        const [existing] = await tx
+          .select()
+          .from(messages)
+          .where(eq(messages.id, run.assistantMessageId))
+        if (existing) {
+          await addRevision(tx, existing, {
+            content: clippedMessage,
+            contentJson: '',
+            model: options.model ?? existing.model ?? '',
+            toolJson,
+            status: 'error',
+          })
+          assistantId = existing.id
+          bumpRevision = true
+        }
+      } else if (run.userMessageId) {
+        const [seqRow] = await tx
+          .select({ max: sql<number>`COALESCE(MAX(${messages.seq}), -1)` })
+          .from(messages)
+          .where(eq(messages.conversationId, run.conversationId))
+        const [inserted] = await tx
+          .insert(messages)
+          .values({
+            conversationId: run.conversationId,
+            userId,
+            parentMessageId: run.userMessageId,
+            role: 'assistant',
+            content: clippedMessage,
+            contentJson: '',
+            model: options.model ?? '',
+            toolJson,
+            clientKey: options.assistantClientKey || crypto.randomUUID(),
+            source: options.source ?? 'web',
+            status: 'error',
+            activeRevision: 1,
+            seq: Number(seqRow?.max ?? -1) + 1,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning()
+        if (inserted) {
+          await seedRevision(tx, inserted)
+          assistantId = inserted.id
+          bumpRevision = true
+        }
+      }
+    }
+
     await tx
       .update(agentRuns)
       .set({
         status: 'failed',
-        errorMessage: message.slice(0, 4000),
+        errorMessage: clippedMessage,
+        ...(assistantId ? { assistantMessageId: assistantId } : {}),
         updatedAt: now,
       })
       .where(eq(agentRuns.id, runId))
     await tx
       .update(conversations)
-      .set({ activeRunId: '', activeRunStartedAt: 0, updatedAt: now })
+      .set({
+        ...(bumpRevision ? { revision: Number(conv.revision ?? 0) + 1 } : {}),
+        activeRunId: '',
+        activeRunStartedAt: 0,
+        updatedAt: now,
+      })
       .where(
         and(
           eq(conversations.id, run.conversationId),

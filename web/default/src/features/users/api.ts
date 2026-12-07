@@ -11,8 +11,11 @@ import type {
   ManageUserQuotaPayload,
   ApiResponse,
   AcquisitionAnalytics,
+  AdminUserHeldQuota,
   AdminUserQueryRequest,
   AdminUserQueryResult,
+  AdminUserSession,
+  AdminUserToken,
   BulkUserActionRequest,
   BulkUserActionResult,
   RevenueAnalytics,
@@ -478,5 +481,56 @@ export async function removeEmailSuppression(
   const res = await api.delete('/api/admin/email/suppressions', {
     params: { email },
   })
+  return res.data
+}
+
+export async function getAdminUserTokens(
+  userId: number
+): Promise<ApiResponse<AdminUserToken[]>> {
+  const res = await api.get(`/api/admin/users/${userId}/tokens`)
+  return res.data
+}
+
+export async function updateAdminUserTokenStatus(
+  userId: number,
+  tokenId: number,
+  status: number
+): Promise<ApiResponse<{ id: number; status: number }>> {
+  const res = await api.post(
+    `/api/admin/users/${userId}/tokens/${tokenId}/status`,
+    { status }
+  )
+  return res.data
+}
+
+export async function deleteAdminUserToken(
+  userId: number,
+  tokenId: number
+): Promise<ApiResponse> {
+  const res = await api.delete(`/api/admin/users/${userId}/tokens/${tokenId}`)
+  return res.data
+}
+
+export async function getAdminUserHeldQuota(
+  userId: number
+): Promise<ApiResponse<AdminUserHeldQuota>> {
+  const res = await api.get(`/api/admin/users/${userId}/held-quota`)
+  return res.data
+}
+
+export async function getAdminUserSessions(
+  userId: number
+): Promise<ApiResponse<AdminUserSession[]>> {
+  const res = await api.get(`/api/admin/users/${userId}/sessions`)
+  return res.data
+}
+
+export async function revokeAdminUserSession(
+  userId: number,
+  sessionId: string
+): Promise<ApiResponse> {
+  const res = await api.delete(
+    `/api/admin/users/${userId}/sessions/${encodeURIComponent(sessionId)}`
+  )
   return res.data
 }

@@ -50,7 +50,7 @@ type ToolPayload = {
   reasoning?: Message['reasoning']
 }
 
-function toServerMessages(
+export function toServerMessages(
   messages: Message[]
 ): ServerConversationMessageInput[] {
   return messages

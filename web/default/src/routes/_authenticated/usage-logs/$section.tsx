@@ -25,8 +25,13 @@ export const usageLogsSearchSchema = z.object({
   channel: z.string().optional().catch(''),
   group: z.string().optional().catch(''),
   username: z.string().optional().catch(''),
+  userId: z.string().optional().catch(''),
   requestId: z.string().optional().catch(''),
   upstreamRequestId: z.string().optional().catch(''),
+  quotaSaturation: z.boolean().optional().catch(undefined),
+  auditAction: z.string().optional().catch(''),
+  adminUsername: z.string().optional().catch(''),
+  auditSuccess: z.string().optional().catch(''),
   startTime: z.number().optional(),
   endTime: z.number().optional(),
 })

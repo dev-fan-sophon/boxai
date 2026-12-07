@@ -20,10 +20,30 @@ func GetAllTask(c *gin.Context) {
 
 	startTimestamp, _ := strconv.ParseInt(c.Query("start_timestamp"), 10, 64)
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
+	userID := strings.TrimSpace(c.Query("user_id"))
+	username := strings.TrimSpace(c.Query("username"))
+	var userIDs []int
+	if username != "" {
+		matchedIDs, err := model.FindUserIDsByUsername(username)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if len(matchedIDs) == 0 {
+			pageInfo.SetTotal(0)
+			pageInfo.SetItems([]*dto.TaskDto{})
+			common.ApiSuccess(c, pageInfo)
+			return
+		}
+		userIDs = matchedIDs
+	}
+
 	// 解析其他查询参数
 	queryParams := model.SyncTaskQueryParams{
 		Platform:       constant.TaskPlatform(c.Query("platform")),
 		TaskID:         c.Query("task_id"),
+		UserID:         userID,
+		UserIDs:        userIDs,
 		Status:         c.Query("status"),
 		Action:         c.Query("action"),
 		StartTimestamp: startTimestamp,

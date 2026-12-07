@@ -53,8 +53,7 @@ function CreateNav(props: { pathname: string }) {
         className='flex min-w-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto [&::-webkit-scrollbar]:hidden'
       >
         {CREATE_NAV.map((item) => {
-          const href =
-            item.id === 'library' ? '/studio/library' : `/studio/${item.id}`
+          const href = `/studio/${item.id}`
           const active = props.pathname.startsWith(href)
           const Icon = item.Icon
           return (

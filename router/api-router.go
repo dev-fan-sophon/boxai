@@ -335,7 +335,7 @@ func SetApiRouter(router *gin.Engine) {
 			optionRoute.POST("/payment_compliance", controller.ConfirmPaymentCompliance)
 			optionRoute.GET("/channel_affinity_cache", controller.GetChannelAffinityCacheStats)
 			optionRoute.DELETE("/channel_affinity_cache", controller.ClearChannelAffinityCache)
-			optionRoute.GET("/waffo-pancake/catalog", controller.ListWaffoPancakeCatalog)
+			optionRoute.POST("/waffo-pancake/catalog", controller.ListWaffoPancakeCatalog)
 			optionRoute.POST("/waffo-pancake/pair", controller.CreateWaffoPancakePair)
 			optionRoute.POST("/waffo-pancake/save", controller.SaveWaffoPancake)
 			optionRoute.POST("/waffo-pancake/subscription-product", controller.CreateWaffoPancakeSubscriptionProduct)
@@ -479,6 +479,12 @@ func SetApiRouter(router *gin.Engine) {
 			userOpsRoute.POST("/query", controller.QueryAdminUsers)
 			userOpsRoute.GET("/tags", controller.ListUserTags)
 			userOpsRoute.GET("/:id/profile", controller.GetAdminUserProfile)
+			userOpsRoute.GET("/:id/tokens", controller.GetAdminUserTokens)
+			userOpsRoute.POST("/:id/tokens/:tokenId/status", controller.UpdateAdminUserTokenStatus)
+			userOpsRoute.DELETE("/:id/tokens/:tokenId", controller.DeleteAdminUserToken)
+			userOpsRoute.GET("/:id/held-quota", controller.GetAdminUserHeldQuota)
+			userOpsRoute.GET("/:id/sessions", controller.GetAdminUserSessions)
+			userOpsRoute.DELETE("/:id/sessions/:sessionId", controller.RevokeAdminUserSession)
 			userOpsRoute.POST("/bulk", middleware.RequirePermission(authz.UserOperationsBulk), controller.BulkUserAction)
 			userOpsRoute.POST("/export", middleware.RequirePermission(authz.UserOperationsExport), controller.ExportAdminUsers)
 		}
@@ -639,52 +645,15 @@ func SetApiRouter(router *gin.Engine) {
 			playgroundDataRoute.DELETE("/voices/:id", controller.DeletePlaygroundVoice)
 
 			playgroundDataRoute.GET("/skill", controller.GetPlaygroundSkill)
-			playgroundDataRoute.GET("/inspiration/library", controller.GetInspirationLibrary)
-			playgroundDataRoute.PUT("/inspiration/templates/:id/favorite", controller.PutInspirationFavorite)
-			playgroundDataRoute.DELETE("/inspiration/templates/:id/favorite", controller.DeleteInspirationFavorite)
-			playgroundDataRoute.POST("/inspiration/collections", controller.CreateInspirationCollection)
-			playgroundDataRoute.PATCH("/inspiration/collections/:id", controller.UpdateInspirationCollection)
-			playgroundDataRoute.DELETE("/inspiration/collections/:id", controller.DeleteInspirationCollection)
-			playgroundDataRoute.PUT("/inspiration/collections/:id/templates/:templateId", controller.PutInspirationCollectionTemplate)
-			playgroundDataRoute.DELETE("/inspiration/collections/:id/templates/:templateId", controller.DeleteInspirationCollectionTemplate)
 		}
-		// Inspiration can be read by authenticated users (seeded public content)
 		playgroundPublic := apiRouter.Group("/playground")
 		{
 			// upload-session file accepts session token (no user auth cookie on phone)
 			playgroundPublic.POST("/upload-sessions/:token/file", middleware.UploadRateLimit(), controller.UploadPlaygroundUploadSessionFile)
 			playgroundPublic.GET("/media-fetch/:token", controller.GetPlaygroundMediaFetch)
 			playgroundPublic.POST("/task/volcengine/callback", controller.VolcengineTaskCallback)
-			playgroundPublic.GET("/inspiration/categories", controller.ListInspirationCategories)
-			playgroundPublic.GET("/inspiration/templates", controller.ListInspirationTemplates)
-			playgroundPublic.GET("/inspiration/templates/:slug", controller.GetInspirationTemplate)
-			playgroundPublic.POST("/inspiration/events", middleware.TryUserAuth(), controller.RecordInspirationEvents)
-			playgroundPublic.GET("/agents", controller.ListPlaygroundAgents)
-			playgroundPublic.POST("/inspiration/templates/:id/use", middleware.UserAuth(), controller.UseInspirationTemplate)
 			// skill download also available without auth for docs convenience
 			playgroundPublic.GET("/skill.md", controller.GetPlaygroundSkill)
-		}
-
-		inspirationAdmin := apiRouter.Group("/playground/inspiration/admin")
-		inspirationAdmin.Use(middleware.AdminAuth())
-		{
-			inspirationAdmin.GET("/categories", controller.AdminListInspirationCategories)
-			inspirationAdmin.POST("/categories", controller.AdminCreateInspirationCategory)
-			inspirationAdmin.PATCH("/categories/:id", controller.AdminUpdateInspirationCategory)
-			inspirationAdmin.POST("/categories/:id/archive", controller.AdminArchiveInspirationCategory)
-			inspirationAdmin.GET("/templates", controller.AdminListInspirationTemplates)
-			inspirationAdmin.POST("/templates", controller.AdminCreateInspirationTemplate)
-			inspirationAdmin.GET("/templates/:id", controller.AdminGetInspirationTemplate)
-			inspirationAdmin.PATCH("/templates/:id", controller.AdminUpdateInspirationTemplate)
-			inspirationAdmin.POST("/templates/:id/draft", controller.AdminCreateInspirationDraft)
-			inspirationAdmin.PATCH("/templates/:id/draft/:versionId", controller.AdminUpdateInspirationDraft)
-			inspirationAdmin.POST("/templates/:id/publish", controller.AdminPublishInspirationDraft)
-			inspirationAdmin.POST("/templates/:id/versions/:versionId/activate", controller.AdminActivateInspirationVersion)
-			inspirationAdmin.POST("/templates/:id/archive", controller.AdminSetInspirationTemplateArchived)
-			inspirationAdmin.POST("/templates/:id/restore", func(c *gin.Context) {
-				c.Request.URL.RawQuery = "restore=true"
-				controller.AdminSetInspirationTemplateArchived(c)
-			})
 		}
 
 		vendorRoute := apiRouter.Group("/vendors")

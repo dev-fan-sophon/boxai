@@ -35,3 +35,61 @@ func TestDeleteOldLogBatchRespectsLimit(t *testing.T) {
 	assert.Equal(t, int64(2000), remaining[0].CreatedAt)
 	assert.Equal(t, int64(2001), remaining[1].CreatedAt)
 }
+
+func TestGetAllLogsFilteredQuotaSaturationAndAuditFilters(t *testing.T) {
+	truncateTables(t)
+
+	seed := []Log{
+		{
+			UserId:    1,
+			Type:      LogTypeConsume,
+			CreatedAt: 100,
+			Content:   "saturated-call",
+			Other:     `{"admin_info":{"quota_saturation":true}}`,
+		},
+		{
+			UserId:    1,
+			Type:      LogTypeConsume,
+			CreatedAt: 101,
+			Content:   "normal-call",
+			Other:     `{}`,
+		},
+		{
+			UserId:    2,
+			Type:      LogTypeManage,
+			CreatedAt: 102,
+			Content:   "POST /api/channel/",
+			Other:     `{"op":{"action":"user.token_status"},"admin_info":{"admin_username":"alice"},"audit_info":{"success":true}}`,
+		},
+		{
+			UserId:    2,
+			Type:      LogTypeManage,
+			CreatedAt: 103,
+			Content:   "DELETE /api/channel/:id",
+			Other:     `{"op":{"action":"user.token_delete"},"admin_info":{"admin_username":"bob"},"audit_info":{"success":false}}`,
+		},
+	}
+	require.NoError(t, LOG_DB.Create(&seed).Error)
+
+	satLogs, satTotal, err := GetAllLogsFiltered(LogTypeUnknown, 0, 0, "", "", "", 0, 20, 0, "", "", "", LogAdminFilter{QuotaSaturation: true})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), satTotal)
+	require.Len(t, satLogs, 1)
+	assert.Equal(t, "saturated-call", satLogs[0].Content)
+
+	auditLogs, auditTotal, err := GetAllLogsFiltered(LogTypeManage, 0, 0, "", "", "", 0, 20, 0, "", "", "", LogAdminFilter{
+		AuditAction:   "user.token_status",
+		AdminUsername: "alice",
+		AuditSuccess:  "true",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), auditTotal)
+	require.Len(t, auditLogs, 1)
+	assert.Equal(t, int64(102), auditLogs[0].CreatedAt)
+
+	failLogs, failTotal, err := GetAllLogsFiltered(LogTypeManage, 0, 0, "", "", "", 0, 20, 0, "", "", "", LogAdminFilter{AuditSuccess: "false"})
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), failTotal)
+	require.Len(t, failLogs, 1)
+	assert.Equal(t, int64(103), failLogs[0].CreatedAt)
+}

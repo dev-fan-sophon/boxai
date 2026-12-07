@@ -250,3 +250,63 @@ func TestGetUserGrowthOverviewSummarizesWindow(t *testing.T) {
 	require.NotEmpty(t, overview.Trend)
 	assert.Equal(t, today, overview.Trend[len(overview.Trend)-1].Day)
 }
+
+func TestRevenueAnalyticsAndLifecyclesNormalizeMixedCurrencyTopUps(t *testing.T) {
+	truncateTables(t)
+
+	today := StartOfLocalDay(time.Now())
+	vndUser := seedAnalyticsUser(t, 20, today, RegisterSourcePassword, "")
+	usdUser := seedAnalyticsUser(t, 21, today, RegisterSourcePassword, "")
+
+	// VND order settled at 25,000 VND/USD: face 250,000 VND (= $10.00 USD = 1000 cents).
+	require.NoError(t, DB.Create(&TopUp{
+		UserId:          vndUser.Id,
+		Amount:          1000,
+		AmountUnit:      TopUpAmountUnitUSDCent,
+		Money:           250000,
+		FaceAmountMinor: 250000,
+		FaceCurrency:    "VND",
+		CreditFXRate:    "25000",
+		PaymentMethod:   PaymentMethodWaffoPancake,
+		PaymentProvider: PaymentProviderWaffoPancake,
+		TradeNo:         "mixed-vnd-1",
+		Status:          common.TopUpStatusSuccess,
+		CreateTime:      today + 100,
+		CompleteTime:    today + 100,
+	}).Error)
+
+	// Legacy USD order: $15.00 USD.
+	require.NoError(t, DB.Create(&TopUp{
+		UserId:          usdUser.Id,
+		Amount:          15,
+		Money:           15,
+		PaymentMethod:   PaymentMethodStripe,
+		PaymentProvider: PaymentProviderStripe,
+		TradeNo:         "mixed-usd-1",
+		Status:          common.TopUpStatusSuccess,
+		CreateTime:      today + 200,
+		CompleteTime:    today + 200,
+	}).Error)
+
+	require.NoError(t, RollupUserMetrics(0))
+
+	overview, err := GetUserGrowthOverview(today, today+secondsPerDay-1)
+	require.NoError(t, err)
+	assert.InDelta(t, 25.0, overview.Current.Revenue, 0.001)
+
+	revenue, err := GetRevenueAnalytics(today, today+secondsPerDay-1)
+	require.NoError(t, err)
+	require.Len(t, revenue.Trend, 1)
+	assert.InDelta(t, 25.0, revenue.Trend[0].TopUpRevenue, 0.001)
+
+	byProvider := map[string]float64{}
+	for _, ch := range revenue.Channels {
+		byProvider[ch.Provider] = ch.Revenue
+	}
+	assert.InDelta(t, 10.0, byProvider[PaymentProviderWaffoPancake], 0.001)
+	assert.InDelta(t, 15.0, byProvider[PaymentProviderStripe], 0.001)
+
+	var vndLifecycle UserLifecycle
+	require.NoError(t, DB.First(&vndLifecycle, "user_id = ?", vndUser.Id).Error)
+	assert.InDelta(t, 10.0, vndLifecycle.TopupMoney, 0.001)
+}

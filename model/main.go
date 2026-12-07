@@ -307,13 +307,6 @@ func migrateDB() error {
 		&PlaygroundDocumentBuild{},
 		&PlaygroundUserMemory{},
 		&PlaygroundVoice{},
-		&InspirationCategory{},
-		&InspirationTemplate{},
-		&InspirationTemplateVersion{},
-		&InspirationCollection{},
-		&InspirationSave{},
-		&InspirationEvent{},
-		&PlaygroundAgent{},
 		&PlaygroundUploadSession{},
 		&UserDailyMetric{},
 		&UserLifecycle{},
@@ -340,14 +333,8 @@ func migrateDB() error {
 			return err
 		}
 	}
-	if err := SyncInspirationCatalog(); err != nil {
-		common.SysLog("sync inspiration catalog failed: " + err.Error())
-	}
 	if err := seedSystemNoticesFromOption(); err != nil {
 		common.SysLog("seed system notices failed: " + err.Error())
-	}
-	if err := SeedPlaygroundAgentsIfEmpty(); err != nil {
-		common.SysLog("seed playground agents failed: " + err.Error())
 	}
 	common.SysLog("database migrated")
 	return nil

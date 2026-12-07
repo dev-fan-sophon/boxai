@@ -179,6 +179,18 @@ export function buildApiParams(config: {
     ...(searchParams.upstreamRequestId
       ? { upstream_request_id: String(searchParams.upstreamRequestId) }
       : {}),
+    ...(isAdmin && searchParams.quotaSaturation
+      ? { quota_saturation: 'true' }
+      : {}),
+    ...(isAdmin && searchParams.auditAction
+      ? { audit_action: String(searchParams.auditAction) }
+      : {}),
+    ...(isAdmin && searchParams.adminUsername
+      ? { admin_username: String(searchParams.adminUsername) }
+      : {}),
+    ...(isAdmin && searchParams.auditSuccess
+      ? { audit_success: String(searchParams.auditSuccess) }
+      : {}),
     ...buildTimeRangeParams(searchParams, false),
   }
 
@@ -251,7 +263,15 @@ export async function fetchLogsByCategory(
       ? { mj_id: searchParams.filter as string | undefined }
       : {}),
     ...(logCategory === 'task'
-      ? { task_id: searchParams.filter as string | undefined }
+      ? {
+          task_id: searchParams.filter as string | undefined,
+          ...(isAdmin && searchParams.username
+            ? { username: String(searchParams.username) }
+            : {}),
+          ...(isAdmin && searchParams.userId
+            ? { user_id: String(searchParams.userId) }
+            : {}),
+        }
       : {}),
   }
 

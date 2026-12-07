@@ -21,6 +21,7 @@ var ErrInvalidKey = errors.New("storage: invalid object key")
 const DirectUploadPrefix = "uploads/direct/"
 
 // PublicPrefixes marks key prefixes that are eligible for public CDN delivery.
+// "inspiration/" is retained solely for read-only delivery of legacy R2 objects.
 var PublicPrefixes = []string{"public/", "inspiration/"}
 
 // AssetStore is a pluggable object store for playground media. Keys are always

@@ -17,7 +17,13 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PanelWrapper } from '@/features/dashboard/components/ui/panel-wrapper'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
 import { formatNumber, formatTimestamp } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   cancelUserCampaign,
@@ -40,6 +46,12 @@ const CANCELLABLE = new Set(['scheduled', 'running', 'paused'])
 export function SegmentsPanel() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canSendCampaign = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.USER_OPERATIONS,
+    ADMIN_PERMISSION_ACTIONS.CAMPAIGN
+  )
   const [editorOpen, setEditorOpen] = useState(false)
   const [campaignOpen, setCampaignOpen] = useState(false)
   const [activeSegment, setActiveSegment] = useState<UserSegment | undefined>()
@@ -160,7 +172,14 @@ export function SegmentsPanel() {
                 <Button
                   variant='outline'
                   size='sm'
+                  disabled={!canSendCampaign}
+                  title={
+                    !canSendCampaign
+                      ? t('No permission to perform this action')
+                      : undefined
+                  }
                   onClick={() => {
+                    if (!canSendCampaign) return
                     setActiveSegment(segment)
                     setCampaignOpen(true)
                   }}
@@ -256,9 +275,16 @@ export function SegmentsPanel() {
                         variant='ghost'
                         size='icon-xs'
                         aria-label={t('Resume campaign')}
-                        title={t('Resume campaign')}
-                        disabled={resumeMutation.isPending}
-                        onClick={() => resumeMutation.mutate(campaign.id)}
+                        title={
+                          canSendCampaign
+                            ? t('Resume campaign')
+                            : t('No permission to perform this action')
+                        }
+                        disabled={resumeMutation.isPending || !canSendCampaign}
+                        onClick={() => {
+                          if (!canSendCampaign) return
+                          resumeMutation.mutate(campaign.id)
+                        }}
                       >
                         <Play />
                       </Button>
@@ -268,8 +294,16 @@ export function SegmentsPanel() {
                         variant='ghost'
                         size='icon-xs'
                         aria-label={t('Cancel campaign')}
-                        title={t('Cancel campaign')}
-                        onClick={() => setPendingCancel(campaign)}
+                        title={
+                          canSendCampaign
+                            ? t('Cancel campaign')
+                            : t('No permission to perform this action')
+                        }
+                        disabled={!canSendCampaign}
+                        onClick={() => {
+                          if (!canSendCampaign) return
+                          setPendingCancel(campaign)
+                        }}
                       >
                         <Ban />
                       </Button>

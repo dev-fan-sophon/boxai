@@ -174,18 +174,15 @@ export function Footer(props: FooterProps) {
       {
         title: t('Product'),
         links: [
+          { text: t('Chat'), href: '/playground' },
           { text: t('Studio'), href: '/studio' },
           { text: t('Model Hub'), href: '/pricing' },
           { text: t('Rankings'), href: '/rankings' },
-          { text: t('Inspiration'), href: '/inspiration' },
         ],
       },
       {
         title: t('Apps'),
-        links: [
-          { text: t('BoxAI Desktop'), href: '/agents' },
-          { text: t('BoxAI Connect'), href: '/connect' },
-        ],
+        links: [{ text: t('BoxAI Connect'), href: '/connect' }],
       },
       {
         title: t('Resources'),

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
 import {
+  Columns3,
   FolderDown,
   ImagePlus,
   LayoutDashboard,
@@ -15,6 +16,8 @@ type StudioSelectionBarProps = {
   total: number
   downloading: boolean
   sending: boolean
+  canCompare?: boolean
+  onCompare?: () => void
   onDownload: () => void
   onUseAsReferences?: () => void
   onSendToCanvas: () => void
@@ -82,6 +85,19 @@ export function StudioSelectionBar(props: StudioSelectionBarProps) {
         >
           <ImagePlus aria-hidden='true' />
           <span className='hidden sm:inline'>{t('Use as references')}</span>
+        </Button>
+      )}
+      {props.onCompare && (
+        <Button
+          size='xs'
+          variant='ghost'
+          disabled={!props.canCompare}
+          aria-label={t('Compare 2 images')}
+          title={t('Compare 2 images')}
+          onClick={props.onCompare}
+        >
+          <Columns3 aria-hidden='true' />
+          <span className='hidden sm:inline'>{t('Compare')}</span>
         </Button>
       )}
       <Button

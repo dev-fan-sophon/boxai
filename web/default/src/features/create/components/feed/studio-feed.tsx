@@ -51,6 +51,10 @@ import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { useTaskCharges } from '../../hooks/use-task-billing'
 import { parseTranscript } from '../../lib/transcript'
+import {
+  StudioCompareDialog,
+  type CompareMediaItem,
+} from './studio-compare-dialog'
 import { StudioSelectionBar } from './studio-selection-bar'
 import {
   AudioResultRow,
@@ -204,9 +208,14 @@ export function StudioFeed(props: StudioFeedProps) {
     )
   }
 
+  const [compareItems, setCompareItems] = useState<
+    [CompareMediaItem, CompareMediaItem] | null
+  >(null)
+
   const lightboxOpen = lightbox != null
+  const compareOpen = compareItems != null
   useEffect(() => {
-    if (!selectMode || lightboxOpen) return
+    if (!selectMode || lightboxOpen || compareOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       setSelectModeOn(false)
@@ -214,7 +223,7 @@ export function StudioFeed(props: StudioFeedProps) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [selectMode, lightboxOpen])
+  }, [selectMode, lightboxOpen, compareOpen])
 
   const resultCount = props.batches.reduce(
     (sum, batch) => sum + batch.runs.length,
@@ -400,6 +409,24 @@ export function StudioFeed(props: StudioFeedProps) {
           total={selectable.length}
           downloading={downloading === 'selection'}
           sending={props.sendingToCanvas}
+          canCompare={selectedRuns.length === 2}
+          onCompare={() => {
+            if (selectedRuns.length !== 2) return
+            const [first, second] = selectedRuns
+            if (!first.resultUrl || !second.resultUrl) return
+            setCompareItems([
+              {
+                url: first.resultUrl,
+                prompt: first.prompt,
+                model: first.model,
+              },
+              {
+                url: second.resultUrl,
+                prompt: second.prompt,
+                model: second.model,
+              },
+            ])
+          }}
           onDownload={() => void downloadSelected()}
           onUseAsReferences={
             props.onUseAsReferences
@@ -482,6 +509,14 @@ export function StudioFeed(props: StudioFeedProps) {
             : undefined
         }
       />
+
+      <StudioCompareDialog
+        open={compareItems != null}
+        onOpenChange={(open) => {
+          if (!open) setCompareItems(null)
+        }}
+        items={compareItems}
+      />
     </div>
   )
 }
@@ -549,6 +584,12 @@ function BatchCard(props: {
     caption: run.prompt,
     downloadName: `image-run-${Math.abs(run.id) || index + 1}`,
     assetId: run.assetId,
+    meta: {
+      model: run.model || batch.model,
+      prompt: run.prompt || batch.prompt,
+      createdAt: run.createdAt ?? batch.createdAt,
+      mediaType: 'image',
+    },
   }))
   const imageIds = images.map((run) => run.id)
   const batchFullySelected =

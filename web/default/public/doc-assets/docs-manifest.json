@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-16T17:26:03.929Z",
+  "generatedAt": "2026-12-07T20:46:28.337Z",
   "version": 1,
   "pages": [
     {
@@ -685,11 +685,6 @@
         {
           "id": "your-first-task",
           "text": "Your first task",
-          "level": 2
-        },
-        {
-          "id": "watch-the-walkthrough",
-          "text": "Watch the walkthrough",
           "level": 2
         },
         {

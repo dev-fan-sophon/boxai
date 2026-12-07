@@ -305,8 +305,13 @@ const AUDIT_TEMPLATES: Record<string, string> = {
   'user.passkey_register': 'Registered a passkey',
   'user.passkey_delete': 'Deleted a passkey',
   'user.topup_complete': 'Completed top-up order for the user',
+  'topup.manual_complete': 'Manually completed top-up order {{trade_no}}',
   'user.reset_passkey': 'Reset the user passkey',
   'user.oauth_unbind': 'Removed an OAuth binding for the user',
+  'user.token.status':
+    'Updated API key {{token_name}} (ID: {{token_id}}) status',
+  'user.token.delete': 'Deleted API key {{token_name}} (ID: {{token_id}})',
+  'user.session.revoke': 'Revoked client session {{session_id}}',
   // System settings
   'option.update': 'Updated system setting {{key}}',
   'pricing.update':

@@ -45,7 +45,7 @@ export function StoryboardNodeBody(props: CanvasNodeBodyProps) {
   const { t } = useTranslation()
   const theme = useCanvasTheme()
   const models = useWorkbenchModels()
-  const { generateNode } = useCanvasGeneration({ enabled: !props.readOnly })
+  const { generateNode } = useCanvasGeneration()
   const processingBatchItemsRef = useRef(new Set<string>())
   const [isDrafting, setIsDrafting] = useState(false)
   const [ideaOpen, setIdeaOpen] = useState(false)

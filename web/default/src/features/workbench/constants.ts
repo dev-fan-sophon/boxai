@@ -117,3 +117,8 @@ export function storyboardTableHeight(nodeHeight: number) {
 
 export const CANVAS_MIN_SCALE = 0.05
 export const CANVAS_MAX_SCALE = 2
+
+export const CANVAS_PROJECTS_QUERY_KEY = [
+  'workbench',
+  'canvas-projects',
+] as const

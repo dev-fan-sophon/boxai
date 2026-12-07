@@ -37,6 +37,10 @@ export interface CommonLogFilters extends CommonFilters {
   username?: string
   requestId?: string
   upstreamRequestId?: string
+  quotaSaturation?: boolean
+  auditAction?: string
+  adminUsername?: string
+  auditSuccess?: string
 }
 
 /**
@@ -51,6 +55,8 @@ export interface DrawingLogFilters extends CommonFilters {
  */
 export interface TaskLogFilters extends CommonFilters {
   taskId?: string
+  username?: string
+  userId?: string
 }
 
 /**
@@ -342,6 +348,10 @@ export interface GetLogsParams {
   group?: string
   request_id?: string
   upstream_request_id?: string
+  quota_saturation?: string
+  audit_action?: string
+  admin_username?: string
+  audit_success?: string
 }
 
 export interface GetLogsResponse {
@@ -396,6 +406,8 @@ export interface GetTaskLogsParams {
   page_size?: number
   channel_id?: string
   task_id?: string
+  username?: string
+  user_id?: string
   start_timestamp?: number
   end_timestamp?: number
 }

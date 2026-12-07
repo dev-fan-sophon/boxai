@@ -15,6 +15,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { handleEnableTagChannels, handleDisableTagChannels } from '../lib'
 import type { Channel } from '../types'
@@ -29,23 +35,38 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
   const tag = row.original.tag
   const { setOpen, setCurrentTag } = useChannels()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canOperate = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.OPERATE
+  )
+  const canWrite = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.CHANNEL,
+    ADMIN_PERMISSION_ACTIONS.WRITE
+  )
 
   if (!tag) return null
 
   const handleEnableAll = () => {
+    if (!canOperate) return
     handleEnableTagChannels(tag, queryClient)
   }
 
   const handleDisableAll = () => {
+    if (!canOperate) return
     handleDisableTagChannels(tag, queryClient)
   }
 
   const handleBatchEdit = () => {
+    if (!canWrite) return
     setCurrentTag(tag)
     setOpen('tag-batch-edit')
   }
 
   const handleEditTag = () => {
+    if (!canWrite) return
     setCurrentTag(tag)
     setOpen('edit-tag')
   }
@@ -58,6 +79,7 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
             <Button
               variant='ghost'
               size='icon-sm'
+              disabled={!canWrite}
               onClick={handleEditTag}
               aria-label={t('Edit Tag')}
             />
@@ -65,12 +87,14 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
         >
           <Edit />
         </TooltipTrigger>
-        <TooltipContent>{t('Edit Tag')}</TooltipContent>
+        <TooltipContent>
+          {canWrite ? t('Edit Tag') : t('No permission to perform this action')}
+        </TooltipContent>
       </Tooltip>
 
       <DataTableRowActionMenu ariaLabel={t('Open menu')}>
         {/* Batch Edit */}
-        <DropdownMenuItem onClick={handleBatchEdit}>
+        <DropdownMenuItem disabled={!canWrite} onClick={handleBatchEdit}>
           {t('Batch Edit')}
           <DropdownMenuShortcut>
             <Pencil size={16} />
@@ -80,7 +104,7 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
         <DropdownMenuSeparator />
 
         {/* Enable All */}
-        <DropdownMenuItem onClick={handleEnableAll}>
+        <DropdownMenuItem disabled={!canOperate} onClick={handleEnableAll}>
           {t('Enable All')}
           <DropdownMenuShortcut>
             <Power size={16} />
@@ -88,7 +112,7 @@ export function DataTableTagRowActions({ row }: DataTableTagRowActionsProps) {
         </DropdownMenuItem>
 
         {/* Disable All */}
-        <DropdownMenuItem onClick={handleDisableAll}>
+        <DropdownMenuItem disabled={!canOperate} onClick={handleDisableAll}>
           {t('Disable All')}
           <DropdownMenuShortcut>
             <PowerOff size={16} />

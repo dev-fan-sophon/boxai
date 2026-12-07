@@ -6,8 +6,10 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   ExternalLink,
+  Info,
   Loader2,
   X,
 } from '@/components/icons'
@@ -20,6 +22,16 @@ import {
   retryGeneratedImage,
 } from '../../lib/download-generated-media'
 
+export type LightboxItemMeta = {
+  model?: string
+  prompt?: string
+  aspectRatio?: string
+  resolution?: string
+  duration?: string
+  createdAt?: number
+  mediaType?: 'image' | 'video' | 'audio'
+}
+
 export type LightboxItem = {
   url: string
   alt?: string
@@ -27,12 +39,24 @@ export type LightboxItem = {
   downloadName?: string
   /** Private asset behind the URL, when the result was archived. */
   assetId?: number
+  meta?: LightboxItemMeta
 }
 
 function DownloadIcon(props: { downloading: boolean; done: boolean }) {
   if (props.downloading) return <Loader2 className='size-4 animate-spin' />
   if (props.done) return <Check className='size-4' />
   return <Download className='size-4' />
+}
+
+function formatMetaTimestamp(timestamp?: number): string | null {
+  if (!timestamp || !Number.isFinite(timestamp) || timestamp <= 0) return null
+  const ms = timestamp < 1e12 ? timestamp * 1000 : timestamp
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(ms))
 }
 
 type MediaLightboxProps = {
@@ -53,9 +77,23 @@ export function MediaLightbox(props: MediaLightboxProps) {
   const { t } = useTranslation()
   const [downloading, setDownloading] = useState(false)
   const [downloadDone, setDownloadDone] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
   const count = props.items.length
   const index = Math.min(Math.max(props.index, 0), Math.max(count - 1, 0))
   const item = props.items[index]
+
+  const meta = item?.meta
+  const metaPrompt = meta?.prompt?.trim() || item?.caption?.trim() || ''
+  const createdLabel = formatMetaTimestamp(meta?.createdAt)
+  const hasInspectorData = Boolean(
+    meta &&
+    (meta.model ||
+      metaPrompt ||
+      meta.aspectRatio ||
+      meta.resolution ||
+      meta.duration ||
+      createdLabel)
+  )
 
   useEffect(() => {
     setDownloading(false)
@@ -63,8 +101,23 @@ export function MediaLightbox(props: MediaLightboxProps) {
   }, [index, props.open])
 
   useEffect(() => {
-    if (!props.open || count <= 1) return
+    if (!props.open) return
     const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const typing =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        Boolean(target?.isContentEditable)
+      if (
+        !typing &&
+        (event.key === 'i' || event.key === 'I') &&
+        hasInspectorData
+      ) {
+        event.preventDefault()
+        setInspectorOpen((prev) => !prev)
+        return
+      }
+      if (count <= 1) return
       if (event.key === 'ArrowLeft') {
         event.preventDefault()
         props.onIndexChange((index - 1 + count) % count)
@@ -75,7 +128,7 @@ export function MediaLightbox(props: MediaLightboxProps) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [props, index, count])
+  }, [props, index, count, hasInspectorData])
 
   if (!item) return null
 
@@ -93,6 +146,16 @@ export function MediaLightbox(props: MediaLightboxProps) {
       toast.error(t('Download failed'))
     } finally {
       setDownloading(false)
+    }
+  }
+
+  const copyPrompt = async () => {
+    if (!metaPrompt) return
+    try {
+      await navigator.clipboard.writeText(metaPrompt)
+      toast.success(t('Prompt copied'))
+    } catch {
+      toast.error(t('Copy failed'))
     }
   }
 
@@ -114,7 +177,10 @@ export function MediaLightbox(props: MediaLightboxProps) {
         </DialogTitle>
 
         <div
-          className='flex h-full w-full items-center justify-center p-4 pb-24 sm:p-12 sm:pb-28'
+          className={cn(
+            'flex h-full w-full items-center justify-center p-4 pb-24 sm:p-12 sm:pb-28',
+            inspectorOpen && hasInspectorData && 'md:pr-88'
+          )}
           onClick={(event) => {
             if (event.target === event.currentTarget) {
               props.onOpenChange(false)
@@ -137,15 +203,34 @@ export function MediaLightbox(props: MediaLightboxProps) {
             {index + 1} / {count}
           </span>
         )}
-        <Button
-          size='icon'
-          variant='ghost'
-          className='absolute top-3 right-3 rounded-full bg-black/50 text-white/90 backdrop-blur-sm hover:bg-black/70 hover:text-white'
-          aria-label={t('Close')}
-          onClick={() => props.onOpenChange(false)}
-        >
-          <X className='size-5' />
-        </Button>
+        <div className='absolute top-3 right-3 flex items-center gap-2'>
+          {hasInspectorData && (
+            <Button
+              size='sm'
+              variant='ghost'
+              className={cn(
+                'rounded-full bg-black/50 text-white/90 backdrop-blur-sm hover:bg-black/70 hover:text-white',
+                inspectorOpen && 'bg-white/20 text-white'
+              )}
+              aria-pressed={inspectorOpen}
+              aria-label={t('Toggle metadata inspector')}
+              title={`${t('Details')} (i)`}
+              onClick={() => setInspectorOpen((prev) => !prev)}
+            >
+              <Info className='size-4' />
+              <span className='hidden sm:inline'>{t('Details')}</span>
+            </Button>
+          )}
+          <Button
+            size='icon'
+            variant='ghost'
+            className='rounded-full bg-black/50 text-white/90 backdrop-blur-sm hover:bg-black/70 hover:text-white'
+            aria-label={t('Close')}
+            onClick={() => props.onOpenChange(false)}
+          >
+            <X className='size-5' />
+          </Button>
+        </div>
 
         {count > 1 && (
           <>
@@ -161,7 +246,10 @@ export function MediaLightbox(props: MediaLightboxProps) {
             <Button
               size='icon'
               variant='ghost'
-              className='absolute top-1/2 right-3 -translate-y-1/2 rounded-full bg-black/50 text-white/90 backdrop-blur-sm hover:bg-black/70 hover:text-white sm:right-5'
+              className={cn(
+                'absolute top-1/2 right-3 -translate-y-1/2 rounded-full bg-black/50 text-white/90 backdrop-blur-sm hover:bg-black/70 hover:text-white sm:right-5',
+                inspectorOpen && hasInspectorData && 'md:right-84'
+              )}
               aria-label={t('Next image')}
               onClick={() => props.onIndexChange((index + 1) % count)}
             >
@@ -170,8 +258,78 @@ export function MediaLightbox(props: MediaLightboxProps) {
           </>
         )}
 
+        {inspectorOpen && hasInspectorData && meta && (
+          <aside
+            aria-label={t('Media metadata')}
+            className='absolute inset-x-3 bottom-24 z-10 max-h-60 overflow-y-auto rounded-2xl border border-white/15 bg-black/80 p-4 text-xs text-white/90 shadow-2xl backdrop-blur-md md:inset-x-auto md:top-16 md:right-4 md:bottom-24 md:max-h-none md:w-76'
+          >
+            <div className='mb-3 flex items-center justify-between gap-2'>
+              <span className='font-semibold text-white'>
+                {t('Generation details')}
+              </span>
+              {createdLabel && (
+                <span className='text-2xs text-white/60 tabular-nums'>
+                  {createdLabel}
+                </span>
+              )}
+            </div>
+            <div className='space-y-3'>
+              {meta.model && (
+                <div className='space-y-1'>
+                  <p className='text-2xs tracking-wider text-white/55 uppercase'>
+                    {t('Model')}
+                  </p>
+                  <p className='font-mono text-xs text-white/95'>
+                    {meta.model}
+                  </p>
+                </div>
+              )}
+              {(meta.aspectRatio || meta.resolution || meta.duration) && (
+                <div className='flex flex-wrap gap-1.5'>
+                  {meta.aspectRatio && (
+                    <span className='text-2xs rounded-md bg-white/10 px-2 py-0.5 text-white/90'>
+                      {t('Ratio')}: {meta.aspectRatio}
+                    </span>
+                  )}
+                  {meta.resolution && (
+                    <span className='text-2xs rounded-md bg-white/10 px-2 py-0.5 text-white/90'>
+                      {meta.resolution}
+                    </span>
+                  )}
+                  {meta.duration && (
+                    <span className='text-2xs rounded-md bg-white/10 px-2 py-0.5 text-white/90'>
+                      {meta.duration}
+                    </span>
+                  )}
+                </div>
+              )}
+              {metaPrompt && (
+                <div className='space-y-1.5'>
+                  <div className='flex items-center justify-between gap-2'>
+                    <p className='text-2xs tracking-wider text-white/55 uppercase'>
+                      {t('Prompt')}
+                    </p>
+                    <Button
+                      size='xs'
+                      variant='ghost'
+                      className='h-6 gap-1 rounded-md px-1.5 text-white/80 hover:bg-white/15 hover:text-white'
+                      onClick={() => void copyPrompt()}
+                    >
+                      <Copy className='size-3' />
+                      {t('Copy')}
+                    </Button>
+                  </div>
+                  <p className='text-xs leading-relaxed whitespace-pre-wrap text-white/85'>
+                    {metaPrompt}
+                  </p>
+                </div>
+              )}
+            </div>
+          </aside>
+        )}
+
         <div className='pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] flex flex-col items-center gap-2 px-4'>
-          {item.caption && (
+          {item.caption && !inspectorOpen && (
             <p className='pointer-events-auto line-clamp-2 max-w-2xl rounded-lg bg-black/40 px-3 py-1 text-center text-xs text-pretty text-white/80 backdrop-blur-sm'>
               {item.caption}
             </p>

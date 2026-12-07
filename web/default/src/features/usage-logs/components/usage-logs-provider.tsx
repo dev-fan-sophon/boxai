@@ -32,8 +32,13 @@ export type UsageLogsSearch = {
   channel?: string
   group?: string
   username?: string
+  userId?: string
   requestId?: string
   upstreamRequestId?: string
+  quotaSaturation?: boolean
+  auditAction?: string
+  adminUsername?: string
+  auditSuccess?: string
   startTime?: number
   endTime?: number
 }

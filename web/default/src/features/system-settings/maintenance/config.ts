@@ -8,8 +8,6 @@ export type HeaderNavModulesConfig = {
   console: boolean
   playground: HeaderNavAccessConfig
   create: HeaderNavAccessConfig
-  agents: HeaderNavAccessConfig
-  inspiration: HeaderNavAccessConfig
   pricing: HeaderNavAccessConfig
   rankings: HeaderNavAccessConfig
   docs: boolean
@@ -34,14 +32,6 @@ export const HEADER_NAV_DEFAULT: HeaderNavModulesConfig = {
     requireAuth: false,
   },
   create: {
-    enabled: true,
-    requireAuth: false,
-  },
-  agents: {
-    enabled: true,
-    requireAuth: false,
-  },
-  inspiration: {
     enabled: true,
     requireAuth: false,
   },
@@ -105,8 +95,6 @@ const cloneHeaderNavDefault = (): HeaderNavModulesConfig => ({
   ...HEADER_NAV_DEFAULT,
   playground: { ...HEADER_NAV_DEFAULT.playground },
   create: { ...HEADER_NAV_DEFAULT.create },
-  agents: { ...HEADER_NAV_DEFAULT.agents },
-  inspiration: { ...HEADER_NAV_DEFAULT.inspiration },
   pricing: { ...HEADER_NAV_DEFAULT.pricing },
   rankings: { ...HEADER_NAV_DEFAULT.rankings },
 })
@@ -157,19 +145,15 @@ export function parseHeaderNavModules(
       ...base,
       playground: { ...base.playground },
       create: { ...base.create },
-      agents: { ...base.agents },
-      inspiration: { ...base.inspiration },
       pricing: { ...base.pricing },
       rankings: { ...base.rankings },
     }
 
     Object.entries(parsed).forEach(([key, raw]) => {
-      if (
-        key === 'playground' ||
-        key === 'create' ||
-        key === 'agents' ||
-        key === 'inspiration'
-      ) {
+      if (key === 'agents' || key === 'inspiration') {
+        return
+      }
+      if (key === 'playground' || key === 'create') {
         result[key] = {
           ...parseAccessModule(raw, base[key]),
           requireAuth: false,

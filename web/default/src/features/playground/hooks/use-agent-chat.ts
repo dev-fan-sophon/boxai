@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { getFundingError } from '@/lib/funding-error'
+
 import { API_ENDPOINTS, ERROR_MESSAGES } from '../constants'
 import {
   activateAgentMessageRevision,
@@ -24,6 +26,7 @@ import { clampSystemPrompt } from '../lib/workbench/workbench-prefs'
 import type {
   ChatAttachment,
   Message,
+  ParameterEnabled,
   PlaygroundConfig,
   PlaygroundReasoningLevel,
 } from '../types'
@@ -32,6 +35,7 @@ type UseAgentChatOptions = {
   enabled: boolean
   chatId: string
   config: PlaygroundConfig
+  parameterEnabled?: ParameterEnabled
   systemPrompt?: string
   visualOutput?: boolean
   carryHistory?: boolean
@@ -43,20 +47,29 @@ type UseAgentChatOptions = {
   onConversationId: (conversationId: number) => void
 }
 
-function errorText(error: unknown): string {
-  if (!(error instanceof Error)) return String(error)
+function parseAgentError(error: unknown): { message: string; code?: string } {
+  if (!(error instanceof Error)) return { message: String(error) }
   try {
     const body = JSON.parse(error.message) as {
+      code?: string
       message?: string
-      error?: { message?: string } | string
+      error?: { message?: string; code?: string } | string
     }
-    // OpenAI-style upstream errors nest the readable text under `error`.
-    const nested =
-      typeof body.error === 'string' ? body.error : body.error?.message
-    return body.message || nested || error.message
+    const nestedError =
+      body.error && typeof body.error === 'object' ? body.error : undefined
+    const nestedMessage =
+      typeof body.error === 'string' ? body.error : nestedError?.message
+    return {
+      message: body.message || nestedMessage || error.message,
+      code: nestedError?.code || body.code,
+    }
   } catch {
-    return error.message
+    return { message: error.message }
   }
+}
+
+function errorText(error: unknown): string {
+  return parseAgentError(error).message
 }
 
 type PendingChatAcceptance = {
@@ -77,6 +90,24 @@ export function useAgentChat(options: UseAgentChatOptions) {
   const { t } = useTranslation()
   const model = options.config.model
   const group = options.config.group
+  const parameterEnabled = options.parameterEnabled
+  const temperature = parameterEnabled?.temperature
+    ? options.config.temperature
+    : undefined
+  const topP = parameterEnabled?.top_p ? options.config.top_p : undefined
+  const maxOutputTokens = parameterEnabled?.max_tokens
+    ? options.config.max_tokens
+    : undefined
+  const frequencyPenalty = parameterEnabled?.frequency_penalty
+    ? options.config.frequency_penalty
+    : undefined
+  const presencePenalty = parameterEnabled?.presence_penalty
+    ? options.config.presence_penalty
+    : undefined
+  const seed =
+    parameterEnabled?.seed && options.config.seed !== null
+      ? options.config.seed
+      : undefined
   const enabled = options.enabled
   const longMemory = options.longMemory
   const onConversationId = options.onConversationId
@@ -159,6 +190,12 @@ export function useAgentChat(options: UseAgentChatOptions) {
               maxSteps: Math.min(21, Math.max(1, options.maxSteps ?? 8)),
               toolMode: options.toolMode ?? 'auto',
               reasoning: options.reasoning,
+              temperature,
+              topP,
+              maxOutputTokens,
+              frequencyPenalty,
+              presencePenalty,
+              seed,
               expectedRevision: messageId ? revisionRef.current : undefined,
               trigger,
               messageId,
@@ -169,15 +206,21 @@ export function useAgentChat(options: UseAgentChatOptions) {
         },
       }),
     [
+      frequencyPenalty,
       group,
       longMemory,
+      maxOutputTokens,
       model,
       onConversationId,
       options.carryHistory,
       options.maxSteps,
       options.reasoning,
       options.toolMode,
+      presencePenalty,
+      seed,
       system,
+      temperature,
+      topP,
     ]
   )
 
@@ -187,7 +230,15 @@ export function useAgentChat(options: UseAgentChatOptions) {
     throttle: 50,
     onError: (error) => {
       chatRequestFailedRef.current = true
-      toast.error(errorText(error) || t(ERROR_MESSAGES.API_REQUEST_ERROR))
+      const parsed = parseAgentError(error)
+      if (
+        parsed.code &&
+        getFundingError(parsed.code) &&
+        conversationIdRef.current
+      ) {
+        return
+      }
+      toast.error(parsed.message || t(ERROR_MESSAGES.API_REQUEST_ERROR))
     },
     onFinish: ({ isAbort, isDisconnect, isError }) => {
       if (isDisconnect || isError) {

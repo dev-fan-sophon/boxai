@@ -10,7 +10,7 @@ status: published
 
 ## Trước khi tải
 
-Mở [trang BoxAI Desktop](/agents) trên `you-box.com`. Tệp chính thức được phân phối qua `dl.you-box.com`; không tải từ trang giả mạo trong quảng cáo tìm kiếm hoặc dùng bộ cài do người lạ gửi.
+Mở [trang bảng điều khiển BoxAI Desktop](/dashboard/desktop) trên `you-box.com`. Tệp chính thức được phân phối qua `dl.you-box.com`; không tải từ trang giả mạo trong quảng cáo tìm kiếm hoặc dùng bộ cài do người lạ gửi.
 
 Chọn **macOS Apple silicon (arm64)** cho máy Mac dùng chip dòng M, hoặc **Windows x64** cho máy tính Intel/AMD 64 bit. Đây là hai bộ cài khác nhau. Kiểm tra yêu cầu hệ thống của bản phát hành trước khi tải; Mac dùng chip Intel và thiết bị Windows ARM không phải cùng nền tảng này. Người dùng bộ cài không cần cài thêm Python, Node.js hay Rust.
 

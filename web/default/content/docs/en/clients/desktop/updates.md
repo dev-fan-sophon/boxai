@@ -20,7 +20,7 @@ Finish or stop active tasks, review unfinished file changes and back up importan
 
 ## Install the current build
 
-1. Open the [official Desktop download page](/agents) and compare its current version with your installed version.
+1. Open the [Desktop console download section](/dashboard/desktop) and compare its current version with your installed version.
 2. Read the release information, including any changed system requirements.
 3. Download the installer for the same platform and architecture as your current app.
 4. Quit Desktop. On macOS, copy the new app into Applications and replace the old app bundle. On Windows, run the new setup installer and follow its prompts.

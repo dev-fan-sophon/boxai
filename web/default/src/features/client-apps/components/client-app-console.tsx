@@ -157,9 +157,9 @@ export function ClientAppConsole(props: { app: ClientAppId }) {
         <Button
           variant='outline'
           className='self-start'
-          render={<Link to='/agents' />}
+          render={<Link to='/docs/$' params={{ _splat: 'clients/desktop' }} />}
         >
-          {t('See what BoxAI Desktop can do')}
+          {t('Documentation')}
           <ArrowRight aria-hidden='true' />
         </Button>
       )}

@@ -95,7 +95,7 @@ function ClientAppShowcase(props: { app: ClientAppId; delay: number }) {
       }
       learnMore={
         <Link
-          to={props.app === 'connect' ? '/connect' : '/agents'}
+          to='/connect'
           className='group text-foreground hover:text-primary transition-ui inline-flex items-center gap-1.5 text-sm font-medium'
         >
           {t('Learn More')}
@@ -121,25 +121,24 @@ function ClientAppShowcase(props: { app: ClientAppId; delay: number }) {
 }
 
 /**
- * The BoxAI apps that run on the visitor's own machine: what each one is for,
- * and a download for their platform straight from the release manifest.
+ * BoxAI Connect companion app card on the homepage so coding tools can point
+ * straight at the user's BoxAI account.
  */
 export function ClientApps() {
   const { t } = useTranslation()
 
   return (
-    <MarketingSection label={t('Desktop apps')}>
+    <MarketingSection label={t('BoxAI Connect')}>
       <SectionIntro
-        eyebrow={t('Desktop apps')}
-        title={t('Two apps that put BoxAI on your own machine')}
+        eyebrow={t('Developer Companion')}
+        title={t('Use BoxAI right inside your local coding tools')}
         description={t(
-          'Connect plugs your existing coding tools into BoxAI. Desktop is a full agent workspace of its own. Both sign in with the account you already have.'
+          'BoxAI Connect links your editor and CLI workflows to your BoxAI account with browser authorization.'
         )}
       />
 
-      <div className='mx-auto grid max-w-4xl items-stretch gap-4 md:grid-cols-2'>
-        <ClientAppShowcase app='desktop' delay={100} />
-        <ClientAppShowcase app='connect' delay={160} />
+      <div className='mx-auto max-w-2xl'>
+        <ClientAppShowcase app='connect' delay={100} />
       </div>
     </MarketingSection>
   )

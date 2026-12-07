@@ -5,13 +5,13 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { DashboardSeriesChartView } from '@/features/dashboard/components/ui/dashboard-charts'
 import { PanelWrapper } from '@/features/dashboard/components/ui/panel-wrapper'
-import { formatNumber } from '@/lib/format'
+import { formatCurrencyUSD, formatNumber } from '@/lib/format'
 
 import { getRevenueAnalytics } from '../../api'
 import { buildDaySeriesChart, buildOpsTimeRange } from '../../lib/ops'
 
 function money(value: number): string {
-  return formatNumber(Math.round(value * 100) / 100)
+  return formatCurrencyUSD(Math.round(value * 100) / 100)
 }
 
 export function RevenuePanel(props: { days: number }) {

@@ -113,6 +113,9 @@ export async function assembleContext(
     if (row.role !== 'user' && row.role !== 'assistant') {
       continue
     }
+    if (row.status === 'error') {
+      continue
+    }
     const content = (row.content ?? '').trim()
     if (!content && !row.contentJson) {
       continue

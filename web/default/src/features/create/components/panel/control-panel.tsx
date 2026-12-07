@@ -36,6 +36,7 @@ import { seedanceReferenceVideoIssue } from '../../lib/reference-media-limits'
 import { referenceRoleLabeler } from '../../lib/reference-roles'
 import { PriceHintBadge } from '../composer/price-hint'
 import { PromptListEditor } from '../composer/prompt-list-editor'
+import { PromptPresetPills } from '../composer/prompt-preset-pills'
 import { OutputCountPicker, RunPlanSummary } from '../composer/run-plan'
 import { AudioInputDropzone } from '../references/audio-input-dropzone'
 import { ImageMaskButton } from '../references/image-mask-button'
@@ -256,6 +257,12 @@ function PromptAndReferences(props: { controller: GenerationController }) {
                     : `${draft.charCount.toLocaleString()} / ${draft.charLimit.toLocaleString()}`}
                 </span>
               </div>
+              <PromptPresetPills
+                modality={controller.modality}
+                value={controller.text}
+                onChange={controller.setText}
+                className='pt-1'
+              />
             </>
           )}
         </PanelSection>

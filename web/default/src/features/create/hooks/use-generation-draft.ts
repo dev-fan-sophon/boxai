@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -27,6 +28,7 @@ import { usePlaygroundStore } from '@/stores/playground-store'
 
 import type { MediaReference } from '../components/references/media-reference-slot'
 import type { CreateTool } from '../constants'
+import { CreateWorkspaceContext } from '../context/workspace-context'
 import { useAudioTool } from './use-audio-tool'
 import { useImageCapabilities } from './use-image-capabilities'
 
@@ -248,9 +250,12 @@ export function useGenerationDraft(input: {
     !isVideo ||
     !signedIn ||
     Boolean(videoOptions && videoCapabilities && referencesValid)
+  const workspace = useContext(CreateWorkspaceContext)
+  const catalogModel = workspace?.findCatalogModel(model)
   const imageReady =
     !isImage ||
-    (isPlaygroundImageModel(model) && input.references.length <= maxFiles)
+    (isPlaygroundImageModel(model, catalogModel) &&
+      input.references.length <= maxFiles)
   const canSubmit =
     !input.uploading &&
     Boolean(model) &&
@@ -300,10 +305,8 @@ export function useGenerationDraft(input: {
   }
 
   let imageIssue: string | null = null
-  if (isImage && model && !isPlaygroundImageModel(model)) {
-    imageIssue = t(
-      'Image generation supports GPT Image, Grok Imagine, Seedream and Gemini image models. Select one and try again.'
-    )
+  if (isImage && model && !isPlaygroundImageModel(model, catalogModel)) {
+    imageIssue = t('Select an image generation model and try again.')
   } else if (isImage && input.references.length > maxFiles) {
     imageIssue = t('Remove extra reference images before generating.')
   }

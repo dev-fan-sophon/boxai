@@ -45,6 +45,50 @@ describe('agent reasoning options', () => {
     expect(requestBody).toMatchObject({ reasoning_effort: 'none' })
   })
 
+  test('forwards max reasoning effort and all 6 sampling parameters', async () => {
+    process.env.INTERNAL_SERVICE_SECRET = 'internal-test-secret'
+    let requestBody: unknown
+    globalThis.fetch = Object.assign(
+      async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        requestBody = JSON.parse(String(init?.body)) as unknown
+        return new Response(
+          [
+            'data: {"id":"response-1","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":null}]}',
+            'data: {"id":"response-1","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}',
+            'data: [DONE]',
+            '',
+          ].join('\n\n'),
+          { headers: { 'content-type': 'text/event-stream' } }
+        )
+      },
+      { preconnect: () => {} }
+    )
+
+    const result = await runAgent({
+      userId: 7,
+      modelId: 'test-model',
+      group: 'default',
+      messages: [{ role: 'user', content: 'hello' }],
+      reasoning: 'max',
+      temperature: 0.4,
+      topP: 0.85,
+      maxOutputTokens: 2048,
+      frequencyPenalty: 0.3,
+      presencePenalty: 0.2,
+      seed: 12345,
+    })
+    await result.consumeStream()
+    expect(requestBody).toMatchObject({
+      reasoning_effort: 'max',
+      temperature: 0.4,
+      top_p: 0.85,
+      max_tokens: 2048,
+      frequency_penalty: 0.3,
+      presence_penalty: 0.2,
+      seed: 12345,
+    })
+  })
+
   test('moves context system messages into AI SDK instructions', async () => {
     process.env.INTERNAL_SERVICE_SECRET = 'internal-test-secret'
     let requestBody: unknown

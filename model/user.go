@@ -432,6 +432,29 @@ func GetAllUsers(pageInfo *common.PageInfo, sortOptions ...UserSortOptions) (use
 	return users, total, nil
 }
 
+// FindUserIDsByUsername resolves user IDs matching a username prefix or LIKE wildcard pattern.
+func FindUserIDsByUsername(username string) ([]int, error) {
+	username = strings.TrimSpace(username)
+	if username == "" {
+		return nil, nil
+	}
+	var ids []int
+	pattern, err := sanitizeLikePattern(username)
+	if err != nil {
+		if err := DB.Unscoped().Model(&User{}).Where("username = ?", username).Pluck("id", &ids).Error; err != nil {
+			return nil, err
+		}
+		return ids, nil
+	}
+	if !strings.Contains(username, "%") {
+		pattern += "%"
+	}
+	if err := DB.Unscoped().Model(&User{}).Where("username LIKE ? ESCAPE '!'", pattern).Pluck("id", &ids).Error; err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 func SearchUsers(keyword string, group string, role *int, status *int, startIdx int, num int, sortOptions ...UserSortOptions) ([]*User, int64, error) {
 	var users []*User
 	var total int64

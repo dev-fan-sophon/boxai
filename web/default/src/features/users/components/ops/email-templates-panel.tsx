@@ -8,7 +8,13 @@ import { CopyPlus, FileText, Pencil, Plus, Trash2 } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PanelWrapper } from '@/features/dashboard/components/ui/panel-wrapper'
+import {
+  ADMIN_PERMISSION_ACTIONS,
+  ADMIN_PERMISSION_RESOURCES,
+  hasPermission,
+} from '@/lib/admin-permissions'
 import { formatTimestamp } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   deleteEmailTemplate,
@@ -36,6 +42,12 @@ function categoryLabelKey(category: string): string {
 export function EmailTemplatesPanel() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canSendCampaign = hasPermission(
+    currentUser,
+    ADMIN_PERMISSION_RESOURCES.USER_OPERATIONS,
+    ADMIN_PERMISSION_ACTIONS.CAMPAIGN
+  )
   const [draft, setDraft] = useState<EmailTemplateDraft | undefined>()
   const [editorOpen, setEditorOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<EmailTemplate>()
@@ -81,7 +93,19 @@ export function EmailTemplatesPanel() {
         loading={templatesQuery.isLoading}
         height='h-32'
         headerActions={
-          <Button size='sm' onClick={() => openEditor(undefined)}>
+          <Button
+            size='sm'
+            disabled={!canSendCampaign}
+            title={
+              !canSendCampaign
+                ? t('No permission to perform this action')
+                : undefined
+            }
+            onClick={() => {
+              if (!canSendCampaign) return
+              openEditor(undefined)
+            }}
+          >
             <Plus />
             {t('New template')}
           </Button>
@@ -97,14 +121,21 @@ export function EmailTemplatesPanel() {
                 <button
                   key={preset.key}
                   type='button'
-                  className='ring-border hover:bg-muted/50 focus-visible:ring-ring flex flex-col items-start gap-1 rounded-lg p-3 text-left ring-1 transition-colors outline-none focus-visible:ring-2'
-                  onClick={() =>
+                  disabled={!canSendCampaign}
+                  title={
+                    !canSendCampaign
+                      ? t('No permission to perform this action')
+                      : undefined
+                  }
+                  className='ring-border hover:bg-muted/50 focus-visible:ring-ring flex flex-col items-start gap-1 rounded-lg p-3 text-left ring-1 transition-colors outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50'
+                  onClick={() => {
+                    if (!canSendCampaign) return
                     openEditor({
                       name: t(preset.name),
                       category: preset.category,
                       content: structuredClone(preset.content),
                     })
-                  }
+                  }}
                 >
                   <span className='flex items-center gap-1.5 text-sm font-medium'>
                     <CopyPlus className='text-muted-foreground size-3.5' />
@@ -171,14 +202,21 @@ export function EmailTemplatesPanel() {
                         <Button
                           variant='outline'
                           size='sm'
-                          onClick={() =>
+                          disabled={!canSendCampaign}
+                          title={
+                            !canSendCampaign
+                              ? t('No permission to perform this action')
+                              : undefined
+                          }
+                          onClick={() => {
+                            if (!canSendCampaign) return
                             openEditor({
                               id: template.id,
                               name: template.name,
                               category: template.category,
                               content,
                             })
-                          }
+                          }}
                         >
                           <Pencil />
                           {t('Edit')}
@@ -187,7 +225,16 @@ export function EmailTemplatesPanel() {
                           variant='ghost'
                           size='sm'
                           aria-label={t('Delete template')}
-                          onClick={() => setPendingDelete(template)}
+                          title={
+                            !canSendCampaign
+                              ? t('No permission to perform this action')
+                              : undefined
+                          }
+                          disabled={!canSendCampaign}
+                          onClick={() => {
+                            if (!canSendCampaign) return
+                            setPendingDelete(template)
+                          }}
                         >
                           <Trash2 />
                         </Button>
