@@ -135,6 +135,8 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 		}
 
+		// A later group can still serve the model after an earlier lookup fails.
+		var lookupErr error
 		for i := startGroupIndex; i < len(autoGroups); i++ {
 			autoGroup := autoGroups[i]
 			// Calculate priorityRetry for current group
@@ -147,7 +149,12 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 			logger.LogDebug(param.Ctx, "Auto selecting group: %s, priorityRetry: %d", autoGroup, priorityRetry)
 
-			channel, excludedChannelIds, _ = getFilteredRandomSatisfiedChannel(param, autoGroup, priorityRetry, excludedChannelIds)
+			var groupErr error
+			channel, excludedChannelIds, groupErr = getFilteredRandomSatisfiedChannel(param, autoGroup, priorityRetry, excludedChannelIds)
+			if groupErr != nil {
+				lookupErr = groupErr
+				channel = nil
+			}
 			if channel == nil {
 				if groupSelected && !crossGroupRetry {
 					// The selected group has no untried channel left and cross-group retry is off.
@@ -189,6 +196,9 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 				common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, i)
 			}
 			break
+		}
+		if channel == nil && lookupErr != nil {
+			return nil, param.TokenGroup, lookupErr
 		}
 	} else {
 		channel, _, err = getFilteredRandomSatisfiedChannel(param, param.TokenGroup, param.GetRetry(), excludedChannelIds)

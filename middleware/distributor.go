@@ -165,6 +165,21 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 					if channel == nil {
+						// A model no eligible group lists at all is a 404; a configured
+						// model whose channels are all disabled or busy stays a 503.
+						groups := []string{usingGroup}
+						if usingGroup == "auto" {
+							groups = service.GetRequestAutoGroups(c, common.GetContextKeyString(c, constant.ContextKeyUserGroup))
+						}
+						configured, lookupErr := model.IsModelConfiguredForGroups(groups, modelRequest.Model)
+						if lookupErr != nil {
+							abortWithOpenAiMessage(c, http.StatusServiceUnavailable, i18n.T(c, i18n.MsgDistributorGetChannelFailed, map[string]any{"Group": usingGroup, "Model": modelRequest.Model, "Error": lookupErr.Error()}), types.ErrorCodeModelNotFound)
+							return
+						}
+						if !configured {
+							abortWithOpenAiMessage(c, http.StatusNotFound, i18n.T(c, i18n.MsgDistributorModelNotFound, map[string]any{"Model": modelRequest.Model}), types.ErrorCodeModelNotFound)
+							return
+						}
 						abortWithOpenAiMessage(c, http.StatusServiceUnavailable, i18n.T(c, i18n.MsgDistributorNoAvailableChannel, map[string]any{"Group": usingGroup, "Model": modelRequest.Model}), types.ErrorCodeModelNotFound)
 						return
 					}
