@@ -230,6 +230,9 @@ export type ModelSettings = {
   DefaultUseAutoGroup: boolean
   'group_ratio_setting.group_special_usable_group': string
   RetryTimes: number
+  RelayFailoverMaxSeconds: number
+  RelayFirstTokenTimeoutSeconds: number
+  KeyHealthProbeEnabled: boolean
   ChannelDisableThreshold: string
   AutomaticDisableChannelEnabled: boolean
   AutomaticEnableChannelEnabled: boolean

@@ -33,7 +33,12 @@ import { hasPermission } from '@/lib/admin-permissions'
 import { LobeIcon } from '@/lib/lobe-icon'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { getChannels, searchChannels, getGroups } from '../api'
+import {
+  getChannels,
+  searchChannels,
+  getGroups,
+  getKeyHealthSummaries,
+} from '../api'
 import {
   DEFAULT_PAGE_SIZE,
   CHANNEL_STATUS,
@@ -48,7 +53,7 @@ import {
   getChannelTypeIcon,
   getChannelTypeLabel,
 } from '../lib'
-import type { Channel, ChannelSortBy } from '../types'
+import type { Channel, ChannelSortBy, KeyHealthSummary } from '../types'
 import { ChannelCard } from './channel-card'
 import { ChannelPriorityContext } from './channel-priority-context'
 import {
@@ -60,6 +65,9 @@ import { ChannelPriorityDropHint } from './channel-priority-drop-hint'
 import { useChannelsColumns } from './channels-columns'
 import { useChannels } from './channels-provider'
 import { DataTableBulkActions } from './data-table-bulk-actions'
+import { KeyHealthSummaryContext } from './key-health-context'
+
+const EMPTY_KEY_HEALTH: Record<number, KeyHealthSummary> = {}
 
 const route = getRouteApi('/_authenticated/channels/')
 const CHANNELS_COLUMN_VISIBILITY_STORAGE_KEY = 'channels:column-visibility:v2'
@@ -297,6 +305,17 @@ export function ChannelsTable() {
   const totalCount = data?.data?.total || 0
   const typeCounts = data?.data?.type_counts
 
+  const pageChannelIds = useMemo(
+    () => channels.map((channel) => channel.id).filter((id) => id > 0),
+    [channels]
+  )
+  const { data: keyHealthSummaries } = useQuery({
+    queryKey: [...channelsQueryKeys.all, 'key-health-summary', pageChannelIds],
+    queryFn: () => getKeyHealthSummaries(pageChannelIds),
+    enabled: pageChannelIds.length > 0,
+    refetchInterval: 30_000,
+  })
+
   const [viewMode, setViewMode] = useDataTableViewMode({
     storageKey: CHANNELS_VIEW_MODE_STORAGE_KEY,
     defaultMode: 'card',
@@ -477,122 +496,126 @@ export function ChannelsTable() {
   ]
 
   return (
-    <ChannelPriorityContext.Provider value={dragControls}>
-      {priorityActionContainer &&
-        createPortal(
-          <ChannelPriorityModeToggle
-            active={reorderActive}
-            reason={dragReason}
-            onChange={() => setReorderEnabled((value) => !value)}
-          />,
-          priorityActionContainer
-        )}
-      <ChannelPriorityDropHint
-        container={drag.feedbackContainer}
-        order={priorityOrder}
-        channels={channels}
-      />
-      <div
-        ref={drag.root}
-        role='region'
-        aria-label={t('Channels')}
-        {...drag.rootEvents}
-        className='relative h-full min-h-0 data-[priority-dragging=true]:select-none data-[priority-dragging=true]:[&_[data-sortable-id]]:pointer-events-none'
-      >
-        <DataTablePage
-          table={table}
-          columns={columns}
-          isLoading={isLoading}
-          isFetching={isFetching}
-          emptyTitle={t('No Channels Found')}
-          emptyDescription={t(
-            'No channels available. Create your first channel to get started.'
+    <KeyHealthSummaryContext.Provider
+      value={keyHealthSummaries ?? EMPTY_KEY_HEALTH}
+    >
+      <ChannelPriorityContext.Provider value={dragControls}>
+        {priorityActionContainer &&
+          createPortal(
+            <ChannelPriorityModeToggle
+              active={reorderActive}
+              reason={dragReason}
+              onChange={() => setReorderEnabled((value) => !value)}
+            />,
+            priorityActionContainer
           )}
-          skeletonKeyPrefix='channel-skeleton'
-          enableCardView
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-          renderCard={(row, { isSelected }) => (
-            <ChannelCard
-              row={row}
-              isSelected={isSelected}
-              reorderEnabled={reorderActive}
-            />
-          )}
-          cardGridClassName='grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3'
-          applyHeaderSize
-          afterTable={<ChannelPriorityStatus order={priorityOrder} />}
-          toolbarProps={{
-            searchPlaceholder: t('Filter by name, ID, or key...'),
-            searchDebounceMs: 500,
-            onReset: () => {
-              resetModelFilterInput()
-            },
-            additionalSearch: (
-              <Input
-                placeholder={t('Filter by model...')}
-                value={modelFilterInput}
-                onChange={onModelFilterInputChange}
-                onCompositionStart={onModelFilterCompositionStart}
-                onCompositionEnd={onModelFilterCompositionEnd}
-                className='w-full sm:w-[150px] lg:w-[180px]'
-              />
-            ),
-            filters: [
-              {
-                columnId: 'status',
-                title: t('Status'),
-                options: [...CHANNEL_STATUS_OPTIONS],
-                singleSelect: true,
-              },
-              {
-                columnId: 'type',
-                title: t('Type'),
-                options: typeFilterOptions,
-                singleSelect: true,
-              },
-              {
-                columnId: 'group',
-                title: t('Group'),
-                options: groupFilterOptions,
-                singleSelect: true,
-              },
-            ],
-            preActions: (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant='ghost'
-                      size='icon'
-                      onClick={() => setSensitiveVisible(!sensitiveVisible)}
-                      aria-label={sensitiveVisible ? t('Hide') : t('Show')}
-                      className='text-muted-foreground hover:text-foreground size-8'
-                    />
-                  }
-                >
-                  {sensitiveVisible ? <Eye /> : <EyeOff />}
-                </TooltipTrigger>
-                <TooltipContent>
-                  {sensitiveVisible ? t('Hide') : t('Show')}
-                </TooltipContent>
-              </Tooltip>
-            ),
-          }}
-          getRowClassName={(row, { isMobile }) => {
-            if (!isDisabledChannelRow(row.original)) {
-              return undefined
-            }
-            if (isMobile) {
-              return DISABLED_ROW_MOBILE
-            }
-            return DISABLED_ROW_DESKTOP
-          }}
-          bulkActions={
-            batchMode ? <DataTableBulkActions table={table} /> : null
-          }
+        <ChannelPriorityDropHint
+          container={drag.feedbackContainer}
+          order={priorityOrder}
+          channels={channels}
         />
-      </div>
-    </ChannelPriorityContext.Provider>
+        <div
+          ref={drag.root}
+          role='region'
+          aria-label={t('Channels')}
+          {...drag.rootEvents}
+          className='relative h-full min-h-0 data-[priority-dragging=true]:select-none data-[priority-dragging=true]:[&_[data-sortable-id]]:pointer-events-none'
+        >
+          <DataTablePage
+            table={table}
+            columns={columns}
+            isLoading={isLoading}
+            isFetching={isFetching}
+            emptyTitle={t('No Channels Found')}
+            emptyDescription={t(
+              'No channels available. Create your first channel to get started.'
+            )}
+            skeletonKeyPrefix='channel-skeleton'
+            enableCardView
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            renderCard={(row, { isSelected }) => (
+              <ChannelCard
+                row={row}
+                isSelected={isSelected}
+                reorderEnabled={reorderActive}
+              />
+            )}
+            cardGridClassName='grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3'
+            applyHeaderSize
+            afterTable={<ChannelPriorityStatus order={priorityOrder} />}
+            toolbarProps={{
+              searchPlaceholder: t('Filter by name, ID, or key...'),
+              searchDebounceMs: 500,
+              onReset: () => {
+                resetModelFilterInput()
+              },
+              additionalSearch: (
+                <Input
+                  placeholder={t('Filter by model...')}
+                  value={modelFilterInput}
+                  onChange={onModelFilterInputChange}
+                  onCompositionStart={onModelFilterCompositionStart}
+                  onCompositionEnd={onModelFilterCompositionEnd}
+                  className='w-full sm:w-[150px] lg:w-[180px]'
+                />
+              ),
+              filters: [
+                {
+                  columnId: 'status',
+                  title: t('Status'),
+                  options: [...CHANNEL_STATUS_OPTIONS],
+                  singleSelect: true,
+                },
+                {
+                  columnId: 'type',
+                  title: t('Type'),
+                  options: typeFilterOptions,
+                  singleSelect: true,
+                },
+                {
+                  columnId: 'group',
+                  title: t('Group'),
+                  options: groupFilterOptions,
+                  singleSelect: true,
+                },
+              ],
+              preActions: (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant='ghost'
+                        size='icon'
+                        onClick={() => setSensitiveVisible(!sensitiveVisible)}
+                        aria-label={sensitiveVisible ? t('Hide') : t('Show')}
+                        className='text-muted-foreground hover:text-foreground size-8'
+                      />
+                    }
+                  >
+                    {sensitiveVisible ? <Eye /> : <EyeOff />}
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {sensitiveVisible ? t('Hide') : t('Show')}
+                  </TooltipContent>
+                </Tooltip>
+              ),
+            }}
+            getRowClassName={(row, { isMobile }) => {
+              if (!isDisabledChannelRow(row.original)) {
+                return undefined
+              }
+              if (isMobile) {
+                return DISABLED_ROW_MOBILE
+              }
+              return DISABLED_ROW_DESKTOP
+            }}
+            bulkActions={
+              batchMode ? <DataTableBulkActions table={table} /> : null
+            }
+          />
+        </div>
+      </ChannelPriorityContext.Provider>
+    </KeyHealthSummaryContext.Provider>
   )
 }

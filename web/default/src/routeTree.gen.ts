@@ -42,6 +42,7 @@ import { Route as SetupIndexRouteImport } from './routes/setup/index'
 import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
 import { Route as AuthenticatedBillingIndexRouteImport } from './routes/_authenticated/billing/index'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
+import { Route as AuthenticatedChannelsRouteGroupsRouteImport } from './routes/_authenticated/channels/route-groups'
 import { Route as AuthenticatedChatChatIdRouteImport } from './routes/_authenticated/chat/$chatId'
 import { Route as AuthenticatedConnectAuthorizeRouteImport } from './routes/_authenticated/connect/authorize'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
@@ -265,6 +266,12 @@ const AuthenticatedChannelsIndexRoute =
   AuthenticatedChannelsIndexRouteImport.update({
     id: '/channels/',
     path: '/channels/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedChannelsRouteGroupsRoute =
+  AuthenticatedChannelsRouteGroupsRouteImport.update({
+    id: '/channels/route-groups',
+    path: '/channels/route-groups',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedChatChatIdRoute = AuthenticatedChatChatIdRouteImport.update({
@@ -627,6 +634,7 @@ export interface FileRoutesByFullPath {
   '/oauth/$provider': typeof OauthProviderRoute
   '/setup/': typeof SetupIndexRoute
   '/user/reset': typeof authUserResetRoute
+  '/channels/route-groups': typeof AuthenticatedChannelsRouteGroupsRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
@@ -714,6 +722,7 @@ export interface FileRoutesByTo {
   '/oauth/$provider': typeof OauthProviderRoute
   '/setup': typeof SetupIndexRoute
   '/user/reset': typeof authUserResetRoute
+  '/channels/route-groups': typeof AuthenticatedChannelsRouteGroupsRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
@@ -808,6 +817,7 @@ export interface FileRoutesById {
   '/_public/': typeof PublicIndexRoute
   '/setup/': typeof SetupIndexRoute
   '/(auth)/user/reset': typeof authUserResetRoute
+  '/_authenticated/channels/route-groups': typeof AuthenticatedChannelsRouteGroupsRoute
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
@@ -900,6 +910,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/setup/'
     | '/user/reset'
+    | '/channels/route-groups'
     | '/chat/$chatId'
     | '/connect/authorize'
     | '/dashboard/$section'
@@ -987,6 +998,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/setup'
     | '/user/reset'
+    | '/channels/route-groups'
     | '/chat/$chatId'
     | '/connect/authorize'
     | '/dashboard/$section'
@@ -1080,6 +1092,7 @@ export interface FileRouteTypes {
     | '/_public/'
     | '/setup/'
     | '/(auth)/user/reset'
+    | '/_authenticated/channels/route-groups'
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/connect/authorize'
     | '/_authenticated/dashboard/$section'
@@ -1389,6 +1402,13 @@ declare module '@tanstack/react-router' {
       path: '/channels'
       fullPath: '/channels/'
       preLoaderRoute: typeof AuthenticatedChannelsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/channels/route-groups': {
+      id: '/_authenticated/channels/route-groups'
+      path: '/channels/route-groups'
+      fullPath: '/channels/route-groups'
+      preLoaderRoute: typeof AuthenticatedChannelsRouteGroupsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/chat/$chatId': {
@@ -1887,6 +1907,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
   AuthenticatedInspirationAdminRoute: typeof AuthenticatedInspirationAdminRoute
+  AuthenticatedChannelsRouteGroupsRoute: typeof AuthenticatedChannelsRouteGroupsRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedConnectAuthorizeRoute: typeof AuthenticatedConnectAuthorizeRoute
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
@@ -1922,6 +1943,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
   AuthenticatedInspirationAdminRoute: AuthenticatedInspirationAdminRoute,
+  AuthenticatedChannelsRouteGroupsRoute: AuthenticatedChannelsRouteGroupsRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedConnectAuthorizeRoute: AuthenticatedConnectAuthorizeRoute,
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,

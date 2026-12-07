@@ -59,6 +59,9 @@ const MODELS_SECTIONS = [
       <RoutingReliabilitySection
         defaultValues={{
           RetryTimes: settings.RetryTimes,
+          RelayFailoverMaxSeconds: settings.RelayFailoverMaxSeconds,
+          RelayFirstTokenTimeoutSeconds: settings.RelayFirstTokenTimeoutSeconds,
+          KeyHealthProbeEnabled: settings.KeyHealthProbeEnabled,
           ChannelDisableThreshold: settings.ChannelDisableThreshold,
           AutomaticDisableChannelEnabled:
             settings.AutomaticDisableChannelEnabled,

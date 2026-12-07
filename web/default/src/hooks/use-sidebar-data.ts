@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   BadgeDollarSign,
   Radio,
+  Route,
   Settings,
   User,
   Users,
@@ -145,6 +146,11 @@ export function useSidebarData(): SidebarData {
             title: t('Channels'),
             url: '/channels',
             icon: Radio,
+          },
+          {
+            title: t('Route groups'),
+            url: '/channels/route-groups',
+            icon: Route,
           },
           {
             title: t('Models'),

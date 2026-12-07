@@ -66,6 +66,7 @@ import {
   CodexUsageDialog,
   type CodexUsageDialogData,
 } from './dialogs/codex-usage-dialog'
+import { KeyHealthBadge } from './key-health-badge'
 import { NumericSpinnerInput } from './numeric-spinner-input'
 
 function parseIonetMeta(otherInfo: string | null | undefined): null | {
@@ -727,6 +728,7 @@ export function useChannelsColumns(
                   </Tooltip>
                 </TooltipProvider>
               )}
+              <KeyHealthBadge channelId={channel.id} />
               <TooltipProvider delay={300}>
                 <Tooltip>
                   <TooltipTrigger

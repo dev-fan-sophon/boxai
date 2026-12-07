@@ -10,6 +10,7 @@ import type {
   BatchSetTagParams,
   Channel,
   ChannelBalanceResponse,
+  ChannelKeyHealth,
   ChannelOpsResponse,
   ChannelTestResponse,
   CopyChannelParams,
@@ -18,6 +19,9 @@ import type {
   GetChannelResponse,
   GetChannelsParams,
   GetChannelsResponse,
+  KeyHealth,
+  KeyHealthSummary,
+  KeyProbeResult,
   MultiKeyManageParams,
   MultiKeyStatusResponse,
   SearchChannelsParams,
@@ -364,6 +368,63 @@ export async function resetCodexUsage(
     channelActionConfig({ disableDuplicate: true })
   )
   return res.data
+}
+
+// ============================================================================
+// Key Health
+// ============================================================================
+
+type ApiEnvelope<T> = { success: boolean; message?: string; data: T }
+
+function unwrap<T>(response: ApiEnvelope<T>): T {
+  if (!response.success) {
+    throw new Error(response.message || t('Operation failed'))
+  }
+  return response.data
+}
+
+export async function getChannelKeyHealth(
+  channelId: number
+): Promise<ChannelKeyHealth> {
+  const res = await api.get<ApiEnvelope<ChannelKeyHealth>>(
+    `/api/channel/${channelId}/key_health`,
+    channelActionConfig()
+  )
+  return unwrap(res.data)
+}
+
+export async function getKeyHealthSummaries(
+  channelIds: number[]
+): Promise<Record<number, KeyHealthSummary>> {
+  const res = await api.get<ApiEnvelope<Record<number, KeyHealthSummary>>>(
+    '/api/channel/key_health/summary',
+    channelActionConfig({ params: { ids: channelIds.join(',') } })
+  )
+  return unwrap(res.data)
+}
+
+export async function clearChannelKeyRest(
+  channelId: number,
+  keyIndex?: number
+): Promise<KeyHealth[]> {
+  const res = await api.post<ApiEnvelope<{ keys: KeyHealth[] }>>(
+    `/api/channel/${channelId}/key_health/clear`,
+    keyIndex === undefined ? {} : { key_index: keyIndex },
+    channelActionConfig()
+  )
+  return unwrap(res.data).keys
+}
+
+export async function probeChannelKey(
+  channelId: number,
+  keyIndex: number
+): Promise<KeyProbeResult> {
+  const res = await api.post<ApiEnvelope<KeyProbeResult>>(
+    `/api/channel/${channelId}/key_health/probe`,
+    { key_index: keyIndex },
+    channelActionConfig()
+  )
+  return unwrap(res.data)
 }
 
 // ============================================================================
