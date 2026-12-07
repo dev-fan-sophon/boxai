@@ -62,6 +62,7 @@ function ChannelCardComponent({
   const balanceCell = renderCell('balance')
   const responseCell = renderCell('response_time')
   const testCell = renderCell('test_time')
+  const healthCell = renderCell('health')
 
   const labelClass = 'text-muted-foreground text-2xs font-medium select-none'
 
@@ -130,6 +131,14 @@ function ChannelCardComponent({
               {testCell ?? <span className='text-muted-foreground'>-</span>}
             </dd>
           </div>
+          {!isTagRow && (
+            <div className='col-span-2 flex min-w-0 flex-col gap-1'>
+              <dt className={labelClass}>{t('1h health')}</dt>
+              <dd className='min-w-0 ps-1.5 text-sm'>
+                {healthCell ?? <span className='text-muted-foreground'>-</span>}
+              </dd>
+            </div>
+          )}
           <div className='col-span-2 flex min-w-0 flex-col gap-1'>
             <dt className={labelClass}>{fieldLabels.balance}</dt>
             <dd className='min-w-0 ps-1.5 text-sm'>

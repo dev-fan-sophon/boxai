@@ -25,6 +25,7 @@ type PolicyDecision struct {
 type PolicyEvent struct {
 	Attempt     int            `json:"attempt"`
 	ChannelID   int            `json:"channel_id,omitempty"`
+	KeyIndex    int            `json:"key_index,omitempty"`
 	Group       string         `json:"group,omitempty"`
 	Rule        string         `json:"rule,omitempty"`
 	Status      int            `json:"status,omitempty"`
@@ -113,7 +114,7 @@ func RecordPolicyFailure(c *gin.Context, channelID int, err *types.NewAPIError, 
 		source = "local"
 	}
 	state := RequestPolicy(c)
-	event := PolicyEvent{ChannelID: channelID, Status: err.StatusCode, ErrorCode: string(err.GetErrorCode()), ErrorSource: source, Decision: PolicyDecision{Action: "failure", Reason: "upstream_failure", Source: source}}
+	event := PolicyEvent{ChannelID: channelID, KeyIndex: policyKeyIndex(c), Status: err.StatusCode, ErrorCode: string(err.GetErrorCode()), ErrorSource: source, Decision: PolicyDecision{Action: "failure", Reason: "upstream_failure", Source: source}}
 	if source == "local" {
 		event.Decision.Reason = "local_rejection"
 	}
@@ -143,7 +144,15 @@ func MarkRequestPolicySuccess(c *gin.Context, stream *relaycommon.StreamStatus) 
 	if c != nil {
 		channelID = c.GetInt("channel_id")
 	}
-	state.AddEvent(PolicyEvent{ChannelID: channelID, Decision: decision})
+	state.AddEvent(PolicyEvent{ChannelID: channelID, KeyIndex: policyKeyIndex(c), Decision: decision})
+}
+
+// policyKeyIndex is the multi-key index used by the current attempt.
+func policyKeyIndex(c *gin.Context) int {
+	if c == nil || !common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey) {
+		return 0
+	}
+	return common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex)
 }
 
 // Rules explicitly inherit the global default or override it. Rules without a

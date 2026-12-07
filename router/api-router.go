@@ -524,6 +524,18 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.POST("/email/unsubscribe", anonymousRequestBodyLimit, controller.Unsubscribe)
 		apiRouter.POST("/email/resubscribe", anonymousRequestBodyLimit, controller.Resubscribe)
 
+		monitorRoute := apiRouter.Group("/monitor")
+		monitorRoute.Use(middleware.AdminAuth())
+		{
+			monitorRoute.GET("/overview", controller.GetMonitorOverview)
+			monitorRoute.GET("/models/*model", controller.GetMonitorModel)
+			monitorRoute.GET("/channels/summary", controller.GetMonitorChannelSummaries)
+			monitorRoute.GET("/channels/:id", controller.GetMonitorChannel)
+			monitorRoute.GET("/attempts", controller.GetMonitorAttempts)
+			monitorRoute.GET("/stream", controller.GetMonitorStream)
+			monitorRoute.GET("/sla_report", controller.GetMonitorSLAReport)
+		}
+
 		dataRoute := apiRouter.Group("/data")
 		dataRoute.GET("/", middleware.AdminAuth(), controller.GetAllQuotaDates)
 		dataRoute.GET("/users", middleware.AdminAuth(), controller.GetQuotaDatesByUser)

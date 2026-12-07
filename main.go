@@ -369,6 +369,7 @@ func InitResources() error {
 	}
 
 	perfmetrics.Init()
+	service.StartRelayMonitor()
 
 	// 启动系统监控
 	common.StartSystemMonitor()
