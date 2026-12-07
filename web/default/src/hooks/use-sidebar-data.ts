@@ -5,6 +5,7 @@ import {
   Box,
   FileText,
   FlaskConical,
+  HeartPulse,
   Key,
   LayoutDashboard,
   BadgeDollarSign,
@@ -139,6 +140,14 @@ export function useSidebarData(): SidebarData {
             title: t('Site Usage Logs'),
             url: '/admin/usage-logs/common',
             icon: FileText,
+            requiredRole: ROLE.ADMIN,
+          },
+          {
+            // Availability / SLA monitoring (admin APIs)
+            title: t('Monitor'),
+            url: '/admin/monitor/overview',
+            activeUrls: ['/admin/monitor'],
+            icon: HeartPulse,
             requiredRole: ROLE.ADMIN,
           },
           {

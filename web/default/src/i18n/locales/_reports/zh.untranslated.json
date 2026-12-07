@@ -55,5 +55,7 @@
   "User Info Endpoint": "User Info Endpoint",
   "welcome-2026": "welcome-2026",
   "Windows": "Windows",
-  "Zalo ID": "Zalo ID"
+  "Zalo ID": "Zalo ID",
+  "SLO {{target}}": "SLO {{target}}",
+  "TTFT p95": "TTFT p95"
 }

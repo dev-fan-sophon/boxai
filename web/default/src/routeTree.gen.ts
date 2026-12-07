@@ -83,6 +83,8 @@ import { Route as PublicStudioLibraryRouteImport } from './routes/_public/studio
 import { Route as ShareCanvasTokenRouteImport } from './routes/share/canvas/$token'
 import { Route as AuthenticatedAdminAnalyticsIndexRouteImport } from './routes/_authenticated/admin/analytics/index'
 import { Route as AuthenticatedAdminAnalyticsSectionRouteImport } from './routes/_authenticated/admin/analytics/$section'
+import { Route as AuthenticatedAdminMonitorIndexRouteImport } from './routes/_authenticated/admin/monitor/index'
+import { Route as AuthenticatedAdminMonitorSectionRouteImport } from './routes/_authenticated/admin/monitor/$section'
 import { Route as AuthenticatedAdminUsageLogsIndexRouteImport } from './routes/_authenticated/admin/usage-logs/index'
 import { Route as AuthenticatedAdminUsageLogsSectionRouteImport } from './routes/_authenticated/admin/usage-logs/$section'
 import { Route as AuthenticatedSystemSettingsAuthIndexRouteImport } from './routes/_authenticated/system-settings/auth/index'
@@ -495,6 +497,18 @@ const AuthenticatedAdminAnalyticsSectionRoute =
     path: '/admin/analytics/$section',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAdminMonitorIndexRoute =
+  AuthenticatedAdminMonitorIndexRouteImport.update({
+    id: '/admin/monitor/',
+    path: '/admin/monitor/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminMonitorSectionRoute =
+  AuthenticatedAdminMonitorSectionRouteImport.update({
+    id: '/admin/monitor/$section',
+    path: '/admin/monitor/$section',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminUsageLogsIndexRoute =
   AuthenticatedAdminUsageLogsIndexRouteImport.update({
     id: '/admin/usage-logs/',
@@ -669,6 +683,7 @@ export interface FileRoutesByFullPath {
   '/rankings/': typeof PublicRankingsIndexRoute
   '/studio/': typeof PublicStudioIndexRoute
   '/admin/analytics/$section': typeof AuthenticatedAdminAnalyticsSectionRoute
+  '/admin/monitor/$section': typeof AuthenticatedAdminMonitorSectionRoute
   '/admin/usage-logs/$section': typeof AuthenticatedAdminUsageLogsSectionRoute
   '/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
   '/system-settings/billing/$section': typeof AuthenticatedSystemSettingsBillingSectionRoute
@@ -678,6 +693,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/admin/analytics/': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/admin/monitor/': typeof AuthenticatedAdminMonitorIndexRoute
   '/admin/usage-logs/': typeof AuthenticatedAdminUsageLogsIndexRoute
   '/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
@@ -756,6 +772,7 @@ export interface FileRoutesByTo {
   '/rankings': typeof PublicRankingsIndexRoute
   '/studio': typeof PublicStudioIndexRoute
   '/admin/analytics/$section': typeof AuthenticatedAdminAnalyticsSectionRoute
+  '/admin/monitor/$section': typeof AuthenticatedAdminMonitorSectionRoute
   '/admin/usage-logs/$section': typeof AuthenticatedAdminUsageLogsSectionRoute
   '/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
   '/system-settings/billing/$section': typeof AuthenticatedSystemSettingsBillingSectionRoute
@@ -765,6 +782,7 @@ export interface FileRoutesByTo {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/admin/monitor': typeof AuthenticatedAdminMonitorIndexRoute
   '/admin/usage-logs': typeof AuthenticatedAdminUsageLogsIndexRoute
   '/system-settings/auth': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing': typeof AuthenticatedSystemSettingsBillingIndexRoute
@@ -850,6 +868,7 @@ export interface FileRoutesById {
   '/_public/rankings/': typeof PublicRankingsIndexRoute
   '/_public/studio/': typeof PublicStudioIndexRoute
   '/_authenticated/admin/analytics/$section': typeof AuthenticatedAdminAnalyticsSectionRoute
+  '/_authenticated/admin/monitor/$section': typeof AuthenticatedAdminMonitorSectionRoute
   '/_authenticated/admin/usage-logs/$section': typeof AuthenticatedAdminUsageLogsSectionRoute
   '/_authenticated/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
   '/_authenticated/system-settings/billing/$section': typeof AuthenticatedSystemSettingsBillingSectionRoute
@@ -859,6 +878,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/_authenticated/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/_authenticated/admin/analytics/': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/_authenticated/admin/monitor/': typeof AuthenticatedAdminMonitorIndexRoute
   '/_authenticated/admin/usage-logs/': typeof AuthenticatedAdminUsageLogsIndexRoute
   '/_authenticated/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/_authenticated/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
@@ -942,6 +962,7 @@ export interface FileRouteTypes {
     | '/rankings/'
     | '/studio/'
     | '/admin/analytics/$section'
+    | '/admin/monitor/$section'
     | '/admin/usage-logs/$section'
     | '/system-settings/auth/$section'
     | '/system-settings/billing/$section'
@@ -951,6 +972,7 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/admin/analytics/'
+    | '/admin/monitor/'
     | '/admin/usage-logs/'
     | '/system-settings/auth/'
     | '/system-settings/billing/'
@@ -1029,6 +1051,7 @@ export interface FileRouteTypes {
     | '/rankings'
     | '/studio'
     | '/admin/analytics/$section'
+    | '/admin/monitor/$section'
     | '/admin/usage-logs/$section'
     | '/system-settings/auth/$section'
     | '/system-settings/billing/$section'
@@ -1038,6 +1061,7 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/admin/analytics'
+    | '/admin/monitor'
     | '/admin/usage-logs'
     | '/system-settings/auth'
     | '/system-settings/billing'
@@ -1122,6 +1146,7 @@ export interface FileRouteTypes {
     | '/_public/rankings/'
     | '/_public/studio/'
     | '/_authenticated/admin/analytics/$section'
+    | '/_authenticated/admin/monitor/$section'
     | '/_authenticated/admin/usage-logs/$section'
     | '/_authenticated/system-settings/auth/$section'
     | '/_authenticated/system-settings/billing/$section'
@@ -1131,6 +1156,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/security/$section'
     | '/_authenticated/system-settings/site/$section'
     | '/_authenticated/admin/analytics/'
+    | '/_authenticated/admin/monitor/'
     | '/_authenticated/admin/usage-logs/'
     | '/_authenticated/system-settings/auth/'
     | '/_authenticated/system-settings/billing/'
@@ -1678,6 +1704,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAnalyticsSectionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin/monitor/': {
+      id: '/_authenticated/admin/monitor/'
+      path: '/admin/monitor'
+      fullPath: '/admin/monitor/'
+      preLoaderRoute: typeof AuthenticatedAdminMonitorIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/monitor/$section': {
+      id: '/_authenticated/admin/monitor/$section'
+      path: '/admin/monitor/$section'
+      fullPath: '/admin/monitor/$section'
+      preLoaderRoute: typeof AuthenticatedAdminMonitorSectionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/usage-logs/': {
       id: '/_authenticated/admin/usage-logs/'
       path: '/admin/usage-logs'
@@ -1912,8 +1952,10 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUsageLogsIndexRoute: typeof AuthenticatedUsageLogsIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedAdminAnalyticsSectionRoute: typeof AuthenticatedAdminAnalyticsSectionRoute
+  AuthenticatedAdminMonitorSectionRoute: typeof AuthenticatedAdminMonitorSectionRoute
   AuthenticatedAdminUsageLogsSectionRoute: typeof AuthenticatedAdminUsageLogsSectionRoute
   AuthenticatedAdminAnalyticsIndexRoute: typeof AuthenticatedAdminAnalyticsIndexRoute
+  AuthenticatedAdminMonitorIndexRoute: typeof AuthenticatedAdminMonitorIndexRoute
   AuthenticatedAdminUsageLogsIndexRoute: typeof AuthenticatedAdminUsageLogsIndexRoute
 }
 
@@ -1949,9 +1991,11 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedAdminAnalyticsSectionRoute:
     AuthenticatedAdminAnalyticsSectionRoute,
+  AuthenticatedAdminMonitorSectionRoute: AuthenticatedAdminMonitorSectionRoute,
   AuthenticatedAdminUsageLogsSectionRoute:
     AuthenticatedAdminUsageLogsSectionRoute,
   AuthenticatedAdminAnalyticsIndexRoute: AuthenticatedAdminAnalyticsIndexRoute,
+  AuthenticatedAdminMonitorIndexRoute: AuthenticatedAdminMonitorIndexRoute,
   AuthenticatedAdminUsageLogsIndexRoute: AuthenticatedAdminUsageLogsIndexRoute,
 }
 

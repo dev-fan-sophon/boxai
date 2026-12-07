@@ -1,0 +1,243 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { EmptyState } from '@/components/empty-state'
+import { ErrorState } from '@/components/error-state'
+import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
+
+import { getMonitorModel, getMonitorOverview } from '../api'
+import { monitorRefetchInterval } from '../hooks/use-monitor-stream'
+import {
+  formatCountdown,
+  formatMs,
+  formatPercent,
+  restingSecondsLeft,
+} from '../lib/monitor'
+import type {
+  MonitorChannelNode,
+  MonitorKeyNode,
+  MonitorModelSummary,
+  MonitorWindowName,
+} from '../types'
+import {
+  AvailabilitySparkline,
+  MonitorStatusBadge,
+  MonitorStatusDot,
+} from './monitor-status'
+
+type ModelsSectionProps = {
+  window: MonitorWindowName
+  live: boolean
+  focusModel?: string
+}
+
+export function ModelsSection(props: ModelsSectionProps) {
+  const { t } = useTranslation()
+  const query = useQuery({
+    queryKey: ['monitor', 'overview', props.window],
+    queryFn: () => getMonitorOverview(props.window),
+    refetchInterval: monitorRefetchInterval(props.live),
+  })
+
+  if (query.isError) {
+    return (
+      <ErrorState
+        className='min-h-[200px] border border-dashed'
+        onRetry={() => void query.refetch()}
+      />
+    )
+  }
+  if (!query.data) return <Skeleton className='h-64 w-full rounded-2xl' />
+
+  const models = query.data.models
+  if (models.length === 0) {
+    return (
+      <EmptyState
+        title={t('No traffic in this window')}
+        description={t('Models appear here once requests are relayed.')}
+      />
+    )
+  }
+  return (
+    <div className='grid grid-cols-1 gap-4 xl:grid-cols-2'>
+      {models.map((model) => (
+        <ModelCard
+          key={model.model_name}
+          summary={model}
+          window={props.window}
+          live={props.live}
+          defaultOpen={model.model_name === props.focusModel}
+        />
+      ))}
+    </div>
+  )
+}
+
+function ModelCard(props: {
+  summary: MonitorModelSummary
+  window: MonitorWindowName
+  live: boolean
+  defaultOpen: boolean
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(props.defaultOpen)
+  const stats = props.summary.stats
+  const detail = useQuery({
+    queryKey: ['monitor', 'model', props.summary.model_name, props.window],
+    queryFn: () => getMonitorModel(props.summary.model_name, props.window),
+    enabled: open,
+    refetchInterval: monitorRefetchInterval(props.live),
+  })
+
+  return (
+    <section className='bg-card ring-border flex min-w-0 flex-col rounded-2xl ring-1'>
+      <button
+        type='button'
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className='flex w-full flex-col gap-3 p-4 text-left'
+      >
+        <div className='flex items-start justify-between gap-2'>
+          <h4
+            className='min-w-0 truncate font-mono text-sm font-semibold'
+            title={props.summary.model_name}
+          >
+            {props.summary.model_name}
+          </h4>
+          <MonitorStatusBadge status={stats.status} />
+        </div>
+        <div className='grid grid-cols-2 gap-2 text-xs sm:grid-cols-4'>
+          <Metric
+            label={t('Availability')}
+            value={formatPercent(stats.availability)}
+          />
+          <Metric
+            label={t('p95 latency')}
+            value={formatMs(stats.latency_p95_ms)}
+          />
+          <Metric label={t('TTFT p95')} value={formatMs(stats.ttft_p95_ms)} />
+          <Metric label={t('Requests')} value={String(stats.requests)} />
+        </div>
+        <AvailabilitySparkline
+          values={(props.summary.series ?? []).map((point) =>
+            point.availability == null ? -1 : point.availability
+          )}
+        />
+      </button>
+      {open && (
+        <div className='border-border/60 border-t p-4'>
+          {detail.isLoading && <Skeleton className='h-24 w-full' />}
+          {detail.isError && (
+            <p className='text-destructive text-xs'>
+              {t('Failed to load routing tree')}
+            </p>
+          )}
+          {detail.data && (
+            <ul className='flex flex-col gap-4' aria-label={t('Routing tree')}>
+              {(detail.data.tiers ?? []).map((tier) => (
+                <li key={tier.tier}>
+                  <p className='text-muted-foreground mb-2 text-xs font-medium'>
+                    {t('Priority {{priority}}', { priority: tier.priority })} ·{' '}
+                    {t('{{share}} of traffic', {
+                      share: formatPercent(tier.traffic_share * 100, 1),
+                    })}
+                  </p>
+                  <ul className='flex flex-col gap-2'>
+                    {tier.channels.map((channel) => (
+                      <ChannelNode key={channel.channel_id} channel={channel} />
+                    ))}
+                  </ul>
+                </li>
+              ))}
+              {(detail.data.tiers ?? []).length === 0 && (
+                <li className='text-muted-foreground text-xs'>
+                  {t('No channels serve this model')}
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Metric(props: { label: string; value: string }) {
+  return (
+    <div className='min-w-0'>
+      <p className='text-muted-foreground truncate'>{props.label}</p>
+      <p className='font-medium tabular-nums'>{props.value}</p>
+    </div>
+  )
+}
+
+function ChannelNode(props: { channel: MonitorChannelNode }) {
+  const { t } = useTranslation()
+  const channel = props.channel
+  const keys = channel.keys ?? []
+  return (
+    <li className='border-border/60 rounded-xl border p-3'>
+      <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
+        <MonitorStatusDot status={channel.status} />
+        <span className='min-w-0 flex-1 truncate text-sm font-medium'>
+          #{channel.channel_id} {channel.name}
+        </span>
+        <span className='text-muted-foreground text-xs tabular-nums'>
+          {formatPercent(channel.stats.attempt_availability)} ·{' '}
+          {formatMs(channel.stats.latency_p95_ms)} ·{' '}
+          {t('{{share}} of traffic', {
+            share: formatPercent(channel.traffic_share * 100, 1),
+          })}
+        </span>
+      </div>
+      <AvailabilitySparkline
+        className='mt-2'
+        values={channel.series.map((point) =>
+          point.availability == null ? -1 : point.availability
+        )}
+      />
+      {keys.length > 1 && (
+        <ul
+          className='mt-2 flex flex-wrap gap-1.5'
+          aria-label={t('Keys of channel {{id}}', { id: channel.channel_id })}
+        >
+          {keys.map((key) => (
+            <KeyChip key={key.index} keyNode={key} />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+function KeyChip(props: { keyNode: MonitorKeyNode }) {
+  const { t } = useTranslation()
+  const key = props.keyNode
+  const [now, setNow] = useState(() => Date.now())
+  const resting = key.status === 'resting' && !!key.resting_until
+  useEffect(() => {
+    if (!resting) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [resting])
+  const left = resting ? restingSecondsLeft(key.resting_until ?? 0, now) : 0
+
+  return (
+    <li
+      className={cn(
+        'border-border/60 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs tabular-nums',
+        key.status === 'disabled' && 'text-muted-foreground'
+      )}
+      title={key.reason || undefined}
+    >
+      <MonitorStatusDot status={key.status} className='size-2' />
+      {t('Key {{index}}', { index: key.index })}
+      <span className='text-muted-foreground'>
+        {formatPercent(key.traffic_share * 100, 0)}
+      </span>
+      {resting && left > 0 && <span>{formatCountdown(left)}</span>}
+    </li>
+  )
+}

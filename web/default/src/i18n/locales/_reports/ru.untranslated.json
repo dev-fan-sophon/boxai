@@ -51,5 +51,7 @@
   "Windows": "Windows",
   "Writes the config for you": "Writes the config for you",
   "Yes, outside Connect. The panel shows the official login and the BoxAI entry so the one thing it manages stays obvious, but it never removes providers you configured yourself.": "Yes, outside Connect. The panel shows the official login and the BoxAI entry so the one thing it manages stays obvious, but it never removes providers you configured yourself.",
-  "Yes. Connect signs in to your BoxAI account and configures your clients with a key issued to that account, so usage is billed and rate-limited exactly like the API. You can end the session at any time from <1>your profile</1>.": "Yes. Connect signs in to your BoxAI account and configures your clients with a key issued to that account, so usage is billed and rate-limited exactly like the API. You can end the session at any time from <1>your profile</1>."
+  "Yes. Connect signs in to your BoxAI account and configures your clients with a key issued to that account, so usage is billed and rate-limited exactly like the API. You can end the session at any time from <1>your profile</1>.": "Yes. Connect signs in to your BoxAI account and configures your clients with a key issued to that account, so usage is billed and rate-limited exactly like the API. You can end the session at any time from <1>your profile</1>.",
+  "SLO {{target}}": "SLO {{target}}",
+  "TTFT p95": "TTFT p95"
 }

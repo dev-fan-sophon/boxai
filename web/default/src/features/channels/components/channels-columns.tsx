@@ -28,6 +28,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { ChannelHealthCell } from '@/features/monitor/components/channel-health-cell'
 import { toIntlLocale } from '@/i18n/languages'
 import {
   formatCurrencyFromUSD,
@@ -1043,6 +1044,21 @@ export function useChannelsColumns(
         header: t('Used / Remaining'),
         cell: ({ row }) => <BalanceCell channel={row.original} />,
         size: 180,
+      },
+
+      // 1-hour health from the availability monitor
+      {
+        id: 'health',
+        header: t('1h health'),
+        meta: { priority: 'detail', mobileHidden: true },
+        cell: ({ row }) =>
+          isTagAggregateRow(row.original) ? (
+            <span className='text-muted-foreground text-xs'>-</span>
+          ) : (
+            <ChannelHealthCell channelId={row.original.id} />
+          ),
+        size: 170,
+        enableSorting: false,
       },
 
       // Response Time column

@@ -1,0 +1,202 @@
+export type MonitorWindowName = '1h' | '24h' | '7d' | '30d'
+
+export type MonitorStatus =
+  | 'healthy'
+  | 'degraded'
+  | 'down'
+  | 'no_traffic'
+  | 'resting'
+  | 'disabled'
+
+export type SLOTargets = {
+  availability_target: number
+  ttft_p95_target_ms: number
+  degraded_threshold: number
+}
+
+export type HealthStats = {
+  requests: number
+  successes: number
+  excluded: number
+  eligible: number
+  attempts: number
+  attempt_successes: number
+  availability: number | null
+  attempt_availability: number | null
+  latency_p50_ms: number
+  latency_p95_ms: number
+  ttft_p95_ms: number
+  error_budget_remaining: number
+  failover_rate: number
+  errors: Record<string, number>
+  status: MonitorStatus
+}
+
+export type MonitorSeriesPoint = {
+  ts: number
+  requests: number
+  availability: number | null
+  latency_p95_ms: number
+  status: MonitorStatus
+}
+
+export type MonitorIncident = {
+  id: number
+  scope_key: string
+  kind: string
+  model_name: string
+  channel_id: number
+  key_index: number
+  severity: string
+  status: 'open' | 'closed'
+  opened_at: number
+  closed_at: number
+  last_value: number
+  detail: string
+}
+
+export type MonitorWindow = {
+  name: MonitorWindowName
+  seconds: number
+  bucket_seconds: number
+}
+
+export type MonitorModelSummary = {
+  model_name: string
+  targets: SLOTargets
+  stats: HealthStats
+  series: MonitorSeriesPoint[] | null
+}
+
+export type MonitorOverview = {
+  window: MonitorWindow
+  from: number
+  to: number
+  targets: SLOTargets
+  global: HealthStats
+  series: MonitorSeriesPoint[]
+  models: MonitorModelSummary[]
+  incidents: MonitorIncident[] | null
+  dropped: number
+}
+
+export type MonitorKeyNode = {
+  index: number
+  status: MonitorStatus
+  key_health: string
+  resting_until?: number
+  reason?: string
+  traffic_share: number
+  stats: HealthStats
+}
+
+export type MonitorChannelNode = {
+  channel_id: number
+  name: string
+  type: number
+  status: MonitorStatus
+  groups: string[] | null
+  traffic_share: number
+  stats: HealthStats
+  series: MonitorSeriesPoint[]
+  keys: MonitorKeyNode[] | null
+}
+
+export type MonitorTierNode = {
+  tier: string
+  priority: number
+  traffic_share: number
+  channels: MonitorChannelNode[]
+}
+
+export type MonitorModelDetail = {
+  model_name: string
+  window: MonitorWindow
+  targets: SLOTargets
+  stats: HealthStats
+  series: MonitorSeriesPoint[]
+  tiers: MonitorTierNode[] | null
+  incidents: MonitorIncident[] | null
+}
+
+export type RelayAttempt = {
+  id: number
+  created_at: number
+  request_id: string
+  model_name: string
+  upstream_model: string
+  user_group: string
+  channel_id: number
+  key_index: number
+  attempt: number
+  is_final: boolean
+  success: boolean
+  status_code: number
+  error_class: string
+  error_code: string
+  latency_ms: number
+  elapsed_ms: number
+  ttft_ms: number
+  is_stream: boolean
+}
+
+export type MonitorAttemptChain = {
+  request_id: string
+  model_name: string
+  created_at: number
+  success: boolean
+  error_class: string
+  status_code: number
+  latency_ms: number
+  ttft_ms: number
+  attempts: RelayAttempt[]
+}
+
+export type MonitorChannelSummary = {
+  channel_id: number
+  availability: number | null
+  latency_p95_ms: number
+  attempts: number
+  status: MonitorStatus
+  keys_alive: number
+  keys_total: number
+  sparkline: number[] | null
+}
+
+export type SLAReportRow = {
+  model_name: string
+  availability_target: number
+  availability: number | null
+  met: boolean
+  requests: number
+  eligible: number
+  successes: number
+  latency_p95_ms: number
+  ttft_p95_ms: number
+  downtime_minutes: number
+  incidents: number
+}
+
+export type SLAReport = {
+  month: string
+  from: number
+  to: number
+  rows: SLAReportRow[]
+}
+
+export type MonitorAttemptsParams = {
+  p: number
+  page_size: number
+  request_id?: string
+  model?: string
+  channel_id?: string
+  status?: string
+}
+
+export type MonitorStreamEvent = {
+  type: 'incident_open' | 'incident_close' | 'status'
+  model_name?: string
+  from?: MonitorStatus
+  to?: MonitorStatus
+  incident?: MonitorIncident
+}
