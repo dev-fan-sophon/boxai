@@ -351,6 +351,27 @@ func TestBuildTestRequestUsesNativeProtocolDTOs(t *testing.T) {
 	})
 }
 
+// An automatic test of an embedding model must send an embedding body to the
+// embeddings path; "nomic-embed-text" used to get a chat body there and fail.
+func TestBuildTestRequestDetectsEmbeddingModels(t *testing.T) {
+	for _, tc := range []struct {
+		model   string
+		channel *model.Channel
+		embed   bool
+	}{
+		{"nomic-embed-text", &model.Channel{}, true},
+		{"text-embedding-3-small", &model.Channel{}, true},
+		{"bge-m3", &model.Channel{}, true},
+		{"any-model", &model.Channel{Type: constant.ChannelTypeMokaAI}, true},
+		{"gpt-4o-mini", &model.Channel{}, false},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			_, isEmbedding := buildTestRequest(tc.model, "", tc.channel, false).(*dto.EmbeddingRequest)
+			assert.Equal(t, tc.embed, isEmbedding)
+		})
+	}
+}
+
 func TestNormalizeChannelTestEndpointDetectsGrokVideoModels(t *testing.T) {
 	for _, modelName := range []string{
 		"grok-imagine-video",

@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import {
   MoreHorizontal,
-  Boxes,
   Pencil,
   PlugZap,
   Gauge,
@@ -17,7 +16,6 @@ import {
   PowerOff,
   Key,
   Trash2,
-  RefreshCw,
   Loader2,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -50,7 +48,6 @@ import {
   isChannelEnabled,
   isMultiKeyChannel,
 } from '../lib'
-import { parseUpstreamUpdateMeta } from '../lib/upstream-update-utils'
 import type { Channel } from '../types'
 import { ChannelRowActionsLayoutContext } from './channel-row-actions-context'
 import { useChannels } from './channels-provider'
@@ -63,7 +60,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const { t } = useTranslation()
   const layout = useContext(ChannelRowActionsLayoutContext)
   const channel = row.original
-  const { setOpen, setCurrentRow, upstream } = useChannels()
+  const { setOpen, setCurrentRow } = useChannels()
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.auth.user)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -85,7 +82,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
   const handleTest = () => {
     setCurrentRow(channel)
-    setOpen('test-channel')
+    setOpen('channel-models')
   }
 
   const handleDirectTest = async (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -107,12 +104,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
   const handleFetchModels = () => {
     setCurrentRow(channel)
-    setOpen('fetch-models')
-  }
-
-  const handleManageOllamaModels = () => {
-    setCurrentRow(channel)
-    setOpen('ollama-models')
+    setOpen('discover-models')
   }
 
   const handleCopy = () => {
@@ -199,13 +191,13 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
                   e.stopPropagation()
                   handleTest()
                 }}
-                aria-label={t('Test Channel Connection')}
+                aria-label={t('Test Models')}
               />
             }
           >
             <PlugZap className='size-4' />
           </TooltipTrigger>
-          <TooltipContent>{t('Test Channel Connection')}</TooltipContent>
+          <TooltipContent>{t('Test Models')}</TooltipContent>
         </Tooltip>
       )}
 
@@ -255,13 +247,22 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
             </DropdownMenuItem>
           )}
 
-          {/* Test Connection */}
+          {/* Models workbench */}
           <DropdownMenuItem onClick={handleTest}>
-            {t('Test Connection')}
+            {t('Test Models')}
             <DropdownMenuShortcut>
               <PlugZap size={16} />
             </DropdownMenuShortcut>
           </DropdownMenuItem>
+
+          {MODEL_FETCHABLE_TYPES.has(channel.type) && (
+            <DropdownMenuItem onClick={handleFetchModels}>
+              {t('Discover Models')}
+              <DropdownMenuShortcut>
+                <Download size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
 
           {/* Query Balance */}
           <DropdownMenuItem onClick={handleQueryBalance}>
@@ -270,51 +271,6 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
               <DollarSign size={16} />
             </DropdownMenuShortcut>
           </DropdownMenuItem>
-
-          {/* Fetch Models */}
-          <DropdownMenuItem onClick={handleFetchModels}>
-            {t('Fetch Models')}
-            <DropdownMenuShortcut>
-              <Download size={16} />
-            </DropdownMenuShortcut>
-          </DropdownMenuItem>
-
-          {/* Detect Upstream Updates (only for fetchable channel types) */}
-          {MODEL_FETCHABLE_TYPES.has(channel.type) && (
-            <DropdownMenuItem
-              onClick={() => {
-                const meta = parseUpstreamUpdateMeta(channel.settings)
-                if (
-                  meta.pendingAddModels.length > 0 ||
-                  meta.pendingRemoveModels.length > 0
-                ) {
-                  upstream.openModal(
-                    channel,
-                    meta.pendingAddModels,
-                    meta.pendingRemoveModels,
-                    meta.pendingAddModels.length > 0 ? 'add' : 'remove'
-                  )
-                } else {
-                  upstream.detectChannelUpdates(channel)
-                }
-              }}
-            >
-              {t('Upstream Updates')}
-              <DropdownMenuShortcut>
-                <RefreshCw size={16} />
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-          )}
-
-          {/* Ollama Models (only for Ollama channels) */}
-          {channel.type === 4 && (
-            <DropdownMenuItem onClick={handleManageOllamaModels}>
-              {t('Manage Ollama Models')}
-              <DropdownMenuShortcut>
-                <Boxes size={16} />
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-          )}
 
           <DropdownMenuSeparator />
 

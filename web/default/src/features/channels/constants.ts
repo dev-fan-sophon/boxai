@@ -1,3 +1,5 @@
+import type { RoutePosition } from './types'
+
 // ============================================================================
 // Channel Types (from constant/channel.go)
 // All label/name values are i18n keys; use t(value) when displaying.
@@ -439,3 +441,14 @@ export const CHANNEL_TYPE_WARNINGS: Record<number, string> = {
   62: 'ElevenLabs native API is exposed under /elevenlabs/v1 and /elevenlabs/v2 through an explicit endpoint allowlist.',
   63: 'Uses Cline Pass subscription API keys. Enable multi-key mode to pool several subscriptions in one channel.',
 }
+
+/** Where a channel joins the routes of the models a save adds to it. */
+export const ROUTE_POSITION_OPTIONS: ReadonlyArray<{
+  value: RoutePosition
+  label: string
+}> = [
+  { value: 'backup', label: 'Add as a new backup tier' },
+  { value: 'parallel', label: 'Share the first tier' },
+  { value: 'primary', label: 'Add as a new primary tier' },
+  { value: 'none', label: 'Do not change model routes' },
+]

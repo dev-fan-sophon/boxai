@@ -42,6 +42,17 @@ type testResult struct {
 	newAPIError *types.NewAPIError
 }
 
+// isEmbeddingTestModel reports whether an automatic channel test of the model
+// must use the embeddings endpoint. The request path and the request body
+// both follow it, so they cannot disagree.
+func isEmbeddingTestModel(channel *model.Channel, modelName string) bool {
+	lower := strings.ToLower(modelName)
+	return strings.Contains(lower, "embed") ||
+		strings.HasPrefix(lower, "m3e") ||
+		strings.Contains(lower, "bge-") ||
+		channel != nil && channel.Type == constant.ChannelTypeMokaAI
+}
+
 func normalizeChannelTestEndpoint(channel *model.Channel, modelName, endpointType string) string {
 	normalized := strings.TrimSpace(endpointType)
 	if normalized != "" {
@@ -183,13 +194,8 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
 			requestPath = "/v1/rerank"
 		}
 
-		// 先判断是否为 Embedding 模型
-		if strings.Contains(strings.ToLower(testModel), "embedding") ||
-			strings.HasPrefix(testModel, "m3e") || // m3e 系列模型
-			strings.Contains(testModel, "bge-") || // bge 系列模型
-			strings.Contains(testModel, "embed") ||
-			channel.Type == constant.ChannelTypeMokaAI { // 其他 embedding 模型
-			requestPath = "/v1/embeddings" // 修改请求路径
+		if isEmbeddingTestModel(channel, testModel) {
+			requestPath = "/v1/embeddings"
 		}
 
 		// VolcEngine 图像生成模型
@@ -914,11 +920,7 @@ func buildTestRequest(model string, endpointType string, channel *model.Channel,
 		}
 	}
 
-	// 先判断是否为 Embedding 模型
-	if strings.Contains(strings.ToLower(model), "embedding") ||
-		strings.HasPrefix(model, "m3e") ||
-		strings.Contains(model, "bge-") {
-		// 返回 EmbeddingRequest
+	if isEmbeddingTestModel(channel, model) {
 		return &dto.EmbeddingRequest{
 			Model: model,
 			Input: []any{"hello world"},
@@ -1119,12 +1121,65 @@ func TestChannel(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	tik := time.Now()
 	requestCtx := context.Background()
 	if c.Request != nil {
 		requestCtx = c.Request.Context()
 	}
+	tik := time.Now()
 	result := testChannel(requestCtx, channel, testUserID, testModel, endpointType, isStream)
+	respondChannelTest(c, result, time.Since(tik), channel.UpdateResponseTime)
+}
+
+// draftChannelTestRequest tests a model against the channel form before it is
+// saved. When ChannelID names a saved channel, its stored key and key list
+// are used unless the form sends a new key.
+type draftChannelTestRequest struct {
+	ChannelID    int           `json:"channel_id"`
+	Channel      model.Channel `json:"channel"`
+	Model        string        `json:"model"`
+	EndpointType string        `json:"endpoint_type"`
+	Stream       bool          `json:"stream"`
+}
+
+// TestDraftChannel runs the channel test on an unsaved channel form, so models
+// can be checked before the channel takes traffic.
+func TestDraftChannel(c *gin.Context) {
+	var request draftChannelTestRequest
+	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	channel := request.Channel
+	channel.Id = 0
+	channel.ChannelInfo = model.ChannelInfo{}
+	if request.ChannelID > 0 {
+		saved, err := model.GetChannelById(request.ChannelID, true)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		channel.Id = saved.Id
+		if strings.TrimSpace(channel.Key) == "" {
+			channel.Key = saved.Key
+			channel.ChannelInfo = saved.ChannelInfo
+		}
+	}
+	if !channel.ChannelInfo.IsMultiKey && channel.Type != constant.ChannelTypeCodex {
+		channel.Key = strings.TrimSpace(strings.Split(strings.TrimSpace(channel.Key), "\n")[0])
+	}
+	testUserID, err := resolveChannelTestUserID(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	tik := time.Now()
+	result := testChannel(c.Request.Context(), &channel, testUserID, request.Model, request.EndpointType, request.Stream)
+	respondChannelTest(c, result, time.Since(tik), nil)
+}
+
+// respondChannelTest writes the outcome of one channel test. recordTime, when
+// set, stores the response time of a successful upstream exchange.
+func respondChannelTest(c *gin.Context, result testResult, elapsed time.Duration, recordTime func(int64)) {
 	if result.localErr != nil {
 		resp := gin.H{
 			"success": false,
@@ -1137,9 +1192,10 @@ func TestChannel(c *gin.Context) {
 		c.JSON(http.StatusOK, resp)
 		return
 	}
-	tok := time.Now()
-	milliseconds := tok.Sub(tik).Milliseconds()
-	go channel.UpdateResponseTime(milliseconds)
+	milliseconds := elapsed.Milliseconds()
+	if recordTime != nil {
+		go recordTime(milliseconds)
+	}
 	consumedTime := float64(milliseconds) / 1000.0
 	if result.newAPIError != nil {
 		c.JSON(http.StatusOK, gin.H{

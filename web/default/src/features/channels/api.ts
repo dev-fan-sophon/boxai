@@ -12,6 +12,7 @@ import type {
   ChannelBalanceResponse,
   ChannelKeyHealth,
   ChannelOpsResponse,
+  ChannelRouteChanges,
   ChannelTestResponse,
   CopyChannelParams,
   CopyChannelResponse,
@@ -24,6 +25,7 @@ import type {
   KeyProbeResult,
   MultiKeyManageParams,
   MultiKeyStatusResponse,
+  RoutePosition,
   SearchChannelsParams,
   SearchChannelsResponse,
   TagOperationParams,
@@ -135,9 +137,11 @@ export async function getChannelOps(): Promise<ChannelOpsResponse> {
  * Create new channel(s)
  * Supports single, batch, and multi-key modes
  */
-export async function createChannel(
-  data: AddChannelRequest
-): Promise<{ success: boolean; message?: string }> {
+export async function createChannel(data: AddChannelRequest): Promise<{
+  success: boolean
+  message?: string
+  data?: { ids: number[]; routes: ChannelRouteChanges }
+}> {
   const res = await api.post('/api/channel', data, channelActionConfig())
   return res.data
 }
@@ -147,8 +151,13 @@ export async function createChannel(
  */
 export async function updateChannel(
   id: number,
-  data: Partial<Channel>
-): Promise<{ success: boolean; message?: string; data?: Channel }> {
+  data: Partial<Channel> & { route_position?: RoutePosition }
+): Promise<{
+  success: boolean
+  message?: string
+  data?: Channel
+  routes?: ChannelRouteChanges
+}> {
   const res = await api.put(
     '/api/channel/',
     { id, ...data },
@@ -235,6 +244,25 @@ export async function testChannel(
   const res = await api.get(
     `/api/channel/test/${id}`,
     channelActionConfig({ params })
+  )
+  return res.data
+}
+
+/**
+ * Test a model against the unsaved channel form. channel_id reuses the saved
+ * key of the channel being edited when the form has no new key.
+ */
+export async function testDraftChannel(data: {
+  channel: Partial<Channel>
+  channel_id?: number
+  model: string
+  endpoint_type?: string
+  stream?: boolean
+}): Promise<ChannelTestResponse> {
+  const res = await api.post(
+    '/api/channel/test_draft',
+    data,
+    channelActionConfig()
   )
   return res.data
 }
@@ -677,20 +705,6 @@ export async function getEnabledModels(): Promise<{
   data?: string[]
 }> {
   const res = await api.get('/api/channel/models_enabled')
-  return res.data
-}
-
-// ============================================================================
-// Ollama Utilities
-// ============================================================================
-
-/**
- * Check Ollama version for a given channel
- */
-export async function getOllamaVersion(
-  channelId: number
-): Promise<{ success: boolean; message?: string; data?: { version: string } }> {
-  const res = await api.get(`/api/channel/ollama/version/${channelId}`)
   return res.data
 }
 

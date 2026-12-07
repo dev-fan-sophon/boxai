@@ -21,6 +21,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/service/authz"
 
 	"github.com/gin-gonic/gin"
+	"github.com/samber/lo"
 	"gorm.io/gorm"
 )
 
@@ -625,6 +626,9 @@ type AddChannelRequest struct {
 	MultiKeyMode              constant.MultiKeyMode `json:"multi_key_mode"`
 	BatchAddSetKeyPrefix2Name bool                  `json:"batch_add_set_key_prefix_2_name"`
 	Channel                   *model.Channel        `json:"channel"`
+	// RoutePosition, when set, adds the new channels to the routes of their
+	// models (see model.AddChannelToModelRoutes).
+	RoutePosition string `json:"route_position"`
 }
 
 func getVertexArrayKeys(keys string) ([]string, error) {
@@ -667,6 +671,10 @@ func AddChannel(c *gin.Context) {
 		return
 	}
 
+	if addChannelRequest.RoutePosition != "" && !model.IsRoutePosition(addChannelRequest.RoutePosition) {
+		common.ApiErrorMsg(c, "invalid route_position")
+		return
+	}
 	// 使用统一的校验函数
 	if err := validateChannel(addChannelRequest.Channel, true); err != nil {
 		c.JSON(http.StatusOK, gin.H{
@@ -746,10 +754,17 @@ func AddChannel(c *gin.Context) {
 		}
 		channels = append(channels, *localChannel)
 	}
-	err = model.BatchInsertChannels(channels)
+	ids, err := model.BatchInsertChannels(channels)
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	model.InitChannelCache()
+	routes := channelRouteChanges{Changed: []string{}, Failed: map[string]string{}}
+	if addChannelRequest.RoutePosition != "" {
+		for _, id := range ids {
+			routes.add(model.AddChannelToModelRoutes(id, addChannelRequest.Channel.GetModels(), addChannelRequest.RoutePosition, c.GetInt("id")))
+		}
 	}
 	recordManageAudit(c, "channel.create", map[string]interface{}{
 		"name":  addChannelRequest.Channel.Name,
@@ -759,8 +774,29 @@ func AddChannel(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
+		"data":    gin.H{"ids": ids, "routes": routes},
 	})
-	return
+}
+
+// pruneModelRoutes keeps model routes valid after channels were deleted or
+// stopped serving models.
+func pruneModelRoutes(userID int) {
+	if err := model.PruneModelRoutes(userID); err != nil {
+		common.SysError("failed to prune model routes: " + err.Error())
+	}
+}
+
+// channelRouteChanges reports which model routes a channel save changed.
+type channelRouteChanges struct {
+	Changed []string          `json:"changed"`
+	Failed  map[string]string `json:"failed"`
+}
+
+func (r *channelRouteChanges) add(changed []string, failed map[string]string) {
+	r.Changed = lo.Union(r.Changed, changed)
+	for name, reason := range failed {
+		r.Failed[name] = reason
+	}
 }
 
 func DeleteChannel(c *gin.Context) {
@@ -781,6 +817,7 @@ func DeleteChannel(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	pruneModelRoutes(c.GetInt("id"))
 	service.CloseActiveWebSocketsForChannels([]int{id}, service.ChannelDisabledCloseReason)
 	if channelLookupFailed {
 		service.ResetProxyClientCache()
@@ -807,6 +844,7 @@ func DeleteDisabledChannel(c *gin.Context) {
 	model.InitChannelCache()
 	if rows > 0 {
 		service.ResetProxyClientCache()
+		pruneModelRoutes(c.GetInt("id"))
 	}
 	recordManageAudit(c, "channel.delete_disabled", map[string]interface{}{
 		"count": rows,
@@ -933,6 +971,9 @@ func EditTagChannels(c *gin.Context) {
 		return
 	}
 	model.InitChannelCache()
+	if channelTag.Models != nil {
+		pruneModelRoutes(c.GetInt("id"))
+	}
 	recordManageAudit(c, "channel.tag_edit", map[string]interface{}{
 		"tag": channelTag.Tag,
 	})
@@ -966,6 +1007,7 @@ func DeleteChannelBatch(c *gin.Context) {
 	model.InitChannelCache()
 	if deletedCount > 0 {
 		service.ResetProxyClientCache()
+		pruneModelRoutes(c.GetInt("id"))
 		service.CloseActiveWebSocketsForChannels(channelBatch.Ids, service.ChannelDisabledCloseReason)
 	}
 	recordManageAudit(c, "channel.delete_batch", map[string]interface{}{
@@ -983,6 +1025,9 @@ type PatchChannel struct {
 	model.Channel
 	MultiKeyMode *string `json:"multi_key_mode"`
 	KeyMode      *string `json:"key_mode"` // 多key模式下密钥覆盖或者追加
+	// RoutePosition, when set, adds the channel to the routes of the models
+	// this update adds to it.
+	RoutePosition string `json:"route_position"`
 }
 
 type ChannelStatusRequest struct {
@@ -1015,6 +1060,10 @@ func UpdateChannel(c *gin.Context) {
 		return
 	}
 	clearChannelReadOnlyFields(&channel, requestData)
+	if channel.RoutePosition != "" && !model.IsRoutePosition(channel.RoutePosition) {
+		common.ApiErrorMsg(c, "invalid route_position")
+		return
+	}
 
 	// Load the persisted channel before validation so partial updates are
 	// checked against the effective type and base URL, not zero-value fields
@@ -1190,12 +1239,23 @@ func UpdateChannel(c *gin.Context) {
 		"name":           channel.Name,
 		"changed_fields": changedFields,
 	})
+	routes := channelRouteChanges{Changed: []string{}, Failed: map[string]string{}}
+	if _, sentModels := requestData["models"]; sentModels {
+		added, removed := lo.Difference(channel.GetModels(), originChannel.GetModels())
+		if len(removed) > 0 {
+			pruneModelRoutes(c.GetInt("id"))
+		}
+		if channel.RoutePosition != "" {
+			routes.add(model.AddChannelToModelRoutes(channel.Id, added, channel.RoutePosition, c.GetInt("id")))
+		}
+	}
 	channel.Key = ""
 	clearChannelInfo(&channel.Channel)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data":    channel,
+		"routes":  routes,
 	})
 	return
 }
@@ -2263,56 +2323,5 @@ func OllamaDeleteModel(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": fmt.Sprintf("Model %s deleted successfully", req.ModelName),
-	})
-}
-
-// OllamaVersion 获取 Ollama 服务版本信息
-func OllamaVersion(c *gin.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"success": false,
-			"message": "Invalid channel id",
-		})
-		return
-	}
-
-	channel, err := model.GetChannelById(id, true)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"success": false,
-			"message": "Channel not found",
-		})
-		return
-	}
-
-	if channel.Type != constant.ChannelTypeOllama {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"success": false,
-			"message": "This operation is only supported for Ollama channels",
-		})
-		return
-	}
-
-	baseURL := constant.ChannelBaseURLs[channel.Type]
-	if channel.GetBaseURL() != "" {
-		baseURL = channel.GetBaseURL()
-	}
-
-	key := strings.Split(channel.Key, "\n")[0]
-	version, err := ollama.FetchOllamaVersion(baseURL, key)
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"success": false,
-			"message": fmt.Sprintf("获取Ollama版本失败: %s", err.Error()),
-		})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data": gin.H{
-			"version": version,
-		},
 	})
 }

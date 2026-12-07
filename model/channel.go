@@ -356,13 +356,15 @@ func GetChannelById(id int, selectAll bool) (*Channel, error) {
 	return channel, nil
 }
 
-func BatchInsertChannels(channels []Channel) error {
+// BatchInsertChannels stores the channels with their abilities and returns
+// their new IDs.
+func BatchInsertChannels(channels []Channel) ([]int, error) {
 	if len(channels) == 0 {
-		return nil
+		return nil, nil
 	}
 	tx := DB.Begin()
 	if tx.Error != nil {
-		return tx.Error
+		return nil, tx.Error
 	}
 	defer func() {
 		if r := recover(); r != nil {
@@ -370,19 +372,21 @@ func BatchInsertChannels(channels []Channel) error {
 		}
 	}()
 
+	ids := make([]int, 0, len(channels))
 	for _, chunk := range lo.Chunk(channels, 50) {
 		if err := tx.Create(&chunk).Error; err != nil {
 			tx.Rollback()
-			return err
+			return nil, err
 		}
 		for _, channel_ := range chunk {
 			if err := channel_.AddAbilities(tx); err != nil {
 				tx.Rollback()
-				return err
+				return nil, err
 			}
+			ids = append(ids, channel_.Id)
 		}
 	}
-	return tx.Commit().Error
+	return ids, tx.Commit().Error
 }
 
 func BatchDeleteChannels(ids []int) (int64, error) {

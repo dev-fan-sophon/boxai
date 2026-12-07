@@ -2,10 +2,16 @@ import { useFormContext } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
 import {
+  SideDrawerSection,
+  SideDrawerSectionHeader,
+} from '@/components/drawer-layout'
+import {
   ArrowRight,
+  Boxes,
   Copy,
   Eraser,
   FileText,
+  Gauge,
   HelpCircle,
   Plus,
   Sparkles,
@@ -22,6 +28,14 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -34,14 +48,15 @@ import {
   FIELD_DESCRIPTIONS,
   FIELD_PLACEHOLDERS,
   MODEL_FETCHABLE_TYPES,
+  ROUTE_POSITION_OPTIONS,
 } from '../../constants'
 import type { ChannelFormValues } from '../../lib'
+import type { RoutePosition } from '../../types'
 import { ModelMappingEditor } from '../model-mapping-editor'
 import {
   formatModelNames,
   type ModelMappingGuardrail,
 } from './channel-editor-utils'
-import { ChannelModelsSection } from './sections'
 
 type SelectOption = { value: string; label: string }
 
@@ -65,6 +80,9 @@ type ChannelModelsSectionContentProps = {
   onFillRelatedModels: () => void
   onFillAllModels: () => void
   onFetchModels: () => void
+  onTestModels: () => void
+  routePosition: RoutePosition
+  onRoutePositionChange: (position: RoutePosition) => void
   onCopyModels: () => void
   onClearModels: () => void
   onAddPrefillGroup: (group: {
@@ -79,9 +97,19 @@ export function ChannelModelsSectionContent(
 ) {
   const { t } = useTranslation()
   const form = useFormContext<ChannelFormValues>()
+  const routePositionItems = ROUTE_POSITION_OPTIONS.map((option) => ({
+    value: option.value,
+    label: t(option.label),
+  }))
 
   return (
-    <ChannelModelsSection>
+    <SideDrawerSection>
+      <SideDrawerSectionHeader
+        title={t('Models & Groups')}
+        description={t('Published models, groups, and model remapping rules.')}
+        icon={<Boxes className='h-4 w-4' aria-hidden='true' />}
+        iconTone='chart-4'
+      />
       <div className='space-y-5'>
         <div className='border-border/60 bg-muted/10 rounded-lg border p-4'>
           <FormField
@@ -206,6 +234,19 @@ export function ChannelModelsSectionContent(
                 type='button'
                 variant='outline'
                 size='sm'
+                onClick={props.onTestModels}
+                disabled={
+                  props.currentModelsArray.length === 0 ||
+                  !props.canEditSensitive
+                }
+              >
+                <Gauge className='mr-2 h-4 w-4' aria-hidden='true' />
+                {t('Test Models')}
+              </Button>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
                 onClick={props.onCopyModels}
                 disabled={props.currentModelsArray.length === 0}
               >
@@ -222,6 +263,38 @@ export function ChannelModelsSectionContent(
                 <Eraser className='mr-2 h-4 w-4' aria-hidden='true' />
                 {t('Clear All')}
               </Button>
+            </div>
+            <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
+              <div className='space-y-0.5'>
+                <p className='text-sm font-medium'>
+                  {t('Model routes for added models')}
+                </p>
+                <p className='text-muted-foreground text-xs'>
+                  {t(
+                    'Models this save adds to the channel join their model routes; models without a route get one.'
+                  )}
+                </p>
+              </div>
+              <Select
+                items={routePositionItems}
+                value={props.routePosition}
+                onValueChange={(value) =>
+                  value && props.onRoutePositionChange(value as RoutePosition)
+                }
+              >
+                <SelectTrigger className='w-full sm:w-60'>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    {routePositionItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
             {props.prefillGroups.length > 0 && (
               <div className='flex flex-wrap items-center gap-2'>
@@ -399,6 +472,6 @@ export function ChannelModelsSectionContent(
           />
         </div>
       </div>
-    </ChannelModelsSection>
+    </SideDrawerSection>
   )
 }

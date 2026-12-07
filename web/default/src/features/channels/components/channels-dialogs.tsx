@@ -1,14 +1,12 @@
 import { useChannels } from './channels-provider'
 import { BalanceQueryDialog } from './dialogs/balance-query-dialog'
-import { ChannelTestDialog } from './dialogs/channel-test-dialog'
 import { CopyChannelDialog } from './dialogs/copy-channel-dialog'
 import { EditTagDialog } from './dialogs/edit-tag-dialog'
-import { FetchModelsDialog } from './dialogs/fetch-models-dialog'
 import { MultiKeyManageDialog } from './dialogs/multi-key-manage-dialog'
-import { OllamaModelsDialog } from './dialogs/ollama-models-dialog'
 import { TagBatchEditDialog } from './dialogs/tag-batch-edit-dialog'
 import { UpstreamUpdateDialog } from './dialogs/upstream-update-dialog'
 import { ChannelMutateDrawer } from './drawers/channel-mutate-drawer'
+import { SavedChannelModelsDialog } from './saved-channel-models-dialog'
 
 export function ChannelsDialogs() {
   const { open, setOpen, currentRow, upstream } = useChannels()
@@ -22,27 +20,16 @@ export function ChannelsDialogs() {
         currentRow={open === 'update-channel' ? currentRow : null}
       />
 
-      {/* Test Channel Dialog */}
-      <ChannelTestDialog
-        open={open === 'test-channel'}
+      {/* Channel models workbench: discover, select, test and save */}
+      <SavedChannelModelsDialog
+        open={open === 'channel-models' || open === 'discover-models'}
+        autoDiscover={open === 'discover-models'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 
       {/* Balance Query Dialog */}
       <BalanceQueryDialog
         open={open === 'balance-query'}
-        onOpenChange={(v) => !v && setOpen(null)}
-      />
-
-      {/* Fetch Models Dialog */}
-      <FetchModelsDialog
-        open={open === 'fetch-models'}
-        onOpenChange={(v) => !v && setOpen(null)}
-      />
-
-      {/* Ollama Models Dialog */}
-      <OllamaModelsDialog
-        open={open === 'ollama-models'}
         onOpenChange={(v) => !v && setOpen(null)}
       />
 

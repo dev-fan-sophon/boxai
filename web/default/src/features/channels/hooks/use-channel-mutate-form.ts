@@ -16,12 +16,14 @@ import {
   transformFormDataToUpdatePayload,
   type ChannelFormValues,
 } from '../lib'
-import type { Channel } from '../types'
+import type { Channel, ChannelRouteChanges, RoutePosition } from '../types'
 
 type UseChannelMutateFormParams = {
   currentRow?: Channel | null
   isEditing: boolean
   isMultiKeyChannel: boolean
+  /** Where the channel joins the routes of the models this save adds. */
+  routePosition: RoutePosition
   onSuccess: () => void
 }
 
@@ -72,7 +74,9 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
   )
 
   return useMutation({
-    mutationFn: async (data: ChannelFormValues): Promise<string> => {
+    mutationFn: async (
+      data: ChannelFormValues
+    ): Promise<{ messageKey: string; routes?: ChannelRouteChanges }> => {
       if (props.isEditing && props.currentRow) {
         const payload = transformFormDataToUpdatePayload(
           data,
@@ -99,6 +103,7 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
 
         const response = await updateChannel(props.currentRow.id, {
           ...payloadWithKeyMode,
+          route_position: props.routePosition,
           ...(canEditSensitive && props.isMultiKeyChannel
             ? { multi_key_mode: data.multi_key_type }
             : {}),
@@ -106,18 +111,41 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
         if (!response.success) {
           throw new Error(response.message || t(ERROR_MESSAGES.UPDATE_FAILED))
         }
-        return SUCCESS_MESSAGES.UPDATED
+        return {
+          messageKey: SUCCESS_MESSAGES.UPDATED,
+          routes: response.routes,
+        }
       }
 
       const payload = transformFormDataToCreatePayload(data)
-      const response = await createChannel(payload)
+      const response = await createChannel({
+        ...payload,
+        route_position: props.routePosition,
+      })
       if (!response.success) {
         throw new Error(response.message || t(ERROR_MESSAGES.CREATE_FAILED))
       }
-      return SUCCESS_MESSAGES.CREATED
+      return {
+        messageKey: SUCCESS_MESSAGES.CREATED,
+        routes: response.data?.routes,
+      }
     },
-    onSuccess: (messageKey) => {
-      toast.success(t(messageKey))
+    onSuccess: ({ messageKey, routes }) => {
+      toast.success(t(messageKey), {
+        description: routes?.changed.length
+          ? t('Updated {{count}} model route(s)', {
+              count: routes.changed.length,
+            })
+          : undefined,
+      })
+      const failed = Object.entries(routes?.failed ?? {})
+      if (failed.length) {
+        toast.warning(t('Some model routes were not updated'), {
+          description: failed
+            .map(([model, reason]) => `${model}: ${reason}`)
+            .join('\n'),
+        })
+      }
       props.onSuccess()
     },
     onError: (error: unknown) => {

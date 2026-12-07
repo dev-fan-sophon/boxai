@@ -165,3 +165,68 @@ func TestDefaultModelRouteMirrorsChannelPriorities(t *testing.T) {
 	assert.Equal(t, "m", route.Name)
 	assert.Equal(t, 6502, selectForModel(t, "default", "m"))
 }
+
+// A channel that starts serving models joins their routes at the chosen
+// position; a model without a route gets one, and members that no longer
+// serve the model are dropped so the route can still be saved.
+func TestAddChannelToModelRoutes(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	createExclusionChannel(t, db, 6601, []string{"default"}, "m1,m3", 10)
+	createExclusionChannel(t, db, 6602, []string{"default"}, "m1,m2,m3", 0)
+	createExclusionChannel(t, db, 6603, []string{"default"}, "m1", 0)
+	for _, ability := range []model.Ability{{Model: "m1", ChannelId: 6601}, {Model: "m3", ChannelId: 6601}, {Model: "m1", ChannelId: 6602}, {Model: "m2", ChannelId: 6602}, {Model: "m3", ChannelId: 6602}} {
+		ability.Group, ability.Enabled = "default", true
+		require.NoError(t, db.Create(&ability).Error)
+	}
+	model.InitChannelCache()
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"m1"}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}, {ChannelID: 6603, Weight: 5}}},
+	}}, 1))
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"m3"}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}}},
+	}}, 1))
+	// 6603 stops serving m1 after the route was saved.
+	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 6603).Update("models", "other").Error)
+
+	changed, failed := model.AddChannelToModelRoutes(6602, []string{"m1", "m2"}, model.RoutePositionBackup, 1)
+	assert.ElementsMatch(t, []string{"m1", "m2"}, changed)
+	assert.Empty(t, failed)
+	changed, failed = model.AddChannelToModelRoutes(6602, []string{"m3"}, model.RoutePositionPrimary, 1)
+	assert.Equal(t, []string{"m3"}, changed)
+	assert.Empty(t, failed)
+
+	tiersOf := func(name string) []model.RouteTier {
+		groups, err := model.GetRouteGroups()
+		require.NoError(t, err)
+		for _, group := range groups {
+			if group.Models[0] == name {
+				return group.Tiers
+			}
+		}
+		return nil
+	}
+	assert.Equal(t, []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}}},
+		{Members: []model.RouteMember{{ChannelID: 6602, Weight: 110}}},
+	}, tiersOf("m1"), "backup adds a last tier and drops 6603, which no longer serves m1")
+	assert.Equal(t, []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6602, Weight: 110}}}}, tiersOf("m2"), "a model without a route gets one")
+	assert.Equal(t, []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6602, Weight: 110}}},
+		{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}}},
+	}, tiersOf("m3"), "primary adds a first tier")
+	assert.Equal(t, 6602, selectForModel(t, "default", "m3"))
+
+	changed, failed = model.AddChannelToModelRoutes(6602, []string{"m1", "m2", "m3"}, model.RoutePositionParallel, 1)
+	assert.Empty(t, changed, "routes that already list the channel stay as they are")
+	assert.Empty(t, failed)
+	changed, _ = model.AddChannelToModelRoutes(6601, []string{"m2"}, model.RoutePositionNone, 1)
+	assert.Empty(t, changed)
+
+	// 6602 stops serving m2 and m3: it leaves those routes, and the m2 route,
+	// left empty, is deleted so m2 falls back to channel priorities.
+	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 6602).Update("models", "m1").Error)
+	require.NoError(t, model.PruneModelRoutes(1))
+	assert.Nil(t, tiersOf("m2"))
+	assert.Equal(t, []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}}}}, tiersOf("m3"))
+	assert.Len(t, tiersOf("m1"), 2, "m1 still has both channels")
+}

@@ -52,12 +52,14 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import {
   fetchModels,
+  fetchUpstreamModels,
   getAllModels,
   getChannel,
   getChannelKey,
   getGroups,
   getPrefillGroups,
   refreshCodexCredential,
+  testDraftChannel,
 } from '../../api'
 import {
   ADD_MODE_OPTIONS,
@@ -81,21 +83,25 @@ import {
   deduplicateKeys,
   parseModelsString,
   formatModelsArray,
-  extractRedirectModels,
   extractMappingSourceModels,
   hasModelConfigChanged,
   findMissingModelsInMapping,
   validateModelMappingJson,
   hasAdvancedSettingsErrors,
+  transformFormDataToCreatePayload,
+  transformFormDataToUpdatePayload,
 } from '../../lib'
 import {
   collectInvalidStatusCodeEntries,
   collectNewDisallowedStatusCodeRedirects,
 } from '../../lib/status-code-risk-guard'
-import type { Channel } from '../../types'
+import type { Channel, RoutePosition } from '../../types'
 import { useChannels } from '../channels-provider'
 import { AdvancedCustomEditorDialog } from '../dialogs/advanced-custom-editor-dialog'
-import { FetchModelsDialog } from '../dialogs/fetch-models-dialog'
+import {
+  ChannelModelsDialog,
+  type ChannelModelsSource,
+} from '../dialogs/channel-models-dialog'
 import {
   MissingModelsConfirmationDialog,
   type MissingModelsAction,
@@ -188,7 +194,10 @@ export function ChannelMutateDrawer({
     ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
   )
   const canRevealChannelKey = currentUser?.role === ROLE.SUPER_ADMIN
-  const [fetchModelsDialogOpen, setFetchModelsDialogOpen] = useState(false)
+  const [modelsDialogMode, setModelsDialogMode] = useState<
+    'discover' | 'test' | null
+  >(null)
+  const [routePosition, setRoutePosition] = useState<RoutePosition>('backup')
   const [channelKey, setChannelKey] = useState<string | null>(null)
   const [isChannelKeyLoading, setIsChannelKeyLoading] = useState(false)
   const [isCodexCredentialRefreshing, setIsCodexCredentialRefreshing] =
@@ -701,18 +710,6 @@ export function ChannelMutateDrawer({
     },
   ]
 
-  // Extract redirect models from model_mapping (target values)
-  const redirectModelList = useMemo(
-    () => extractRedirectModels(currentModelMapping || ''),
-    [currentModelMapping]
-  )
-
-  // Extract source keys from model_mapping (models being remapped FROM)
-  const redirectModelKeyList = useMemo(
-    () => extractMappingSourceModels(currentModelMapping || ''),
-    [currentModelMapping]
-  )
-
   // Transform models to multi-select options
   const modelOptions = useMemo(() => {
     const allModels = new Set([...allModelsList, ...currentModelsArray])
@@ -1043,7 +1040,7 @@ export function ChannelMutateDrawer({
       }
     }
 
-    setFetchModelsDialogOpen(true)
+    setModelsDialogMode('discover')
   }, [isEditing, canEditSensitive, form, t])
 
   const formPreviewFetcher = useCallback(async (): Promise<string[]> => {
@@ -1210,8 +1207,70 @@ export function ChannelMutateDrawer({
     currentRow,
     isEditing,
     isMultiKeyChannel,
+    routePosition,
     onSuccess: handleSuccess,
   })
+
+  // The models workbench works on the unsaved form: discovery uses the
+  // form's connection (or the saved channel when editing), tests go through
+  // the draft test endpoint, and saving fills the form's model list.
+  const draftModelsSource = useMemo<ChannelModelsSource | null>(() => {
+    if (!modelsDialogMode) return null
+    const values = form.getValues()
+    const useSavedDiscovery = !shouldPreviewUnsavedModels && channelId !== null
+    return {
+      key: `${channelId ?? 'new'}-${modelsDialogMode}`,
+      name: values.name?.trim() || '',
+      models: parseModelsString(values.models || ''),
+      defaultTestModel: values.test_model?.trim() || undefined,
+      mappingSources: extractMappingSourceModels(values.model_mapping || ''),
+      canDiscover:
+        MODEL_FETCHABLE_TYPES.has(values.type) &&
+        (isEditing || canEditSensitive),
+      discover: async () => {
+        if (useSavedDiscovery && channelId !== null) {
+          const response = await fetchUpstreamModels(channelId)
+          if (!response.success) {
+            throw new Error(response.message || t('Failed to fetch models'))
+          }
+          return Array.isArray(response.data) ? response.data : []
+        }
+        return formPreviewFetcher()
+      },
+      test: (model, options) => {
+        const current = form.getValues()
+        const channel =
+          isEditing && channelId !== null
+            ? transformFormDataToUpdatePayload(current, channelId)
+            : transformFormDataToCreatePayload(current).channel
+        return testDraftChannel({
+          channel,
+          channel_id: channelId ?? undefined,
+          model,
+          ...options,
+        })
+      },
+      save: async (models) => {
+        form.setValue('models', formatModelsArray(models), {
+          shouldDirty: true,
+          shouldValidate: true,
+        })
+        toast.success(t('Models filled to form'))
+        return true
+      },
+      saveLabel: t('Apply to form'),
+      routeChoice: false,
+    }
+  }, [
+    canEditSensitive,
+    channelId,
+    form,
+    formPreviewFetcher,
+    isEditing,
+    modelsDialogMode,
+    shouldPreviewUnsavedModels,
+    t,
+  ])
 
   const isSubmitting = channelMutation.isPending
 
@@ -1643,6 +1702,9 @@ export function ChannelMutateDrawer({
                         onFillRelatedModels={handleFillRelatedModels}
                         onFillAllModels={handleFillAllModels}
                         onFetchModels={handleFetchModels}
+                        onTestModels={() => setModelsDialogMode('test')}
+                        routePosition={routePosition}
+                        onRoutePositionChange={setRoutePosition}
                         onCopyModels={handleCopyModels}
                         onClearModels={handleClearModels}
                         onAddPrefillGroup={handleAddPrefillGroup}
@@ -1734,26 +1796,11 @@ export function ChannelMutateDrawer({
         />
       )}
 
-      {/* Fetch Models Dialog */}
-      <FetchModelsDialog
-        open={fetchModelsDialogOpen}
-        onOpenChange={setFetchModelsDialogOpen}
-        onModelsSelected={(models) => {
-          form.setValue('models', formatModelsArray(models))
-        }}
-        redirectModels={redirectModelList}
-        redirectSourceModels={redirectModelKeyList}
-        customFetcher={
-          shouldPreviewUnsavedModels ? formPreviewFetcher : undefined
-        }
-        channelName={
-          shouldPreviewUnsavedModels ? currentName?.trim() : undefined
-        }
-        existingModelsOverride={
-          shouldPreviewUnsavedModels
-            ? parseModelsString(form.getValues('models') || '')
-            : undefined
-        }
+      <ChannelModelsDialog
+        open={modelsDialogMode !== null}
+        onOpenChange={(v) => !v && setModelsDialogMode(null)}
+        source={draftModelsSource}
+        autoDiscover={modelsDialogMode === 'discover'}
       />
 
       <SecureVerificationDialog

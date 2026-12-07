@@ -38,7 +38,7 @@ export const channelsQueryKeys = {
   detail: (id: number) => [...channelsQueryKeys.details(), id] as const,
 }
 
-function getChannelTestResponseTime(
+export function getChannelTestResponseTime(
   response: ChannelTestResponse
 ): number | undefined {
   const responseTime = response.data?.response_time
@@ -444,7 +444,9 @@ export async function handleBatchEnable(
       toast.error(response.message || i18next.t('Failed to enable channels'))
     } else if (failCount > 0) {
       toast.error(
-        i18next.t('{{count}} channel(s) failed to enable', { count: failCount })
+        i18next.t('{{count}} channel(s) failed to enable', {
+          count: failCount,
+        })
       )
     }
   } catch {

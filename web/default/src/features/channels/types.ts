@@ -353,11 +353,21 @@ export interface ChannelFormData {
 // Add Channel Request (special structure)
 // ============================================================================
 
+/** Where a channel joins the routes of the models it adds. */
+export type RoutePosition = 'none' | 'backup' | 'parallel' | 'primary'
+
+/** Model routes a channel save changed, and why others failed. */
+export interface ChannelRouteChanges {
+  changed: string[]
+  failed: Record<string, string>
+}
+
 export interface AddChannelRequest {
   mode: 'single' | 'batch' | 'multi_to_single'
   multi_key_mode?: 'random' | 'polling'
   batch_add_set_key_prefix_2_name?: boolean
   channel: Partial<Channel>
+  route_position?: RoutePosition
 }
 
 // ============================================================================

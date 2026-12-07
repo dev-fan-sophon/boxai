@@ -394,6 +394,144 @@ func DefaultModelRoute(modelName string, channels []*Channel) *RouteGroup {
 	return route
 }
 
+// Positions a channel can take when it joins a model route.
+const (
+	RoutePositionNone     = "none"
+	RoutePositionBackup   = "backup"
+	RoutePositionParallel = "parallel"
+	RoutePositionPrimary  = "primary"
+)
+
+func IsRoutePosition(position string) bool {
+	return slices.Contains([]string{RoutePositionNone, RoutePositionBackup, RoutePositionParallel, RoutePositionPrimary}, position)
+}
+
+// AddChannelToModelRoutes makes the channel serve each model through its
+// route. A model without a route gets one built from the current channel
+// priorities; a route that does not list the channel gains it as a new last
+// tier (backup), in the first tier (parallel), or as a new first tier
+// (primary). Routes are pruned first (see PruneModelRoutes) so they stay
+// valid. It returns the models whose route changed and the error of each
+// model that failed.
+func AddChannelToModelRoutes(channelID int, models []string, position string, userID int) ([]string, map[string]string) {
+	changed, failed := []string{}, map[string]string{}
+	if position == RoutePositionNone || len(models) == 0 {
+		return changed, failed
+	}
+	fail := func(err error) ([]string, map[string]string) {
+		for _, name := range models {
+			failed[name] = err.Error()
+		}
+		return changed, failed
+	}
+	if err := PruneModelRoutes(userID); err != nil {
+		return fail(err)
+	}
+	channel, err := GetChannelById(channelID, false)
+	if err != nil {
+		return fail(err)
+	}
+	groups, err := GetRouteGroups()
+	if err != nil {
+		return fail(err)
+	}
+	routes := map[string]*RouteGroup{}
+	for _, group := range groups {
+		for _, name := range group.Models {
+			if current := routes[name]; current == nil || !current.Enabled && group.Enabled {
+				routes[name] = group
+			}
+		}
+	}
+	live, err := LiveModelChannels()
+	if err != nil {
+		return fail(err)
+	}
+	for _, name := range lo.Uniq(models) {
+		route := routes[name]
+		if route == nil {
+			if len(live[name]) == 0 {
+				continue
+			}
+			route = DefaultModelRoute(name, live[name])
+		} else {
+			if !slices.Contains(channel.GetModels(), name) {
+				failed[name] = fmt.Sprintf("channel #%d does not serve model %s", channelID, name)
+				continue
+			}
+			listed := lo.SomeBy(route.Tiers, func(tier RouteTier) bool {
+				return lo.SomeBy(tier.Members, func(member RouteMember) bool { return member.ChannelID == channelID })
+			})
+			if listed {
+				continue
+			}
+			tiers := slices.Clone(route.Tiers)
+			member := RouteMember{ChannelID: channelID, Weight: min(channel.GetWeight()+10, routeGroupMaxWeight)}
+			switch {
+			case position == RoutePositionParallel && len(tiers) > 0:
+				tiers[0].Members = append(tiers[0].Members, member)
+			case position == RoutePositionPrimary:
+				tiers = append([]RouteTier{{Members: []RouteMember{member}}}, tiers...)
+			default:
+				tiers = append(tiers, RouteTier{Members: []RouteMember{member}})
+			}
+			route.Tiers = tiers
+		}
+		if err := SaveRouteGroup(route, userID); err != nil {
+			failed[name] = err.Error()
+			continue
+		}
+		changed = append(changed, name)
+	}
+	return changed, failed
+}
+
+// PruneModelRoutes drops route members whose channel was deleted or no longer
+// serves the route's model, so routes stay valid after channel edits. A route
+// left without members is deleted and its model falls back to channel
+// priorities.
+func PruneModelRoutes(userID int) error {
+	groups, err := GetRouteGroups()
+	if err != nil {
+		return err
+	}
+	var channels []*Channel
+	if err := DB.Select("id", "models").Find(&channels).Error; err != nil {
+		return err
+	}
+	served := map[int][]string{}
+	for _, channel := range channels {
+		served[channel.Id] = channel.GetModels()
+	}
+	var errs []error
+	for _, group := range groups {
+		pruned := false
+		tiers := make([]RouteTier, 0, len(group.Tiers))
+		for _, tier := range group.Tiers {
+			kept := lo.Filter(tier.Members, func(member RouteMember, _ int) bool {
+				return lo.Every(served[member.ChannelID], group.Models)
+			})
+			pruned = pruned || len(kept) < len(tier.Members)
+			if len(kept) > 0 {
+				tiers = append(tiers, RouteTier{Members: kept})
+			}
+		}
+		switch {
+		case !pruned:
+			continue
+		case len(tiers) == 0:
+			err = DeleteRouteGroup(group.Id)
+		default:
+			group.Tiers = tiers
+			err = SaveRouteGroup(group, userID)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("route %s: %w", group.Name, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 var (
 	routeGroupLock    sync.RWMutex
 	routeGroupByModel map[string]*RouteGroup
