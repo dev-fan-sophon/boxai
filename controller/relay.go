@@ -186,6 +186,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	if needSensitiveCheck && meta != nil {
 		contains, words := service.CheckSensitiveText(meta.CombineText)
 		if contains {
+			service.RequestPolicy(c).AddEvent(service.PolicyEvent{ErrorCode: string(types.ErrorCodeSensitiveWordsDetected), ErrorSource: "local", Decision: service.PolicyDecision{Action: "stop", Reason: "local_rejection", Source: "global"}, Health: "unchanged"})
 			logger.LogWarn(c, fmt.Sprintf("user sensitive words detected: %s", strings.Join(words, ", ")))
 			newAPIError = types.NewError(err, types.ErrorCodeSensitiveWordsDetected)
 			return
@@ -297,6 +298,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 
 		if newAPIError == nil {
+			service.MarkRequestPolicySuccess(c, relayInfo.StreamStatus)
 			relayInfo.LastError = nil
 			return
 		}
@@ -306,10 +308,12 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		relayInfo.LastError = newAPIError
 		service.NormalizeRelayServiceFault(newAPIError)
 
+		decision := decideRelayRetry(c, newAPIError, common.RetryTimes-attempt)
+		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		c.Set("relay_retry_attempt", true)
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError)
 
-		if !shouldRetry(c, newAPIError, common.RetryTimes-attempt) {
+		if decision.Action != "retry" {
 			break
 		}
 	}
@@ -321,6 +325,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 	if newAPIError != nil {
 		newAPIError = service.ClassifyRelayRequestCancellation(c.Request.Context(), newAPIError, common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime))
+		service.RecordRequestPolicyTermination(c, newAPIError)
 		c.Set("relay_retry_attempt", false)
 		processChannelError(c, *types.NewChannelError(c.GetInt("channel_id"), c.GetInt("channel_type"), c.GetString("channel_name"), common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey), common.GetContextKeyString(c, constant.ContextKeyChannelKey), c.GetBool("auto_ban")), newAPIError)
 		if !service.IsRelayRequestCancellation(newAPIError) {
@@ -380,12 +385,14 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		if !autoBan {
 			autoBanInt = 0
 		}
-		return &model.Channel{
+		channel := &model.Channel{
 			Id:      c.GetInt("channel_id"),
 			Type:    c.GetInt("channel_type"),
 			Name:    c.GetString("channel_name"),
 			AutoBan: &autoBanInt,
-		}, nil
+		}
+		service.RequestPolicy(c).BeginAttempt(channel, info.UsingGroup)
+		return channel, nil
 	}
 	channel, selectGroup, err := service.CacheGetRandomSatisfiedChannel(retryParam)
 	if err != nil {
@@ -397,6 +404,7 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 
 	info.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, info)
 
+	service.RequestPolicy(c).BeginAttempt(channel, selectGroup)
 	newAPIError := middleware.SetupContextForSelectedChannel(c, channel, info.OriginModelName)
 	if newAPIError != nil {
 		return nil, newAPIError
@@ -405,40 +413,63 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 }
 
 func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) bool {
-	if openaiErr == nil || retryTimes <= 0 || c.Request != nil && c.Request.Context().Err() != nil || c.Writer != nil && c.Writer.Written() {
-		return false
+	return decideRelayRetry(c, openaiErr, retryTimes).Action == "retry"
+}
+
+// decideRelayRetry is the single retry decision for relay attempts. Its reason
+// is recorded in the request policy decision events of the log details.
+func decideRelayRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) service.PolicyDecision {
+	stop := func(reason, source string) service.PolicyDecision {
+		return service.PolicyDecision{Action: "stop", Reason: reason, Source: source}
 	}
-	if c.GetBool("playground_managed_search") {
-		return false
+	retry := func(reason, source string) service.PolicyDecision {
+		return service.PolicyDecision{Action: "retry", Reason: reason, Source: source}
 	}
-	if service.ShouldSkipRetryAfterChannelAffinityFailure(c) {
-		return false
-	}
-	if types.IsSkipRetryError(openaiErr) {
-		return false
+	switch {
+	case openaiErr == nil:
+		return stop("request_completed", "system")
+	case retryTimes <= 0:
+		return stop("attempt_budget_exhausted", "global")
+	case c.Request != nil && c.Request.Context().Err() != nil:
+		return stop("client_gone", "system")
+	case c.Writer != nil && c.Writer.Written():
+		return stop("response_started", "system")
+	case c.GetBool("playground_managed_search"):
+		return stop("managed_search", "system")
+	case service.ShouldSkipRetryAfterChannelAffinityFailure(c):
+		source := service.RequestPolicy(c).SessionModeSource
+		if source == "" {
+			source = "session_rule"
+		}
+		return stop("strict_session", source)
+	case types.IsSkipRetryError(openaiErr):
+		return stop("non_retryable_error", "system")
 	}
 	if _, ok := c.Get("specific_channel_id"); ok {
-		return false
+		return stop("pinned_channel", "channel_constraint")
 	}
 	if types.IsChannelError(openaiErr) {
-		return true
+		return retry("channel_error", "system")
 	}
 	code := openaiErr.OriginalStatusCode()
 	// A bad payload, policy rejection or oversized body cannot be repaired by
 	// retrying it. Admin status ranges must not override that contract.
 	if code == 400 || code == 413 || code == 422 {
-		return false
+		return stop("status_not_retryable", "system")
 	}
 	if code >= 200 && code < 300 {
-		return false
+		return stop("system_retry_exclusion", "system")
 	}
 	if code < 100 || code > 599 {
-		return true
+		return retry("unrecognized_status", "system")
 	}
 	if operation_setting.IsAlwaysSkipRetryCode(openaiErr.GetErrorCode()) {
-		return false
+		return stop("system_retry_exclusion", "system")
 	}
-	return operation_setting.ShouldRetryByStatusCode(code)
+	if operation_setting.ShouldRetryByStatusCode(code) {
+		return retry("retry_status_matched", "global")
+	}
+	return stop("status_not_retryable", "global")
 }
 
 func processChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError) {
@@ -504,6 +535,7 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 			adminInfo["multi_key_index"] = common.GetContextKeyInt(c, constant.ContextKeyChannelMultiKeyIndex)
 		}
 		service.AppendChannelAffinityAdminInfo(c, adminInfo)
+		service.AppendRequestPolicyAdminInfo(c, adminInfo)
 		other["admin_info"] = adminInfo
 		startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
 		if startTime.IsZero() {
@@ -643,6 +675,9 @@ func RelayTask(c *gin.Context) {
 
 		if lockedCh, ok := relayInfo.LockedChannel.(*model.Channel); ok && lockedCh != nil {
 			channel = lockedCh
+			if attempt == 0 {
+				service.RequestPolicy(c).BeginAttempt(channel, relayInfo.UsingGroup)
+			}
 			if attempt > 0 {
 				// A continuation belongs to its original channel. Never submit
 				// it again merely because no alternative channel is possible.
@@ -698,7 +733,13 @@ func RelayTask(c *gin.Context) {
 				lastUpstreamError)
 		}
 
-		if !shouldRetryTaskRelay(c, channel.Id, taskErr, common.RetryTimes-attempt) {
+		willRetry := shouldRetryTaskRelay(c, channel.Id, taskErr, common.RetryTimes-attempt)
+		decision := service.PolicyDecision{Action: "stop", Reason: "task_not_retryable", Source: "system"}
+		if willRetry {
+			decision = service.PolicyDecision{Action: "retry", Reason: "task_rejected_before_creation", Source: "system"}
+		}
+		service.RecordPolicyFailure(c, channel.Id, taskPolicyError(taskErr), decision)
+		if !willRetry {
 			break
 		}
 		// The upstream answered this submission with a rejection, so it did not
@@ -743,17 +784,27 @@ func RelayTask(c *gin.Context) {
 			if settleErr := service.SettleBilling(c, relayInfo, result.Quota); settleErr != nil {
 				common.SysError("settle task billing error: " + settleErr.Error())
 			}
+			service.MarkRequestPolicySuccess(c, nil)
 			service.LogTaskConsumption(c, relayInfo)
 		}
 	}
 
 	if taskErr != nil {
+		service.RecordRequestPolicyTermination(c, taskPolicyError(taskErr))
 		if lastUpstreamError != nil && !taskErr.LocalError {
 			c.Set("relay_retry_attempt", false)
 			processChannelError(c, *types.NewChannelError(c.GetInt("channel_id"), c.GetInt("channel_type"), c.GetString("channel_name"), common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey), common.GetContextKeyString(c, constant.ContextKeyChannelKey), c.GetBool("auto_ban")), lastUpstreamError)
 		}
 		respondTaskError(c, taskErr)
 	}
+}
+
+// taskPolicyError adapts a task error for the request policy decision record.
+func taskPolicyError(taskErr *dto.TaskError) *types.NewAPIError {
+	if taskErr.LocalError {
+		return types.NewErrorWithStatusCode(errors.New(taskErr.Message), types.ErrorCode(taskErr.Code), taskErr.StatusCode, types.ErrOptionWithSkipRetry())
+	}
+	return types.NewOpenAIError(errors.New(taskErr.Message), types.ErrorCode(taskErr.Code), taskErr.StatusCode)
 }
 
 // Task errors use the same safe public contract as synchronous relay errors.
