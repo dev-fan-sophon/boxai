@@ -8,6 +8,21 @@ export type MonitorStatus =
   | 'resting'
   | 'disabled'
 
+export type SLOModelOverride = {
+  availability_target?: number
+  ttft_p95_target_ms?: number
+  degraded_threshold?: number
+}
+
+export type SLOSetting = {
+  availability_target: number
+  ttft_p95_target_ms: number
+  degraded_threshold: number
+  model_overrides: Record<string, SLOModelOverride> | null
+  incident_min_requests: number
+  alert_email_enabled: boolean
+}
+
 export type SLOTargets = {
   availability_target: number
   ttft_p95_target_ms: number
@@ -158,6 +173,8 @@ export type MonitorAttemptChain = {
 
 export type MonitorChannelSummary = {
   channel_id: number
+  name: string
+  type: number
   availability: number | null
   latency_p95_ms: number
   attempts: number
@@ -165,6 +182,16 @@ export type MonitorChannelSummary = {
   keys_alive: number
   keys_total: number
   sparkline: number[] | null
+}
+
+export type MonitorChannelDetail = {
+  window: MonitorWindow
+  channel: MonitorChannelNode
+  models: MonitorModelSummary[] | null
+  recent_errors: RelayAttempt[] | null
+  incidents: MonitorIncident[] | null
+  /** Models whose enabled route lists the channel. */
+  route_models: string[] | null
 }
 
 export type SLAReportRow = {

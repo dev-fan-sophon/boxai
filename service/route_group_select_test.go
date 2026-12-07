@@ -228,6 +228,11 @@ func TestAddChannelToModelRoutes(t *testing.T) {
 	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 6602).Update("models", "m1").Error)
 	require.NoError(t, model.PruneModelRoutes(1))
 	assert.Nil(t, tiersOf("m2"))
+
+	changed, failed = model.AddChannelToModelRoutes(6601, []string{"m2"}, model.RoutePositionBackup, 1)
+	assert.Empty(t, changed)
+	assert.Contains(t, failed, "m2", "a channel that does not serve the model is refused")
+	assert.Nil(t, tiersOf("m2"), "a refused channel does not create a route as a side effect")
 	assert.Equal(t, []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}}}}, tiersOf("m3"))
 	assert.Len(t, tiersOf("m1"), 2, "m1 still has both channels")
 }
@@ -273,4 +278,25 @@ func TestMonitorModelDetailFollowsModelRoute(t *testing.T) {
 	assert.Equal(t, 6703, detail.Tiers[1].Channels[0].ChannelId)
 	assert.Equal(t, 6702, detail.Tiers[2].Channels[0].ChannelId)
 	assert.Nil(t, detail.Tiers[2].Channels[0].Weight)
+}
+
+func TestMonitorChannelDetailListsRouteModels(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	require.NoError(t, db.AutoMigrate(&model.RelayAttempt{}, &model.RelayHealthMinute{}, &model.MonitorIncident{}))
+	createExclusionChannel(t, db, 6701, []string{"default"}, "m1,m2,m3", 0)
+	createExclusionChannel(t, db, 6702, []string{"default"}, "m1,m2,m3", 0)
+	model.InitChannelCache()
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"m2"}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6702, Weight: 1}}}, {Members: []model.RouteMember{{ChannelID: 6701, Weight: 1}}},
+	}}, 1))
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"m1"}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6701, Weight: 1}}},
+	}}, 1))
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"m3"}, Enabled: false, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6701, Weight: 1}}},
+	}}, 1))
+
+	detail, err := GetMonitorChannelDetail(6701, ParseMonitorWindow("1h"), time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"m1", "m2"}, detail.RouteModels, "backup tiers count; disabled routes do not")
 }

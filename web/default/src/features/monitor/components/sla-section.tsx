@@ -20,6 +20,7 @@ import {
 
 import { downloadSLAReportCSV, getSLAReport } from '../api'
 import { formatMs, formatPercent, recentMonths } from '../lib/monitor'
+import { SLOSettings } from './slo-settings'
 
 export function SLASection() {
   const { t } = useTranslation()
@@ -76,6 +77,8 @@ export function SLASection() {
           {t('Months are calendar months in UTC.')}
         </p>
       </div>
+
+      <SLOSettings />
 
       {query.isError && (
         <ErrorState

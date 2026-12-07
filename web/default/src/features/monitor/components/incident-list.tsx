@@ -19,7 +19,10 @@ function incidentTarget(incident: MonitorIncident): string {
   return `#${incident.channel_id}`
 }
 
-export function IncidentList(props: { incidents: MonitorIncident[] }) {
+export function IncidentList(props: {
+  incidents: MonitorIncident[]
+  emptyText?: string
+}) {
   const { t, i18n } = useTranslation()
   const fmt = new Intl.DateTimeFormat(i18n.resolvedLanguage || i18n.language, {
     dateStyle: 'short',
@@ -29,7 +32,7 @@ export function IncidentList(props: { incidents: MonitorIncident[] }) {
   if (props.incidents.length === 0) {
     return (
       <p className='text-muted-foreground px-5 py-6 text-sm'>
-        {t('No incidents in this window')}
+        {props.emptyText ?? t('No incidents in this window')}
       </p>
     )
   }

@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
+import { Input } from '@/components/ui/input'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -35,8 +38,20 @@ type ModelsSectionProps = {
   focusModel?: string
 }
 
+type ModelFilter = 'all' | 'issues' | 'slow'
+
+function isModelIssue(model: MonitorModelSummary): boolean {
+  return model.stats.status === 'down' || model.stats.status === 'degraded'
+}
+
+function isSlowFirstToken(model: MonitorModelSummary): boolean {
+  return model.stats.ttft_p95_ms > model.targets.ttft_p95_target_ms
+}
+
 export function ModelsSection(props: ModelsSectionProps) {
   const { t } = useTranslation()
+  const [search, setSearch] = useState(props.focusModel ?? '')
+  const [filter, setFilter] = useState<ModelFilter>('all')
   const query = useQuery({
     queryKey: ['monitor', 'overview', props.window],
     queryFn: () => getMonitorOverview(props.window),
@@ -62,17 +77,62 @@ export function ModelsSection(props: ModelsSectionProps) {
       />
     )
   }
+  const issues = models.filter(isModelIssue)
+  const slow = models.filter(isSlowFirstToken)
+  const text = search.trim().toLowerCase()
+  const byFilter: Record<ModelFilter, MonitorModelSummary[]> = {
+    all: models,
+    issues,
+    slow,
+  }
+  const visible = byFilter[filter].filter(
+    (model) => !text || model.model_name.toLowerCase().includes(text)
+  )
   return (
-    <div className='grid grid-cols-1 gap-4 xl:grid-cols-2'>
-      {models.map((model) => (
-        <ModelCard
-          key={model.model_name}
-          summary={model}
-          window={props.window}
-          live={props.live}
-          defaultOpen={model.model_name === props.focusModel}
+    <div className='flex flex-col gap-4'>
+      <div className='flex flex-wrap items-center gap-2'>
+        <Input
+          className='h-8 w-56'
+          placeholder={t('Filter by model...')}
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
         />
-      ))}
+        <SegmentedControl
+          size='sm'
+          aria-label={t('Status')}
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            {
+              value: 'all',
+              label: t('All ({{count}})', { count: models.length }),
+            },
+            {
+              value: 'issues',
+              label: t('Issues ({{count}})', { count: issues.length }),
+            },
+            {
+              value: 'slow',
+              label: t('Slow first token ({{count}})', { count: slow.length }),
+            },
+          ]}
+        />
+      </div>
+      {visible.length === 0 ? (
+        <p className='text-muted-foreground text-sm'>{t('No models match')}</p>
+      ) : (
+        <div className='grid grid-cols-1 gap-4 xl:grid-cols-2'>
+          {visible.map((model) => (
+            <ModelCard
+              key={model.model_name}
+              summary={model}
+              window={props.window}
+              live={props.live}
+              defaultOpen={model.model_name === props.focusModel}
+            />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -116,10 +176,14 @@ function ModelCard(props: {
             value={formatPercent(stats.availability)}
           />
           <Metric
-            label={t('Non-stream p95 latency')}
+            label={t('Non-stream p95')}
             value={formatMs(stats.latency_p95_ms)}
           />
-          <Metric label={t('TTFT p95')} value={formatMs(stats.ttft_p95_ms)} />
+          <Metric
+            label={t('TTFT p95')}
+            value={formatMs(stats.ttft_p95_ms)}
+            warning={isSlowFirstToken(props.summary)}
+          />
           <Metric label={t('Requests')} value={String(stats.requests)} />
         </div>
         <AvailabilitySparkline
@@ -181,11 +245,18 @@ function tierName(tier: MonitorTierNode, t: TFunction) {
   return t('Priority {{priority}}', { priority: tier.priority })
 }
 
-function Metric(props: { label: string; value: string }) {
+function Metric(props: { label: string; value: string; warning?: boolean }) {
   return (
     <div className='min-w-0'>
       <p className='text-muted-foreground truncate'>{props.label}</p>
-      <p className='font-medium tabular-nums'>{props.value}</p>
+      <p
+        className={cn(
+          'font-medium tabular-nums',
+          props.warning && 'text-warning'
+        )}
+      >
+        {props.value}
+      </p>
     </div>
   )
 }
@@ -198,9 +269,14 @@ function ChannelNode(props: { channel: MonitorChannelNode }) {
     <li className='border-border/60 rounded-xl border p-3'>
       <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
         <MonitorStatusDot status={channel.status} />
-        <span className='min-w-0 flex-1 truncate text-sm font-medium'>
+        <Link
+          to='/admin/monitor/$section'
+          params={{ section: 'channels' }}
+          search={{ channel: channel.channel_id }}
+          className='min-w-0 flex-1 truncate text-sm font-medium hover:underline'
+        >
           #{channel.channel_id} {channel.name}
-        </span>
+        </Link>
         <span className='text-muted-foreground text-xs tabular-nums'>
           {channel.weight !== undefined &&
             `${t('Weight {{weight}}', { weight: channel.weight })} · `}
@@ -231,7 +307,7 @@ function ChannelNode(props: { channel: MonitorChannelNode }) {
   )
 }
 
-function KeyChip(props: { keyNode: MonitorKeyNode }) {
+export function KeyChip(props: { keyNode: MonitorKeyNode }) {
   const { t } = useTranslation()
   const key = props.keyNode
   const [now, setNow] = useState(() => Date.now())

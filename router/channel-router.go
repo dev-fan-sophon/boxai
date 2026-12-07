@@ -34,6 +34,7 @@ var routeGroupPermissionRoutes = []permissionRoute{
 	{method: http.MethodGet, path: "/candidates", permission: authz.ChannelRead, handler: controller.GetRouteGroupCandidates},
 	{method: http.MethodGet, path: "/models", permission: authz.ChannelRead, handler: controller.GetModelRoutes},
 	{method: http.MethodPost, path: "/models/init", permission: authz.ChannelWrite, handler: controller.InitModelRoutes},
+	{method: http.MethodPost, path: "/models/add_channel", permission: authz.ChannelWrite, handler: controller.AddChannelToModelRoutes},
 	{method: http.MethodGet, path: "/:id", permission: authz.ChannelRead, handler: controller.GetRouteGroup},
 	{method: http.MethodGet, path: "/:id/revisions", permission: authz.ChannelRead, handler: controller.GetRouteGroupRevisions},
 	{method: http.MethodPost, path: "", permission: authz.ChannelWrite, handler: controller.CreateRouteGroup},

@@ -52,6 +52,7 @@
   "Temperature": "Temperature",
   "Token Endpoint": "Token Endpoint",
   "TTFT p95": "TTFT p95",
+  "TTFT p95 (ms)": "TTFT p95 (ms)",
   "Upscale": "Upscale",
   "User Agent": "User Agent",
   "User Info Endpoint": "User Info Endpoint",

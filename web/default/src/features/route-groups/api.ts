@@ -134,3 +134,15 @@ export async function listRouteCandidates(
   )
   return unwrap(res.data) ?? []
 }
+
+/** Adds one channel to the routes of many models at the given position. */
+export async function addChannelToModelRoutes(request: {
+  channel_id: number
+  models: string[]
+  position: 'backup' | 'parallel' | 'primary'
+}): Promise<{ changed: string[]; failed: Record<string, string> }> {
+  const res = await api.post<
+    ApiEnvelope<{ changed: string[]; failed: Record<string, string> }>
+  >('/api/route_groups/models/add_channel', request, quiet)
+  return unwrap(res.data)
+}

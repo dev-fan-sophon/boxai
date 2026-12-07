@@ -448,6 +448,10 @@ func AddChannelToModelRoutes(channelID int, models []string, position string, us
 		return fail(err)
 	}
 	for _, name := range lo.Uniq(models) {
+		if !slices.Contains(channel.GetModels(), name) {
+			failed[name] = fmt.Sprintf("channel #%d does not serve model %s", channelID, name)
+			continue
+		}
 		route := routes[name]
 		if route == nil {
 			if len(live[name]) == 0 {
@@ -455,10 +459,6 @@ func AddChannelToModelRoutes(channelID int, models []string, position string, us
 			}
 			route = DefaultModelRoute(name, live[name])
 		} else {
-			if !slices.Contains(channel.GetModels(), name) {
-				failed[name] = fmt.Sprintf("channel #%d does not serve model %s", channelID, name)
-				continue
-			}
 			listed := lo.SomeBy(route.Tiers, func(tier RouteTier) bool {
 				return lo.SomeBy(tier.Members, func(member RouteMember) bool { return member.ChannelID == channelID })
 			})

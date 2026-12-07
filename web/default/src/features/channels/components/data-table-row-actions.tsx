@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Row } from '@tanstack/react-table'
 import { useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +33,10 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import {
+  listModelRoutes,
+  routeGroupQueryKeys,
+} from '@/features/route-groups/api'
+import {
   ADMIN_PERMISSION_ACTIONS,
   ADMIN_PERMISSION_RESOURCES,
   hasPermission,
@@ -64,6 +68,18 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.auth.user)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const modelRoutes = useQuery({
+    queryKey: routeGroupQueryKeys.models(),
+    queryFn: listModelRoutes,
+    enabled: deleteConfirmOpen,
+  })
+  const routedModels = (modelRoutes.data ?? [])
+    .filter((row) =>
+      row.route?.tiers.some((tier) =>
+        tier.members.some((member) => member.channel_id === channel.id)
+      )
+    )
+    .map((row) => row.model)
   const [isTesting, setIsTesting] = useState(false)
   const [isTogglingStatus, setIsTogglingStatus] = useState(false)
 
@@ -359,10 +375,29 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         open={deleteConfirmOpen}
         onOpenChange={setDeleteConfirmOpen}
         title={t('Delete Channel')}
-        desc={t(
-          'Are you sure you want to delete channel "{{name}}"? This action cannot be undone.',
-          { name: channel.name }
-        )}
+        desc={
+          <div className='space-y-2'>
+            <p>
+              {t(
+                'Are you sure you want to delete channel "{{name}}"? This action cannot be undone.',
+                { name: channel.name }
+              )}
+            </p>
+            {routedModels.length > 0 && (
+              <p className='text-warning text-sm'>
+                {t(
+                  'It leaves the routes of {{count}} models: {{models}}. A model left without channels in its route falls back to channel priority.',
+                  {
+                    count: routedModels.length,
+                    models:
+                      routedModels.slice(0, 8).join(', ') +
+                      (routedModels.length > 8 ? ', …' : ''),
+                  }
+                )}
+              </p>
+            )}
+          </div>
+        }
         confirmText={t('Delete')}
         destructive
         handleConfirm={() => {

@@ -5,12 +5,16 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { StaticDataTable } from '@/components/data-table'
-import { History, Pencil, Trash2, Wand2 } from '@/components/icons'
+import { History, Pencil, Plus, Trash2, Wand2 } from '@/components/icons'
 import { SectionPageLayout } from '@/components/layout'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { getMonitorChannelSummaries } from '@/features/monitor/api'
+import { MonitorStatusDot } from '@/features/monitor/components/monitor-status'
+import { formatPercent } from '@/features/monitor/lib/monitor'
+import type { MonitorChannelSummary } from '@/features/monitor/types'
 
 import {
   deleteRouteGroup,
@@ -18,19 +22,32 @@ import {
   listModelRoutes,
   routeGroupQueryKeys,
 } from './api'
+import { AddChannelToRoutesDialog } from './components/add-channel-to-routes-dialog'
 import { RouteGroupEditor } from './components/route-group-editor'
 import { RouteGroupRevisionsDialog } from './components/route-group-revisions-dialog'
 import type { ModelRoute, RouteGroup } from './types'
 
-type Filter = 'all' | 'unrouted' | 'attention'
+type Filter = 'all' | 'unrouted' | 'attention' | 'single'
 
-/** A row needs attention when it has no route or its route misses channels. */
+/** Route members whose channel is disabled or no longer serves the model. */
+function unavailableMembers(row: ModelRoute): number[] {
+  const live = new Set(row.channels.map((c) => c.id))
+  return (row.route?.tiers ?? [])
+    .flatMap((tier) => tier.members.map((m) => m.channel_id))
+    .filter((id) => !live.has(id))
+}
+
+/**
+ * A row needs attention when it has no route, its route misses channels, or
+ * lists channels that cannot serve it.
+ */
 function needsAttention(row: ModelRoute): boolean {
   return (
     !row.route ||
     !row.route.enabled ||
     row.channels.length === 0 ||
-    row.missing_channel_ids.length > 0
+    row.missing_channel_ids.length > 0 ||
+    unavailableMembers(row).length > 0
   )
 }
 
@@ -48,6 +65,9 @@ function RouteStatus(props: { row: ModelRoute }) {
   } else if (row.channels.length === 0) {
     label = t('No live channel')
     variant = 'danger'
+  } else if (unavailableMembers(row).length > 0) {
+    label = t('Member unavailable')
+    variant = 'warning'
   }
   return (
     <StatusBadge
@@ -60,33 +80,93 @@ function RouteStatus(props: { row: ModelRoute }) {
   )
 }
 
-/** Tiers as "#68 ollama-cloud → #69 cline-pass", or the priority fallback. */
-function RouteSummary(props: { row: ModelRoute }) {
+/**
+ * Tiers as "#68 ollama-cloud → #69 cline-pass", each member with its 1-hour
+ * health and, in shared tiers, its weight; or the priority fallback.
+ */
+function RouteSummary(props: {
+  row: ModelRoute
+  health: Map<number, MonitorChannelSummary>
+}) {
   const { t } = useTranslation()
-  const names = new Map(props.row.channels.map((c) => [c.id, c.name]))
+  const row = props.row
+  const names = new Map(row.channels.map((c) => [c.id, c.name]))
   const label = (id: number) => `#${id} ${names.get(id) ?? ''}`.trim()
-  if (!props.row.route) {
+  const unavailable = new Set(unavailableMembers(row))
+  const member = (id: number, weight?: number) => {
+    const health = props.health.get(id)
+    return (
+      <span
+        key={id}
+        className='inline-flex items-center gap-1'
+        title={
+          health
+            ? t('1h availability {{value}}', {
+                value: formatPercent(health.availability, 1),
+              })
+            : undefined
+        }
+      >
+        {health && !unavailable.has(id) && (
+          <MonitorStatusDot status={health.status} className='size-2' />
+        )}
+        <span
+          className={unavailable.has(id) ? 'text-destructive line-through' : ''}
+        >
+          {label(id)}
+        </span>
+        {weight !== undefined && (
+          <span className='text-muted-foreground text-xs'>×{weight}</span>
+        )}
+      </span>
+    )
+  }
+  if (!row.route) {
     return (
       <span className='text-muted-foreground'>
         {t('Channel priority')}:{' '}
-        {props.row.channels.map((c) => label(c.id)).join(', ') || '-'}
+        {row.channels.map((c) => label(c.id)).join(', ') || '-'}
       </span>
     )
   }
   return (
     <div className='flex flex-col gap-0.5'>
-      <span>
-        {props.row.route.tiers
-          .map((tier) =>
-            tier.members.map((m) => label(m.channel_id)).join(' + ')
-          )
-          .join(' → ')}
+      <span className='flex flex-wrap items-center gap-x-1.5 gap-y-0.5'>
+        {row.route.tiers.map((tier, index) => (
+          <span
+            key={tier.members.map((m) => m.channel_id).join('+')}
+            className='inline-flex items-center gap-1.5'
+          >
+            {index > 0 && <span className='text-muted-foreground'>→</span>}
+            {tier.members.map((m, i) => (
+              <span key={m.channel_id} className='inline-flex items-center'>
+                {i > 0 && <span className='text-muted-foreground me-1'>+</span>}
+                {member(
+                  m.channel_id,
+                  tier.members.length > 1 ? m.weight : undefined
+                )}
+              </span>
+            ))}
+          </span>
+        ))}
       </span>
-      {props.row.missing_channel_ids.length > 0 && (
+      {unavailable.size > 0 && (
+        <span className='text-destructive text-xs'>
+          {t('Cannot serve: {{channels}}', {
+            channels: [...unavailable].map((id) => `#${id}`).join(', '),
+          })}
+        </span>
+      )}
+      {row.missing_channel_ids.length > 0 && (
         <span className='text-warning text-xs'>
           {t('Not in route: {{channels}}', {
-            channels: props.row.missing_channel_ids.map(label).join(', '),
+            channels: row.missing_channel_ids.map(label).join(', '),
           })}
+        </span>
+      )}
+      {row.channels.length === 1 && (
+        <span className='text-muted-foreground text-xs'>
+          {t('Single channel: no failover')}
         </span>
       )}
     </div>
@@ -100,12 +180,22 @@ export function ModelRouting() {
   const [history, setHistory] = useState<RouteGroup | null>(null)
   const [resetting, setResetting] = useState<ModelRoute | null>(null)
   const [initAll, setInitAll] = useState(false)
+  const [bulkAdd, setBulkAdd] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const rows = useQuery({
     queryKey: routeGroupQueryKeys.models(),
     queryFn: listModelRoutes,
   })
+  const summaries = useQuery({
+    queryKey: ['monitor', 'channel-summaries'],
+    queryFn: getMonitorChannelSummaries,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
+  const health = new Map(
+    (summaries.data ?? []).map((item) => [item.channel_id, item])
+  )
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: routeGroupQueryKeys.all })
   const reset = useMutation({
@@ -142,6 +232,7 @@ export function ModelRouting() {
     if (query && !row.model.toLowerCase().includes(query)) return false
     if (filter === 'unrouted') return !row.route
     if (filter === 'attention') return needsAttention(row)
+    if (filter === 'single') return row.channels.length === 1
     return true
   })
 
@@ -150,6 +241,15 @@ export function ModelRouting() {
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('Model routing')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
+          <Button
+            size='sm'
+            variant='outline'
+            disabled={all.length === 0}
+            onClick={() => setBulkAdd(true)}
+          >
+            <Plus className='mr-1 h-4 w-4' />
+            {t('Add channel to routes')}
+          </Button>
           <Button
             size='sm'
             disabled={unrouted.length === 0}
@@ -192,6 +292,11 @@ export function ModelRouting() {
                   count: all.filter(needsAttention).length,
                 })}
               </NativeSelectOption>
+              <NativeSelectOption value='single'>
+                {t('Single channel ({{count}})', {
+                  count: all.filter((row) => row.channels.length === 1).length,
+                })}
+              </NativeSelectOption>
             </NativeSelect>
           </div>
           <StaticDataTable
@@ -211,7 +316,7 @@ export function ModelRouting() {
                 id: 'route',
                 header: t('Route'),
                 cellClassName: 'text-sm',
-                cell: (row) => <RouteSummary row={row} />,
+                cell: (row) => <RouteSummary row={row} health={health} />,
               },
               {
                 id: 'status',
@@ -270,6 +375,12 @@ export function ModelRouting() {
           group={editing.route}
           channels={editing.channels}
           onClose={() => setEditing(null)}
+        />
+      )}
+      {bulkAdd && (
+        <AddChannelToRoutesDialog
+          rows={all}
+          onClose={() => setBulkAdd(false)}
         />
       )}
       <RouteGroupRevisionsDialog

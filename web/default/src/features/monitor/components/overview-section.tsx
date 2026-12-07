@@ -58,8 +58,13 @@ export function OverviewSection(props: OverviewSectionProps) {
   }
 
   const incidents = data.incidents ?? []
-  const openIncidents = incidents.filter((i) => i.status === 'open').length
+  const active = incidents.filter((i) => i.status === 'open')
+  const resolved = incidents.filter((i) => i.status !== 'open')
+  const openIncidents = active.length
   const global = data.global
+  const slowModels = data.models
+    .filter((m) => m.stats.ttft_p95_ms > m.targets.ttft_p95_target_ms)
+    .sort((a, b) => b.stats.ttft_p95_ms - a.stats.ttft_p95_ms)
 
   return (
     <div className='flex flex-col gap-5'>
@@ -115,6 +120,39 @@ export function OverviewSection(props: OverviewSectionProps) {
         />
       </section>
 
+      {slowModels.length > 0 && (
+        <section className='border-warning/40 bg-warning/5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border px-4 py-3 text-sm'>
+          <AlertTriangle className='text-warning h-4 w-4 shrink-0' />
+          <span className='font-medium'>
+            {t('TTFT p95 above target: {{count}}', {
+              count: slowModels.length,
+            })}
+          </span>
+          {slowModels.slice(0, 6).map((m) => (
+            <button
+              key={m.model_name}
+              type='button'
+              className='hover:bg-warning/10 rounded-md px-1.5 py-0.5 font-mono text-xs'
+              onClick={() => props.onSelectModel(m.model_name)}
+            >
+              {m.model_name}{' '}
+              <span className='text-warning tabular-nums'>
+                {formatMs(m.stats.ttft_p95_ms)}
+              </span>
+              <span className='text-muted-foreground'>
+                {' / '}
+                {formatMs(m.targets.ttft_p95_target_ms)}
+              </span>
+            </button>
+          ))}
+          {slowModels.length > 6 && (
+            <span className='text-muted-foreground text-xs'>
+              {t('and {{count}} more', { count: slowModels.length - 6 })}
+            </span>
+          )}
+        </section>
+      )}
+
       <section className='bg-card ring-border rounded-2xl p-4 ring-1 sm:p-5'>
         <h3 className='mb-3 text-sm font-semibold'>
           {t('Model availability')}
@@ -128,7 +166,9 @@ export function OverviewSection(props: OverviewSectionProps) {
 
       <section className='bg-card ring-border overflow-hidden rounded-2xl ring-1'>
         <div className='border-b px-5 py-4'>
-          <h3 className='text-sm font-semibold'>{t('Incidents')}</h3>
+          <h3 className='text-sm font-semibold'>
+            {t('Active incidents ({{count}})', { count: active.length })}
+          </h3>
           {data.dropped > 0 && (
             <p className='text-muted-foreground mt-0.5 text-xs'>
               {t('{{count}} requests were not recorded (queue full)', {
@@ -137,8 +177,19 @@ export function OverviewSection(props: OverviewSectionProps) {
             </p>
           )}
         </div>
-        <IncidentList incidents={incidents} />
+        <IncidentList incidents={active} emptyText={t('No active incidents')} />
       </section>
+
+      {resolved.length > 0 && (
+        <section className='bg-card ring-border overflow-hidden rounded-2xl ring-1'>
+          <h3 className='border-b px-5 py-4 text-sm font-semibold'>
+            {t('Resolved in this window ({{count}})', {
+              count: resolved.length,
+            })}
+          </h3>
+          <IncidentList incidents={resolved} />
+        </section>
+      )}
     </div>
   )
 }

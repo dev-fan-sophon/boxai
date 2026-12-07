@@ -541,6 +541,8 @@ func SetApiRouter(router *gin.Engine) {
 			monitorRoute.GET("/attempts", controller.GetMonitorAttempts)
 			monitorRoute.GET("/stream", controller.GetMonitorStream)
 			monitorRoute.GET("/sla_report", controller.GetMonitorSLAReport)
+			monitorRoute.GET("/slo", controller.GetMonitorSLO)
+			monitorRoute.PUT("/slo", middleware.RootAuth(), controller.UpdateMonitorSLO)
 		}
 
 		dataRoute := apiRouter.Group("/data")

@@ -13,6 +13,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/service"
+	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
 )
@@ -200,4 +201,44 @@ func GetMonitorSLAReport(c *gin.Context) {
 	writer.Flush()
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=sla-%s.csv", report.Month))
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
+}
+
+// GetMonitorSLO returns the SLO targets: the global ones, per-model
+// overrides and the incident sample minimum.
+func GetMonitorSLO(c *gin.Context) {
+	common.ApiSuccess(c, operation_setting.GetSLOSetting())
+}
+
+// UpdateMonitorSLO replaces the SLO targets and model overrides. Alert
+// delivery settings are left as they are.
+func UpdateMonitorSLO(c *gin.Context) {
+	var setting operation_setting.SLOSetting
+	if err := common.DecodeJson(c.Request.Body, &setting); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	if setting.ModelOverrides == nil {
+		setting.ModelOverrides = map[string]operation_setting.SLOModelOverride{}
+	}
+	if err := operation_setting.ValidateSLOSetting(setting); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	overrides, err := common.Marshal(setting.ModelOverrides)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	err = model.UpdateOptionsBulk(map[string]string{
+		"slo_setting.availability_target":   strconv.FormatFloat(setting.AvailabilityTarget, 'f', -1, 64),
+		"slo_setting.degraded_threshold":    strconv.FormatFloat(setting.DegradedThreshold, 'f', -1, 64),
+		"slo_setting.ttft_p95_target_ms":    strconv.FormatInt(setting.TTFTP95TargetMs, 10),
+		"slo_setting.incident_min_requests": strconv.FormatInt(setting.IncidentMinRequests, 10),
+		"slo_setting.model_overrides":       string(overrides),
+	})
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, operation_setting.GetSLOSetting())
 }

@@ -529,6 +529,8 @@ type MonitorChannelDetail struct {
 	Models       []MonitorModelSummary   `json:"models"`
 	RecentErrors []model.RelayAttempt    `json:"recent_errors"`
 	Incidents    []model.MonitorIncident `json:"incidents"`
+	// RouteModels are the models whose enabled route lists the channel.
+	RouteModels []string `json:"route_models"`
 }
 
 var ErrMonitorChannelNotFound = errors.New("channel not found")
@@ -567,13 +569,34 @@ func GetMonitorChannelDetail(channelId int, window MonitorWindow, now time.Time)
 	if detail.RecentErrors, err = model.GetRecentFailedAttempts(channelId, from, 20); err != nil {
 		return nil, err
 	}
-	detail.Incidents, err = model.GetMonitorIncidents(from, to, "", channelId, 50)
-	return detail, err
+	if detail.Incidents, err = model.GetMonitorIncidents(from, to, "", channelId, 50); err != nil {
+		return nil, err
+	}
+	groups, err := model.GetRouteGroups()
+	if err != nil {
+		return nil, err
+	}
+	detail.RouteModels = []string{}
+	for _, group := range groups {
+		if !group.Enabled {
+			continue
+		}
+		for _, tier := range group.Tiers {
+			if slices.ContainsFunc(tier.Members, func(member model.RouteMember) bool { return member.ChannelID == channelId }) {
+				detail.RouteModels = append(detail.RouteModels, group.Models...)
+				break
+			}
+		}
+	}
+	slices.Sort(detail.RouteModels)
+	return detail, nil
 }
 
 // MonitorChannelSummary is the 1-hour health of a channel for the channel list.
 type MonitorChannelSummary struct {
 	ChannelId    int       `json:"channel_id"`
+	Name         string    `json:"name"`
+	Type         int       `json:"type"`
 	Availability *float64  `json:"availability"`
 	LatencyP95Ms int64     `json:"latency_p95_ms"`
 	Attempts     int64     `json:"attempts"`
@@ -602,7 +625,7 @@ func GetMonitorChannelSummaries(ids []int, now time.Time) ([]MonitorChannelSumma
 	for _, channel := range channels {
 		node := buildChannelNode(channel, health[channel.Id], from, to, bucketSeconds, targets, 0, now.Unix())
 		summary := MonitorChannelSummary{
-			ChannelId: channel.Id, Availability: node.Stats.AttemptAvailability, LatencyP95Ms: node.Stats.LatencyP95Ms,
+			ChannelId: channel.Id, Name: node.Name, Type: node.Type, Availability: node.Stats.AttemptAvailability, LatencyP95Ms: node.Stats.LatencyP95Ms,
 			Attempts: node.Stats.Attempts, Status: node.Status, KeysTotal: len(node.Keys),
 		}
 		for _, key := range node.Keys {

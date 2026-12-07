@@ -6,6 +6,7 @@ import type { MonitorStatus, MonitorStreamEvent, RelayAttempt } from '../types'
 export const MONITOR_SECTIONS = [
   'overview',
   'models',
+  'channels',
   'requests',
   'sla',
 ] as const

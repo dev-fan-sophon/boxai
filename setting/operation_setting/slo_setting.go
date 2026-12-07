@@ -1,6 +1,12 @@
 package operation_setting
 
-import "github.com/dev-fan-sophon/boxai/setting/config"
+import (
+	"cmp"
+	"fmt"
+	"strings"
+
+	"github.com/dev-fan-sophon/boxai/setting/config"
+)
 
 // SLOModelOverride replaces the global targets for one model. Zero fields
 // inherit the global value.
@@ -74,4 +80,44 @@ func GetSLOTargets(modelName string) SLOTargets {
 		targets.DegradedThreshold = min(95, targets.AvailabilityTarget)
 	}
 	return targets
+}
+
+// ValidateSLOSetting checks targets an admin saves. Percentages are in
+// (0, 100], the degraded threshold sits at or below the availability target,
+// and a model override field of zero inherits the global value.
+func ValidateSLOSetting(setting SLOSetting) error {
+	check := func(scope string, availability, degraded float64, ttftMs int64, inherit bool) error {
+		if !(inherit && availability == 0) && (availability <= 0 || availability > 100) {
+			return fmt.Errorf("%s: availability target must be above 0 and at most 100", scope)
+		}
+		if !(inherit && degraded == 0) && (degraded <= 0 || degraded > 100) {
+			return fmt.Errorf("%s: degraded threshold must be above 0 and at most 100", scope)
+		}
+		if !(inherit && ttftMs == 0) && (ttftMs <= 0 || ttftMs > 600000) {
+			return fmt.Errorf("%s: TTFT p95 target must be between 1 ms and 600000 ms", scope)
+		}
+		return nil
+	}
+	if err := check("global", setting.AvailabilityTarget, setting.DegradedThreshold, setting.TTFTP95TargetMs, false); err != nil {
+		return err
+	}
+	if setting.DegradedThreshold > setting.AvailabilityTarget {
+		return fmt.Errorf("global: degraded threshold must not exceed the availability target")
+	}
+	if setting.IncidentMinRequests < 1 || setting.IncidentMinRequests > 100000 {
+		return fmt.Errorf("incident minimum requests must be between 1 and 100000")
+	}
+	for name, override := range setting.ModelOverrides {
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("model override needs a model name")
+		}
+		if err := check(name, override.AvailabilityTarget, override.DegradedThreshold, override.TTFTP95TargetMs, true); err != nil {
+			return err
+		}
+		availability := cmp.Or(override.AvailabilityTarget, setting.AvailabilityTarget)
+		if cmp.Or(override.DegradedThreshold, setting.DegradedThreshold) > availability {
+			return fmt.Errorf("%s: degraded threshold must not exceed the availability target", name)
+		}
+	}
+	return nil
 }

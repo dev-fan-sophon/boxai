@@ -286,3 +286,23 @@ func InitModelRoutes(c *gin.Context) {
 	}
 	common.ApiSuccess(c, gin.H{"created": created, "failed": failed})
 }
+
+// AddChannelToModelRoutes adds one channel to the routes of many models at
+// once, at the given position (see model.AddChannelToModelRoutes).
+func AddChannelToModelRoutes(c *gin.Context) {
+	var request struct {
+		ChannelID int      `json:"channel_id"`
+		Models    []string `json:"models"`
+		Position  string   `json:"position"`
+	}
+	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	if request.ChannelID <= 0 || len(request.Models) == 0 || request.Position == model.RoutePositionNone || !model.IsRoutePosition(request.Position) {
+		common.ApiErrorMsg(c, "channel_id, models and a route position are required")
+		return
+	}
+	changed, failed := model.AddChannelToModelRoutes(request.ChannelID, request.Models, request.Position, c.GetInt("id"))
+	common.ApiSuccess(c, gin.H{"changed": changed, "failed": failed})
+}

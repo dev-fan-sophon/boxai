@@ -31,10 +31,11 @@ const EMPTY_FILTERS: Filters = {
   status: '',
 }
 
-export function RequestsSection() {
+export function RequestsSection(props: { requestId?: string }) {
   const { t } = useTranslation()
-  const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const initial = { ...EMPTY_FILTERS, request_id: props.requestId ?? '' }
+  const [draft, setDraft] = useState<Filters>(initial)
+  const [filters, setFilters] = useState<Filters>(initial)
   const [page, setPage] = useState(1)
   const [expanded, setExpanded] = useState<string | null>(null)
 

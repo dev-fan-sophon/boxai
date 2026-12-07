@@ -6,6 +6,7 @@ import { SectionPageLayout } from '@/components/layout'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
+import { ChannelsSection } from './components/channels-section'
 import { ModelsSection } from './components/models-section'
 import { OverviewSection } from './components/overview-section'
 import { RequestsSection } from './components/requests-section'
@@ -17,6 +18,7 @@ import type { MonitorWindowName } from './types'
 const SECTION_TITLES: Record<MonitorSectionId, string> = {
   overview: 'Overview',
   models: 'Models',
+  channels: 'Channels',
   requests: 'Requests',
   sla: 'SLA',
 }
@@ -26,12 +28,17 @@ const WINDOWS: readonly MonitorWindowName[] = ['1h', '24h', '7d', '30d']
 export function MonitorPage(props: {
   section: MonitorSectionId
   focusModel?: string
+  focusChannel?: number
+  requestId?: string
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const live = useMonitorStream()
   const [window, setWindow] = useState<MonitorWindowName>('24h')
-  const showWindow = props.section === 'overview' || props.section === 'models'
+  const showWindow =
+    props.section === 'overview' ||
+    props.section === 'models' ||
+    props.section === 'channels'
 
   return (
     <SectionPageLayout>
@@ -90,7 +97,16 @@ export function MonitorPage(props: {
               focusModel={props.focusModel}
             />
           )}
-          {props.section === 'requests' && <RequestsSection />}
+          {props.section === 'channels' && (
+            <ChannelsSection
+              window={window}
+              live={live}
+              focusChannel={props.focusChannel}
+            />
+          )}
+          {props.section === 'requests' && (
+            <RequestsSection requestId={props.requestId} />
+          )}
           {props.section === 'sla' && <SLASection />}
         </div>
       </SectionPageLayout.Content>
