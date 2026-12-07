@@ -4,11 +4,13 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/service"
 	"github.com/gin-gonic/gin"
+	"github.com/samber/lo"
 )
 
 func routeGroupID(c *gin.Context) (int, bool) {
@@ -140,4 +142,42 @@ func PreviewRouteGroup(c *gin.Context) {
 		"problems": model.ValidateRouteGroup(&group),
 		"tiers":    service.PreviewRouteGroup(&group),
 	})
+}
+
+type routeGroupCandidate struct {
+	ID           int    `json:"id"`
+	Name         string `json:"name"`
+	Type         int    `json:"type"`
+	Status       int    `json:"status"`
+	Priority     int64  `json:"priority"`
+	IsMultiKey   bool   `json:"is_multi_key"`
+	MultiKeySize int    `json:"multi_key_size"`
+}
+
+// GetRouteGroupCandidates lists the channels that serve every model in the
+// comma-separated models query, for the route group editor.
+func GetRouteGroupCandidates(c *gin.Context) {
+	var models []string
+	for _, name := range strings.Split(c.Query("models"), ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			models = append(models, name)
+		}
+	}
+	var channels []*model.Channel
+	if err := model.DB.Omit("key").Order("id ASC").Find(&channels).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	candidates := make([]routeGroupCandidate, 0)
+	for _, channel := range channels {
+		served := channel.GetModels()
+		if !lo.Every(served, models) {
+			continue
+		}
+		candidates = append(candidates, routeGroupCandidate{
+			ID: channel.Id, Name: channel.Name, Type: channel.Type, Status: channel.Status,
+			Priority: channel.GetPriority(), IsMultiKey: channel.ChannelInfo.IsMultiKey, MultiKeySize: channel.ChannelInfo.MultiKeySize,
+		})
+	}
+	common.ApiSuccess(c, candidates)
 }
