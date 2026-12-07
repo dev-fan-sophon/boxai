@@ -119,7 +119,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			upstreamURLs := service.UpstreamAddresses(c)
 			if relayFormat != types.RelayFormatOpenAIRealtime && helper.StreamResponseCommitted(c) &&
 				strings.HasPrefix(c.Writer.Header().Get("Content-Type"), "text/event-stream") {
-				writeRelayStreamError(c, relayFormat, newAPIError, upstreamURLs)
+				helper.StreamErrorData(c, relayFormat, newAPIError)
 				return
 			}
 			if relayFormat != types.RelayFormatOpenAIRealtime {
@@ -402,17 +402,6 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		return nil, newAPIError
 	}
 	return channel, nil
-}
-
-// writeRelayStreamError reports the final error on the stream a keepalive
-// already committed, since its status line can no longer change.
-func writeRelayStreamError(c *gin.Context, format types.RelayFormat, apiError *types.NewAPIError, upstreamURLs []string) {
-	if format == types.RelayFormatClaude {
-		_ = helper.ClaudeData(c, dto.ClaudeResponse{Type: "error", Error: apiError.ToClaudeError(upstreamURLs...)})
-		return
-	}
-	_ = helper.ObjectData(c, gin.H{"error": apiError.ToOpenAIError(upstreamURLs...)})
-	helper.Done(c)
 }
 
 func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) bool {

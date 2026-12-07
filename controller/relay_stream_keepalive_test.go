@@ -12,7 +12,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/relay/helper"
-	"github.com/dev-fan-sophon/boxai/service"
 	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
 	"github.com/dev-fan-sophon/boxai/types"
 
@@ -35,7 +34,7 @@ func TestRelayStreamErrorAfterKeepAlive(t *testing.T) {
 			common.SetContextKey(c, constant.ContextKeyUpstreamRequestOrigin, "https://provider.example")
 			apiError := types.NewErrorWithStatusCode(errors.New("upstream rejected input at https://provider.example/v1/messages"), types.ErrorCodeBadResponseStatusCode, http.StatusBadRequest)
 
-			writeRelayStreamError(c, format, apiError, service.UpstreamAddresses(c))
+			helper.StreamErrorData(c, format, apiError)
 
 			assert.Equal(t, http.StatusOK, recorder.Code)
 			assert.Equal(t, "text/event-stream", recorder.Header().Get("Content-Type"))
