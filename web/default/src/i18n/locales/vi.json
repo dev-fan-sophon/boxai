@@ -8851,6 +8851,23 @@
     "Zone setting updated": "Đã cập nhật thiết lập vùng",
     "Zoom": "Zoom",
     "Zoom in": "Phóng to",
-    "Zoom out": "Thu nhỏ"
+    "Zoom out": "Thu nhỏ",
+    "Available now": "Đang khả dụng",
+    "Paused after errors, back automatically": "Tạm dừng sau lỗi, tự động khôi phục",
+    "{{manual}} manual · {{auto}} automatic": "{{manual}} thủ công · {{auto}} tự động",
+    "24h success rate": "Tỷ lệ thành công 24h",
+    "{{count}} attempts · p95 {{p95}}": "{{count}} lượt · p95 {{p95}}",
+    "Disable key": "Tắt khóa",
+    "Enable key": "Bật khóa",
+    "{{percent}}% of channel traffic": "{{percent}}% lưu lượng kênh",
+    "No traffic in 24h": "Không có lưu lượng trong 24h",
+    "Last success {{time}}": "Thành công gần nhất {{time}}",
+    "Turn keys on or off, see how each one is doing, and add new ones.": "Bật/tắt từng khóa, xem trạng thái của từng khóa và thêm khóa mới.",
+    "Filter keys": "Lọc khóa",
+    "Add keys": "Thêm khóa",
+    "One key per line": "Mỗi dòng một khóa",
+    "New keys are appended and start enabled. Duplicates are skipped.": "Khóa mới được thêm vào cuối và bật sẵn. Khóa trùng sẽ bị bỏ qua.",
+    "Keys added": "Đã thêm khóa",
+    "Keys alive now. Click to manage keys": "Khóa đang khả dụng. Nhấn để quản lý"
   }
 }

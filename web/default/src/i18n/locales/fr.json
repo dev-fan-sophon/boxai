@@ -8851,6 +8851,23 @@
     "Zone setting updated": "Paramètre de zone mis à jour",
     "Zoom": "Zoom",
     "Zoom in": "Zoom avant",
-    "Zoom out": "Zoom arrière"
+    "Zoom out": "Zoom arrière",
+    "Available now": "Disponibles",
+    "Paused after errors, back automatically": "En pause après des erreurs, reprise automatique",
+    "{{manual}} manual · {{auto}} automatic": "{{manual}} manuels · {{auto}} automatiques",
+    "24h success rate": "Taux de réussite 24 h",
+    "{{count}} attempts · p95 {{p95}}": "{{count}} tentatives · p95 {{p95}}",
+    "Disable key": "Désactiver la clé",
+    "Enable key": "Activer la clé",
+    "{{percent}}% of channel traffic": "{{percent}} % du trafic du canal",
+    "No traffic in 24h": "Aucun trafic en 24 h",
+    "Last success {{time}}": "Dernier succès {{time}}",
+    "Turn keys on or off, see how each one is doing, and add new ones.": "Activez ou désactivez les clés, suivez leur état et ajoutez-en de nouvelles.",
+    "Filter keys": "Filtrer les clés",
+    "Add keys": "Ajouter des clés",
+    "One key per line": "Une clé par ligne",
+    "New keys are appended and start enabled. Duplicates are skipped.": "Les nouvelles clés sont ajoutées et activées. Les doublons sont ignorés.",
+    "Keys added": "Clés ajoutées",
+    "Keys alive now. Click to manage keys": "Clés disponibles. Cliquez pour les gérer"
   }
 }

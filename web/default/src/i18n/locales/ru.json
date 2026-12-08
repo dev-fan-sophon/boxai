@@ -8851,6 +8851,23 @@
     "Zone setting updated": "Настройка зоны обновлена",
     "Zoom": "Zoom",
     "Zoom in": "Приблизить",
-    "Zoom out": "Отдалить"
+    "Zoom out": "Отдалить",
+    "Available now": "Доступно сейчас",
+    "Paused after errors, back automatically": "Приостановлены после ошибок, вернутся автоматически",
+    "{{manual}} manual · {{auto}} automatic": "{{manual}} вручную · {{auto}} автоматически",
+    "24h success rate": "Успешность за 24 ч",
+    "{{count}} attempts · p95 {{p95}}": "{{count}} попыток · p95 {{p95}}",
+    "Disable key": "Отключить ключ",
+    "Enable key": "Включить ключ",
+    "{{percent}}% of channel traffic": "{{percent}}% трафика канала",
+    "No traffic in 24h": "Нет трафика за 24 ч",
+    "Last success {{time}}": "Последний успех {{time}}",
+    "Turn keys on or off, see how each one is doing, and add new ones.": "Включайте и отключайте ключи, следите за их состоянием и добавляйте новые.",
+    "Filter keys": "Фильтр ключей",
+    "Add keys": "Добавить ключи",
+    "One key per line": "По одному ключу в строке",
+    "New keys are appended and start enabled. Duplicates are skipped.": "Новые ключи добавляются включёнными. Дубликаты пропускаются.",
+    "Keys added": "Ключи добавлены",
+    "Keys alive now. Click to manage keys": "Доступные ключи. Нажмите для управления"
   }
 }

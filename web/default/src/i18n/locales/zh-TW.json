@@ -8851,6 +8851,23 @@
     "Zone setting updated": "區域設定已更新",
     "Zoom": "縮放",
     "Zoom in": "放大",
-    "Zoom out": "縮小"
+    "Zoom out": "縮小",
+    "Available now": "目前可用",
+    "Paused after errors, back automatically": "出錯後暫停，會自動恢復",
+    "{{manual}} manual · {{auto}} automatic": "手動 {{manual}} · 自動 {{auto}}",
+    "24h success rate": "24 小時成功率",
+    "{{count}} attempts · p95 {{p95}}": "{{count}} 次請求 · p95 {{p95}}",
+    "Disable key": "停用金鑰",
+    "Enable key": "啟用金鑰",
+    "{{percent}}% of channel traffic": "佔渠道流量 {{percent}}%",
+    "No traffic in 24h": "24 小時內無流量",
+    "Last success {{time}}": "最近成功 {{time}}",
+    "Turn keys on or off, see how each one is doing, and add new ones.": "開關每個金鑰，查看各自運行狀態，並追加新金鑰。",
+    "Filter keys": "篩選金鑰",
+    "Add keys": "新增金鑰",
+    "One key per line": "每行一個金鑰",
+    "New keys are appended and start enabled. Duplicates are skipped.": "新金鑰追加到末尾並預設啟用，重複的會略過。",
+    "Keys added": "金鑰已新增",
+    "Keys alive now. Click to manage keys": "目前可用金鑰，點擊管理金鑰"
   }
 }

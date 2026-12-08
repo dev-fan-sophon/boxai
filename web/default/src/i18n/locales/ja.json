@@ -8851,6 +8851,23 @@
     "Zone setting updated": "ゾーン設定を更新しました",
     "Zoom": "ズーム",
     "Zoom in": "拡大",
-    "Zoom out": "縮小"
+    "Zoom out": "縮小",
+    "Available now": "現在利用可能",
+    "Paused after errors, back automatically": "エラー後に一時停止、自動で復帰",
+    "{{manual}} manual · {{auto}} automatic": "手動 {{manual}} · 自動 {{auto}}",
+    "24h success rate": "24時間成功率",
+    "{{count}} attempts · p95 {{p95}}": "{{count}} 回 · p95 {{p95}}",
+    "Disable key": "キーを無効化",
+    "Enable key": "キーを有効化",
+    "{{percent}}% of channel traffic": "チャネル流量の {{percent}}%",
+    "No traffic in 24h": "24時間トラフィックなし",
+    "Last success {{time}}": "最終成功 {{time}}",
+    "Turn keys on or off, see how each one is doing, and add new ones.": "キーのオン/オフ、各キーの状態確認、新しいキーの追加ができます。",
+    "Filter keys": "キーを絞り込む",
+    "Add keys": "キーを追加",
+    "One key per line": "1行に1つのキー",
+    "New keys are appended and start enabled. Duplicates are skipped.": "新しいキーは末尾に追加され有効になります。重複はスキップされます。",
+    "Keys added": "キーを追加しました",
+    "Keys alive now. Click to manage keys": "現在利用可能なキー。クリックして管理"
   }
 }

@@ -189,13 +189,6 @@ export const ADD_MODE_OPTIONS = [
 // Multi-Key Management
 // ============================================================================
 
-export const MULTI_KEY_FILTER_OPTIONS = [
-  { value: 'all', label: 'All Status' },
-  { value: '1', label: 'Enabled' },
-  { value: '2', label: 'Manual Disabled' },
-  { value: '3', label: 'Auto Disabled' },
-] as const
-
 export const MULTI_KEY_CONFIRM_MESSAGES = {
   DELETE:
     'Are you sure you want to delete this key? This action cannot be undone.',

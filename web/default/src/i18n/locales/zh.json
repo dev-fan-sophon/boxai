@@ -8851,6 +8851,23 @@
     "Zone setting updated": "区域设置已更新",
     "Zoom": "缩放",
     "Zoom in": "放大",
-    "Zoom out": "缩小"
+    "Zoom out": "缩小",
+    "Available now": "当前可用",
+    "Paused after errors, back automatically": "出错后暂停，会自动恢复",
+    "{{manual}} manual · {{auto}} automatic": "手动 {{manual}} · 自动 {{auto}}",
+    "24h success rate": "24 小时成功率",
+    "{{count}} attempts · p95 {{p95}}": "{{count}} 次请求 · p95 {{p95}}",
+    "Disable key": "禁用密钥",
+    "Enable key": "启用密钥",
+    "{{percent}}% of channel traffic": "占渠道流量 {{percent}}%",
+    "No traffic in 24h": "24 小时内无流量",
+    "Last success {{time}}": "最近成功 {{time}}",
+    "Turn keys on or off, see how each one is doing, and add new ones.": "开关每个密钥，查看各自运行状态，并追加新密钥。",
+    "Filter keys": "筛选密钥",
+    "Add keys": "添加密钥",
+    "One key per line": "每行一个密钥",
+    "New keys are appended and start enabled. Duplicates are skipped.": "新密钥追加到末尾并默认启用，重复的会跳过。",
+    "Keys added": "密钥已添加",
+    "Keys alive now. Click to manage keys": "当前可用密钥，点击管理密钥"
   }
 }

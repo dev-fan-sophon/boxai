@@ -764,7 +764,7 @@ export function useChannelsColumns(
                   </Tooltip>
                 </TooltipProvider>
               )}
-              <KeyHealthBadge channelId={channel.id} />
+              <KeyHealthBadge channel={channel} />
               <TooltipProvider delay={300}>
                 <Tooltip>
                   <TooltipTrigger

@@ -8851,6 +8851,23 @@
     "Zone setting updated": "Zone setting updated",
     "Zoom": "Zoom",
     "Zoom in": "Zoom in",
-    "Zoom out": "Zoom out"
+    "Zoom out": "Zoom out",
+    "Available now": "Available now",
+    "Paused after errors, back automatically": "Paused after errors, back automatically",
+    "{{manual}} manual · {{auto}} automatic": "{{manual}} manual · {{auto}} automatic",
+    "24h success rate": "24h success rate",
+    "{{count}} attempts · p95 {{p95}}": "{{count}} attempts · p95 {{p95}}",
+    "Disable key": "Disable key",
+    "Enable key": "Enable key",
+    "{{percent}}% of channel traffic": "{{percent}}% of channel traffic",
+    "No traffic in 24h": "No traffic in 24h",
+    "Last success {{time}}": "Last success {{time}}",
+    "Turn keys on or off, see how each one is doing, and add new ones.": "Turn keys on or off, see how each one is doing, and add new ones.",
+    "Filter keys": "Filter keys",
+    "Add keys": "Add keys",
+    "One key per line": "One key per line",
+    "New keys are appended and start enabled. Duplicates are skipped.": "New keys are appended and start enabled. Duplicates are skipped.",
+    "Keys added": "Keys added",
+    "Keys alive now. Click to manage keys": "Keys alive now. Click to manage keys"
   }
 }

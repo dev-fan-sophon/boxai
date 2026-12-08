@@ -1,20 +1,5 @@
-import {
-  MULTI_KEY_STATUS_CONFIG,
-  MULTI_KEY_CONFIRM_MESSAGES,
-} from '../constants'
+import { MULTI_KEY_CONFIRM_MESSAGES } from '../constants'
 import type { MultiKeyConfirmAction } from '../types'
-
-/**
- * Get status badge configuration for multi-key status
- */
-export function getMultiKeyStatusConfig(status: number) {
-  return (
-    MULTI_KEY_STATUS_CONFIG[status as keyof typeof MULTI_KEY_STATUS_CONFIG] || {
-      variant: 'neutral' as const,
-      label: 'Unknown',
-    }
-  )
-}
 
 /**
  * Get confirmation message for multi-key action
