@@ -14,9 +14,9 @@
  * not UI copy, so it is never translated.
  */
 
-export const TRANSCRIPT_HEADER = 'Transcript · '
+const TRANSCRIPT_HEADER = 'Transcript · '
 
-export type TranscriptSegment = {
+type TranscriptSegment = {
   start?: number
   end?: number
   speaker?: string
@@ -30,7 +30,7 @@ export type Transcript = {
 }
 
 /** Word entry of an ElevenLabs speech-to-text response. */
-export type ElevenLabsTranscriptWord = {
+type ElevenLabsTranscriptWord = {
   text: string
   type?: 'word' | 'spacing' | 'audio_event' | string
   start?: number | null
@@ -109,7 +109,7 @@ function pad(value: number, length = 2): string {
 }
 
 /** `HH:MM:SS.mmm` (or `,mmm` for SRT). */
-export function formatTimestamp(seconds: number, separator = '.'): string {
+function formatTimestamp(seconds: number, separator = '.'): string {
   const totalMs = Math.max(0, Math.round(seconds * 1000))
   const ms = totalMs % 1000
   const totalSeconds = Math.floor(totalMs / 1000)

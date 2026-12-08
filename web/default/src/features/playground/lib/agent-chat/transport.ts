@@ -19,7 +19,7 @@ type AgentRevision = {
   created_at?: number
 }
 
-export type AgentMessageMetadata = {
+type AgentMessageMetadata = {
   createdAt?: number
   model?: string
   status?: string

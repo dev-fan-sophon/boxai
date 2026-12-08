@@ -10,7 +10,6 @@ import {
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
-import { sideDrawerContentClassName } from '@/components/drawer-layout'
 import { AlertTriangle, Save } from '@/components/icons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -30,13 +29,6 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 
@@ -89,39 +81,6 @@ type ModelPricingEditorPanelProps = Omit<
 export type ModelPricingEditorPanelHandle = {
   commitDraft: () => Promise<ModelRatioData | null>
 }
-
-export const ModelPricingSheet = forwardRef<
-  ModelPricingEditorPanelHandle,
-  ModelPricingSheetProps
->(function ModelPricingSheet(
-  { open, onOpenChange, editData, onSave, isSaving },
-  ref
-) {
-  const { t } = useTranslation()
-  const title = editData ? t('Edit model pricing') : t('Add model pricing')
-  const description = editData?.name || t('New model')
-
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side='right'
-        className={sideDrawerContentClassName('sm:max-w-2xl')}
-      >
-        <SheetHeader className='sr-only'>
-          <SheetTitle>{title}</SheetTitle>
-          <SheetDescription>{description}</SheetDescription>
-        </SheetHeader>
-        <ModelPricingEditorPanel
-          ref={ref}
-          editData={editData}
-          onSave={onSave}
-          isSaving={isSaving}
-          className='h-full rounded-none border-0'
-        />
-      </SheetContent>
-    </Sheet>
-  )
-})
 
 export const ModelPricingEditorPanel = forwardRef<
   ModelPricingEditorPanelHandle,

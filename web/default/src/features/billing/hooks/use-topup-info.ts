@@ -114,7 +114,7 @@ function parseAmountOptions(data: unknown): number[] {
     .filter((item) => Number.isFinite(item) && item > 0)
 }
 
-export interface TopupInfoQueryData {
+interface TopupInfoQueryData {
   topupInfo: TopupInfo
   presetAmounts: PresetAmount[]
 }

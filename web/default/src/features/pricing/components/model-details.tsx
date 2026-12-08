@@ -1165,7 +1165,7 @@ const TAB_META: Record<
   integration: { icon: Code2, labelKey: 'Integration' },
 }
 
-export interface ModelDetailsContentProps {
+interface ModelDetailsContentProps {
   model: PricingModel
   groupRatio: Record<string, number>
   usableGroup: Record<string, string | { desc: string; ratio: number }>
@@ -1177,7 +1177,7 @@ export interface ModelDetailsContentProps {
   onTabChange?: (value: TabValue) => void
 }
 
-export function ModelDetailsContent(props: ModelDetailsContentProps) {
+function ModelDetailsContent(props: ModelDetailsContentProps) {
   const { t } = useTranslation()
   const [drawerTab, setDrawerTab] = useState<TabValue>('overview')
 

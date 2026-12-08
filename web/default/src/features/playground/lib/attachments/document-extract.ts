@@ -54,8 +54,3 @@ export function truncateDocumentText(text: string): string {
   if (normalized.length <= MAX_DOCUMENT_TEXT_CHARS) return normalized
   return `${normalized.slice(0, MAX_DOCUMENT_TEXT_CHARS)}\n…[truncated]`
 }
-
-/** Read a plain-text attachment, truncated for prompts. */
-export async function readTextDocument(file: File): Promise<string> {
-  return truncateDocumentText(await file.text())
-}

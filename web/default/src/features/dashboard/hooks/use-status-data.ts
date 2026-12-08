@@ -1,11 +1,11 @@
 import { useStatus } from '@/hooks/use-status'
 
-import type { AnnouncementItem, ApiInfoItem, FAQItem } from '../types'
+import type { AnnouncementItem, ApiInfoItem } from '../types'
 
 /**
  * Get specific list from status data
  */
-export function useStatusData<T = unknown>(
+function useStatusData<T = unknown>(
   enabledKey: string,
   dataKey: string
 ): { items: T[]; loading: boolean } {
@@ -31,13 +31,6 @@ export function useAnnouncements() {
     'announcements_enabled',
     'announcements'
   )
-}
-
-/**
- * Get FAQ list
- */
-export function useFAQ() {
-  return useStatusData<FAQItem>('faq_enabled', 'faq')
 }
 
 /**

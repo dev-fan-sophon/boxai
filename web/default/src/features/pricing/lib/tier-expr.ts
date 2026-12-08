@@ -9,7 +9,7 @@ export type CacheMode =
   | typeof CACHE_MODE_GENERIC
 
 /** An unpriced OpenAI 12h cache write costs this multiple of the `cc` price. */
-export const OPENAI_CACHE_CREATION_12H_MULTIPLIER = 2
+const OPENAI_CACHE_CREATION_12H_MULTIPLIER = 2
 
 export type TierConditionInput = {
   var: 'p' | 'c' | 'len'
@@ -746,5 +746,3 @@ export function exprUsesExtraVars(exprStr: string): boolean {
   const varNames = ESTIMATOR_VARS.map((f) => f.var).join('|')
   return new RegExp(`\\b(${varNames})\\b`).test(exprStr)
 }
-
-export const ESTIMATOR_EXTRA_FIELDS = ESTIMATOR_VARS

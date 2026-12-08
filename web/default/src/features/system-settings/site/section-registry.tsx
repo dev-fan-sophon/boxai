@@ -87,6 +87,5 @@ const siteRegistry = createSectionRegistry<SiteSectionId, SiteSettings>({
   urlStyle: 'path',
 })
 
-export const getSiteSectionNavItems = siteRegistry.getSectionNavItems
 export const getSiteSectionContent = siteRegistry.getSectionContent
 export const getSiteSectionMeta = siteRegistry.getSectionMeta

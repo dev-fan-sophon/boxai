@@ -1,9 +1,7 @@
 import { MESSAGE_ROLES } from '../../constants'
 import type { ChatAttachment, Message } from '../../types'
 import {
-  addAssistantMessageVersion,
   createLoadingAssistantMessage,
-  createUserMessage,
   getMessageContent,
   updateCurrentVersionContent,
 } from './message-utils'
@@ -17,63 +15,6 @@ type ChatMessageRenderState = {
   alwaysShowActions: boolean
   content: string
   isEditing: boolean
-}
-
-export function appendUserMessagePair(
-  messages: Message[],
-  content: string,
-  attachments?: ChatAttachment[],
-  model?: string
-): Message[] {
-  const submittedAt = Date.now()
-
-  return [
-    ...messages,
-    createUserMessage(content, submittedAt, attachments),
-    createLoadingAssistantMessage(submittedAt, model),
-  ]
-}
-
-export function createRegeneratedMessages(
-  messages: Message[],
-  messageKey: string,
-  model?: string
-): Message[] | null {
-  const messageIndex = messages.findIndex(
-    (message) => message.key === messageKey
-  )
-
-  if (messageIndex === -1) {
-    return null
-  }
-
-  const target = messages[messageIndex]
-
-  if (target.from === MESSAGE_ROLES.USER) {
-    const next = messages[messageIndex + 1]
-    if (next && next.from === MESSAGE_ROLES.ASSISTANT) {
-      return [
-        ...messages.slice(0, messageIndex + 1),
-        addAssistantMessageVersion(next, model),
-      ]
-    }
-    return [
-      ...messages.slice(0, messageIndex + 1),
-      createLoadingAssistantMessage(Date.now(), model),
-    ]
-  }
-
-  return [
-    ...messages.slice(0, messageIndex),
-    addAssistantMessageVersion(target, model),
-  ]
-}
-
-export function removeMessageByKey(
-  messages: Message[],
-  messageKey: string
-): Message[] {
-  return messages.filter((message) => message.key !== messageKey)
 }
 
 export function getPreviousUserMessage(

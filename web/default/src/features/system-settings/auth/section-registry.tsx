@@ -127,6 +127,5 @@ const authRegistry = createSectionRegistry<AuthSectionId, AuthSettings>({
   urlStyle: 'path',
 })
 
-export const getAuthSectionNavItems = authRegistry.getSectionNavItems
 export const getAuthSectionContent = authRegistry.getSectionContent
 export const getAuthSectionMeta = authRegistry.getSectionMeta

@@ -13,7 +13,7 @@ import type { ElevenLabsTranscriptResponse } from './transcript'
  * `/elevenlabs/v1/...` API. The group travels in a header because
  * multipart bodies are forwarded untouched.
  */
-export const PLAYGROUND_ELEVENLABS_BASE = '/pg/elevenlabs'
+const PLAYGROUND_ELEVENLABS_BASE = '/pg/elevenlabs'
 
 export type ElevenVoice = {
   voice_id: string
@@ -124,13 +124,6 @@ export async function listElevenVoices(input: {
   } catch (error) {
     throw await audioRequestError(error)
   }
-}
-
-export type DialogueTurn = {
-  id: string
-  voiceId: string
-  voiceName?: string
-  text: string
 }
 
 export function synthesizeSpeech(

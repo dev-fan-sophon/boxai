@@ -35,7 +35,7 @@ export type SceneProgress = {
 }
 
 /** Prompt sent for one shot: the still-frame description, then the motion. */
-export function scenePromptFromShot(shot: {
+function scenePromptFromShot(shot: {
   imageGenerationPrompt: string
   videoMotionPrompt: string
 }): string {

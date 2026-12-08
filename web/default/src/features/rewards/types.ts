@@ -79,17 +79,3 @@ export interface ApiResponse<T = unknown> {
   message?: string
   data?: T
 }
-
-export interface RewardCampaignFormValues {
-  slug: string
-  name: string
-  description: string
-  status: number
-  amount_display: number
-  starts_at?: Date
-  ends_at?: Date
-  max_claims: number
-  per_user_limit: number
-  new_users_only: boolean
-  require_verified: boolean
-}

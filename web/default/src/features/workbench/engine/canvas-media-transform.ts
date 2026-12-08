@@ -1,7 +1,7 @@
 export type CropRect = { x: number; y: number; width: number; height: number }
 
-export const KEYBOARD_STEP = 1
-export const KEYBOARD_LARGE_STEP = 10
+const KEYBOARD_STEP = 1
+const KEYBOARD_LARGE_STEP = 10
 
 export function keyboardStep(shiftKey: boolean): number {
   return shiftKey ? KEYBOARD_LARGE_STEP : KEYBOARD_STEP

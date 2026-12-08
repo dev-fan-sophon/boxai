@@ -42,7 +42,7 @@ export interface SystemConfig {
   currency: CurrencyConfig
 }
 
-export const DEFAULT_BUSINESS_TIMEZONE = 'Asia/Ho_Chi_Minh'
+const DEFAULT_BUSINESS_TIMEZONE = 'Asia/Ho_Chi_Minh'
 
 export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
   displayInCurrency: true,
@@ -166,13 +166,6 @@ export function mapStatusDataToConfig(
 }
 
 // Selector helpers for convenience
-export const getSystemName = () =>
-  useSystemConfigStore.getState().config.systemName
-
-export const getLogo = () => useSystemConfigStore.getState().config.logo
-
-export const getFooterHtml = () =>
-  useSystemConfigStore.getState().config.footerHtml
 
 export const getBusinessTimezone = () =>
   useSystemConfigStore.getState().config.businessTimezone ||

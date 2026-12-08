@@ -59,13 +59,13 @@ export const PLAYGROUND_STORE_VERSION = 3
 
 export type PlaygroundWorkspaceMode = 'model' | 'duo'
 
-export type PlaygroundDuoLeg = {
+type PlaygroundDuoLeg = {
   model: string
   content?: string
   error?: string
 }
 
-export type PlaygroundDuoConfig = {
+type PlaygroundDuoConfig = {
   answerModels: string[]
   summaryModel: string
   /** Last duo prompt (lane persistence across reloads). */
@@ -413,7 +413,7 @@ export function normalizeStudioSettings(value: unknown): StudioSettings {
   }
 }
 
-export function normalizeDuoConfig(value: unknown): PlaygroundDuoConfig {
+function normalizeDuoConfig(value: unknown): PlaygroundDuoConfig {
   const raw = isRecord(value) ? value : {}
   const lastLegs = Array.isArray(raw.lastLegs)
     ? raw.lastLegs
@@ -692,7 +692,7 @@ function normalizeActiveSessionMap(value: unknown): ActiveSessionByModality {
   return result
 }
 
-export function readLegacyPlaygroundState(): PersistedPlaygroundState {
+function readLegacyPlaygroundState(): PersistedPlaygroundState {
   const prefs = loadWorkbenchPrefs()
   const config = getInitialPlaygroundConfig()
   const messages = readLegacyMessages()

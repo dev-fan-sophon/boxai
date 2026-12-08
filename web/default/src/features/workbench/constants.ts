@@ -28,7 +28,7 @@ export const NODE_DEFAULT_SIZE = {
  * Smallest size that still fits a node's controls. Below these values the
  * prompt bar, settings row, and media preview start colliding.
  */
-export const NODE_MIN_SIZE = {
+const NODE_MIN_SIZE = {
   [CanvasNodeType.Image]: { width: 300, height: 320 },
   [CanvasNodeType.Text]: { width: 200, height: 120 },
   [CanvasNodeType.Script]: { width: 520, height: 240 },
@@ -42,7 +42,7 @@ export function nodeMinSize(type: CanvasNodeType) {
   return NODE_MIN_SIZE[type]
 }
 
-export const NODE_SPECS = {
+const NODE_SPECS = {
   [CanvasNodeType.Image]: {
     ...NODE_DEFAULT_SIZE[CanvasNodeType.Image],
     metadata: { content: '', status: 'idle' },
@@ -88,9 +88,9 @@ export function getNodeSpec(type: CanvasNodeType) {
 }
 
 /** Card border plus the title bar every node renders above its body. */
-export const NODE_CHROME_TOP = 37
+const NODE_CHROME_TOP = 37
 /** Body bottom padding plus the card border. */
-export const NODE_CHROME_BOTTOM = 11
+const NODE_CHROME_BOTTOM = 11
 
 export const STORYBOARD_ROW_HEIGHT = 48
 /**

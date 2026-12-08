@@ -5,14 +5,6 @@ import {
   isAccessibleBrandPrimaryForLight,
 } from '@/lib/colors'
 
-export function applyDocumentTitleToDom(title: string) {
-  if (typeof document === 'undefined' || !title) return
-  document.title = title
-  const metaTitle =
-    document.querySelector<HTMLMetaElement>('meta[name="title"]')
-  metaTitle?.setAttribute('content', title)
-}
-
 export function applyFaviconToDom(url: string) {
   if (typeof document === 'undefined' || !url) return
   try {

@@ -5,7 +5,7 @@ import {
 } from '../types'
 import { mentionedNodeIds } from './canvas-prompt-shortcuts'
 
-export type NodeGenerationInput = {
+type NodeGenerationInput = {
   nodeId: string
   type: 'text' | 'image' | 'video' | 'audio'
   title: string
@@ -35,7 +35,7 @@ function inputTypeForNode(
   return null
 }
 
-export function getUpstreamNodes(
+function getUpstreamNodes(
   nodeId: string,
   nodes: CanvasNodeData[],
   connections: CanvasConnection[]
@@ -47,7 +47,7 @@ export function getUpstreamNodes(
     .filter((node): node is CanvasNodeData => Boolean(node))
 }
 
-export function buildNodeGenerationInputs(
+function buildNodeGenerationInputs(
   nodeId: string,
   nodes: CanvasNodeData[],
   connections: CanvasConnection[]

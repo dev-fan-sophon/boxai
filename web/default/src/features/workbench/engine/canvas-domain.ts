@@ -12,7 +12,6 @@ import {
   type CanvasConnection,
   type CanvasNodeData,
   type CanvasNodeMetadata,
-  type ConnectionHandle,
   type Position,
   type StoryboardRow,
 } from '../types'
@@ -103,27 +102,6 @@ export function applyNodeConfigPatch(
   }
 }
 
-export function storyboardHandleAtY(
-  node: CanvasNodeData,
-  worldY: number,
-  scrollTop = 0
-) {
-  const rows = node.metadata?.storyboard?.rows || []
-  const localY = worldY - node.position.y - storyboardTableTop()
-  const tableHeight = storyboardTableHeight(node.height)
-  if (rows.length && localY >= 0 && localY <= tableHeight) {
-    const index = Math.max(
-      0,
-      Math.min(
-        rows.length - 1,
-        Math.floor((localY + scrollTop) / STORYBOARD_ROW_HEIGHT)
-      )
-    )
-    return `row:${rows[index].id}`
-  }
-  return undefined
-}
-
 export function storyboardHandleY(
   node: CanvasNodeData,
   handleId?: string,
@@ -145,23 +123,6 @@ export function storyboardHandleY(
     tableHeight - 4
   )
   return node.position.y + storyboardTableTop() + localY
-}
-
-export function getConnectionTargetAnchor(
-  node: CanvasNodeData,
-  current: ConnectionHandle,
-  handleId?: string,
-  scrollTop = 0
-) {
-  return {
-    x:
-      current.handleType === 'source'
-        ? node.position.x
-        : node.position.x + node.width,
-    y:
-      storyboardHandleY(node, handleId, scrollTop) ??
-      node.position.y + node.height / 2,
-  }
 }
 
 export function normalizeConnection(
@@ -193,17 +154,6 @@ export function normalizeConnection(
     return { fromNodeId: second.id, toNodeId: first.id }
   }
   return { fromNodeId: first.id, toNodeId: second.id }
-}
-
-export function storyboardRowFromHandle(
-  nodes: CanvasNodeData[],
-  nodeId: string,
-  handleId?: string
-) {
-  if (!handleId?.startsWith('row:')) return undefined
-  return nodes
-    .find((node) => node.id === nodeId && node.type === CanvasNodeType.Script)
-    ?.metadata?.storyboard?.rows.find((row) => `row:${row.id}` === handleId)
 }
 
 /**
@@ -295,12 +245,6 @@ export function isHiddenBatchChild(
   const rootId = node.metadata?.batchRootId
   if (!rootId) return false
   return isCollapsedImageBatchRoot(nodes.find((item) => item.id === rootId))
-}
-
-export function sameStringSet(left: Set<string>, right: Set<string>) {
-  if (left.size !== right.size) return false
-  for (const value of left) if (!right.has(value)) return false
-  return true
 }
 
 export function removeCanvasNodes(

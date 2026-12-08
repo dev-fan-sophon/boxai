@@ -8,7 +8,7 @@
 
 import { cursorInstallLink } from '@/features/mcp/install'
 
-export const ADMIN_MCP_SERVER_NAME = 'boxai-admin'
+const ADMIN_MCP_SERVER_NAME = 'boxai-admin'
 
 export function adminMcpServerUrl(origin: string): string {
   return `${origin.replace(/\/+$/, '')}/admin-mcp`

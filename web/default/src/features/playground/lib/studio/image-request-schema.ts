@@ -39,7 +39,7 @@ export const GPT_IMAGE_QUALITIES = ['auto', 'low', 'medium', 'high'] as const
  * the Nano Banana thinking levels are only offered and sent when the model's
  * capabilities list them.
  */
-export const IMAGE_QUALITY_VALUES = [
+const IMAGE_QUALITY_VALUES = [
   ...GPT_IMAGE_QUALITIES,
   'xhigh',
   'max',
@@ -52,10 +52,10 @@ export const GPT_IMAGE_COUNTS = BATCH_COUNTS
 export type GptImageSize = (typeof GPT_IMAGE_SIZES)[number]
 export type GptImageQuality = (typeof IMAGE_QUALITY_VALUES)[number]
 
-export const DEFAULT_IMAGE_SIZE: GptImageSize = '1024x1024'
-export const DEFAULT_IMAGE_QUALITY: GptImageQuality = 'auto'
-export const DEFAULT_IMAGE_COUNT = 1
-export const MAX_IMAGE_COUNT = MAX_BATCH_COUNT
+const DEFAULT_IMAGE_SIZE: GptImageSize = '1024x1024'
+const DEFAULT_IMAGE_QUALITY: GptImageQuality = 'auto'
+const DEFAULT_IMAGE_COUNT = 1
+const MAX_IMAGE_COUNT = MAX_BATCH_COUNT
 
 const GPT_IMAGE_SIZE_SET = new Set<string>(GPT_IMAGE_SIZES)
 const GPT_IMAGE_QUALITY_SET = new Set<string>(GPT_IMAGE_QUALITIES)
@@ -165,7 +165,7 @@ export function isGeminiImageModel(model: string): boolean {
 }
 
 /** Rolldek's Seedream image tier (seedream-5.0 and later). */
-export function isSeedreamImageModel(model: string): boolean {
+function isSeedreamImageModel(model: string): boolean {
   return bareModelId(model).startsWith('seedream-')
 }
 

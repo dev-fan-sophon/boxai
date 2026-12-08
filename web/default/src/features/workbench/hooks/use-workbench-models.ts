@@ -6,13 +6,6 @@ import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { compareVendorNames } from '@/features/pricing/lib/model-helpers'
 import { canTryModel } from '@/features/pricing/lib/playground-eligibility'
 
-export type WorkbenchModelOption = {
-  value: string
-  label: string
-  modality: StudioModality
-  vendorName?: string
-}
-
 export function useWorkbenchModels() {
   const pricing = usePricingData('playground')
 

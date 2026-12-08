@@ -47,7 +47,7 @@ function getChartBucketTimestamp(
  * expects (one row per x value, one numeric field per series key). Missing
  * combinations are filled with 0 so stacks and areas stay continuous.
  */
-export function pivotSeries(
+function pivotSeries(
   longRows: LongRow[],
   xKey: string,
   seriesKey: string,

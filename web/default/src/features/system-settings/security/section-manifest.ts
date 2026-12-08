@@ -26,16 +26,15 @@ export type SecuritySectionId = (typeof SECURITY_SECTION_IDS)[number]
 
 export const SECURITY_DEFAULT_SECTION: SecuritySectionId = 'rate-limit'
 
-export const SECURITY_NAV_ITEMS: readonly SectionNavMeta<SecuritySectionId>[] =
-  [
-    { id: 'rate-limit', titleKey: 'Rate Limiting' },
-    { id: 'route-throttling', titleKey: 'Route Throttling' },
-    { id: 'trusted-proxies', titleKey: 'Trusted Proxies' },
-    { id: 'edge-protection', titleKey: 'Edge Protection' },
-    { id: 'sensitive-words', titleKey: 'Sensitive Words' },
-    { id: 'ssrf', titleKey: 'SSRF Protection' },
-    { id: 'token-limits', titleKey: 'Token Limits' },
-  ] as const
+const SECURITY_NAV_ITEMS: readonly SectionNavMeta<SecuritySectionId>[] = [
+  { id: 'rate-limit', titleKey: 'Rate Limiting' },
+  { id: 'route-throttling', titleKey: 'Route Throttling' },
+  { id: 'trusted-proxies', titleKey: 'Trusted Proxies' },
+  { id: 'edge-protection', titleKey: 'Edge Protection' },
+  { id: 'sensitive-words', titleKey: 'Sensitive Words' },
+  { id: 'ssrf', titleKey: 'SSRF Protection' },
+  { id: 'token-limits', titleKey: 'Token Limits' },
+] as const
 
 export function getSecuritySectionNavItems(t: TFunction) {
   return buildSectionNavItems(

@@ -123,7 +123,7 @@ export const DEFAULT_ELEVEN_VOICE = {
   name: 'George',
 } as const
 
-export const ELEVEN_TTS_CHAR_LIMITS: Record<string, number> = {
+const ELEVEN_TTS_CHAR_LIMITS: Record<string, number> = {
   eleven_v4: 100000,
   eleven_v4_turbo: 100000,
   eleven_v3: 5000,
@@ -132,7 +132,7 @@ export const ELEVEN_TTS_CHAR_LIMITS: Record<string, number> = {
   eleven_turbo_v2: 30000,
   eleven_flash_v2: 30000,
 }
-export const ELEVEN_TTS_DEFAULT_CHAR_LIMIT = 40000
+const ELEVEN_TTS_DEFAULT_CHAR_LIMIT = 40000
 
 export function elevenTtsCharLimit(model: string): number {
   return ELEVEN_TTS_CHAR_LIMITS[model] ?? ELEVEN_TTS_DEFAULT_CHAR_LIMIT

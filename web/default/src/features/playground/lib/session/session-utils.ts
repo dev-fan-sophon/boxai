@@ -17,7 +17,7 @@ function now(): number {
   return Date.now()
 }
 
-export function createSessionId(): string {
+function createSessionId(): string {
   return `s_${nanoid(10)}`
 }
 
@@ -133,21 +133,11 @@ export function isStudioSession(
   )
 }
 
-export function titleFromFirstUserMessage(messages: Message[]): string | null {
-  for (const message of messages) {
-    if (message.from !== 'user') continue
-    const text = message.versions[0]?.content?.trim()
-    if (!text) continue
-    return text.length > 48 ? `${text.slice(0, 48)}…` : text
-  }
-  return null
-}
-
 export function touchSession<T extends PlaygroundSession>(session: T): T {
   return { ...session, updatedAt: now() }
 }
 
-export function sortSessionsByUpdatedAt(
+function sortSessionsByUpdatedAt(
   sessions: PlaygroundSession[]
 ): PlaygroundSession[] {
   return [...sessions].sort((a, b) => {

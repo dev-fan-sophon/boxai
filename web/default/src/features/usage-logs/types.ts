@@ -21,7 +21,7 @@ export type LogCategory = 'common' | 'task'
 /**
  * Common filters (shared across all log types)
  */
-export interface CommonFilters {
+interface CommonFilters {
   startTime?: Date
   endTime?: Date
   channel?: string
@@ -86,10 +86,10 @@ export const USAGE_BILLING_PATH = {
   GEMINI_ESTIMATED: 'billing-usage-gemini-estimated',
 } as const
 
-export type UsageBillingPath =
+type UsageBillingPath =
   (typeof USAGE_BILLING_PATH)[keyof typeof USAGE_BILLING_PATH]
 
-export interface DiagnosticError {
+interface DiagnosticError {
   original_status?: number
   code?: string
   message?: string

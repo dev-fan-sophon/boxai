@@ -36,9 +36,3 @@ export type DocsManifestPage = {
   og_image?: string
   noindex?: boolean
 }
-
-export type DocsManifest = {
-  generatedAt: string
-  version: number
-  pages: DocsManifestPage[]
-}

@@ -7,14 +7,12 @@ import type { AdminPermissionMatrix } from '@/lib/admin-permissions'
 // ============================================================================
 
 /** User status: 1 = enabled, 2 = disabled, 3+ = other states */
-export const userStatusSchema = z.number()
-export type UserStatus = z.infer<typeof userStatusSchema>
+const userStatusSchema = z.number()
 
 /** User role: 1 = common user, 10 = admin, 100 = root */
-export const userRoleSchema = z.number()
-export type UserRole = z.infer<typeof userRoleSchema>
+const userRoleSchema = z.number()
 
-export const userSchema = z.object({
+const userSchema = z.object({
   id: z.number(),
   username: z.string(),
   display_name: z.string(),
@@ -51,8 +49,6 @@ export const userSchema = z.object({
 })
 export type User = z.infer<typeof userSchema>
 
-export const userListSchema = z.array(userSchema)
-
 // ============================================================================
 // API Request/Response Types
 // ============================================================================
@@ -64,44 +60,7 @@ export interface ApiResponse<T = unknown> {
   data?: T
 }
 
-export type UserSortBy =
-  | 'id'
-  | 'username'
-  | 'quota'
-  | 'group'
-  | 'created_at'
-  | 'last_login_at'
-
 export type UserSortOrder = 'asc' | 'desc'
-
-export interface GetUsersParams {
-  p?: number
-  page_size?: number
-  sort_by?: UserSortBy
-  sort_order?: UserSortOrder
-}
-
-export interface GetUsersResponse {
-  success: boolean
-  message?: string
-  data?: {
-    items: User[]
-    total: number
-    page: number
-    page_size: number
-  }
-}
-
-export interface SearchUsersParams {
-  keyword?: string
-  group?: string
-  role?: string
-  status?: string
-  p?: number
-  page_size?: number
-  sort_by?: UserSortBy
-  sort_order?: UserSortOrder
-}
 
 export interface UserFormData {
   username: string
@@ -169,7 +128,7 @@ export interface UserQueryFilter {
   has_subscription?: boolean | null
 }
 
-export interface UserLifecycle {
+interface UserLifecycle {
   user_id: number
   first_active_at: number
   last_active_at: number
@@ -230,7 +189,7 @@ export interface AdminUserQueryResult {
 // Operations Console: analytics
 // ============================================================================
 
-export interface UserGrowthSummary {
+interface UserGrowthSummary {
   total_users: number
   new_users: number
   active_users: number
@@ -245,7 +204,7 @@ export interface UserGrowthSummary {
   arppu: number
 }
 
-export interface UserGrowthTrendPoint {
+interface UserGrowthTrendPoint {
   day: number
   new_users: number
   active_users: number
@@ -271,21 +230,21 @@ export interface UserRetentionCohort {
   retained: number[]
 }
 
-export interface RevenueChannelStat {
+interface RevenueChannelStat {
   provider: string
   orders: number
   success_orders: number
   revenue: number
 }
 
-export interface RevenueTrendPoint {
+interface RevenueTrendPoint {
   day: number
   topup_revenue: number
   subscription_revenue: number
   orders: number
 }
 
-export interface SubscriptionPlanStat {
+interface SubscriptionPlanStat {
   plan_id: number
   plan_name: string
   active: number
@@ -293,7 +252,7 @@ export interface SubscriptionPlanStat {
   revenue: number
 }
 
-export interface RevenueDistributionBucket {
+interface RevenueDistributionBucket {
   label: string
   users: number
 }
@@ -315,7 +274,7 @@ export interface AcquisitionChannelStat {
   revenue: number
 }
 
-export interface InviterStat {
+interface InviterStat {
   user_id: number
   username: string
   invited: number
@@ -335,20 +294,20 @@ export interface AcquisitionAnalytics {
 // Operations Console: profile, segments, campaigns
 // ============================================================================
 
-export interface UserDailyMetric {
+interface UserDailyMetric {
   day: number
   requests: number
   tokens: number
   quota: number
 }
 
-export interface UserProfileRef {
+interface UserProfileRef {
   id: number
   username: string
   email: string
 }
 
-export interface UserProfileModelUsage {
+interface UserProfileModelUsage {
   model_name: string
   requests: number
   tokens: number
@@ -370,7 +329,7 @@ export interface UserProfileTopUp {
   complete_time: number
 }
 
-export interface UserProfileSubscription {
+interface UserProfileSubscription {
   id: number
   plan_id: number
   amount_total: number
@@ -381,7 +340,7 @@ export interface UserProfileSubscription {
   source: string
 }
 
-export interface UserProfileLogEvent {
+interface UserProfileLogEvent {
   id: number
   created_at: number
   content: string

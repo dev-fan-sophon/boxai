@@ -8,12 +8,7 @@ export {
   saveChartPreferences,
   buildDefaultDashboardFilters,
 } from './filters'
-export {
-  getLatencyColorClass,
-  testUrlLatency,
-  getDefaultPingStatus,
-} from './api-info'
-export { getDashboardChartColors, CHART_SERIES_COLORS } from './chart-palette'
+
 export { processChartData, processUserChartData } from './charts'
 export {
   buildDashboardFlowData,

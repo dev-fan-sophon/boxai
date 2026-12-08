@@ -3,7 +3,7 @@ import type { Message, StudioModality } from '../../types'
 /** Work-item modality — fixed for the lifetime of a session/project. */
 export type SessionModality = StudioModality
 
-export type PlaygroundSessionBase = {
+type PlaygroundSessionBase = {
   id: string
   /**
    * Cloud id when synced:
@@ -75,13 +75,6 @@ export type PlaygroundSession = ChatSession | StudioSession
 export type ActiveSessionByModality = Partial<
   Record<SessionModality, string | null>
 >
-
-export const SESSION_MODALITIES: SessionModality[] = [
-  'chat',
-  'image',
-  'video',
-  'audio',
-]
 
 export const MAX_LOCAL_SESSIONS = 80
 /** Newest runs kept per studio session; a few full batches of history. */

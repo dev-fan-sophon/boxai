@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 /**
  * Section definition for settings pages
  */
-export type SectionDefinition<
+type SectionDefinition<
   TSectionId extends string,
   TSettings,
   TExtraArgs extends unknown[] = [],

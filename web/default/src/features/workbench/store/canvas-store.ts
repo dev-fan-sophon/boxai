@@ -492,11 +492,6 @@ export const useCanvasStore = create<CanvasStoreState>((set, get) => ({
     }),
 }))
 
-export function canvasNodeById(nodes: CanvasNodeData[], id?: string | null) {
-  if (!id) return undefined
-  return nodes.find((node) => node.id === id)
-}
-
 export function isGenerationNode(node: CanvasNodeData) {
   return (
     node.type === CanvasNodeType.Image ||

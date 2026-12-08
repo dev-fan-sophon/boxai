@@ -1,5 +1,5 @@
 /** Legacy flat /docs/$slug → nested paths. */
-export const DOCS_LEGACY_REDIRECTS: Record<string, string> = {
+const DOCS_LEGACY_REDIRECTS: Record<string, string> = {
   'what-is-boxai': 'start/what-is-boxai',
   'getting-started': 'start/getting-started',
   streaming: 'api/streaming',

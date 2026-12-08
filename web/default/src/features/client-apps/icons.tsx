@@ -14,7 +14,7 @@ type ClientAppLogoProps = {
  * Raster product mark. Accepts the same `className` size utilities as Lucide
  * icons so it can drop into sidebar / IconBadge slots.
  */
-export function ClientAppLogo(props: ClientAppLogoProps) {
+function ClientAppLogo(props: ClientAppLogoProps) {
   const logo = CLIENT_APP_LOGO[props.app]
   return (
     <img

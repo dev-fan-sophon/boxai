@@ -9,7 +9,7 @@ export type ReasoningEffort =
   | Exclude<ReasoningLevel, 'provider-default'>
   | 'max'
 
-export type ReasoningOption = {
+type ReasoningOption = {
   type: string
   values?: string[]
   min?: number
@@ -166,4 +166,4 @@ export type PriceType =
   | 'image'
   | 'audio_input'
   | 'audio_output'
-export type QuotaType = 0 | 1 // 0: token-based, 1: per-request
+// 0: token-based, 1: per-request

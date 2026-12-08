@@ -14,15 +14,8 @@ export type SeoInput = {
 const JSON_LD_ID = 'app-jsonld'
 const SEO_PRERENDER_ID = 'seo-prerender'
 
-/** Last client-applied SEO snapshot so branding updates can re-apply siteName. */
-let lastSeo: SeoInput | null = null
-
 /** Path-keyed overrides from page components; merged by usePageSeo. */
 const seoOverrides = new Map<string, SeoInput>()
-
-export function getLastSeo(): SeoInput | null {
-  return lastSeo
-}
 
 function normalizeSeoPath(path: string): string {
   const raw = path.split(/[?#]/)[0] || '/'
@@ -44,8 +37,8 @@ export function getSeoOverride(path: string): SeoInput | undefined {
   return seoOverrides.get(normalizeSeoPath(path))
 }
 
-export const DEFAULT_BRAND_NAME = 'BoxAI'
-export const HOME_SEO_TITLE_LEAD = 'Unified AI API Gateway'
+const DEFAULT_BRAND_NAME = 'BoxAI'
+const HOME_SEO_TITLE_LEAD = 'Unified AI API Gateway'
 
 export function formatSeoTitle(pageTitle: string, siteName?: string): string {
   const page = pageTitle.trim()
@@ -135,8 +128,6 @@ function removeSeoPrerender() {
  */
 export function applySeo(input: SeoInput) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return
-
-  lastSeo = { ...input }
 
   const siteName = input.siteName?.trim() || DEFAULT_BRAND_NAME
   const path = input.path ?? window.location.pathname

@@ -23,7 +23,7 @@ import {
   retryGeneratedImage,
 } from '../../lib/download-generated-media'
 
-export type LightboxItemMeta = {
+type LightboxItemMeta = {
   model?: string
   prompt?: string
   aspectRatio?: string

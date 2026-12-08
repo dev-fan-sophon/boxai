@@ -179,6 +179,5 @@ const modelsRegistry = createSectionRegistry<ModelSectionId, ModelSettings>({
   urlStyle: 'path',
 })
 
-export const getModelsSectionNavItems = modelsRegistry.getSectionNavItems
 export const getModelsSectionContent = modelsRegistry.getSectionContent
 export const getModelsSectionMeta = modelsRegistry.getSectionMeta

@@ -7,16 +7,13 @@ import {
   type CreateTool,
 } from '@/features/create/constants'
 
-/** Single prompt, one prompt per line, or a scene-by-scene storyboard. */
-export type CreateMode = 'single' | 'batch' | 'storyboard'
-
-export type CreateMainTab = 'results' | 'projects' | 'api'
+type CreateMainTab = 'results' | 'projects' | 'api'
 
 /**
  * A first frame attached to a scene. `dataUrl` lives for the current tab
  * only; after a reload the uploaded asset id is refetched before submit.
  */
-export type StoryboardFrame = {
+type StoryboardFrame = {
   id: string
   name: string
   assetId?: number
@@ -51,11 +48,11 @@ const EMPTY_STORYBOARD: StoryboardDraft = {
   scenes: [],
 }
 
-export type StudioTheme = 'dark' | 'light'
+type StudioTheme = 'dark' | 'light'
 
-export type StudioFeedOrder = 'newest' | 'oldest'
+type StudioFeedOrder = 'newest' | 'oldest'
 
-export type StudioLibraryLayout = 'masonry' | 'grid'
+type StudioLibraryLayout = 'masonry' | 'grid'
 
 type CreateStoreState = {
   lastTool: CreateTool

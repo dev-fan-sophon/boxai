@@ -53,13 +53,13 @@ import type {
 
 const PERSIST_WRITE_DEBOUNCE_MS = 500
 
-export type PlaygroundPrefill = {
+type PlaygroundPrefill = {
   prompt: string
   nonce: number
 }
 
 /** Transient mid-thread model switch tip (not a chat message). */
-export type ModelSwitchNotice = {
+type ModelSwitchNotice = {
   id: number
   from: string
   to: string

@@ -406,11 +406,6 @@ export const PromptInput = ({
   )
 }
 
-export * from './prompt-input-attachments'
-export * from './prompt-input-command'
 export * from './prompt-input-context'
 export * from './prompt-input-controls'
-export * from './prompt-input-hover-card'
-export * from './prompt-input-model-select'
 export * from './prompt-input-speech-button'
-export * from './prompt-input-tabs'

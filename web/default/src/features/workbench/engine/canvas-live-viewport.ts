@@ -1,6 +1,6 @@
 import type { ViewportTransform } from '../types'
 
-export const CANVAS_VIEWPORT_PREVIEW_EVENT = 'canvas:viewport-preview'
+const CANVAS_VIEWPORT_PREVIEW_EVENT = 'canvas:viewport-preview'
 
 export function applyCanvasLiveViewport(
   container: HTMLDivElement | null,

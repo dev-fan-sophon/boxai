@@ -22,16 +22,16 @@ export const PRICING_CENTER_TABS = [
 export type PricingCenterTab = (typeof PRICING_CENTER_TABS)[number]
 
 /** Tabs any admin may open (commerce & subscription operations). */
-export const PRICING_CENTER_ADMIN_TABS = [
+const PRICING_CENTER_ADMIN_TABS = [
   'subscriptions',
   'redemption',
   'rewards',
   'topup-reviews',
 ] as const satisfies readonly PricingCenterTab[]
 
-export const PRICING_CENTER_DEFAULT_TAB: PricingCenterTab = 'models'
+const PRICING_CENTER_DEFAULT_TAB: PricingCenterTab = 'models'
 
-export const PRICING_CENTER_ADMIN_DEFAULT_TAB: PricingCenterTab = 'redemption'
+const PRICING_CENTER_ADMIN_DEFAULT_TAB: PricingCenterTab = 'redemption'
 
 export function isPricingCenterTab(value: string): value is PricingCenterTab {
   return (PRICING_CENTER_TABS as readonly string[]).includes(value)

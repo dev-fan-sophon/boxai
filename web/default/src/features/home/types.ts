@@ -10,7 +10,7 @@ export interface HomePageContentResult {
   isUrl: boolean
 }
 
-export type HomeStatsVendor = {
+type HomeStatsVendor = {
   name: string
   icon: string
 }
@@ -29,7 +29,7 @@ export type HomeStatsPoint = {
   tokens: number
 }
 
-export type HomeStats = {
+type HomeStats = {
   period_days: number
   available_models: number
   active_vendors: number

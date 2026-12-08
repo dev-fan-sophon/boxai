@@ -84,7 +84,7 @@ export async function fetchGeneratedMedia(sourceUrl: string): Promise<Blob> {
   return response.blob()
 }
 
-export function generatedMediaProxyUrl(
+function generatedMediaProxyUrl(
   sourceUrl: string,
   kind: DownloadableMediaKind
 ): string {

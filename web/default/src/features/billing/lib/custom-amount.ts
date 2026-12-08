@@ -10,11 +10,11 @@ import { formatNumber } from '@/lib/format'
 
 export type CustomAmountUnit = 'local' | 'usd'
 
-export const LOCAL_AMOUNT_FORMAT = {
+const LOCAL_AMOUNT_FORMAT = {
   abbreviate: false,
 } as const
 
-export const USD_AMOUNT_FORMAT = {
+const USD_AMOUNT_FORMAT = {
   digitsLarge: 2,
   digitsSmall: 2,
   abbreviate: false,

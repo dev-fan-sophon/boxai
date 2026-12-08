@@ -13,9 +13,9 @@ export function mcpServerUrl(origin: string): string {
   return `${origin.replace(/\/+$/, '')}/mcp`
 }
 
-export type McpCopy = { kind: 'command' | 'code' | 'url'; value: string }
+type McpCopy = { kind: 'command' | 'code' | 'url'; value: string }
 
-export type McpGuideStep = {
+type McpGuideStep = {
   /** i18n source keys */
   titleKey: string
   bodyKey: string
@@ -40,7 +40,7 @@ export function cursorInstallLink(
 }
 
 /** VS Code's install link: the server entry as URL-encoded JSON. */
-export function vscodeInstallLink(url: string): string {
+function vscodeInstallLink(url: string): string {
   return `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: MCP_SERVER_NAME, type: 'http', url }))}`
 }
 

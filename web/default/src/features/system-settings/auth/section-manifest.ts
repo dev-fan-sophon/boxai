@@ -24,7 +24,7 @@ export type AuthSectionId = (typeof AUTH_SECTION_IDS)[number]
 
 export const AUTH_DEFAULT_SECTION: AuthSectionId = 'basic-auth'
 
-export const AUTH_NAV_ITEMS: readonly SectionNavMeta<AuthSectionId>[] = [
+const AUTH_NAV_ITEMS: readonly SectionNavMeta<AuthSectionId>[] = [
   { id: 'basic-auth', titleKey: 'Basic Authentication' },
   { id: 'oauth', titleKey: 'OAuth Integrations' },
   { id: 'passkey', titleKey: 'Passkey Authentication' },

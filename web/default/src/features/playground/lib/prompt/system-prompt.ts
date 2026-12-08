@@ -44,7 +44,7 @@ export function buildPlatformSystemPrompt(input?: PlatformPromptInput): string {
   ].join('\n')
 }
 
-export const MAX_MEMORY_BLOCK_CHARS = 2400
+const MAX_MEMORY_BLOCK_CHARS = 2400
 
 /**
  * Long-term memory block. Facts are background context, explicitly not

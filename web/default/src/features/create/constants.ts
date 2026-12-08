@@ -9,8 +9,6 @@ import {
 
 export type CreateTool = 'image' | 'video' | 'audio'
 
-export const CREATE_TOOLS: CreateTool[] = ['image', 'video', 'audio']
-
 export function isCreateTool(value: unknown): value is CreateTool {
   return value === 'image' || value === 'video' || value === 'audio'
 }

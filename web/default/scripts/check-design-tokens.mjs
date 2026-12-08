@@ -25,7 +25,7 @@ import process from 'node:process'
 import { globSync } from 'tinyglobby'
 
 const PALETTE_BUDGET = 31
-const HEX_BUDGET = 69
+const HEX_BUDGET = 68
 
 const EXEMPT = [
   /lobe-brand-colors\.generated\.ts$/,

@@ -5,7 +5,7 @@
  * accepts and only sends fields the model family supports.
  */
 
-export type ImageModelFamily =
+type ImageModelFamily =
   | 'gpt-image'
   | 'xai'
   | 'gemini'
@@ -15,7 +15,7 @@ export type ImageModelFamily =
   | 'imagen'
   | 'flux'
   | 'minimax'
-export type ImageSizeMode = 'pixels' | 'aspect'
+type ImageSizeMode = 'pixels' | 'aspect'
 
 export type ImageModelCapabilities = {
   family: ImageModelFamily
@@ -132,7 +132,7 @@ export function parseImageCapabilities(
  * Returns the allow-list spelling of `value` (case-insensitive), else the
  * fallback when it is allowed, else the first option, else undefined.
  */
-export function pickImageOption(
+function pickImageOption(
   value: string | undefined,
   options: string[],
   fallback?: string

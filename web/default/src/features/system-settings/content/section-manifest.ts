@@ -22,7 +22,7 @@ export type ContentSectionId = (typeof CONTENT_SECTION_IDS)[number]
 
 export const CONTENT_DEFAULT_SECTION: ContentSectionId = 'dashboard'
 
-export const CONTENT_NAV_ITEMS: readonly SectionNavMeta<ContentSectionId>[] = [
+const CONTENT_NAV_ITEMS: readonly SectionNavMeta<ContentSectionId>[] = [
   { id: 'dashboard', titleKey: 'Data Dashboard' },
   { id: 'announcements', titleKey: 'Announcements' },
   { id: 'api-info', titleKey: 'API Addresses' },

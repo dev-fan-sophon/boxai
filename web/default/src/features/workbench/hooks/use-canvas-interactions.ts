@@ -14,7 +14,6 @@ import {
 import { useCanvasStore } from '../store/canvas-store'
 import {
   CanvasNodeType,
-  type CanvasNodeData,
   type ConnectionHandle,
   type PendingConnectionCreate,
   type Position,
@@ -24,7 +23,7 @@ import {
 
 const ALIGNMENT_THRESHOLD = 6
 
-export type AlignmentGuides = { vertical?: number; horizontal?: number }
+type AlignmentGuides = { vertical?: number; horizontal?: number }
 
 export type CanvasInteractions = {
   selectionBox: SelectionBox | null
@@ -500,8 +499,4 @@ function readLiveViewport(
     return fallback
   }
   return { x, y, k }
-}
-
-export function nodeIsSelected(node: CanvasNodeData, selectedIds: string[]) {
-  return selectedIds.includes(node.id)
 }

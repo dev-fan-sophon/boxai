@@ -2,7 +2,6 @@ import { api } from '@/lib/api'
 
 import type {
   BankQRSettings,
-  ConfirmPaymentComplianceResponse,
   FetchUpstreamRatiosRequest,
   LogCleanupTask,
   SystemOptionsResponse,
@@ -50,14 +49,6 @@ export async function updateBankQRSettings(request: BankQRSettings) {
   const res = await api.put<UpdateOptionResponse>(
     '/api/option/bank-qr',
     request
-  )
-  return res.data
-}
-
-export async function confirmPaymentCompliance() {
-  const res = await api.post<ConfirmPaymentComplianceResponse>(
-    '/api/option/payment_compliance',
-    { confirmed: true }
   )
   return res.data
 }
