@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
+import { toIntlLocale } from '@/i18n/languages'
 
 import type { MonitorIncident } from '../types'
 
@@ -24,10 +25,13 @@ export function IncidentList(props: {
   emptyText?: string
 }) {
   const { t, i18n } = useTranslation()
-  const fmt = new Intl.DateTimeFormat(i18n.resolvedLanguage || i18n.language, {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  })
+  const fmt = new Intl.DateTimeFormat(
+    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+    {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    }
+  )
 
   if (props.incidents.length === 0) {
     return (

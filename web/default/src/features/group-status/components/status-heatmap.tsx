@@ -6,6 +6,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { toIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
 import {
@@ -30,7 +31,7 @@ type StatusHeatmapProps = {
 
 export function StatusHeatmap(props: StatusHeatmapProps) {
   const { i18n, t } = useTranslation()
-  const locale = i18n.resolvedLanguage || i18n.language
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
 
   if (!props.series?.length) {
     return (

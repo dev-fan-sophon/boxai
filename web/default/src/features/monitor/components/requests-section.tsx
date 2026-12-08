@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
+import { toIntlLocale } from '@/i18n/languages'
 
 import { getMonitorAttempts } from '../api'
 import { attemptsToPolicyEvents, formatMs } from '../lib/monitor'
@@ -180,10 +181,13 @@ function ChainRow(props: {
   const { t, i18n } = useTranslation()
   const chain = props.chain
   const badge = chainBadge(chain)
-  const time = new Intl.DateTimeFormat(i18n.resolvedLanguage || i18n.language, {
-    dateStyle: 'short',
-    timeStyle: 'medium',
-  }).format(new Date(chain.created_at * 1000))
+  const time = new Intl.DateTimeFormat(
+    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+    {
+      dateStyle: 'short',
+      timeStyle: 'medium',
+    }
+  ).format(new Date(chain.created_at * 1000))
   const Chevron = props.open ? ChevronDown : ChevronRight
 
   return (

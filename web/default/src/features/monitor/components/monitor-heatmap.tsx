@@ -7,6 +7,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { formatBucketRange } from '@/features/group-status/lib/status'
+import { toIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
 import { formatPercent } from '../lib/monitor'
@@ -31,7 +32,7 @@ type MonitorHeatmapProps = {
 /** Model × time grid: one row per model, one cell per series bucket. */
 export function MonitorHeatmap(props: MonitorHeatmapProps) {
   const { i18n, t } = useTranslation()
-  const locale = i18n.resolvedLanguage || i18n.language
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
 
   if (props.models.length === 0) {
     return (

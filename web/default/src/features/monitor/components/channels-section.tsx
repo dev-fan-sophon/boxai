@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
+import { toIntlLocale } from '@/i18n/languages'
 
 import { getMonitorChannel, getMonitorChannelSummaries } from '../api'
 import { monitorRefetchInterval } from '../hooks/use-monitor-stream'
@@ -251,10 +252,13 @@ function ChannelDetail(props: {
   const { channel, models, recent_errors, incidents, route_models } = query.data
   const stats = channel.stats
   const keys = channel.keys ?? []
-  const fmt = new Intl.DateTimeFormat(i18n.resolvedLanguage || i18n.language, {
-    dateStyle: 'short',
-    timeStyle: 'medium',
-  })
+  const fmt = new Intl.DateTimeFormat(
+    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+    {
+      dateStyle: 'short',
+      timeStyle: 'medium',
+    }
+  )
 
   return (
     <div className='flex flex-col gap-4'>

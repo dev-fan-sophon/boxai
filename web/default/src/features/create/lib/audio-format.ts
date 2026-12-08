@@ -1,8 +1,12 @@
+import { toIntlLocale } from '@/i18n/languages'
+
 /** Language name in the UI language, e.g. `vi` → "Tiếng Việt". */
 export function languageName(code: string, locale: string): string {
   try {
     return (
-      new Intl.DisplayNames([locale], { type: 'language' }).of(code) ?? code
+      new Intl.DisplayNames([toIntlLocale(locale) ?? 'en'], {
+        type: 'language',
+      }).of(code) ?? code
     )
   } catch {
     return code
