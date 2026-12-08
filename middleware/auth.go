@@ -72,7 +72,9 @@ func authHelper(c *gin.Context, minRole int) {
 		c.Next()
 		return
 	}
-	hasSession := sessions.Default(c).Get("id") != nil
+	// A dashboard login stores the username; without it the request is
+	// authenticated by its access token even if a stale session cookie exists.
+	hasSession := sessions.Default(c).Get("username") != nil
 	var user *model.User
 	useAccessToken := false
 	// Admin MCP runs console routes in-process as the admin it authenticated;
