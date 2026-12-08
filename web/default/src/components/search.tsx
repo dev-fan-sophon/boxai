@@ -21,7 +21,7 @@ export function Search({ className = '', placeholder }: SearchProps) {
     <Button
       variant='outline'
       className={cn(
-        'border-sidebar-border bg-sidebar-accent/40 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group relative h-8 w-full flex-1 justify-start rounded-md text-sm font-normal shadow-none sm:w-40 sm:pe-12 md:flex-none lg:w-52 xl:w-64',
+        'border-sidebar-border bg-sidebar-accent/40 text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground group relative h-8 w-full flex-1 justify-start rounded-md text-sm font-normal shadow-none sm:w-36 sm:pe-12 md:flex-none lg:w-40 xl:w-56',
         className
       )}
       onClick={() => setOpen(true)}
@@ -34,8 +34,7 @@ export function Search({ className = '', placeholder }: SearchProps) {
       />
       <span className='ms-4'>{resolvedPlaceholder}</span>
       <Kbd className='border-sidebar-border bg-sidebar-accent absolute end-[0.3rem] top-[0.3rem] hidden px-1.5 text-inherit sm:flex'>
-        <span className='text-xs'>⌘</span>
-        {t('K')}
+        <span className='text-xs'>⌘</span>K
       </Kbd>
     </Button>
   )

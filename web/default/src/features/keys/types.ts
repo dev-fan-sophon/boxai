@@ -44,6 +44,7 @@ export interface ApiResponse<T = unknown> {
 export interface GetApiKeysParams {
   p?: number
   size?: number
+  status?: number
 }
 
 export interface GetApiKeysResponse {
@@ -60,6 +61,7 @@ export interface GetApiKeysResponse {
 export interface SearchApiKeysParams {
   keyword?: string
   token?: string
+  status?: number
   p?: number
   size?: number
 }
@@ -83,5 +85,4 @@ export type ApiKeysDialogType =
   | 'update'
   | 'delete'
   | 'batch-delete'
-  | 'cc-switch'
   | 'details'

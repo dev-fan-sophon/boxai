@@ -10,7 +10,7 @@ export function PendingReviewReminder() {
   const { t } = useTranslation()
   const admin = useIsAdmin()
   const query = useQuery({
-    queryKey: ['topup-pending-reviews'],
+    queryKey: ['admin', 'topup-pending-reviews'],
     enabled: admin,
     queryFn: () =>
       getTopUpReviews({

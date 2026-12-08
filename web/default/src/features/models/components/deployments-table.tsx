@@ -96,7 +96,7 @@ export function DeploymentsTable() {
   const [deleteTarget, setDeleteTarget] = useState<Deployment | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: deploymentsQueryKeys.list({
       keyword,
       status: activeStatus,
@@ -104,19 +104,22 @@ export function DeploymentsTable() {
       page_size: pagination.pageSize,
     }),
     queryFn: async () => {
-      if (keyword.trim()) {
-        return searchDeployments({
-          keyword,
-          status: activeStatus,
-          p: pagination.pageIndex + 1,
-          page_size: pagination.pageSize,
-        })
+      const res = keyword.trim()
+        ? await searchDeployments({
+            keyword,
+            status: activeStatus,
+            p: pagination.pageIndex + 1,
+            page_size: pagination.pageSize,
+          })
+        : await listDeployments({
+            status: activeStatus,
+            p: pagination.pageIndex + 1,
+            page_size: pagination.pageSize,
+          })
+      if (!res.success) {
+        throw new Error(res.message || t('Failed to load deployments'))
       }
-      return listDeployments({
-        status: activeStatus,
-        p: pagination.pageIndex + 1,
-        page_size: pagination.pageSize,
-      })
+      return res
     },
     placeholderData: (prev) => prev,
   })
@@ -204,6 +207,10 @@ export function DeploymentsTable() {
         columns={columns}
         isLoading={isLoading}
         isFetching={isFetching}
+        isError={isError}
+        errorTitle={t('Failed to load deployments')}
+        errorDescription={t('Check your connection and try again.')}
+        onRetry={() => void refetch()}
         emptyTitle={t('No Deployments Found')}
         emptyDescription={t(
           'No deployments available. Create one to get started.'

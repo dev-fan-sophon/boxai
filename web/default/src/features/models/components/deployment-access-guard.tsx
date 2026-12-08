@@ -13,7 +13,9 @@ import {
 } from '@/components/icons'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 type LoadingPhase = 'idle' | 'settings' | 'connection' | 'done'
 type StepStatus = 'pending' | 'loading' | 'done'
@@ -86,6 +88,7 @@ export function DeploymentAccessGuard({
 }: DeploymentAccessGuardProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const isRoot = useAuthStore((s) => s.auth.user?.role === ROLE.SUPER_ADMIN)
 
   const handleGoToSettings = () => {
     navigate({
@@ -135,15 +138,21 @@ export function DeploymentAccessGuard({
             <AlertCircle className='h-4 w-4' />
             <AlertTitle>{t('Configuration required')}</AlertTitle>
             <AlertDescription>
-              {t(
-                'Please enable io.net model deployment service and configure an API key in System Settings.'
-              )}
+              {isRoot
+                ? t(
+                    'Please enable io.net model deployment service and configure an API key in System Settings.'
+                  )
+                : t(
+                    'Ask a super administrator to enable the model deployment service in System Settings.'
+                  )}
             </AlertDescription>
           </Alert>
-          <Button onClick={handleGoToSettings} className='w-full'>
-            <Settings className='mr-2 h-4 w-4' />
-            {t('Go to settings')}
-          </Button>
+          {isRoot && (
+            <Button onClick={handleGoToSettings} className='w-full'>
+              <Settings className='mr-2 h-4 w-4' />
+              {t('Go to settings')}
+            </Button>
+          )}
         </div>
       </div>
     )
@@ -171,10 +180,12 @@ export function DeploymentAccessGuard({
             <Button variant='outline' onClick={onRetry} className='flex-1'>
               {t('Retry')}
             </Button>
-            <Button onClick={handleGoToSettings} className='flex-1'>
-              <Settings className='mr-2 h-4 w-4' />
-              {t('Go to settings')}
-            </Button>
+            {isRoot && (
+              <Button onClick={handleGoToSettings} className='flex-1'>
+                <Settings className='mr-2 h-4 w-4' />
+                {t('Go to settings')}
+              </Button>
+            )}
           </div>
         </div>
       </div>

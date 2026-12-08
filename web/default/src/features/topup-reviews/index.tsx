@@ -3,13 +3,14 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Dialog } from '@/components/dialog'
 import { EmptyState } from '@/components/empty-state'
+import { ErrorState } from '@/components/error-state'
 import {
   ChevronLeft,
   ChevronRight,
@@ -117,13 +118,10 @@ export function TopUpReviews(props: { embedded?: boolean } = {}) {
   const [activeTab, setActiveTab] = useState<'reviews' | 'orders'>('reviews')
 
   // Proof reviews state
-  const [items, setItems] = useState<TopUpReview[]>([])
   const [status, setStatus] = useState('submitted')
   const [keyword, setKeyword] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [acting, setActing] = useState(false)
   const [approveTarget, setApproveTarget] = useState<TopUpReview | null>(null)
   const [rejectItem, setRejectItem] = useState<TopUpReview | null>(null)
@@ -136,31 +134,31 @@ export function TopUpReviews(props: { embedded?: boolean } = {}) {
   const [orderPage, setOrderPage] = useState(1)
   const [completeTarget, setCompleteTarget] = useState<TopupRecord | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
+  const reviewsQuery = useQuery({
+    queryKey: ['admin', 'topup-reviews', status, search, page],
+    enabled: activeTab === 'reviews',
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+    queryFn: async () => {
       const response = await getTopUpReviews({
         status,
         keyword: search,
         page,
         page_size: PAGE_SIZE,
       })
-      setItems(response.data?.items || [])
-      setTotal(response.data?.total || 0)
-    } catch {
-      toast.error(t('Failed to load top-up reviews'))
-    } finally {
-      setLoading(false)
-    }
-  }, [page, search, status, t])
+      if (!isApiSuccess(response)) {
+        throw new Error(response.message || t('Failed to load top-up reviews'))
+      }
+      return {
+        items: response.data?.items || [],
+        total: response.data?.total || 0,
+      }
+    },
+  })
 
-  useEffect(() => {
-    void load()
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void load()
-    }, 30000)
-    return () => clearInterval(timer)
-  }, [load])
+  const items = reviewsQuery.data?.items ?? []
+  const total = reviewsQuery.data?.total ?? 0
+  const loading = reviewsQuery.isPending
 
   const ordersQuery = useQuery({
     queryKey: [
@@ -197,9 +195,11 @@ export function TopUpReviews(props: { embedded?: boolean } = {}) {
         toast.success(t('Payment proof approved'))
         setApproveTarget(null)
         await Promise.all([
-          load(),
           queryClient.invalidateQueries({
-            queryKey: ['admin-ops', 'pending-topup-reviews'],
+            queryKey: ['admin', 'topup-reviews'],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ['admin', 'topup-pending-reviews'],
           }),
           queryClient.invalidateQueries({
             queryKey: BILLING_QUERY_KEYS.history,
@@ -226,9 +226,11 @@ export function TopUpReviews(props: { embedded?: boolean } = {}) {
         setRejectItem(null)
         setReason('')
         await Promise.all([
-          load(),
           queryClient.invalidateQueries({
-            queryKey: ['admin-ops', 'pending-topup-reviews'],
+            queryKey: ['admin', 'topup-reviews'],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ['admin', 'topup-pending-reviews'],
           }),
         ])
       } else {
@@ -331,7 +333,14 @@ export function TopUpReviews(props: { embedded?: boolean } = {}) {
           ))}
         </div>
       )}
-      {!loading && items.length === 0 && (
+      {!loading && reviewsQuery.isError && (
+        <ErrorState
+          title={t('Failed to load top-up reviews')}
+          description={t('Check your connection and try again.')}
+          onRetry={() => void reviewsQuery.refetch()}
+        />
+      )}
+      {!loading && !reviewsQuery.isError && items.length === 0 && (
         <EmptyState
           icon={ListChecks}
           title={t('No review submissions found')}
@@ -340,7 +349,7 @@ export function TopUpReviews(props: { embedded?: boolean } = {}) {
           )}
         />
       )}
-      {!loading && items.length > 0 && (
+      {!loading && !reviewsQuery.isError && items.length > 0 && (
         <div
           className='bg-card ring-border min-h-0 flex-1 overflow-auto rounded-2xl ring-1'
           data-testid='topup-review-scroll'
@@ -534,15 +543,25 @@ export function TopUpReviews(props: { embedded?: boolean } = {}) {
         </div>
       )}
 
-      {!ordersQuery.isLoading && orders.length === 0 && (
-        <EmptyState
-          icon={Receipt}
-          title={t('No top-up orders found')}
-          description={t('Top-up orders placed by users will appear here.')}
+      {!ordersQuery.isLoading && ordersQuery.isError && (
+        <ErrorState
+          title={t('Failed to load orders')}
+          description={t('Check your connection and try again.')}
+          onRetry={() => void ordersQuery.refetch()}
         />
       )}
 
-      {!ordersQuery.isLoading && orders.length > 0 && (
+      {!ordersQuery.isLoading &&
+        !ordersQuery.isError &&
+        orders.length === 0 && (
+          <EmptyState
+            icon={Receipt}
+            title={t('No top-up orders found')}
+            description={t('Top-up orders placed by users will appear here.')}
+          />
+        )}
+
+      {!ordersQuery.isLoading && !ordersQuery.isError && orders.length > 0 && (
         <div className='bg-card ring-border min-h-0 flex-1 overflow-auto rounded-2xl ring-1'>
           <Table>
             <TableHeader>

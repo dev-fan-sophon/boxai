@@ -130,7 +130,7 @@ export function UsersTable() {
     }
   }
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: [
       'users',
       pagination.pageIndex + 1,
@@ -148,8 +148,9 @@ export function UsersTable() {
       })
 
       if (!result.success) {
-        toast.error(result.message || 'Failed to load users')
-        return { items: [] as AdminUserRow[], total: 0 }
+        const message = result.message || t('Failed to load users')
+        toast.error(message)
+        throw new Error(message)
       }
 
       return {
@@ -190,6 +191,10 @@ export function UsersTable() {
       columns={columns}
       isLoading={isLoading}
       isFetching={isFetching}
+      isError={isError}
+      errorTitle={t('Failed to load users')}
+      errorDescription={t('Check your connection and try again.')}
+      onRetry={() => void refetch()}
       emptyTitle={t('No Users Found')}
       emptyDescription={t(
         'No users available. Try adjusting your search or filters.'

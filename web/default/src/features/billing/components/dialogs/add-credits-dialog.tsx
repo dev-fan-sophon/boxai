@@ -22,15 +22,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toIntlLocale } from '@/i18n/languages'
 import {
   convertUsdToLocalAmount,
-  formatCurrencyFromUSD,
-  formatLocalCurrencyAmount,
-  formatUSDAmount,
   getCurrencyDisplay,
   getCurrencyLabel,
-  isCurrencyDisplayEnabled,
   isNonUsdCurrencyDisplay,
 } from '@/lib/currency'
-import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { useBankQRStatus } from '../../hooks/use-bank-qr-status'
@@ -40,6 +35,13 @@ import {
   getMinTopupAmount,
   isBankQRPayment,
 } from '../../lib'
+import {
+  type CustomAmountUnit,
+  formatPresetCredit,
+  formatPresetUsd,
+  resolveCustomAmountMinProps,
+  roundUsdCents,
+} from '../../lib/custom-amount'
 import { getPromotion } from '../../promotions/api'
 import {
   bestPromotionTier,
@@ -134,41 +136,6 @@ function StepHeader(props: { step: string; title: string }) {
       <h3 className='text-sm font-semibold'>{props.title}</h3>
     </div>
   )
-}
-
-type CustomAmountUnit = 'local' | 'usd'
-
-const USD_AMOUNT_FORMAT = {
-  digitsLarge: 2,
-  digitsSmall: 2,
-  abbreviate: false,
-} as const
-
-const LOCAL_AMOUNT_FORMAT = {
-  abbreviate: false,
-} as const
-
-function formatPresetCredit(amount: number): string {
-  if (!isCurrencyDisplayEnabled()) {
-    return formatNumber(amount)
-  }
-  const { meta } = getCurrencyDisplay()
-  if (meta.kind === 'currency' && meta.currencyCode === 'VND') {
-    return formatLocalCurrencyAmount(amount, LOCAL_AMOUNT_FORMAT)
-  }
-  return formatCurrencyFromUSD(amount, LOCAL_AMOUNT_FORMAT)
-}
-
-function formatPresetUsd(amount: number): string {
-  const { meta } = getCurrencyDisplay()
-  if (meta.kind === 'currency' && meta.currencyCode === 'VND') {
-    return formatUSDAmount(amount / meta.exchangeRate, USD_AMOUNT_FORMAT)
-  }
-  return formatUSDAmount(amount, USD_AMOUNT_FORMAT)
-}
-
-function roundUsdCents(amountUsd: number): number {
-  return Math.round(amountUsd * 100) / 100
 }
 
 function formatCustomDraft(amount: number, unit: CustomAmountUnit): string {
@@ -564,19 +531,18 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
                         )
                       }}
                       min={
-                        showUsdUnit && customUnit === 'local'
-                          ? (convertUsdToLocalAmount(effectiveMin) ??
-                            effectiveMin)
-                          : effectiveMin
+                        resolveCustomAmountMinProps({
+                          effectiveMin,
+                          showUsdUnit,
+                          customUnit,
+                        }).min
                       }
                       placeholder={t('Minimum {{amount}}', {
-                        amount:
-                          showUsdUnit && customUnit === 'local'
-                            ? formatCurrencyFromUSD(
-                                effectiveMin,
-                                LOCAL_AMOUNT_FORMAT
-                              )
-                            : formatUSDAmount(effectiveMin, USD_AMOUNT_FORMAT),
+                        amount: resolveCustomAmountMinProps({
+                          effectiveMin,
+                          showUsdUnit,
+                          customUnit,
+                        }).placeholderAmount,
                       })}
                       className='h-10 text-base'
                     />

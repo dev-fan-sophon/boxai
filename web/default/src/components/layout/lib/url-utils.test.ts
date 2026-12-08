@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  checkIsActive,
   isAdminWorkspacePath,
   isTopNavLinkActive,
   normalizeHref,
@@ -22,6 +23,7 @@ describe('url-utils', () => {
     expect(isAdminWorkspacePath('/pricing-center')).toBe(true)
     expect(isAdminWorkspacePath('/users/overview')).toBe(true)
     expect(isAdminWorkspacePath('/system-settings/site')).toBe(true)
+    expect(isAdminWorkspacePath('/system-info')).toBe(true)
 
     expect(isAdminWorkspacePath('/dashboard/overview')).toBe(false)
     expect(isAdminWorkspacePath('/keys')).toBe(false)
@@ -32,9 +34,50 @@ describe('url-utils', () => {
     expect(isAdminWorkspacePath('/profile')).toBe(false)
   })
 
-  it('matches top nav links only on exact root or section prefixes', () => {
+  it('matches top nav links on exact root, docs subpages, or section prefixes', () => {
     expect(isTopNavLinkActive('/', '/')).toBe(true)
     expect(isTopNavLinkActive('/billing', '/')).toBe(false)
     expect(isTopNavLinkActive('/docs/streaming', '/docs')).toBe(true)
+    expect(
+      isTopNavLinkActive('/docs/api/overview', '/docs/start/getting-started')
+    ).toBe(true)
+  })
+
+  it('matches sidebar activeUrls by prefix without leaking Channels into Model routing', () => {
+    const usageItem = {
+      title: 'Usage',
+      url: '/usage/overview',
+      activeUrls: ['/usage', '/usage-logs'],
+    }
+    expect(checkIsActive('/usage/logs?page=1', usageItem)).toBe(true)
+    expect(checkIsActive('/usage/tasks', usageItem)).toBe(true)
+
+    const appsItem = {
+      title: 'Apps',
+      url: '/apps/connect',
+      activeUrls: ['/apps'],
+    }
+    expect(checkIsActive('/apps/desktop', appsItem)).toBe(true)
+
+    const pricingItem = {
+      title: 'Pricing Center',
+      url: '/pricing-center',
+      activeUrls: ['/pricing-center'],
+    }
+    expect(checkIsActive('/pricing-center/models', pricingItem)).toBe(true)
+
+    const monitorItem = {
+      title: 'Monitor',
+      url: '/admin/monitor/overview',
+      activeUrls: ['/admin/monitor'],
+    }
+    expect(checkIsActive('/admin/monitor/channels', monitorItem)).toBe(true)
+
+    const channelsItem = {
+      title: 'Channels',
+      url: '/channels',
+    }
+    expect(checkIsActive('/channels', channelsItem)).toBe(true)
+    expect(checkIsActive('/channels/model-routing', channelsItem)).toBe(false)
   })
 })

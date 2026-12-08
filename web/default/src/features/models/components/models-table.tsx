@@ -102,7 +102,7 @@ export function ModelsTable() {
 
   // Fetch models data
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: modelsQueryKeys.list({
       keyword: globalFilter,
       vendor: activeVendorFilter,
@@ -112,20 +112,23 @@ export function ModelsTable() {
       page_size: pagination.pageSize,
     }),
     queryFn: async () => {
-      if (shouldSearch) {
-        return searchModels({
-          keyword: globalFilter,
-          vendor: activeVendorFilter,
-          status: statusFilterValue,
-          sync_official: syncFilterValue,
-          p: pagination.pageIndex + 1,
-          page_size: pagination.pageSize,
-        })
+      const res = shouldSearch
+        ? await searchModels({
+            keyword: globalFilter,
+            vendor: activeVendorFilter,
+            status: statusFilterValue,
+            sync_official: syncFilterValue,
+            p: pagination.pageIndex + 1,
+            page_size: pagination.pageSize,
+          })
+        : await getModels({
+            p: pagination.pageIndex + 1,
+            page_size: pagination.pageSize,
+          })
+      if (!res.success) {
+        throw new Error(res.message || t('Failed to load models'))
       }
-      return getModels({
-        p: pagination.pageIndex + 1,
-        page_size: pagination.pageSize,
-      })
+      return res
     },
   })
 
@@ -176,6 +179,10 @@ export function ModelsTable() {
       columns={columns}
       isLoading={isLoading}
       isFetching={isFetching}
+      isError={isError}
+      errorTitle={t('Failed to load models')}
+      errorDescription={t('Check your connection and try again.')}
+      onRetry={() => void refetch()}
       emptyTitle={t('No Models Found')}
       emptyDescription={t(
         'No models available. Create your first model to get started.'

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { defaultBillingSettings } from '@/features/system-settings/billing/settings-defaults'
 import {
   getOptionValue,
@@ -17,7 +18,9 @@ export function RewardsTab() {
   const { t } = useTranslation()
   const userRole = useAuthStore((s) => s.auth.user?.role ?? 0)
   const isRoot = userRole >= ROLE.SUPER_ADMIN
-  const { data, isLoading } = useSystemOptions({ enabled: isRoot })
+  const { data, isLoading, isError, refetch } = useSystemOptions({
+    enabled: isRoot,
+  })
   const settings = useMemo(
     () => getOptionValue(data?.data, defaultBillingSettings),
     [data?.data]
@@ -28,6 +31,17 @@ export function RewardsTab() {
       <div className='text-muted-foreground flex min-h-40 items-center justify-center text-sm'>
         {t('Loading settings...')}
       </div>
+    )
+  }
+
+  if (isRoot && isError && !data) {
+    return (
+      <ErrorState
+        title={t('Failed to load settings')}
+        description={t('Check your connection and try again.')}
+        onRetry={() => void refetch()}
+        className='min-h-40'
+      />
     )
   }
 

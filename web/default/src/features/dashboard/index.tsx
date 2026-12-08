@@ -13,7 +13,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   DashboardScopeProvider,
@@ -197,6 +199,9 @@ function DashboardContent() {
   const navigate = useNavigate()
   const params = useParams({ strict: false }) as { section?: string }
   const { isSiteWide } = useDashboardScope()
+  const isSuperAdmin = useAuthStore(
+    (s) => s.auth.user?.role === ROLE.SUPER_ADMIN
+  )
   const activeSection = (params.section ??
     DASHBOARD_DEFAULT_SECTION) as DashboardSectionId
 
@@ -386,7 +391,7 @@ function DashboardContent() {
                   />
                 </Suspense>
               </FadeIn>
-              {isSiteWide && (
+              {isSiteWide && isSuperAdmin && (
                 <FadeIn delay={0.05}>
                   <Suspense fallback={<PerformanceOverviewFallback />}>
                     <LazyPerformanceOverview />

@@ -11,7 +11,6 @@ export {
 export {
   getLatencyColorClass,
   testUrlLatency,
-  openExternalSpeedTest,
   getDefaultPingStatus,
 } from './api-info'
 export { getDashboardChartColors, CHART_SERIES_COLORS } from './chart-palette'

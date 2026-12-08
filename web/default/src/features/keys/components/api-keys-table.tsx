@@ -3,7 +3,6 @@ import { getRouteApi } from '@tanstack/react-router'
 import type { Table as TanstackTable } from '@tanstack/react-table'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
 import {
   DISABLED_ROW_DESKTOP,
@@ -161,17 +160,35 @@ export function ApiKeysTable() {
     columnId: '_tokenSearch',
     onColumnFiltersChange,
   })
+  const rawStatusFilter = columnFilters.find((f) => f.id === 'status')?.value
+  let statusFilterStr: string | undefined
+  if (Array.isArray(rawStatusFilter)) {
+    statusFilterStr =
+      typeof rawStatusFilter[0] === 'string' ? rawStatusFilter[0] : undefined
+  } else if (typeof rawStatusFilter === 'string') {
+    statusFilterStr = rawStatusFilter
+  }
+  const parsedStatusFilter = statusFilterStr
+    ? Number(statusFilterStr)
+    : undefined
+  const statusFilter =
+    parsedStatusFilter != null &&
+    Number.isFinite(parsedStatusFilter) &&
+    parsedStatusFilter > 0
+      ? parsedStatusFilter
+      : undefined
   const shouldSearch = Boolean(globalFilter?.trim() || tokenFilter.trim())
 
   // Fetch data with React Query
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: [
       'keys',
       pagination.pageIndex + 1,
       pagination.pageSize,
       globalFilter,
       tokenFilter,
+      statusFilter,
       refreshTrigger,
     ],
     queryFn: async () => {
@@ -179,16 +196,18 @@ export function ApiKeysTable() {
         ? await searchApiKeys({
             keyword: globalFilter,
             token: tokenFilter,
+            status: statusFilter,
             p: pagination.pageIndex + 1,
             size: pagination.pageSize,
           })
         : await getApiKeys({
             p: pagination.pageIndex + 1,
             size: pagination.pageSize,
+            status: statusFilter,
           })
 
       if (!result.success) {
-        toast.error(
+        throw new Error(
           result.message ||
             t(
               shouldSearch
@@ -196,7 +215,6 @@ export function ApiKeysTable() {
                 : ERROR_MESSAGES.LOAD_FAILED
             )
         )
-        return { items: [], total: 0 }
       }
 
       return {
@@ -222,6 +240,7 @@ export function ApiKeysTable() {
     onGlobalFilterChange,
     onColumnFiltersChange,
     manualPagination: true,
+    manualFiltering: true,
     totalCount: data?.total || 0,
     ensurePageInRange,
   })
@@ -232,6 +251,14 @@ export function ApiKeysTable() {
       columns={columns}
       isLoading={isLoading}
       isFetching={isFetching}
+      isError={isError}
+      errorTitle={t(ERROR_MESSAGES.LOAD_FAILED)}
+      errorDescription={
+        error instanceof Error ? error.message : t(ERROR_MESSAGES.UNEXPECTED)
+      }
+      onRetry={() => {
+        void refetch()
+      }}
       emptyTitle={t('No API Keys Found')}
       emptyDescription={t(
         'No API keys available. Create your first API key to get started.'

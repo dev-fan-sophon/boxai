@@ -2,6 +2,7 @@ import { useParams } from '@tanstack/react-router'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -97,7 +98,7 @@ export function SettingsPage<
   resolveSettings,
 }: SettingsPageProps<TSettings, TSectionId, TExtraArgs>) {
   const { t } = useTranslation()
-  const { data, isLoading } = useSystemOptions()
+  const { data, isLoading, isError, refetch } = useSystemOptions()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const params = useParams({ from: routePath as any })
   const activeSection = (params?.section ?? defaultSection) as TSectionId
@@ -124,6 +125,18 @@ export function SettingsPage<
           <Skeleton className='h-48 w-full rounded-2xl' />
           <Skeleton className='h-32 w-full rounded-2xl' />
         </div>
+      </SettingsPageFrame>
+    )
+  }
+
+  if (isError && !data) {
+    return (
+      <SettingsPageFrame title={t(sectionMeta.titleKey)}>
+        <ErrorState
+          title={t('Failed to load settings')}
+          description={t('Check your connection and try again.')}
+          onRetry={() => void refetch()}
+        />
       </SettingsPageFrame>
     )
   }

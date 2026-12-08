@@ -5,6 +5,7 @@ import type {
 } from '@tanstack/react-table'
 import * as React from 'react'
 
+import { ErrorState } from '@/components/error-state'
 import type { IconComponent } from '@/components/icons'
 import { PageFooterPortal } from '@/components/layout/components/page-footer'
 import { useSmDown } from '@/hooks'
@@ -56,6 +57,26 @@ export type DataTablePageProps<TData> = {
    * Refetch / background loading — dims the table without removing rows.
    */
   isFetching?: boolean
+
+  /**
+   * Query error state — renders {@link ErrorState} instead of empty state when not loading.
+   */
+  isError?: boolean
+
+  /**
+   * Error state title override.
+   */
+  errorTitle?: string
+
+  /**
+   * Error state description override.
+   */
+  errorDescription?: string
+
+  /**
+   * Retry handler rendered inside {@link ErrorState}.
+   */
+  onRetry?: () => void
 
   /**
    * Empty-state title (used for both desktop {@link TableEmpty} and mobile fallback).
@@ -380,6 +401,19 @@ function renderMobile<TData>(
       ? (row: Row<TData>) => ownGetRowClassName(row, { isMobile: true })
       : undefined)
 
+  if (props.isError && !props.isLoading) {
+    return (
+      <div className='flex min-h-0 flex-1 items-center justify-center overflow-y-auto'>
+        <ErrorState
+          title={props.errorTitle}
+          description={props.errorDescription}
+          onRetry={props.onRetry}
+          className='min-h-[240px] w-full rounded-xl border border-dashed'
+        />
+      </div>
+    )
+  }
+
   let mobileContent = props.mobile
   if (mobileContent === undefined) {
     if (cardViewActive && viewMode === DATA_TABLE_VIEW_MODES.TABLE) {
@@ -450,6 +484,19 @@ function renderDesktop<TData>(
 ): React.ReactNode {
   if (showMobile) {
     return null
+  }
+
+  if (props.isError && !props.isLoading) {
+    return (
+      <div className='flex min-h-0 flex-1 items-center justify-center'>
+        <ErrorState
+          title={props.errorTitle}
+          description={props.errorDescription}
+          onRetry={props.onRetry}
+          className='min-h-[280px] w-full rounded-xl border border-dashed'
+        />
+      </div>
+    )
   }
 
   const isFetchingOnly = props.isFetching && !props.isLoading

@@ -5,11 +5,33 @@
  * the entry bundle. Importing the section registry here would therefore drag
  * every settings panel into the JavaScript every anonymous visitor downloads.
  */
+import type { TFunction } from 'i18next'
+
+import {
+  buildSectionNavItems,
+  type SectionNavMeta,
+} from '../utils/section-manifest-nav'
+
 export const BILLING_SECTION_IDS = ['quota', 'checkin', 'moved'] as const
 
 export type BillingSectionId = (typeof BILLING_SECTION_IDS)[number]
 
 export const BILLING_DEFAULT_SECTION: BillingSectionId = 'quota'
+
+export const BILLING_NAV_ITEMS: readonly SectionNavMeta<BillingSectionId>[] = [
+  { id: 'quota', titleKey: 'Quota Settings' },
+  { id: 'checkin', titleKey: 'Check-in Rewards' },
+  { id: 'moved', titleKey: 'Moved to Pricing Center' },
+] as const
+
+export function getBillingSectionNavItems(t: TFunction) {
+  return buildSectionNavItems(
+    BILLING_NAV_ITEMS,
+    '/system-settings/billing',
+    t,
+    'path'
+  )
+}
 
 /**
  * Legacy billing section URLs relocated to the Pricing Center. Old deep links

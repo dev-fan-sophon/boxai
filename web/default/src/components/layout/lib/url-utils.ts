@@ -43,7 +43,19 @@ export function checkIsActive(
 ): boolean {
   const hrefWithoutQuery = href.split('?')[0]
 
-  if (item.activeUrls?.some((url) => urlToString(url) === hrefWithoutQuery)) {
+  const normalizedHref = normalizeHref(hrefWithoutQuery)
+
+  if (
+    item.activeUrls?.some((url) => {
+      const target = urlToString(url)
+      if (!target) return false
+      const normalizedTarget = normalizeHref(target)
+      return (
+        normalizedHref === normalizedTarget ||
+        normalizedHref.startsWith(`${normalizedTarget}/`)
+      )
+    })
+  ) {
     return true
   }
 
@@ -112,6 +124,9 @@ export function checkIsActive(
 export function isTopNavLinkActive(pathname: string, href: string): boolean {
   const target = normalizeHref(href)
   if (target === '/') return pathname === '/'
+  if (target.startsWith('/docs/')) {
+    return pathname === '/docs' || pathname.startsWith('/docs/')
+  }
   return pathname === target || pathname.startsWith(`${target}/`)
 }
 
@@ -122,6 +137,7 @@ const ADMIN_WORKSPACE_PREFIXES = [
   '/pricing-center',
   '/users',
   '/system-settings',
+  '/system-info',
   '/redemption-codes',
   '/topup-reviews',
 ] as const

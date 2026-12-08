@@ -38,7 +38,7 @@ export function MonitorPage(props: {
   const showWindow =
     props.section === 'overview' ||
     props.section === 'models' ||
-    props.section === 'channels'
+    (props.section === 'channels' && Boolean(props.focusChannel))
 
   return (
     <SectionPageLayout>

@@ -5,6 +5,7 @@ import { LowBalanceAlert } from '@/components/low-balance-alert'
 import { NotificationPopover } from '@/components/notification-popover'
 import { ProfileDropdown } from '@/components/profile-dropdown'
 import { Search } from '@/components/search'
+import { ThemeSwitch } from '@/components/theme-switch'
 import { UnreadNoticeDialog } from '@/components/unread-notice-dialog'
 import { useNotifications } from '@/hooks/use-notifications'
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
@@ -109,7 +110,7 @@ export function AppHeader({
       {rightContent ?? (
         <div className='ms-auto flex items-center gap-1 sm:gap-2'>
           {showTopNav && (
-            <div className='me-1 hidden lg:block'>
+            <div className='me-1'>
               <TopNav links={links} />
             </div>
           )}
@@ -126,6 +127,7 @@ export function AppHeader({
               loading={notifications.loading}
             />
           )}
+          <ThemeSwitch />
           <LanguageSwitcher />
           {showProfileDropdown && <ProfileDropdown />}
         </div>

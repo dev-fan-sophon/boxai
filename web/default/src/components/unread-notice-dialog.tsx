@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
@@ -36,14 +36,25 @@ export function UnreadNoticeDialog(props: {
   // Snapshot so the content stays put while the dialog animates out after
   // the notices are marked read.
   const [shown, setShown] = useState<SystemNotice[]>([])
+  const [acknowledgedIds, setAcknowledgedIds] = useState<Set<number>>(
+    () => new Set()
+  )
 
-  if (!open && props.unreadNotices.length > 0) {
-    setShown(props.unreadNotices)
-    setOpen(true)
-  }
+  useEffect(() => {
+    const fresh = props.unreadNotices.filter((n) => !acknowledgedIds.has(n.id))
+    if (!open && fresh.length > 0) {
+      setShown(fresh)
+      setOpen(true)
+    }
+  }, [acknowledgedIds, open, props.unreadNotices])
 
   const handleOpenChange = (next: boolean) => {
     if (next) return
+    setAcknowledgedIds((prev) => {
+      const nextSet = new Set(prev)
+      for (const notice of shown) nextSet.add(notice.id)
+      return nextSet
+    })
     props.onAcknowledge()
     setOpen(false)
   }

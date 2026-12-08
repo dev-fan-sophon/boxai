@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { ReviewNotificationSettings } from '@/features/billing/promotions/review-notification-settings'
 import { SePaySettings } from '@/features/billing/sepay/sepay-settings'
 import { defaultBillingSettings } from '@/features/system-settings/billing/settings-defaults'
@@ -27,7 +28,7 @@ export function PricingSettingsTab(props: {
   >
 }) {
   const { t } = useTranslation()
-  const { data, isLoading } = useSystemOptions()
+  const { data, isLoading, isError, refetch } = useSystemOptions()
 
   const settings = useMemo(
     () => getOptionValue(data?.data, defaultBillingSettings),
@@ -39,6 +40,17 @@ export function PricingSettingsTab(props: {
       <div className='text-muted-foreground flex min-h-40 items-center justify-center text-sm'>
         {t('Loading settings...')}
       </div>
+    )
+  }
+
+  if (isError && !data) {
+    return (
+      <ErrorState
+        title={t('Failed to load settings')}
+        description={t('Check your connection and try again.')}
+        onRetry={() => void refetch()}
+        className='min-h-40'
+      />
     )
   }
 

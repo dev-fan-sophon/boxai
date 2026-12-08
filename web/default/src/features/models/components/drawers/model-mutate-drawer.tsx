@@ -58,6 +58,8 @@ import type {
   Modality,
   ReasoningEffort,
 } from '@/features/pricing/types'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { createModel, updateModel, getModel, getVendors } from '../../api'
 import { getNameRuleOptions, ENDPOINT_TEMPLATES } from '../../constants'
@@ -229,6 +231,9 @@ export function ModelMutateDrawer({
   const queryClient = useQueryClient()
   const currentModelId = currentRow?.id
   const isEditing = Boolean(currentModelId)
+  const isSuperAdmin = useAuthStore(
+    (s) => s.auth.user?.role === ROLE.SUPER_ADMIN
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { data: integrationProfiles = [], isLoading: profilesLoading } =
     useIntegrationProfiles(open)
@@ -970,13 +975,14 @@ export function ModelMutateDrawer({
                   'Pricing is managed in Pricing Center and is bound to the exact model name used by clients.'
                 )}
               </p>
-              {isEditing && (
+              {isEditing && isSuperAdmin && (
                 <Button
                   type='button'
                   variant='outline'
                   render={
                     <Link
-                      to='/pricing-center'
+                      to='/pricing-center/$tab'
+                      params={{ tab: 'models' }}
                       search={{ model: modelData?.data?.model_name }}
                     />
                   }

@@ -1,13 +1,10 @@
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
-import { Zap, ExternalLink, Gauge } from '@/components/icons'
+import { Zap, ExternalLink } from '@/components/icons'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
-import {
-  getLatencyColorClass,
-  openExternalSpeedTest,
-} from '@/features/dashboard/lib/api-info'
+import { getLatencyColorClass } from '@/features/dashboard/lib/api-info'
 import type { ApiInfoItem, PingStatus } from '@/features/dashboard/types'
 import { getBgColorClass } from '@/lib/colors'
 import { cn } from '@/lib/utils'
@@ -82,20 +79,11 @@ export function ApiInfoItemComponent(props: ApiInfoItemProps) {
             disabled={status.testing}
             className='size-7 p-0'
             title={t('Test Latency')}
+            aria-label={t('Test Latency')}
           >
             <Zap
               className={cn('size-3.5', status.testing && 'animate-pulse')}
             />
-          </Button>
-
-          <Button
-            variant='ghost'
-            size='sm'
-            onClick={() => openExternalSpeedTest(item.url)}
-            className='hidden size-7 p-0 sm:inline-flex'
-            title={t('External Speed Test')}
-          >
-            <Gauge className='size-3.5' />
           </Button>
 
           <CopyButton
@@ -113,6 +101,7 @@ export function ApiInfoItemComponent(props: ApiInfoItemProps) {
             size='sm'
             className='hidden size-7 p-0 sm:inline-flex'
             title={t('Open in New Tab')}
+            aria-label={t('Open in New Tab')}
             render={<a href={item.url} target='_blank' rel='noreferrer' />}
           >
             <ExternalLink className='size-3.5' />

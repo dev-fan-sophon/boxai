@@ -99,6 +99,7 @@ export function useSidebarData(): SidebarData {
             // Platform-wide analytics (admin APIs); separate from console Analytics
             title: t('Site Analytics'),
             url: '/admin/analytics/models',
+            activeUrls: ['/admin/analytics'],
             icon: Activity,
             requiredRole: ROLE.ADMIN,
           },
@@ -106,6 +107,7 @@ export function useSidebarData(): SidebarData {
             // Platform-wide usage logs (admin APIs); separate from console Usage Logs
             title: t('Site Usage Logs'),
             url: '/admin/usage-logs/common',
+            activeUrls: ['/admin/usage-logs'],
             icon: FileText,
             requiredRole: ROLE.ADMIN,
           },
@@ -121,16 +123,20 @@ export function useSidebarData(): SidebarData {
             title: t('Channels'),
             url: '/channels',
             icon: Radio,
+            requiredRole: ROLE.ADMIN,
           },
           {
             title: t('Model routing'),
             url: '/channels/model-routing',
             icon: Route,
+            requiredRole: ROLE.ADMIN,
           },
           {
             title: t('Models'),
             url: '/models/metadata',
+            activeUrls: ['/models'],
             icon: Box,
+            requiredRole: ROLE.ADMIN,
           },
           {
             // Commerce surface: model pricing (root) + redemption / top-up
@@ -153,6 +159,7 @@ export function useSidebarData(): SidebarData {
             url: '/users/overview',
             activeUrls: ['/users'],
             icon: Users,
+            requiredRole: ROLE.ADMIN,
           },
           {
             // Nested drill-in also hosts inspiration templates (Content) and
@@ -161,6 +168,7 @@ export function useSidebarData(): SidebarData {
             url: '/system-settings/site',
             activeUrls: ['/system-settings'],
             icon: Settings,
+            requiredRole: ROLE.SUPER_ADMIN,
           },
         ],
       },

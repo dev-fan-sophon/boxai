@@ -13,7 +13,7 @@ export function AdminOpsStrip() {
   const { t } = useTranslation()
 
   const reviewsQuery = useQuery({
-    queryKey: ['admin-ops', 'pending-topup-reviews'],
+    queryKey: ['admin', 'topup-pending-reviews'],
     queryFn: () =>
       getTopUpReviews({
         status: 'submitted',

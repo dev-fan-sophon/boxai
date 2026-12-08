@@ -6,9 +6,17 @@ import { Bell, Mail, Server, Webhook } from '@/components/icons'
 import { PasswordInput } from '@/components/password-input'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from '@/components/ui/input-group'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
+import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 
 import { updateUserSettings } from '../../api'
@@ -37,6 +45,19 @@ function normalizeNotifyType(value: unknown): NotifyType {
     : 'email'
 }
 
+function formatThresholdDisplayValue(quotaUnits: number): string {
+  const displayAmount = quotaUnitsToDollars(quotaUnits)
+  if (!Number.isFinite(displayAmount) || displayAmount < 0) return '0'
+  const { meta } = getCurrencyDisplay()
+  if (
+    meta.kind === 'tokens' ||
+    (meta.kind === 'currency' && meta.currencyCode === 'VND')
+  ) {
+    return String(Math.round(displayAmount))
+  }
+  return String(Number(displayAmount.toFixed(4)))
+}
+
 // ============================================================================
 // Settings Tab Component
 // ============================================================================
@@ -49,6 +70,7 @@ interface NotificationTabProps {
 export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
   const { t } = useTranslation()
   const isAdmin = (profile?.role ?? 0) >= ROLE.ADMIN
+  const currencyLabel = getCurrencyLabel()
   const [loading, setLoading] = useState(false)
   const [settings, setSettings] = useState<UserSettings>({
     notify_type: 'email',
@@ -64,6 +86,9 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
     record_ip_log: false,
     upstream_model_update_notify_enabled: false,
   })
+  const [thresholdDraft, setThresholdDraft] = useState(() =>
+    formatThresholdDisplayValue(DEFAULT_QUOTA_WARNING_THRESHOLD)
+  )
 
   // Update form field helper
   const updateField = useCallback(
@@ -76,10 +101,11 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
   useEffect(() => {
     if (profile?.setting) {
       const parsed = parseUserSettings(profile.setting)
+      const thresholdQuota =
+        parsed.quota_warning_threshold ?? DEFAULT_QUOTA_WARNING_THRESHOLD
       setSettings({
         notify_type: normalizeNotifyType(parsed.notify_type),
-        quota_warning_threshold:
-          parsed.quota_warning_threshold ?? DEFAULT_QUOTA_WARNING_THRESHOLD,
+        quota_warning_threshold: thresholdQuota,
         notification_email: parsed.notification_email ?? '',
         webhook_url: parsed.webhook_url ?? '',
         webhook_secret: parsed.webhook_secret ?? '',
@@ -93,13 +119,24 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
         upstream_model_update_notify_enabled:
           parsed.upstream_model_update_notify_enabled || false,
       })
+      setThresholdDraft(formatThresholdDisplayValue(thresholdQuota))
     }
   }, [profile])
 
   const handleSave = async () => {
     try {
       setLoading(true)
-      const response = await updateUserSettings(settings)
+      const parsedAmount = Number(thresholdDraft)
+      const normalizedThreshold =
+        thresholdDraft.trim() === '' ||
+        !Number.isFinite(parsedAmount) ||
+        parsedAmount < 0
+          ? 0
+          : parseQuotaFromDollars(parsedAmount)
+      const response = await updateUserSettings({
+        ...settings,
+        quota_warning_threshold: normalizedThreshold,
+      })
 
       if (response.success) {
         toast.success(t('Settings updated successfully'))
@@ -156,16 +193,30 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
       {/* Warning Threshold */}
       <div className='space-y-1.5'>
         <Label htmlFor='threshold'>{t('Quota Warning Threshold')}</Label>
-        <Input
-          id='threshold'
-          type='number'
-          className='h-9'
-          value={settings.quota_warning_threshold}
-          onChange={(e) =>
-            updateField('quota_warning_threshold', Number(e.target.value))
-          }
-          placeholder={t('Enter threshold')}
-        />
+        <InputGroup className='h-9'>
+          <InputGroupInput
+            id='threshold'
+            type='number'
+            min={0}
+            step='any'
+            value={thresholdDraft}
+            onChange={(e) => {
+              const raw = e.target.value
+              setThresholdDraft(raw)
+              const parsed = Number(raw)
+              updateField(
+                'quota_warning_threshold',
+                raw.trim() === '' || !Number.isFinite(parsed) || parsed < 0
+                  ? 0
+                  : parseQuotaFromDollars(parsed)
+              )
+            }}
+            placeholder={t('Enter threshold')}
+          />
+          <InputGroupAddon align='inline-end'>
+            <InputGroupText>{currencyLabel}</InputGroupText>
+          </InputGroupAddon>
+        </InputGroup>
         <p className='text-muted-foreground text-xs'>
           {t('Get notified when balance falls below this value')}
         </p>
