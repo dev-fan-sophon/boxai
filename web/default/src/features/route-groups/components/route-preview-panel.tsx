@@ -18,6 +18,9 @@ function memberState(member: RouteMemberPreview, nowMs: number) {
   if (!member.enabled) {
     return { labelKey: 'Disabled', variant: 'danger' } as const
   }
+  if (!member.routable) {
+    return { labelKey: 'Unavailable', variant: 'danger' } as const
+  }
   if (member.rest_until && formatRestCountdown(member.rest_until, nowMs)) {
     return { labelKey: 'Resting', variant: 'warning' } as const
   }
@@ -60,54 +63,51 @@ export function RoutePreviewPanel(props: RoutePreviewPanelProps) {
         </ul>
       )}
       <ol className='space-y-3'>
-        {preview.data.tiers.map((tier) => {
-          const totalWeight = tier.members.reduce(
-            (sum, member) => sum + Math.max(member.weight, 0),
-            0
-          )
-          return (
-            <li key={tier.tier} className='space-y-1'>
-              <div className='text-muted-foreground text-xs font-medium'>
-                {t('Tier {{n}}', { n: tier.tier })}
-              </div>
-              {tier.members.map((member) => {
-                const state = memberState(member, nowMs)
-                const share =
-                  totalWeight > 0
-                    ? Math.round((member.weight / totalWeight) * 100)
-                    : Math.round(100 / tier.members.length)
-                return (
-                  <div
-                    key={member.channel_id}
-                    className='flex items-center gap-2 text-xs'
-                  >
-                    <StatusBadge
-                      label={t(state.labelKey)}
-                      variant={state.variant}
-                      size='sm'
-                      showDot
-                      copyable={false}
-                    />
-                    <span className='min-w-0 flex-1 truncate'>
-                      #{member.channel_id} {member.channel_name}
+        {preview.data.tiers.map((tier) => (
+          <li key={tier.tier} className='space-y-1'>
+            <div className='text-muted-foreground flex items-center gap-2 text-xs font-medium'>
+              {t('Tier {{n}}', { n: tier.tier })}
+              {tier.active ? (
+                <StatusBadge
+                  label={t('Active')}
+                  variant='success'
+                  size='sm'
+                  copyable={false}
+                />
+              ) : null}
+            </div>
+            {tier.members.map((member) => {
+              const state = memberState(member, nowMs)
+              const share = Math.round(member.share * 100)
+              return (
+                <div
+                  key={member.channel_id}
+                  className='flex items-center gap-2 text-xs'
+                >
+                  <StatusBadge
+                    label={t(state.labelKey)}
+                    variant={state.variant}
+                    size='sm'
+                    showDot
+                    copyable={false}
+                  />
+                  <span className='min-w-0 flex-1 truncate'>
+                    #{member.channel_id} {member.channel_name}
+                  </span>
+                  {member.rest_until ? (
+                    <span className='text-muted-foreground font-mono tabular-nums'>
+                      {formatRestCountdown(member.rest_until, nowMs)}
                     </span>
-                    {member.rest_until ? (
-                      <span className='text-muted-foreground font-mono tabular-nums'>
-                        {formatRestCountdown(member.rest_until, nowMs)}
-                      </span>
-                    ) : null}
-                    <span className='text-muted-foreground tabular-nums'>
-                      {t('{{alive}}/{{total}} keys', member.keys)}
-                    </span>
-                    <span className='w-10 text-right tabular-nums'>
-                      {share}%
-                    </span>
-                  </div>
-                )
-              })}
-            </li>
-          )
-        })}
+                  ) : null}
+                  <span className='text-muted-foreground tabular-nums'>
+                    {t('{{alive}}/{{total}} keys', member.keys)}
+                  </span>
+                  <span className='w-10 text-right tabular-nums'>{share}%</span>
+                </div>
+              )
+            })}
+          </li>
+        ))}
       </ol>
       <p className='text-muted-foreground text-xs'>
         {t(

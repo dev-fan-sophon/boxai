@@ -22,15 +22,7 @@ import (
 // settings API. It is rebuilt from the option map on every option write, so
 // the runtime globals updated by the same write never disagree with it.
 type RequestPolicySnapshot struct {
-	Affinity        operation_setting.ChannelAffinitySetting
-	RetryTimes      int
-	RetryCodes      []operation_setting.StatusCodeRange
-	DisableCodes    []operation_setting.StatusCodeRange
-	DisableKeywords []string
-	CheckText       bool
-	TextKeywords    []string
-	AutoDisable     bool
-	Options         map[string]string
+	Options map[string]string
 }
 
 var requestPolicySnapshot atomic.Pointer[RequestPolicySnapshot]
@@ -123,35 +115,22 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := common.Unmarshal(encoded, &snapshot.Affinity); err != nil {
+	var affinity operation_setting.ChannelAffinitySetting
+	if err := common.Unmarshal(encoded, &affinity); err != nil {
 		return nil, err
 	}
-	snapshot.RetryTimes, err = strconv.Atoi(raw["RetryTimes"])
-	if err != nil || snapshot.RetryTimes < 0 || snapshot.RetryTimes == math.MaxInt {
+	retryTimes, err := strconv.Atoi(raw["RetryTimes"])
+	if err != nil || retryTimes < 0 || retryTimes == math.MaxInt {
 		return nil, fmt.Errorf("retry times must be a non-negative integer with room for the initial attempt")
 	}
-	snapshot.AutoDisable, err = strconv.ParseBool(raw["AutomaticDisableChannelEnabled"])
-	if err != nil {
-		return nil, err
-	}
-	snapshot.RetryCodes, err = operation_setting.ParseHTTPStatusCodeRanges(raw["AutomaticRetryStatusCodes"])
-	if err != nil {
-		return nil, err
-	}
-	snapshot.DisableCodes, err = operation_setting.ParseHTTPStatusCodeRanges(raw["AutomaticDisableStatusCodes"])
-	if err != nil {
-		return nil, err
-	}
-	snapshot.DisableKeywords = strings.Split(raw["AutomaticDisableKeywords"], "\n")
-	for _, key := range []string{"CheckSensitiveEnabled", "CheckSensitiveOnPromptEnabled", "AutomaticEnableChannelEnabled", "monitor_setting.auto_test_channel_enabled"} {
-		if _, err := strconv.ParseBool(raw[key]); err != nil {
-			return nil, fmt.Errorf("invalid boolean: %s", key)
+	for _, key := range []string{"AutomaticRetryStatusCodes", "AutomaticDisableStatusCodes"} {
+		if _, err := operation_setting.ParseHTTPStatusCodeRanges(raw[key]); err != nil {
+			return nil, err
 		}
 	}
-	snapshot.CheckText = raw["CheckSensitiveEnabled"] == "true" && raw["CheckSensitiveOnPromptEnabled"] == "true"
-	for word := range strings.SplitSeq(raw["SensitiveWords"], "\n") {
-		if word = strings.TrimSpace(word); word != "" {
-			snapshot.TextKeywords = append(snapshot.TextKeywords, word)
+	for _, key := range []string{"AutomaticDisableChannelEnabled", "CheckSensitiveEnabled", "CheckSensitiveOnPromptEnabled", "AutomaticEnableChannelEnabled", "monitor_setting.auto_test_channel_enabled"} {
+		if _, err := strconv.ParseBool(raw[key]); err != nil {
+			return nil, fmt.Errorf("invalid boolean: %s", key)
 		}
 	}
 	for _, key := range []string{"ChannelDisableThreshold", "monitor_setting.auto_test_channel_minutes"} {
@@ -169,15 +148,15 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 		return nil, fmt.Errorf("invalid channel test mode")
 	}
 
-	if snapshot.Affinity.MaxEntries < 0 || snapshot.Affinity.DefaultTTLSeconds < 0 {
+	if affinity.MaxEntries < 0 || affinity.DefaultTTLSeconds < 0 {
 		return nil, fmt.Errorf("invalid affinity cache limits")
 	}
-	switch snapshot.Affinity.SessionMode {
+	switch affinity.SessionMode {
 	case "", "off", "prefer", "strict":
 	default:
 		return nil, fmt.Errorf("invalid global session mode")
 	}
-	for _, rule := range snapshot.Affinity.Rules {
+	for _, rule := range affinity.Rules {
 		switch rule.SessionMode {
 		case "", "inherit", "off", "prefer", "strict":
 		default:

@@ -7,6 +7,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/pkg/keyhealth"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -31,7 +32,7 @@ func selectForModel(t *testing.T, group string, modelName string, attempted ...*
 	for _, channel := range attempted {
 		recordAttempt(ctx, channel)
 	}
-	channel, _, err := CacheGetRandomSatisfiedChannel(&RetryParam{Ctx: ctx, TokenGroup: group, ModelName: modelName, RequestPath: "/v1/chat/completions", Retry: common.GetPointer(0)})
+	channel, _, err := CacheGetRandomSatisfiedChannel(&RetryParam{Ctx: ctx, TokenGroup: group, ModelName: modelName, RequestPath: "/v1/chat/completions"})
 	require.NoError(t, err)
 	if channel == nil {
 		return 0
@@ -159,8 +160,8 @@ func TestDefaultModelRouteMirrorsChannelPriorities(t *testing.T) {
 	require.NoError(t, err)
 	route := model.DefaultModelRoute("m", live["m"])
 	assert.Equal(t, []model.RouteTier{
-		{Members: []model.RouteMember{{ChannelID: 6502, Weight: 110}, {ChannelID: 6503, Weight: 110}}},
-		{Members: []model.RouteMember{{ChannelID: 6501, Weight: 110}}},
+		{Members: []model.RouteMember{{ChannelID: 6502, Weight: 100}, {ChannelID: 6503, Weight: 100}}},
+		{Members: []model.RouteMember{{ChannelID: 6501, Weight: 100}}},
 	}, route.Tiers, "disabled channel 6504 is left out; 6502 appears once despite two groups")
 	require.NoError(t, model.SaveRouteGroup(route, 1))
 	assert.Equal(t, "m", route.Name)
@@ -208,11 +209,11 @@ func TestAddChannelToModelRoutes(t *testing.T) {
 	}
 	assert.Equal(t, []model.RouteTier{
 		{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}}},
-		{Members: []model.RouteMember{{ChannelID: 6602, Weight: 110}}},
+		{Members: []model.RouteMember{{ChannelID: 6602, Weight: 100}}},
 	}, tiersOf("m1"), "backup adds a last tier and drops 6603, which no longer serves m1")
-	assert.Equal(t, []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6602, Weight: 110}}}}, tiersOf("m2"), "a model without a route gets one")
+	assert.Equal(t, []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6602, Weight: 100}}}}, tiersOf("m2"), "a model without a route gets one")
 	assert.Equal(t, []model.RouteTier{
-		{Members: []model.RouteMember{{ChannelID: 6602, Weight: 110}}},
+		{Members: []model.RouteMember{{ChannelID: 6602, Weight: 100}}},
 		{Members: []model.RouteMember{{ChannelID: 6601, Weight: 5}}},
 	}, tiersOf("m3"), "primary adds a first tier")
 	assert.Equal(t, 6602, selectForModel(t, "default", "m3"))
@@ -299,4 +300,106 @@ func TestMonitorChannelDetailListsRouteModels(t *testing.T) {
 	detail, err := GetMonitorChannelDetail(6701, ParseMonitorWindow("1h"), time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"m1", "m2"}, detail.RouteModels, "backup tiers count; disabled routes do not")
+}
+
+// Channel affinity stays inside the model route: it may only pick a healthy
+// member of the tier selection would draw from now.
+func TestAffinityChannelGroupFollowsModelRoute(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	const routed = "affinity-routed"
+	createExclusionChannel(t, db, 6801, []string{"default"}, routed, 0)
+	createExclusionChannel(t, db, 6802, []string{"default"}, routed, 0)
+	createExclusionChannel(t, db, 6803, []string{"default"}, routed, 100)
+	model.InitChannelCache()
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{routed}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6801, Weight: 1}}},
+		{Members: []model.RouteMember{{ChannelID: 6802, Weight: 1}}},
+	}}, 1))
+	allowed := func(id int) bool {
+		channel, err := model.CacheGetChannel(id)
+		require.NoError(t, err)
+		group, ok := AffinityChannelGroup(newExclusionRetryContext("default"), channel, routed, "default", "/v1/chat/completions", nil)
+		if ok {
+			assert.Equal(t, "default", group)
+		}
+		return ok
+	}
+	assert.True(t, allowed(6801))
+	assert.False(t, allowed(6802), "a backup tier member is not used while the first tier is healthy")
+	assert.False(t, allowed(6803), "a channel outside the route is never used, whatever its priority")
+
+	keyhealth.Default.RecordFailure(keyhealth.Failure{ChannelID: 6801, Model: routed, Class: keyhealth.ClassServer})
+	assert.False(t, allowed(6801), "a resting member loses affinity")
+	assert.True(t, allowed(6802), "the backup tier serves while the first tier rests")
+}
+
+// The admin preview resolves a route with the runtime resolver: the tier it
+// marks active is the one runtime selection draws from, with the same shares.
+func TestPreviewRouteGroupMatchesRuntimeSelection(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	const routed = "preview-routed"
+	createExclusionChannel(t, db, 6901, []string{"default"}, routed, 0)
+	createExclusionChannel(t, db, 6902, []string{"default"}, routed, 0)
+	createExclusionChannel(t, db, 6903, []string{"default"}, routed, 0)
+	createExclusionChannel(t, db, 6904, []string{"default"}, routed, 0)
+	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 6904).Update("status", common.ChannelStatusManuallyDisabled).Error)
+	model.InitChannelCache()
+	route := &model.RouteGroup{Models: []string{routed}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 6901, Weight: 3}, {ChannelID: 6902, Weight: 0}, {ChannelID: 6904, Weight: 5}}},
+		{Members: []model.RouteMember{{ChannelID: 6903, Weight: 0}}},
+	}}
+	require.NoError(t, model.SaveRouteGroup(route, 1))
+
+	previewShares := func() map[int]float64 {
+		shares := map[int]float64{}
+		for _, tier := range PreviewRouteGroup(route) {
+			for _, member := range tier.Members {
+				if tier.Active {
+					shares[member.ChannelID] = member.Share
+				}
+			}
+		}
+		return shares
+	}
+	runtimeShares := func() map[int]float64 {
+		counts := map[int]int{}
+		for range 200 {
+			counts[selectForModel(t, "default", routed)]++
+		}
+		shares := map[int]float64{}
+		for id, count := range counts {
+			shares[id] = float64(count) / 200
+		}
+		return shares
+	}
+	preview := previewShares()
+	assert.Equal(t, map[int]float64{6901: 1, 6902: 0, 6904: 0}, preview, "zero weight beside a positive one and a disabled member get nothing")
+	assert.Equal(t, map[int]float64{6901: 1}, runtimeShares())
+
+	keyhealth.Default.RecordFailure(keyhealth.Failure{ChannelID: 6901, Model: routed, Class: keyhealth.ClassServer})
+	assert.Equal(t, map[int]float64{6901: 0, 6902: 1, 6904: 0}, previewShares(), "an all-zero healthy remainder shares traffic")
+	assert.Equal(t, map[int]float64{6902: 1}, runtimeShares())
+}
+
+// Media capabilities read the channels routing would use: the first usable
+// route tier, not every channel of the model's highest priority.
+func TestRoutableChannelsFollowModelRoute(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	const routed = "media-routed"
+	createExclusionChannel(t, db, 7001, []string{"default"}, routed, 0)
+	createExclusionChannel(t, db, 7002, []string{"default"}, routed, 100)
+	createExclusionChannel(t, db, 7003, []string{"vip"}, routed, 0)
+	model.InitChannelCache()
+	ids := func() []int {
+		channels, err := routableChannels([]string{"default"}, routed)
+		require.NoError(t, err)
+		return lo.Map(channels, func(channel *model.Channel, _ int) int { return channel.Id })
+	}
+	assert.Equal(t, []int{7002}, ids(), "without a route the highest priority level is used")
+
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{routed}, Enabled: true, Tiers: []model.RouteTier{
+		{Members: []model.RouteMember{{ChannelID: 7003, Weight: 1}}},
+		{Members: []model.RouteMember{{ChannelID: 7001, Weight: 1}}},
+	}}, 1))
+	assert.Equal(t, []int{7001}, ids(), "the first tier the groups may use; channel 7002 is outside the route")
 }

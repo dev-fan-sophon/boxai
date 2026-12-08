@@ -76,13 +76,13 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			t.Logf("database version: %s", version)
 			rules := `[{"name":"session","model_regex":[".*"],"key_sources":[{"type":"request_header","key":"X-Session"}],"ttl_seconds":0,"skip_retry_on_failure":false,"include_using_group":false,"param_override_template":{"temperature":0},"future_field":{"enabled":false}}]`
 			require.NoError(t, UpdateRequestPolicyOptions(map[string]string{"RetryTimes": "2", "channel_affinity_setting.rules": rules}))
-			assert.Equal(t, 2, CurrentRequestPolicy().RetryTimes)
+			assert.Equal(t, "2", CurrentRequestPolicy().Options["RetryTimes"])
 			assert.Equal(t, 2, common.RetryTimes, "the runtime global follows the same write")
 			require.NoError(t, UpdateOption("AutomaticRetryStatusCodes", "429,500-503"))
 			assert.Equal(t, "429,500-503", CurrentRequestPolicy().Options["AutomaticRetryStatusCodes"])
 			assert.Equal(t, "429,500-503", operation_setting.AutomaticRetryStatusCodesToString())
 			assert.Error(t, UpdateRequestPolicyOptions(map[string]string{"request_policy_setting.mode": "off"}), "the removed mode switch is not a policy option")
-			assert.False(t, CurrentRequestPolicy().Affinity.Rules[0].SkipRetryOnFailure)
+			assert.False(t, operation_setting.GetChannelAffinitySetting().Rules[0].SkipRetryOnFailure)
 			assert.Equal(t, rules, CurrentRequestPolicy().Options["channel_affinity_setting.rules"])
 			loadOptionsFromDatabase()
 			loadOptionsFromDatabase()
@@ -90,7 +90,7 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			require.NoError(t, UpdateRequestPolicyOptions(map[string]string{"channel_affinity_setting.session_mode": "strict"}))
 			loadOptionsFromDatabase()
 			loadOptionsFromDatabase()
-			assert.Equal(t, "strict", CurrentRequestPolicy().Affinity.SessionMode)
+			assert.Equal(t, "strict", CurrentRequestPolicy().Options["channel_affinity_setting.session_mode"])
 			assert.Equal(t, rules, CurrentRequestPolicy().Options["channel_affinity_setting.rules"], "a global mode never rewrites rule fields")
 			snapshot := CurrentRequestPolicy()
 			assert.Error(t, UpdateRequestPolicyOptions(map[string]string{"channel_affinity_setting.session_mode": "unknown"}))
@@ -116,7 +116,7 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			require.NoError(t, db.Where(map[string]any{"key": "RetryTimes"}).First(&option).Error)
 			assert.Equal(t, "2", option.Value)
 			loadOptionsFromDatabase()
-			assert.Equal(t, "strict", CurrentRequestPolicy().Affinity.SessionMode, "a failed save keeps the persisted global mode")
+			assert.Equal(t, "strict", CurrentRequestPolicy().Options["channel_affinity_setting.session_mode"], "a failed save keeps the persisted global mode")
 		})
 	}
 }

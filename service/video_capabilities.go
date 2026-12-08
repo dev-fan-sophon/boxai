@@ -16,13 +16,9 @@ var videoModes = []string{"text", "frames", "references"}
 // ResolveVideoCapabilities computes the contract shared by every channel that
 // routing may select. An unclassified candidate makes the result unavailable.
 func ResolveVideoCapabilities(groups []string, publicModel string) (map[string]dto.VideoModelCapabilities, error) {
-	var candidates []model.Channel
-	for _, group := range groups {
-		channels, err := model.GetEnabledChannelsForGroupModel(group, publicModel)
-		if err != nil {
-			return nil, err
-		}
-		candidates = append(candidates, model.PrimaryChannels(channels)...)
+	candidates, err := routableChannels(groups, publicModel)
+	if err != nil {
+		return nil, err
 	}
 	if len(candidates) == 0 {
 		return map[string]dto.VideoModelCapabilities{}, nil
@@ -40,7 +36,7 @@ func ResolveVideoCapabilities(groups []string, publicModel string) (map[string]d
 		if err != nil {
 			return map[string]dto.VideoModelCapabilities{}, nil
 		}
-		profiles := profilesForChannel(&channel, mapped)
+		profiles := profilesForChannel(channel, mapped)
 		for _, mode := range videoModes {
 			profile, ok := profiles[mode]
 			if !ok {

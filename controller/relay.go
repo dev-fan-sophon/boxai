@@ -252,7 +252,6 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		TokenGroup:  relayInfo.TokenGroup,
 		ModelName:   relayInfo.OriginModelName,
 		RequestPath: c.Request.URL.Path,
-		Retry:       common.GetPointer(0),
 	}
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
@@ -261,10 +260,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	// channel that just failed before moving to another channel.
 	var sameChannel *model.Channel
 	for attempt := 0; attempt <= common.RetryTimes; attempt++ {
-		if attempt > 0 {
-			retryParam.IncreaseRetry()
-		}
-		relayInfo.RetryIndex = retryParam.GetRetry()
+		relayInfo.RetryIndex = attempt
 		channel, channelErr := getChannel(c, relayInfo, retryParam, sameChannel)
 		sameChannel = nil
 		if channelErr != nil {
@@ -671,13 +667,9 @@ func RelayTask(c *gin.Context) {
 		TokenGroup:  relayInfo.TokenGroup,
 		ModelName:   relayInfo.OriginModelName,
 		RequestPath: c.Request.URL.Path,
-		Retry:       common.GetPointer(0),
 	}
 
 	for attempt := 0; attempt <= common.RetryTimes; attempt++ {
-		if attempt > 0 {
-			retryParam.IncreaseRetry()
-		}
 		var channel *model.Channel
 
 		if lockedCh, ok := relayInfo.LockedChannel.(*model.Channel); ok && lockedCh != nil {

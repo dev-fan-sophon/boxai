@@ -82,7 +82,7 @@ func TestCacheGetRandomSatisfiedChannelRetriesUntriedChannelsThenExhausts(t *tes
 			}
 
 			ctx := newExclusionRetryContext("default")
-			param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/chat/completions", Retry: common.GetPointer(0)}
+			param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/chat/completions"}
 
 			first, group, err := CacheGetRandomSatisfiedChannel(param)
 			require.NoError(t, err)
@@ -91,7 +91,6 @@ func TestCacheGetRandomSatisfiedChannelRetriesUntriedChannelsThenExhausts(t *tes
 			assert.Contains(t, []int{4101, 4102}, first.Id)
 			recordAttempt(ctx, first)
 
-			param.IncreaseRetry()
 			second, _, err := CacheGetRandomSatisfiedChannel(param)
 			require.NoError(t, err)
 			require.NotNil(t, second)
@@ -99,14 +98,12 @@ func TestCacheGetRandomSatisfiedChannelRetriesUntriedChannelsThenExhausts(t *tes
 			assert.NotEqual(t, first.Id, second.Id, "retry must try the other same-priority channel")
 			recordAttempt(ctx, second)
 
-			param.IncreaseRetry()
 			third, _, err := CacheGetRandomSatisfiedChannel(param)
 			require.NoError(t, err)
 			require.NotNil(t, third)
 			assert.Equal(t, 4103, third.Id)
 			recordAttempt(ctx, third)
 
-			param.IncreaseRetry()
 			exhausted, _, err := CacheGetRandomSatisfiedChannel(param)
 			require.NoError(t, err)
 			assert.Nil(t, exhausted)
@@ -122,7 +119,7 @@ func TestCacheGetRandomSatisfiedChannelSingleChannelExhausts(t *testing.T) {
 	model.InitChannelCache()
 
 	ctx := newExclusionRetryContext("default")
-	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/chat/completions", Retry: common.GetPointer(0)}
+	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/chat/completions"}
 
 	first, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
@@ -130,7 +127,6 @@ func TestCacheGetRandomSatisfiedChannelSingleChannelExhausts(t *testing.T) {
 	assert.Equal(t, 4201, first.Id)
 	recordAttempt(ctx, first)
 
-	param.IncreaseRetry()
 	retried, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
 	assert.Nil(t, retried, "the only channel was already attempted")
@@ -145,7 +141,7 @@ func TestCacheGetRandomSatisfiedChannelReplaysRejectedSubmission(t *testing.T) {
 	model.InitChannelCache()
 
 	ctx := newExclusionRetryContext("default")
-	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/videos", Retry: common.GetPointer(0)}
+	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/videos"}
 
 	first, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
@@ -153,7 +149,6 @@ func TestCacheGetRandomSatisfiedChannelReplaysRejectedSubmission(t *testing.T) {
 	recordAttempt(ctx, first)
 
 	// An untried channel still wins while one can serve the model.
-	param.IncreaseRetry()
 	param.AllowReplay = true
 	second, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
@@ -162,7 +157,6 @@ func TestCacheGetRandomSatisfiedChannelReplaysRejectedSubmission(t *testing.T) {
 	recordAttempt(ctx, second)
 
 	// Every candidate was attempted: the rejection may be replayed.
-	param.IncreaseRetry()
 	third, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
 	require.NotNil(t, third, "a rejected submission may replay an attempted channel")
@@ -177,14 +171,13 @@ func TestCacheGetRandomSatisfiedChannelReplaysSingleAttemptedChannel(t *testing.
 	model.InitChannelCache()
 
 	ctx := newExclusionRetryContext("default")
-	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/videos", Retry: common.GetPointer(0), AllowReplay: true}
+	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/videos", AllowReplay: true}
 
 	first, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
 	require.NotNil(t, first)
 	recordAttempt(ctx, first)
 
-	param.IncreaseRetry()
 	retried, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
 	require.NotNil(t, retried, "the only channel must stay selectable for a replay")
@@ -202,7 +195,7 @@ func TestCacheGetRandomSatisfiedChannelAutoGroupStaysWithoutCrossGroupRetry(t *t
 	ctx := newExclusionRetryContext("default")
 	common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
 	common.SetContextKey(ctx, constant.ContextKeyTokenCrossGroupRetry, false)
-	param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions", Retry: common.GetPointer(0)}
+	param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions"}
 
 	first, group, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
@@ -211,7 +204,6 @@ func TestCacheGetRandomSatisfiedChannelAutoGroupStaysWithoutCrossGroupRetry(t *t
 	assert.Equal(t, "vip", group)
 	recordAttempt(ctx, first)
 
-	param.IncreaseRetry()
 	retried, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
 	assert.Nil(t, retried, "must not move to another auto group without cross-group retry")
@@ -231,7 +223,7 @@ func TestCacheGetRandomSatisfiedChannelAutoGroupAffinityStaysWithoutCrossGroupRe
 	common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
 	common.SetContextKey(ctx, constant.ContextKeyAutoGroup, "default")
 	ctx.Set("use_channel", []string{"4352"})
-	param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions", Retry: common.GetPointer(1)}
+	param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions"}
 
 	retried, _, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
@@ -258,7 +250,7 @@ func TestCacheGetRandomSatisfiedChannelAutoGroupCrossGroupRetryExcludesAcrossGro
 			ctx := newExclusionRetryContext("default")
 			common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
 			common.SetContextKey(ctx, constant.ContextKeyTokenCrossGroupRetry, true)
-			param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions", Retry: common.GetPointer(0)}
+			param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions"}
 
 			selected := make([]int, 0, 3)
 			groups := make([]string, 0, 3)
@@ -269,7 +261,6 @@ func TestCacheGetRandomSatisfiedChannelAutoGroupCrossGroupRetryExcludesAcrossGro
 				selected = append(selected, channel.Id)
 				groups = append(groups, group)
 				recordAttempt(ctx, channel)
-				param.IncreaseRetry()
 			}
 			assert.ElementsMatch(t, []int{4401, 4402}, selected[:2])
 			assert.Equal(t, []string{"vip", "vip", "default"}, groups)
@@ -280,7 +271,6 @@ func TestCacheGetRandomSatisfiedChannelAutoGroupCrossGroupRetryExcludesAcrossGro
 				channel, _, err := CacheGetRandomSatisfiedChannel(param)
 				require.NoError(t, err)
 				assert.Nil(t, channel)
-				param.IncreaseRetry()
 			}
 		})
 	}
