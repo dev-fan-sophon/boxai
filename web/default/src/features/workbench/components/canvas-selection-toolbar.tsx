@@ -73,7 +73,7 @@ export function CanvasSelectionToolbar() {
       role='toolbar'
       aria-label={t('Arrange selected nodes')}
       data-canvas-no-zoom
-      className='landing-animate-scale-in absolute top-4 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full border px-2 py-1 shadow-xl backdrop-blur-xl'
+      className='landing-animate-scale-in z-sticky absolute top-16 left-1/2 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-full border px-2 py-1 shadow-xl backdrop-blur-xl'
       style={{
         background: theme.toolbar.panel,
         borderColor: theme.toolbar.border,

@@ -7,8 +7,9 @@ import {
   Download,
   FileText,
   FolderArchive,
-  Link2,
   LayoutPanelTop,
+  Link2,
+  Play,
   Plus,
   Square,
 } from '@/components/icons'
@@ -22,20 +23,29 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { downloadGeneratedMediaZip } from '@/features/playground/lib/download-generated-media'
-import { MOTION_VARIANTS, MOTION_TRANSITION } from '@/lib/motion'
+import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion'
+import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { MAX_STORYBOARD_SCENES } from '../../constants'
 import type { Storyboard } from '../../hooks/use-storyboard'
 import type { UseStudioResult } from '../../hooks/use-studio'
 import { SceneCard } from './scene-card'
+import {
+  StoryboardSequenceDialog,
+  type SequenceClip,
+} from './storyboard-sequence-dialog'
 
-/** Scene grid of the storyboard mode, with selection across scenes. */
+/** Scene grid of the storyboard mode, with selection, chaining, and sequence preview. */
 export function StoryboardBoard(props: {
   storyboard: Storyboard
   studio: UseStudioResult
 }) {
   const { t } = useTranslation()
   const [exportingZip, setExportingZip] = useState(false)
+  const [sequenceOpen, setSequenceOpen] = useState(false)
+  const clipDuration = usePlaygroundStore(
+    (state) => state.studioSettings.videoDuration
+  )
   const storyboard = props.storyboard
   const scenes = storyboard.draft.scenes
   const allSelected =
@@ -55,12 +65,20 @@ export function StoryboardBoard(props: {
     const url = latest.resultUrl || `/v1/videos/${latest.taskId}/content`
     return [
       {
+        index,
+        prompt: scene.prompt.trim(),
         url,
         filename: `scene-${String(index + 1).padStart(2, '0')}.mp4`,
         kind: 'video' as const,
       },
     ]
   })
+  const sequenceClips: SequenceClip[] = completedClips.map((item) => ({
+    index: item.index,
+    src: item.url,
+    prompt: item.prompt,
+  }))
+  const totalSelectedSeconds = storyboard.selected.length * clipDuration
 
   const exportShotListMarkdown = () => {
     const lines: string[] = [`# ${t('Storyboard')}`, '']
@@ -128,7 +146,7 @@ export function StoryboardBoard(props: {
           </h2>
           <p className='text-muted-foreground text-sm text-pretty'>
             {t(
-              'Write a script on the left and split it into scenes, or add scenes yourself. Each scene becomes one video clip with its own first frame and prompt.'
+              'Write a script and split it into scenes, or add scenes yourself. Each scene becomes one video clip with its own first frame and prompt.'
             )}
           </p>
         </div>
@@ -145,25 +163,26 @@ export function StoryboardBoard(props: {
   }
 
   return (
-    <div className='mx-auto w-full max-w-7xl space-y-4 px-3 pt-4 pb-10 sm:px-5'>
-      <div className='flex flex-wrap items-center gap-x-4 gap-y-2'>
-        <label className='text-foreground flex items-center gap-2 text-sm font-medium'>
+    <div className='mx-auto w-full max-w-[1600px] space-y-4 px-3 pt-4 pb-10 sm:px-6'>
+      <div className='flex flex-wrap items-center gap-x-3 gap-y-2'>
+        <label className='text-foreground flex items-center gap-2 text-xs font-medium sm:text-sm'>
           <Checkbox
             checked={allSelected}
             onCheckedChange={(checked) => storyboard.setAllSelected(checked)}
           />
           {t('Select all')}
         </label>
-        <span className='text-muted-foreground text-sm'>
+        <span className='text-muted-foreground text-xs tabular-nums sm:text-sm'>
           {t('{{selected}} of {{total}} scenes selected', {
             selected: storyboard.selected.length,
             total: scenes.length,
           })}
+          {totalSelectedSeconds > 0 && ` · ~${totalSelectedSeconds}s`}
         </span>
         <span className='ml-auto' />
         {storyboard.chain ? (
           <span
-            className='text-muted-foreground flex items-center gap-2 text-sm'
+            className='text-muted-foreground flex items-center gap-2 text-xs sm:text-sm'
             aria-live='polite'
           >
             <Link2 className='size-3.5' aria-hidden='true' />
@@ -184,7 +203,7 @@ export function StoryboardBoard(props: {
         ) : null}
         {storyboard.canChain && !storyboard.chain ? (
           <label
-            className='text-foreground flex items-center gap-2 text-sm'
+            className='text-foreground flex items-center gap-2 text-xs sm:text-sm'
             title={t(
               'Each scene waits for the previous one and starts from its last frame. Scenes with their own first frame keep it.'
             )}
@@ -197,6 +216,16 @@ export function StoryboardBoard(props: {
             {t('Chain scenes')}
           </label>
         ) : null}
+        <Button
+          variant='outline'
+          size='sm'
+          className='gap-1.5'
+          disabled={sequenceClips.length === 0}
+          onClick={() => setSequenceOpen(true)}
+        >
+          <Play className='size-3.5' aria-hidden='true' />
+          {t('Play sequence')}
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -253,26 +282,44 @@ export function StoryboardBoard(props: {
         )}
       </AnimatePresence>
 
-      <div className='grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-3'>
+      <div className='grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3.5'>
         <AnimatePresence initial={false}>
-          {scenes.map((scene, index) => (
-            <SceneCard
-              key={scene.id}
-              scene={scene}
-              index={index}
-              total={scenes.length}
-              progress={storyboard.progress.get(scene.id)}
-              onChange={(value) => storyboard.updateScene(scene.id, value)}
-              onRemove={() => storyboard.removeScene(scene.id)}
-              onMove={(delta) => storyboard.moveScene(scene.id, delta)}
-              onGenerate={() => void storyboard.generate([scene])}
-              onRetry={props.studio.retryRuns}
-              onCancel={props.studio.cancelQueued}
-              onDismiss={props.studio.dismissRuns}
-            />
-          ))}
+          {scenes.map((scene, index) => {
+            const chainedFromScene =
+              storyboard.draft.chainScenes === true &&
+              storyboard.canChain &&
+              index > 0 &&
+              scene.selected &&
+              !scene.frame &&
+              scenes[index - 1]?.selected
+                ? index
+                : undefined
+            return (
+              <SceneCard
+                key={scene.id}
+                scene={scene}
+                index={index}
+                total={scenes.length}
+                chainedFromScene={chainedFromScene}
+                progress={storyboard.progress.get(scene.id)}
+                onChange={(value) => storyboard.updateScene(scene.id, value)}
+                onRemove={() => storyboard.removeScene(scene.id)}
+                onMove={(delta) => storyboard.moveScene(scene.id, delta)}
+                onGenerate={() => void storyboard.generate([scene])}
+                onRetry={props.studio.retryRuns}
+                onCancel={props.studio.cancelQueued}
+                onDismiss={props.studio.dismissRuns}
+              />
+            )
+          })}
         </AnimatePresence>
       </div>
+
+      <StoryboardSequenceDialog
+        open={sequenceOpen}
+        onOpenChange={setSequenceOpen}
+        clips={sequenceClips}
+      />
     </div>
   )
 }

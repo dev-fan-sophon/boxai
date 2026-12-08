@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
 
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
   DEFAULT_AUDIO_STUDIO_SETTINGS,
   MUSIC_LENGTH_RANGE,
@@ -20,6 +19,7 @@ import {
 import { SeedInput } from './audio-speech-settings'
 import { ElevenVoicePicker } from './eleven-voice-picker'
 import { SettingRow } from './setting-row'
+import { StyledSelect } from './visual-controls'
 
 /** Sound effects: length (auto or 0.5–30 s), prompt influence, loop. */
 export function SoundEffectSettings() {
@@ -142,30 +142,24 @@ export function TranscribeSettings() {
       />
       {settings.sttDiarize && (
         <SettingRow label={t('Number of speakers')} htmlFor='gen-stt-speakers'>
-          <NativeSelect
+          <StyledSelect
             id='gen-stt-speakers'
-            size='sm'
-            className='w-full'
+            ariaLabel={t('Number of speakers')}
             value={String(settings.sttNumSpeakers ?? '')}
-            onChange={(event) =>
-              update(
-                'sttNumSpeakers',
-                event.target.value ? Number(event.target.value) : null
-              )
+            onChange={(value) =>
+              update('sttNumSpeakers', value ? Number(value) : null)
             }
-          >
-            <NativeSelectOption value=''>
-              {t('Detect automatically')}
-            </NativeSelectOption>
-            {Array.from(
-              { length: STT_SPEAKERS_RANGE.max },
-              (_, index) => index + 1
-            ).map((count) => (
-              <NativeSelectOption key={count} value={String(count)}>
-                {count}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            options={[
+              { value: '', label: t('Detect automatically') },
+              ...Array.from(
+                { length: STT_SPEAKERS_RANGE.max },
+                (_, index) => index + 1
+              ).map((count) => ({
+                value: String(count),
+                label: String(count),
+              })),
+            ]}
+          />
         </SettingRow>
       )}
       <SwitchRow

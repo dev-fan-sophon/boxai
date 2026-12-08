@@ -50,15 +50,17 @@ import {
 } from '@/features/playground/lib/studio/studio-selection'
 import type { TaskCharge } from '@/features/usage-logs/lib/task-charge'
 import { cn } from '@/lib/utils'
+import { useCreateStore } from '@/stores/create-store'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
+import { useStudioShell } from '../../context/studio-shell-context'
 import { useTaskCharges } from '../../hooks/use-task-billing'
 import { parseRunParams } from '../../lib/runs'
 import { parseTranscript } from '../../lib/transcript'
 import {
-  RunInspectorDialog,
+  StudioInspectorPanel,
   type InspectableRun,
-} from '../library/run-inspector-dialog'
+} from '../library/studio-inspector-panel'
 import {
   StudioCompareDialog,
   type CompareMediaItem,
@@ -79,6 +81,14 @@ type ResultImage = { url: string; assetId?: number }
 type StudioFeedProps = {
   modality: StudioModalityKind
   batches: StudioFeedBatch[]
+  hideToolbar?: boolean
+  order?: 'newest' | 'oldest'
+  selectMode?: boolean
+  onSelectModeChange?: (value: boolean) => void
+  onInspectRun?: (
+    inspectable: InspectableRun,
+    siblings: InspectableRun[]
+  ) => void
   /** Loads the batch's prompt(s) and optional recipe back into the composer. */
   onReusePrompt: (
     prompt: string,
@@ -159,7 +169,11 @@ export function StudioFeed(props: StudioFeedProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const shouldReduce = useReducedMotion()
+  const topAnchorRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
+  const shell = useStudioShell()
+  const storeFeedOrder = useCreateStore((state) => state.feedOrder)
+  const effectiveOrder = props.order ?? storeFeedOrder
   const density = usePlaygroundStore((state) => state.ui.feedDensity)
   const setFeedDensity = usePlaygroundStore((state) => state.setFeedDensity)
   const [downloading, setDownloading] = useState('')
@@ -176,10 +190,48 @@ export function StudioFeed(props: StudioFeedProps) {
     prompt: string
     model: string
   } | null>(null)
-  const [selectModeOn, setSelectModeOn] = useState(false)
+  const [internalSelectMode, setInternalSelectMode] = useState(false)
+  const selectModeOn = props.selectMode ?? internalSelectMode
+  const onSelectModeChange = props.onSelectModeChange
+  const setSelectModeOn = (next: boolean) => {
+    if (props.selectMode === undefined) setInternalSelectMode(next)
+    onSelectModeChange?.(next)
+  }
   const [selection, setSelection] = useState<StudioSelection>(
     EMPTY_STUDIO_SELECTION
   )
+
+  const orderedBatches = useMemo(
+    () =>
+      effectiveOrder === 'oldest'
+        ? props.batches
+        : [...props.batches].reverse(),
+    [effectiveOrder, props.batches]
+  )
+
+  const allInspectableRuns = useMemo<InspectableRun[]>(
+    () =>
+      orderedBatches.flatMap((batch) => {
+        const runs =
+          effectiveOrder === 'oldest' ? batch.runs : [...batch.runs].reverse()
+        return runs.map((run) => ({
+          id: run.id,
+          modality: props.modality,
+          model: run.model || batch.model || '',
+          prompt: run.prompt ?? '',
+          resultUrl: persistedStudioResultUrl(run) ?? undefined,
+          assetId: run.assetId,
+          taskId: run.taskId,
+          paramsJson: run.paramsJson,
+          favorite: run.favorite,
+          tags: run.tags,
+          folder: run.folder,
+          createdAt: run.createdAt,
+        }))
+      }),
+    [effectiveOrder, orderedBatches, props.modality]
+  )
+
   const taskIds = [
     ...new Set(
       props.modality === 'video'
@@ -240,10 +292,13 @@ export function StudioFeed(props: StudioFeedProps) {
   )
   const selectMode = selectModeOn && selectable.length > 0
   // Leaving the image feed (or emptying it) ends select mode for good.
-  if (selectModeOn && selectable.length === 0) {
-    setSelectModeOn(false)
+  useEffect(() => {
+    if (!selectModeOn || selectable.length > 0) return
+    setInternalSelectMode(false)
+    onSelectModeChange?.(false)
     setSelection(EMPTY_STUDIO_SELECTION)
-  }
+  }, [onSelectModeChange, selectModeOn, selectable.length])
+
   const selectionOrder = useMemo(
     () => selectable.map((run) => run.id),
     [selectable]
@@ -253,12 +308,14 @@ export function StudioFeed(props: StudioFeedProps) {
     : []
 
   const exitSelectMode = () => {
-    setSelectModeOn(false)
+    setInternalSelectMode(false)
+    onSelectModeChange?.(false)
     setSelection(EMPTY_STUDIO_SELECTION)
   }
 
   const clickSelect = (id: number, range: boolean) => {
-    setSelectModeOn(true)
+    setInternalSelectMode(true)
+    onSelectModeChange?.(true)
     setSelection((current) =>
       clickStudioSelection(current, selectionOrder, id, range)
     )
@@ -276,12 +333,13 @@ export function StudioFeed(props: StudioFeedProps) {
     if (!selectMode || modalOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      setSelectModeOn(false)
+      setInternalSelectMode(false)
+      onSelectModeChange?.(false)
       setSelection(EMPTY_STUDIO_SELECTION)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [selectMode, modalOpen])
+  }, [modalOpen, onSelectModeChange, selectMode])
 
   const resultCount = props.batches.reduce(
     (sum, batch) => sum + batch.runs.length,
@@ -293,15 +351,19 @@ export function StudioFeed(props: StudioFeedProps) {
     0
   )
 
-  // Follow new batches to the bottom, but leave the scroll alone while a
-  // batch streams in so reviewing earlier results is not interrupted.
   const batchCount = props.batches.length
+  const prevBatchCountRef = useRef(batchCount)
   useEffect(() => {
-    anchorRef.current?.scrollIntoView({
+    const prev = prevBatchCountRef.current
+    prevBatchCountRef.current = batchCount
+    if (batchCount <= prev) return
+    const target =
+      effectiveOrder === 'newest' ? topAnchorRef.current : anchorRef.current
+    target?.scrollIntoView({
       block: 'nearest',
       behavior: shouldReduce ? 'auto' : 'smooth',
     })
-  }, [batchCount, shouldReduce])
+  }, [batchCount, effectiveOrder, shouldReduce])
 
   const download = async (
     url: string,
@@ -374,68 +436,73 @@ export function StudioFeed(props: StudioFeedProps) {
   }
 
   return (
-    <div className='flex flex-col gap-4'>
-      <div className='bg-background/85 supports-backdrop-filter:bg-background/70 sticky top-0 z-20 -mx-1 flex items-center justify-between gap-2 px-1 py-1.5 backdrop-blur-md'>
-        <p className='text-muted-foreground text-xs tabular-nums'>
-          {t('{{count}} results', { count: resultCount })}
-          {activeCount > 0 && (
-            <span className='text-foreground/80 ml-2 inline-flex items-center gap-1'>
-              <Loader2 className='size-3 animate-spin' aria-hidden='true' />
-              {t('{{count}} in progress', { count: activeCount })}
-            </span>
-          )}
-        </p>
-        <div className='flex items-center gap-1.5'>
-          {canSelect && selectable.length > 0 && (
-            <Button
-              size='xs'
-              variant={selectMode ? 'secondary' : 'ghost'}
-              className={cn(!selectMode && 'text-muted-foreground')}
-              aria-pressed={selectMode}
-              title={t('Select results to download, reuse or send to canvas')}
-              onClick={() =>
-                selectMode ? exitSelectMode() : setSelectModeOn(true)
-              }
-            >
-              <SquareCheck aria-hidden='true' />
-              {selectMode ? t('Done') : t('Select')}
-            </Button>
-          )}
-          {props.modality !== 'audio' && (
-            <div
-              className='bg-muted/60 flex items-center rounded-lg p-0.5'
-              role='radiogroup'
-              aria-label={t('Tile size')}
-            >
-              {DENSITY_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type='button'
-                  role='radio'
-                  aria-checked={density === option.value}
-                  aria-label={t(option.labelKey)}
-                  title={t(option.labelKey)}
-                  className={cn(
-                    'focus-visible:ring-ring flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2',
-                    'transition-ui duration-control',
-                    density === option.value
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                  onClick={() => setFeedDensity(option.value)}
-                >
-                  <option.Icon className='size-3.5' aria-hidden='true' />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+    <div className='flex flex-col gap-5'>
+      <div ref={topAnchorRef} aria-hidden='true' />
 
-      {props.batches.map((batch) => (
+      {!props.hideToolbar && (
+        <div className='bg-background/85 supports-backdrop-filter:bg-background/70 z-sticky sticky top-0 -mx-1 flex items-center justify-between gap-2 px-1 py-1.5 backdrop-blur-md'>
+          <p className='text-muted-foreground text-xs tabular-nums'>
+            {t('{{count}} results', { count: resultCount })}
+            {activeCount > 0 && (
+              <span className='text-foreground/80 ml-2 inline-flex items-center gap-1'>
+                <Loader2 className='size-3 animate-spin' aria-hidden='true' />
+                {t('{{count}} in progress', { count: activeCount })}
+              </span>
+            )}
+          </p>
+          <div className='flex items-center gap-1.5'>
+            {canSelect && selectable.length > 0 && (
+              <Button
+                size='xs'
+                variant={selectMode ? 'secondary' : 'ghost'}
+                className={cn(!selectMode && 'text-muted-foreground')}
+                aria-pressed={selectMode}
+                title={t('Select results to download, reuse or send to canvas')}
+                onClick={() =>
+                  selectMode ? exitSelectMode() : setSelectModeOn(true)
+                }
+              >
+                <SquareCheck aria-hidden='true' />
+                {selectMode ? t('Done') : t('Select')}
+              </Button>
+            )}
+            {props.modality !== 'audio' && (
+              <div
+                className='bg-muted/60 flex items-center rounded-lg p-0.5'
+                role='radiogroup'
+                aria-label={t('Tile size')}
+              >
+                {DENSITY_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type='button'
+                    role='radio'
+                    aria-checked={density === option.value}
+                    aria-label={t(option.labelKey)}
+                    title={t(option.labelKey)}
+                    className={cn(
+                      'focus-visible:ring-ring flex size-7 items-center justify-center rounded-md outline-none focus-visible:ring-2',
+                      'transition-ui duration-control',
+                      density === option.value
+                        ? 'bg-background text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                    onClick={() => setFeedDensity(option.value)}
+                  >
+                    <option.Icon className='size-3.5' aria-hidden='true' />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {orderedBatches.map((batch) => (
         <BatchCard
           key={batch.key}
           batch={batch}
+          order={effectiveOrder}
           modality={props.modality}
           density={density}
           downloading={downloading}
@@ -462,7 +529,37 @@ export function StudioFeed(props: StudioFeedProps) {
               : undefined
           }
           onToggleFavoriteRun={(run) => void toggleFavoriteRun(run)}
-          onInspectRun={(run, model) => setInspectTarget({ run, model })}
+          onInspectRun={(run, model) => {
+            const found = allInspectableRuns.find((item) => item.id === run.id)
+            const inspectable: InspectableRun = found ?? {
+              id: run.id,
+              modality: props.modality,
+              model: run.model || model || '',
+              prompt: run.prompt ?? '',
+              resultUrl: persistedStudioResultUrl(run) ?? undefined,
+              assetId: run.assetId,
+              taskId: run.taskId,
+              paramsJson: run.paramsJson,
+              favorite: run.favorite,
+              tags: run.tags,
+              folder: run.folder,
+              createdAt: run.createdAt,
+            }
+            if (props.onInspectRun) {
+              props.onInspectRun(inspectable, allInspectableRuns)
+              return
+            }
+            setInspectTarget({ run, model })
+          }}
+          onPinAudio={(run, modelName) => {
+            if (!run.resultUrl || !shell) return
+            shell.playAudioTrack({
+              src: run.resultUrl,
+              title: run.prompt || t('Audio clip'),
+              model: modelName,
+              runId: run.id,
+            })
+          }}
           onRetry={props.onRetry}
           onCancelQueued={props.onCancelQueued}
           onDismiss={props.onDismiss}
@@ -584,66 +681,146 @@ export function StudioFeed(props: StudioFeedProps) {
         items={compareItems}
       />
 
-      <RunInspectorDialog
-        open={inspectTarget != null}
-        onOpenChange={(open) => {
-          if (!open) setInspectTarget(null)
-        }}
-        run={
-          inspectTarget
-            ? ({
-                id: inspectTarget.run.id,
-                modality: props.modality,
-                model: inspectTarget.run.model || inspectTarget.model || '',
-                prompt: inspectTarget.run.prompt ?? '',
-                resultUrl:
-                  persistedStudioResultUrl(inspectTarget.run) ?? undefined,
-                assetId: inspectTarget.run.assetId,
-                taskId: inspectTarget.run.taskId,
-                paramsJson: inspectTarget.run.paramsJson,
-                favorite: inspectTarget.run.favorite,
-                tags: inspectTarget.run.tags,
-                folder: inspectTarget.run.folder,
-                createdAt: inspectTarget.run.createdAt,
-              } satisfies InspectableRun)
-            : null
-        }
-        canEditCloud={Boolean(inspectTarget && inspectTarget.run.id > 0)}
-        onReuse={props.onReusePrompt}
-        onUpdated={(updated) => {
-          let nextTags: string[] = []
-          try {
-            const parsed = updated.tags
-              ? (JSON.parse(updated.tags) as unknown)
-              : []
-            if (Array.isArray(parsed)) {
-              nextTags = parsed.filter(
-                (v): v is string => typeof v === 'string'
-              )
+      {!props.onInspectRun && inspectTarget && (
+        <div className='z-overlay fixed inset-y-0 right-0 flex max-h-dvh'>
+          <StudioInspectorPanel
+            run={{
+              id: inspectTarget.run.id,
+              modality: props.modality,
+              model: inspectTarget.run.model || inspectTarget.model || '',
+              prompt: inspectTarget.run.prompt ?? '',
+              resultUrl:
+                persistedStudioResultUrl(inspectTarget.run) ?? undefined,
+              assetId: inspectTarget.run.assetId,
+              taskId: inspectTarget.run.taskId,
+              paramsJson: inspectTarget.run.paramsJson,
+              favorite: inspectTarget.run.favorite,
+              tags: inspectTarget.run.tags,
+              folder: inspectTarget.run.folder,
+              createdAt: inspectTarget.run.createdAt,
+            }}
+            canEditCloud={inspectTarget.run.id > 0}
+            hasPrev={
+              allInspectableRuns.findIndex(
+                (item) => item.id === inspectTarget.run.id
+              ) > 0
             }
-          } catch {
-            nextTags = []
-          }
-          patchLocalRun(updated.id, {
-            favorite: updated.favorite,
-            folder: updated.folder,
-            tags: nextTags,
-          })
-          setInspectTarget((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  run: {
-                    ...prev.run,
-                    favorite: updated.favorite,
-                    folder: updated.folder,
-                    tags: nextTags,
-                  },
+            hasNext={(() => {
+              const idx = allInspectableRuns.findIndex(
+                (item) => item.id === inspectTarget.run.id
+              )
+              return idx >= 0 && idx < allInspectableRuns.length - 1
+            })()}
+            onPrev={() => {
+              const idx = allInspectableRuns.findIndex(
+                (item) => item.id === inspectTarget.run.id
+              )
+              const prev = idx > 0 ? allInspectableRuns[idx - 1] : undefined
+              if (!prev) return
+              for (const batch of orderedBatches) {
+                const matched = batch.runs.find((item) => item.id === prev.id)
+                if (matched) {
+                  setInspectTarget({ run: matched, model: prev.model })
+                  return
                 }
-              : null
-          )
-        }}
-      />
+              }
+            }}
+            onNext={() => {
+              const idx = allInspectableRuns.findIndex(
+                (item) => item.id === inspectTarget.run.id
+              )
+              const next =
+                idx >= 0 && idx < allInspectableRuns.length - 1
+                  ? allInspectableRuns[idx + 1]
+                  : undefined
+              if (!next) return
+              for (const batch of orderedBatches) {
+                const matched = batch.runs.find((item) => item.id === next.id)
+                if (matched) {
+                  setInspectTarget({ run: matched, model: next.model })
+                  return
+                }
+              }
+            }}
+            onClose={() => setInspectTarget(null)}
+            onOpenLightbox={
+              props.modality === 'image' && inspectTarget.run.resultUrl
+                ? () =>
+                    setLightbox({
+                      items: [
+                        {
+                          url: inspectTarget.run.resultUrl as string,
+                          alt: inspectTarget.run.prompt || t('Generated image'),
+                          caption: inspectTarget.run.prompt,
+                          assetId: inspectTarget.run.assetId,
+                        },
+                      ],
+                      index: 0,
+                    })
+                : undefined
+            }
+            onReuse={props.onReusePrompt}
+            onUseAsReference={
+              props.onUseAsReference &&
+              props.modality === 'image' &&
+              inspectTarget.run.resultUrl
+                ? () =>
+                    props.onUseAsReference?.({
+                      url: inspectTarget.run.resultUrl as string,
+                      assetId: inspectTarget.run.assetId,
+                    })
+                : undefined
+            }
+            onVary={
+              props.onVary &&
+              props.modality === 'image' &&
+              inspectTarget.run.resultUrl
+                ? () =>
+                    props.onVary?.({
+                      url: inspectTarget.run.resultUrl as string,
+                      assetId: inspectTarget.run.assetId,
+                      prompt: inspectTarget.run.prompt,
+                    })
+                : undefined
+            }
+            onContinueFromFrame={props.onContinueFromFrame}
+            onSendToCanvas={() => props.onSendToCanvas([inspectTarget.run])}
+            onUpdated={(updated) => {
+              let nextTags: string[] = []
+              try {
+                const parsed = updated.tags
+                  ? (JSON.parse(updated.tags) as unknown)
+                  : []
+                if (Array.isArray(parsed)) {
+                  nextTags = parsed.filter(
+                    (v): v is string => typeof v === 'string'
+                  )
+                }
+              } catch {
+                nextTags = []
+              }
+              patchLocalRun(updated.id, {
+                favorite: updated.favorite,
+                folder: updated.folder,
+                tags: nextTags,
+              })
+              setInspectTarget((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      run: {
+                        ...prev.run,
+                        favorite: updated.favorite,
+                        folder: updated.folder,
+                        tags: nextTags,
+                      },
+                    }
+                  : null
+              )
+            }}
+          />
+        </div>
+      )}
 
       <VideoRemixDialog
         open={remixTarget != null}
@@ -667,6 +844,7 @@ export function StudioFeed(props: StudioFeedProps) {
 
 function BatchCard(props: {
   batch: StudioFeedBatch
+  order: 'newest' | 'oldest'
   modality: StudioModalityKind
   density: StudioFeedDensity
   downloading: string
@@ -695,12 +873,13 @@ function BatchCard(props: {
   onRemixVideo?: (taskId: string, prompt: string, model: string) => void
   onToggleFavoriteRun?: (run: StudioRunSummary) => void
   onInspectRun?: (run: StudioRunSummary, model: string) => void
+  onPinAudio?: (run: StudioRunSummary, modelName: string) => void
   onRetry: (clientIds: string[]) => void
   onCancelQueued: (clientIds: string[]) => void
   onDismiss: (clientIds: string[]) => void
 }) {
   const { t } = useTranslation()
-  const { batch } = props
+  const batch = props.batch
   const ratio = batchRatio(props.modality, batch)
   const multiPrompt = batch.prompts.length > 1
   const failed = batch.pending.filter((job) => job.status === 'error')
@@ -727,7 +906,9 @@ function BatchCard(props: {
         props.successfulTasks.has(run.taskId))
   ).length
 
-  const images = batch.runs.filter((run) => Boolean(run.resultUrl))
+  const displayRuns =
+    props.order === 'oldest' ? batch.runs : [...batch.runs].reverse()
+  const images = displayRuns.filter((run) => Boolean(run.resultUrl))
   const lightboxItems: LightboxItem[] = images.map((run, index) => ({
     url: run.resultUrl as string,
     alt: run.prompt || t('Generated image'),
@@ -745,10 +926,10 @@ function BatchCard(props: {
   const batchFullySelected =
     imageIds.length > 0 && imageIds.every((id) => props.selectedIds.has(id))
 
-  let gridClass = 'flex flex-col gap-2 max-w-2xl'
+  let gridClass = 'flex flex-col gap-2 max-w-3xl'
   if (props.modality !== 'audio') {
     gridClass = cn(
-      'grid gap-2 sm:gap-3',
+      'grid gap-2.5 sm:gap-3.5',
       GRID_BY_DENSITY[props.modality][props.density]
     )
   }
@@ -866,6 +1047,11 @@ function BatchCard(props: {
         onDownload={() =>
           void props.onDownload(run.resultUrl as string, filename, 'audio')
         }
+        onPin={
+          props.onPinAudio && run.resultUrl && !parseTranscript(run.prompt)
+            ? () => props.onPinAudio?.(run, modelName)
+            : undefined
+        }
         onToggleFavorite={
           canToggleFavorite ? () => props.onToggleFavoriteRun?.(run) : undefined
         }
@@ -880,24 +1066,80 @@ function BatchCard(props: {
 
   const batchParams = parseRunParams(batch.runs[0]?.paramsJson)
 
+  let gridItems: React.ReactNode
+  if (groupByPrompt) {
+    gridItems = batch.prompts.map((prompt, index) => {
+      const runs = displayRuns.filter(
+        (run) => (run.prompt?.trim() ?? '') === prompt
+      )
+      const pending = batch.pending.filter(
+        (job) => job.input.prompt.trim() === prompt
+      )
+      const count = runs.length + pending.length
+      if (count === 0) return null
+      return (
+        <Fragment key={prompt || index}>
+          <div className='col-span-full flex min-w-0 items-center gap-2 pt-1 first:pt-0'>
+            <span className='bg-muted text-muted-foreground text-2xs flex size-5 shrink-0 items-center justify-center rounded-md font-semibold tabular-nums'>
+              {index + 1}
+            </span>
+            <p
+              className='text-foreground/80 min-w-0 truncate text-xs'
+              title={prompt}
+            >
+              {prompt || t('(no prompt)')}
+            </p>
+            <span className='text-muted-foreground text-2xs shrink-0 tabular-nums'>
+              ×{count}
+            </span>
+          </div>
+          {props.order === 'newest' ? (
+            <>
+              {pending.map(renderPending)}
+              {runs.map(renderRun)}
+            </>
+          ) : (
+            <>
+              {runs.map(renderRun)}
+              {pending.map(renderPending)}
+            </>
+          )}
+        </Fragment>
+      )
+    })
+  } else if (props.order === 'newest') {
+    gridItems = [
+      ...batch.pending.map(renderPending),
+      ...displayRuns.map(renderRun),
+    ]
+  } else {
+    gridItems = [
+      ...displayRuns.map(renderRun),
+      ...batch.pending.map(renderPending),
+    ]
+  }
+
   return (
-    <article className='flex flex-col gap-2.5' aria-busy={inFlight > 0}>
-      <header className='flex items-start justify-between gap-2'>
-        <div className='min-w-0'>
+    <article
+      className='group/batch flex flex-col gap-2.5'
+      aria-busy={inFlight > 0}
+    >
+      <header className='flex items-center justify-between gap-3'>
+        <div className='flex min-w-0 items-baseline gap-2'>
           <p
-            className='text-foreground/90 line-clamp-2 text-sm text-pretty'
+            className='text-foreground/85 min-w-0 truncate text-xs font-medium'
             title={transcript ? title : batch.prompts.join('\n')}
           >
             {groupByPrompt
               ? t('{{count}} prompts', { count: batch.prompts.length })
               : title || t('(no prompt)')}
-            {multiPrompt && !groupByPrompt && (
-              <span className='bg-muted text-muted-foreground text-3xs ml-1.5 inline-flex rounded-full px-1.5 py-0.5 align-middle font-medium'>
-                {t('+{{count}} prompts', { count: batch.prompts.length - 1 })}
-              </span>
-            )}
           </p>
-          <p className='text-muted-foreground text-2xs mt-0.5 tabular-nums'>
+          {multiPrompt && !groupByPrompt && (
+            <span className='bg-muted text-muted-foreground text-3xs shrink-0 rounded-full px-1.5 py-0.5 font-medium'>
+              {t('+{{count}} prompts', { count: batch.prompts.length - 1 })}
+            </span>
+          )}
+          <span className='text-muted-foreground text-2xs hidden shrink-0 tabular-nums sm:inline'>
             {[
               batch.model,
               timeLabel,
@@ -905,9 +1147,16 @@ function BatchCard(props: {
             ]
               .filter(Boolean)
               .join(' · ')}
-          </p>
+          </span>
         </div>
-        <div className='flex shrink-0 items-center gap-0.5'>
+        <div
+          className={cn(
+            'duration-control flex shrink-0 items-center gap-0.5 transition-opacity',
+            props.selectMode || props.downloading === batch.key
+              ? 'opacity-100'
+              : 'sm:opacity-0 sm:group-focus-within/batch:opacity-100 sm:group-hover/batch:opacity-100'
+          )}
+        >
           {props.selectMode && imageIds.length > 1 && (
             <Button
               size='xs'
@@ -971,40 +1220,7 @@ function BatchCard(props: {
         />
       )}
 
-      <div className={gridClass}>
-        {groupByPrompt
-          ? batch.prompts.map((prompt, index) => {
-              const runs = batch.runs.filter(
-                (run) => (run.prompt?.trim() ?? '') === prompt
-              )
-              const pending = batch.pending.filter(
-                (job) => job.input.prompt.trim() === prompt
-              )
-              const count = runs.length + pending.length
-              if (count === 0) return null
-              return (
-                <Fragment key={prompt || index}>
-                  <div className='col-span-full flex min-w-0 items-center gap-2 pt-1 first:pt-0'>
-                    <span className='bg-muted text-muted-foreground text-2xs flex size-5 shrink-0 items-center justify-center rounded-md font-semibold tabular-nums'>
-                      {index + 1}
-                    </span>
-                    <p
-                      className='text-foreground/80 min-w-0 truncate text-xs'
-                      title={prompt}
-                    >
-                      {prompt || t('(no prompt)')}
-                    </p>
-                    <span className='text-muted-foreground text-2xs shrink-0 tabular-nums'>
-                      ×{count}
-                    </span>
-                  </div>
-                  {runs.map(renderRun)}
-                  {pending.map(renderPending)}
-                </Fragment>
-              )
-            })
-          : [...batch.runs.map(renderRun), ...batch.pending.map(renderPending)]}
-      </div>
+      <div className={gridClass}>{gridItems}</div>
 
       {props.modality === 'image' &&
         images.length === 0 &&

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Textarea } from '@/components/ui/textarea'
 import type { AudioModelCapabilities } from '@/features/playground/lib/studio/audio-capabilities'
 import {
@@ -23,6 +23,7 @@ import {
 } from './audio-tool-settings'
 import { MiniMaxSpeechSettings } from './minimax-speech-settings'
 import { SettingRow } from './setting-row'
+import { StyledSelect } from './visual-controls'
 
 /** Parameters of the active audio sub-tool. */
 export function AudioSettings() {
@@ -104,19 +105,16 @@ function OpenAISpeechSettings(props: {
   return (
     <div className='space-y-3'>
       <SettingRow label={t('Voice')} htmlFor='gen-audio-voice'>
-        <NativeSelect
+        <StyledSelect
           id='gen-audio-voice'
-          size='sm'
-          className='w-full'
+          ariaLabel={t('Voice')}
           value={settings.voice}
-          onChange={(event) => update('voice', event.target.value)}
-        >
-          {voices.map((voice) => (
-            <NativeSelectOption key={voice.id} value={voice.id}>
-              {voice.style ? `${voice.name} (${voice.style})` : voice.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onChange={(value) => update('voice', value)}
+          options={voices.map((voice) => ({
+            value: voice.id,
+            label: voice.style ? `${voice.name} (${voice.style})` : voice.name,
+          }))}
+        />
       </SettingRow>
       {props.capabilities?.supportsInstructions && (
         <SettingRow
@@ -138,34 +136,29 @@ function OpenAISpeechSettings(props: {
         </SettingRow>
       )}
       <SettingRow label={t('Speed')} htmlFor='gen-audio-speed'>
-        <NativeSelect
+        <StyledSelect
           id='gen-audio-speed'
-          size='sm'
-          className='w-full'
+          ariaLabel={t('Speed')}
           value={String(settings.speed)}
-          onChange={(event) => update('speed', Number(event.target.value))}
-        >
-          {SPEEDS.map((speed) => (
-            <NativeSelectOption key={speed} value={String(speed)}>
-              {speed}×
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onChange={(value) => update('speed', Number(value))}
+          options={SPEEDS.map((speed) => ({
+            value: String(speed),
+            label: `${speed}×`,
+          }))}
+        />
       </SettingRow>
       <SettingRow label={t('Format')} htmlFor='gen-audio-format'>
-        <NativeSelect
-          id='gen-audio-format'
+        <SegmentedControl
+          fullWidth
           size='sm'
-          className='w-full'
+          aria-label={t('Format')}
           value={settings.audioFormat}
-          onChange={(event) => update('audioFormat', event.target.value)}
-        >
-          {formats.map((format) => (
-            <NativeSelectOption key={format} value={format}>
-              {format}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          options={formats.map((format) => ({
+            value: format,
+            label: format.toUpperCase(),
+          }))}
+          onValueChange={(value) => update('audioFormat', value)}
+        />
       </SettingRow>
     </div>
   )

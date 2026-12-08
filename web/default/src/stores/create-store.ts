@@ -51,6 +51,12 @@ const EMPTY_STORYBOARD: StoryboardDraft = {
   scenes: [],
 }
 
+export type StudioTheme = 'dark' | 'light'
+
+export type StudioFeedOrder = 'newest' | 'oldest'
+
+export type StudioLibraryLayout = 'masonry' | 'grid'
+
 type CreateStoreState = {
   lastTool: CreateTool
   /** Storyboard is a video-only mode; image/video batch mode stays in studio settings. */
@@ -58,6 +64,10 @@ type CreateStoreState = {
   mainTab: CreateMainTab
   /** Chat model that splits a script into scenes. */
   storyboardModel: string
+  /** Studio defaults to a dark gallery ambiance, toggleable independently. */
+  studioTheme: StudioTheme
+  feedOrder: StudioFeedOrder
+  libraryLayout: StudioLibraryLayout
   /** Storyboards by studio session id. */
   storyboards: Record<string, StoryboardDraft>
 
@@ -65,6 +75,10 @@ type CreateStoreState = {
   setStoryboardMode: (enabled: boolean) => void
   setMainTab: (tab: CreateMainTab) => void
   setStoryboardModel: (model: string) => void
+  setStudioTheme: (theme: StudioTheme) => void
+  toggleStudioTheme: () => void
+  setFeedOrder: (order: StudioFeedOrder) => void
+  setLibraryLayout: (layout: StudioLibraryLayout) => void
   patchStoryboard: (
     sessionId: string,
     patch: Partial<Omit<StoryboardDraft, 'scenes'>>
@@ -190,12 +204,22 @@ export const useCreateStore = create<CreateStoreState>()(
       storyboardMode: false,
       mainTab: 'results',
       storyboardModel: '',
+      studioTheme: 'dark',
+      feedOrder: 'newest',
+      libraryLayout: 'masonry',
       storyboards: {},
 
       setLastTool: (lastTool) => set({ lastTool }),
       setStoryboardMode: (storyboardMode) => set({ storyboardMode }),
       setMainTab: (mainTab) => set({ mainTab }),
       setStoryboardModel: (storyboardModel) => set({ storyboardModel }),
+      setStudioTheme: (studioTheme) => set({ studioTheme }),
+      toggleStudioTheme: () =>
+        set((state) => ({
+          studioTheme: state.studioTheme === 'dark' ? 'light' : 'dark',
+        })),
+      setFeedOrder: (feedOrder) => set({ feedOrder }),
+      setLibraryLayout: (libraryLayout) => set({ libraryLayout }),
       patchStoryboard: (sessionId, patch) =>
         set((state) => ({
           storyboards: {
@@ -244,6 +268,9 @@ export const useCreateStore = create<CreateStoreState>()(
         storyboardMode: state.storyboardMode,
         mainTab: state.mainTab,
         storyboardModel: state.storyboardModel,
+        studioTheme: state.studioTheme,
+        feedOrder: state.feedOrder,
+        libraryLayout: state.libraryLayout,
         storyboards: persistableStoryboards(state.storyboards),
       }),
     }

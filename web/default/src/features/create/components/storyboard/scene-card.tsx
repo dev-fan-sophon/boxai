@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   Clapperboard,
+  Link2,
   RotateCcw,
   Trash2,
 } from '@/components/icons'
@@ -37,13 +38,14 @@ function frameReferences(scene: StoryboardScene): MediaReference[] {
 }
 
 /**
- * One storyboard scene: its first frame, its prompt, and the state of its
- * latest generation — queued, running, failed with a retry, or the video.
+ * One storyboard scene: its first frame, optional chain indicator, prompt, and
+ * generation status — queued, running, failed with retry, or completed video.
  */
 export function SceneCard(props: {
   scene: StoryboardScene
   index: number
   total: number
+  chainedFromScene?: number
   progress?: SceneProgress
   onChange: (value: Partial<StoryboardScene>) => void
   onRemove: () => void
@@ -107,8 +109,8 @@ export function SceneCard(props: {
       exit={{ opacity: 0, scale: 0.97 }}
       transition={MOTION_SPRING.smooth}
       className={cn(
-        'border-border/70 bg-card flex flex-col gap-3 rounded-2xl border p-3 shadow-xs transition-colors',
-        scene.selected && 'border-primary/40 ring-primary/15 ring-2'
+        'border-border/70 bg-card/85 flex flex-col gap-3 rounded-2xl border p-3 shadow-xs backdrop-blur-sm transition-colors',
+        scene.selected && 'border-primary/45 ring-primary/15 ring-2'
       )}
       aria-label={t('Scene {{index}}', { index: props.index + 1 })}
     >
@@ -121,6 +123,15 @@ export function SceneCard(props: {
         <span className='text-foreground text-xs font-semibold tracking-wide uppercase'>
           {t('Scene {{index}}', { index: props.index + 1 })}
         </span>
+        {props.chainedFromScene != null && (
+          <span
+            className='bg-primary/12 text-primary text-3xs inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium'
+            title={t('Continues from previous scene last frame')}
+          >
+            <Link2 className='size-2.5' aria-hidden='true' />
+            {t('From #{{scene}}', { scene: props.chainedFromScene })}
+          </span>
+        )}
         <span className='ml-auto flex items-center gap-0.5'>
           <Button
             size='icon'

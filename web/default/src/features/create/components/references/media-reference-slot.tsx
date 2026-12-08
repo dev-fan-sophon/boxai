@@ -33,6 +33,8 @@ type MediaReferenceSlotProps = {
   className?: string
   /** Disable local uploads when the model cannot accept references. */
   attachable?: boolean
+  /** Render thumbnails in an external strip while keeping triggers compact. */
+  hideThumbnails?: boolean
   kind?: 'image' | 'video' | 'audio'
   maxFiles?: number
   maxBytes?: number
@@ -304,32 +306,33 @@ export function MediaReferenceSlot(props: MediaReferenceSlotProps) {
           <span className='tabular-nums'>({props.value.length})</span>
         )}
       </button>
-      {props.value.map((reference, index) => (
-        <span
-          key={reference.id}
-          className='group/reference relative size-8 shrink-0'
-        >
-          <ReferenceThumbnail kind={kind} reference={reference} />
-          {props.roleForIndex ? (
-            <span className='bg-background/85 text-foreground/90 text-4xs pointer-events-none absolute bottom-0 left-0 rounded px-0.5 font-semibold'>
-              {props.roleForIndex(index)}
-            </span>
-          ) : null}
-          <button
-            type='button'
-            disabled={uploading}
-            className='bg-background/90 text-foreground focus-visible:ring-ring absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full shadow-sm outline-none focus-visible:ring-2'
-            aria-label={`${t('Remove reference')}: ${reference.name}`}
-            onClick={() =>
-              props.onChange(
-                props.value.filter((_, itemIndex) => itemIndex !== index)
-              )
-            }
+      {!props.hideThumbnails &&
+        props.value.map((reference, index) => (
+          <span
+            key={reference.id}
+            className='group/reference relative size-8 shrink-0'
           >
-            <X className='size-2.5' aria-hidden='true' />
-          </button>
-        </span>
-      ))}
+            <ReferenceThumbnail kind={kind} reference={reference} />
+            {props.roleForIndex ? (
+              <span className='bg-background/85 text-foreground/90 text-4xs pointer-events-none absolute bottom-0 left-0 rounded px-0.5 font-semibold'>
+                {props.roleForIndex(index)}
+              </span>
+            ) : null}
+            <button
+              type='button'
+              disabled={uploading}
+              className='bg-background/90 text-foreground focus-visible:ring-ring absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full shadow-sm outline-none focus-visible:ring-2'
+              aria-label={`${t('Remove reference')}: ${reference.name}`}
+              onClick={() =>
+                props.onChange(
+                  props.value.filter((_, itemIndex) => itemIndex !== index)
+                )
+              }
+            >
+              <X className='size-2.5' aria-hidden='true' />
+            </button>
+          </span>
+        ))}
       <Button
         type='button'
         variant='ghost'

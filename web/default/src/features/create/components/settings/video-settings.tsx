@@ -8,7 +8,6 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
@@ -18,7 +17,6 @@ import {
   applyResolvedVideoSettings,
   MAX_VIDEO_SEED,
   resolveVideoOptions,
-  VIDEO_CAMERA_CONTROLS,
   videoDurationOptions,
   videoResolutionsForRatio,
   withReferenceVideoRatio,
@@ -30,6 +28,11 @@ import { useAuthStore } from '@/stores/auth-store'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { SettingRow } from './setting-row'
+import {
+  StyledSelect,
+  VideoCameraGrid,
+  VisualAspectRatioGrid,
+} from './visual-controls'
 
 /**
  * Video parameters resolved from the model's capability profile for the
@@ -130,28 +133,32 @@ export function VideoSettings(props: {
     capabilities.supportsNegativePrompt
   )
   const ratioLabel = (ratio: VideoAspectRatio) =>
-    ratio === 'adaptive'
-      ? t(props.hasReferenceVideo ? 'Auto (match video)' : 'Auto (match image)')
-      : ratio
+    ratio === 'adaptive' ? t('Auto') : ratio
 
   return (
     <div className='space-y-3'>
       <SettingRow label={t('Aspect ratio')} htmlFor='gen-video-ratio'>
-        <NativeSelect
+        <VisualAspectRatioGrid
           id='gen-video-ratio'
-          size='sm'
-          className='w-full'
+          ariaLabel={t('Aspect ratio')}
           value={options.aspectRatio}
-          onChange={(event) =>
-            persistVideo({ videoAspectRatio: event.target.value })
+          onChange={(aspectRatio) =>
+            persistVideo({ videoAspectRatio: aspectRatio })
           }
-        >
-          {capabilities.aspectRatios.map((ratio) => (
-            <NativeSelectOption key={ratio} value={ratio}>
-              {ratioLabel(ratio)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          options={capabilities.aspectRatios.map((ratio) => ({
+            value: ratio,
+            label: ratioLabel(ratio),
+            hint:
+              ratio === 'adaptive'
+                ? t(
+                    props.hasReferenceVideo
+                      ? 'Auto (match video)'
+                      : 'Auto (match image)'
+                  )
+                : ratio,
+            glyphSize: ratio,
+          }))}
+        />
         {capabilities.aspectRatios.length === 1 &&
         capabilities.aspectRatios[0] === 'adaptive' ? (
           <p className='text-muted-foreground text-2xs'>
@@ -235,21 +242,34 @@ export function VideoSettings(props: {
           label={t('Duration (seconds)')}
           htmlFor='gen-video-duration'
         >
-          <NativeSelect
-            id='gen-video-duration'
-            size='sm'
-            className='w-full'
-            value={String(options.duration)}
-            onChange={(event) =>
-              persistVideo({ videoDuration: Number(event.target.value) })
-            }
-          >
-            {durations.map((duration) => (
-              <NativeSelectOption key={duration} value={String(duration)}>
-                {t('{{count}}s', { count: duration })}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          {durations.length <= 5 ? (
+            <SegmentedControl
+              fullWidth
+              size='sm'
+              aria-label={t('Duration (seconds)')}
+              value={String(options.duration)}
+              options={durations.map((duration) => ({
+                value: String(duration),
+                label: t('{{count}}s', { count: duration }),
+              }))}
+              onValueChange={(value) =>
+                persistVideo({ videoDuration: Number(value) })
+              }
+            />
+          ) : (
+            <StyledSelect
+              id='gen-video-duration'
+              ariaLabel={t('Duration (seconds)')}
+              value={String(options.duration)}
+              onChange={(value) =>
+                persistVideo({ videoDuration: Number(value) })
+              }
+              options={durations.map((duration) => ({
+                value: String(duration),
+                label: t('{{count}}s', { count: duration }),
+              }))}
+            />
+          )}
         </SettingRow>
       )}
       {capabilities.supportsAudioToggle ? (
@@ -272,21 +292,13 @@ export function VideoSettings(props: {
       ) : null}
       {capabilities.supportsCameraControl ? (
         <SettingRow label={t('Camera control')} htmlFor='gen-video-camera'>
-          <NativeSelect
+          <VideoCameraGrid
             id='gen-video-camera'
-            size='sm'
-            className='w-full'
-            value={settings.videoCameraControl}
-            onChange={(event) =>
-              persistVideo({ videoCameraControl: event.target.value })
+            value={settings.videoCameraControl ?? ''}
+            onChange={(videoCameraControl) =>
+              persistVideo({ videoCameraControl })
             }
-          >
-            {VIDEO_CAMERA_CONTROLS.map((control) => (
-              <NativeSelectOption key={control.value} value={control.value}>
-                {t(control.labelKey)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          />
         </SettingRow>
       ) : null}
       {showAdvanced ? (

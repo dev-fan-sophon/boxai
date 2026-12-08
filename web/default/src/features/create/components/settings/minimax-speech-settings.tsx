@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import type { AudioModelCapabilities } from '@/features/playground/lib/studio/audio-capabilities'
 import {
   MINIMAX_DEFAULT_VOICES,
@@ -10,8 +10,10 @@ import {
   MINIMAX_LANGUAGES,
 } from '@/features/playground/lib/studio/audio-settings'
 import type { StudioSettings } from '@/features/playground/types'
+import { cn } from '@/lib/utils'
 
 import { SliderRow } from './audio-controls'
+import { StyledSelect } from './visual-controls'
 
 /** MiniMax Speech controls driven by server-reported audio capabilities. */
 export function MiniMaxSpeechSettings(props: {
@@ -44,29 +46,25 @@ export function MiniMaxSpeechSettings(props: {
         <Label htmlFor='minimax-voice' className='text-xs'>
           {t('Voice')}
         </Label>
-        <NativeSelect
+        <StyledSelect
           id='minimax-voice'
-          size='sm'
-          className='w-full'
+          ariaLabel={t('Voice')}
           value={isPresetVoice ? currentVoiceId : '__custom__'}
-          onChange={(event) => {
-            const next = event.target.value
+          onChange={(next) => {
             if (next !== '__custom__') {
               props.onChange({ minimaxVoiceId: next })
             }
           }}
-        >
-          {voices.map((voice) => (
-            <NativeSelectOption key={voice.id} value={voice.id}>
-              {voice.language
+          options={[
+            ...voices.map((voice) => ({
+              value: voice.id,
+              label: voice.language
                 ? `${voice.name} (${voice.language})`
-                : voice.name}
-            </NativeSelectOption>
-          ))}
-          <NativeSelectOption value='__custom__'>
-            {t('Custom voice ID')}
-          </NativeSelectOption>
-        </NativeSelect>
+                : voice.name,
+            })),
+            { value: '__custom__', label: t('Custom voice ID') },
+          ]}
+        />
         <Input
           aria-label={t('Voice ID')}
           value={currentVoiceId}
@@ -80,24 +78,35 @@ export function MiniMaxSpeechSettings(props: {
 
       {props.capabilities.supportsEmotion && (
         <div className='space-y-1.5'>
-          <Label htmlFor='minimax-emotion' className='text-xs'>
+          <span className='text-foreground block text-xs font-medium'>
             {t('Emotion')}
-          </Label>
-          <NativeSelect
-            id='minimax-emotion'
-            size='sm'
-            className='w-full'
-            value={props.settings.minimaxEmotion}
-            onChange={(event) =>
-              props.onChange({ minimaxEmotion: event.target.value })
-            }
+          </span>
+          <div
+            role='radiogroup'
+            aria-label={t('Emotion')}
+            className='flex flex-wrap gap-1'
           >
-            {emotions.map((emotion) => (
-              <NativeSelectOption key={emotion} value={emotion}>
-                {emotion}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            {emotions.map((emotion) => {
+              const active = props.settings.minimaxEmotion === emotion
+              return (
+                <button
+                  key={emotion}
+                  type='button'
+                  role='radio'
+                  aria-checked={active}
+                  onClick={() => props.onChange({ minimaxEmotion: emotion })}
+                  className={cn(
+                    'text-2xs focus-visible:ring-ring transition-ui duration-control rounded-full border px-2.5 py-1 font-medium capitalize outline-none focus-visible:ring-2',
+                    active
+                      ? 'border-primary/60 bg-primary/12 text-foreground'
+                      : 'border-border/70 text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                  )}
+                >
+                  {emotion}
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
 
@@ -143,21 +152,18 @@ export function MiniMaxSpeechSettings(props: {
           <Label htmlFor='minimax-language-boost' className='text-xs'>
             {t('Language boost')}
           </Label>
-          <NativeSelect
+          <StyledSelect
             id='minimax-language-boost'
-            size='sm'
-            className='w-full'
+            ariaLabel={t('Language boost')}
             value={props.settings.minimaxLanguageBoost}
-            onChange={(event) =>
-              props.onChange({ minimaxLanguageBoost: event.target.value })
+            onChange={(value) =>
+              props.onChange({ minimaxLanguageBoost: value })
             }
-          >
-            {languages.map((language) => (
-              <NativeSelectOption key={language} value={language}>
-                {language === 'auto' ? t('Auto') : language}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            options={languages.map((language) => ({
+              value: language,
+              label: language === 'auto' ? t('Auto') : language,
+            }))}
+          />
         </div>
       )}
 
@@ -165,21 +171,17 @@ export function MiniMaxSpeechSettings(props: {
         <Label htmlFor='minimax-format' className='text-xs'>
           {t('Output format')}
         </Label>
-        <NativeSelect
-          id='minimax-format'
+        <SegmentedControl
+          fullWidth
           size='sm'
-          className='w-full'
+          aria-label={t('Output format')}
           value={props.settings.audioFormat}
-          onChange={(event) =>
-            props.onChange({ audioFormat: event.target.value })
-          }
-        >
-          {formats.map((format) => (
-            <NativeSelectOption key={format} value={format}>
-              {format.toUpperCase()}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          options={formats.map((format) => ({
+            value: format,
+            label: format.toUpperCase(),
+          }))}
+          onValueChange={(value) => props.onChange({ audioFormat: value })}
+        />
       </div>
     </div>
   )

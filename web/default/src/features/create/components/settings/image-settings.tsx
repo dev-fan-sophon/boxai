@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { Dices, X } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -28,6 +27,7 @@ import { CreateWorkspaceContext } from '../../context/workspace-context'
 import { useImageOptions } from '../../hooks/use-image-options'
 import { ImageAspectRatioGrid } from './image-aspect-ratio-grid'
 import { SettingRow } from './setting-row'
+import { StyledSelect, VisualAspectRatioGrid } from './visual-controls'
 
 const MAX_IMAGE_SEED = 4294967295
 
@@ -205,21 +205,19 @@ function AspectControls(props: { state: ImageOptionsState }) {
       )}
       {capabilities.qualities.length > 1 && (
         <SettingRow label={t('Quality')} htmlFor='gen-image-quality'>
-          <NativeSelect
-            id='gen-image-quality'
+          <SegmentedControl
+            fullWidth
             size='sm'
-            className='w-full'
+            aria-label={t('Quality')}
             value={options.quality ?? ''}
-            onChange={(event) =>
-              props.state.update('imageQuality', event.target.value)
+            options={capabilities.qualities.map((quality) => ({
+              value: quality,
+              label: t(imageQualityLabelKey(quality)),
+            }))}
+            onValueChange={(quality) =>
+              props.state.update('imageQuality', quality)
             }
-          >
-            {capabilities.qualities.map((quality) => (
-              <NativeSelectOption key={quality} value={quality}>
-                {t(imageQualityLabelKey(quality))}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          />
         </SettingRow>
       )}
     </>
@@ -236,39 +234,35 @@ function PixelControls(props: { state: ImageOptionsState }) {
   return (
     <>
       <SettingRow label={t('Size')} htmlFor='gen-image-size'>
-        <NativeSelect
+        <VisualAspectRatioGrid
           id='gen-image-size'
-          size='sm'
-          className='w-full'
+          ariaLabel={t('Size')}
+          columns={capabilities.sizes.length <= 3 ? 3 : 4}
           value={options.size ?? ''}
-          onChange={(event) =>
-            props.state.update('imageSize', event.target.value)
-          }
-        >
-          {capabilities.sizes.map((size) => (
-            <NativeSelectOption key={size} value={size}>
-              {size === 'auto' ? t('Auto') : imagePixelSizeLabel(size)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onChange={(size) => props.state.update('imageSize', size)}
+          options={capabilities.sizes.map((size) => ({
+            value: size,
+            label:
+              size === 'auto'
+                ? t('Auto')
+                : (imagePixelSizeLabel(size).split(' · ')[0] ?? size),
+            hint: size === 'auto' ? t('Auto') : imagePixelSizeLabel(size),
+            glyphSize: size,
+          }))}
+        />
       </SettingRow>
       {capabilities.qualities.length > 1 && (
         <SettingRow label={t('Quality')} htmlFor='gen-image-quality'>
-          <NativeSelect
+          <StyledSelect
             id='gen-image-quality'
-            size='sm'
-            className='w-full'
+            ariaLabel={t('Quality')}
             value={options.quality ?? ''}
-            onChange={(event) =>
-              props.state.update('imageQuality', event.target.value)
-            }
-          >
-            {capabilities.qualities.map((quality) => (
-              <NativeSelectOption key={quality} value={quality}>
-                {t(imageQualityLabelKey(quality))}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+            onChange={(quality) => props.state.update('imageQuality', quality)}
+            options={capabilities.qualities.map((quality) => ({
+              value: quality,
+              label: t(imageQualityLabelKey(quality)),
+            }))}
+          />
         </SettingRow>
       )}
       {capabilities.backgrounds.length > 1 && (
@@ -290,25 +284,20 @@ function PixelControls(props: { state: ImageOptionsState }) {
       )}
       {capabilities.outputFormats.length > 1 && (
         <SettingRow label={t('Output format')} htmlFor='gen-image-format'>
-          <NativeSelect
-            id='gen-image-format'
+          <SegmentedControl
+            fullWidth
             size='sm'
-            className='w-full'
-            value={options.outputFormat ?? ''}
-            onChange={(event) =>
-              props.state.update('imageOutputFormat', event.target.value)
+            aria-label={t('Output format')}
+            value={options.outputFormat ?? 'png'}
+            options={capabilities.outputFormats.map((format) => ({
+              value: format,
+              label: format.toUpperCase(),
+              disabled: transparent && format === 'jpeg',
+            }))}
+            onValueChange={(format) =>
+              props.state.update('imageOutputFormat', format)
             }
-          >
-            {capabilities.outputFormats.map((format) => (
-              <NativeSelectOption
-                key={format}
-                value={format}
-                disabled={transparent && format === 'jpeg'}
-              >
-                {format.toUpperCase()}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
+          />
         </SettingRow>
       )}
     </>
@@ -321,38 +310,31 @@ function LegacyGptControls(props: { state: ImageOptionsState }) {
   return (
     <>
       <SettingRow label={t('Size')} htmlFor='gen-image-size'>
-        <NativeSelect
+        <StyledSelect
           id='gen-image-size'
-          size='sm'
-          className='w-full'
+          ariaLabel={t('Size')}
           value={props.state.normalized.imageSize}
-          onChange={(event) =>
-            props.state.update('imageSize', event.target.value)
-          }
-        >
-          {IMAGE_SIZES.map((size) => (
-            <NativeSelectOption key={size} value={size}>
-              {size === 'auto' ? t('Auto') : imageSizeLabel(size)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onChange={(size) => props.state.update('imageSize', size)}
+          options={IMAGE_SIZES.map((size) => ({
+            value: size,
+            label: size === 'auto' ? t('Auto') : imageSizeLabel(size),
+          }))}
+        />
       </SettingRow>
       <SettingRow label={t('Quality')} htmlFor='gen-image-quality'>
-        <NativeSelect
-          id='gen-image-quality'
+        <SegmentedControl
+          fullWidth
           size='sm'
-          className='w-full'
+          aria-label={t('Quality')}
           value={legacyGptImageQuality(props.state.normalized.imageQuality)}
-          onChange={(event) =>
-            props.state.update('imageQuality', event.target.value)
+          options={IMAGE_QUALITIES.map((quality) => ({
+            value: quality,
+            label: t(imageQualityLabelKey(quality)),
+          }))}
+          onValueChange={(quality) =>
+            props.state.update('imageQuality', quality)
           }
-        >
-          {IMAGE_QUALITIES.map((quality) => (
-            <NativeSelectOption key={quality} value={quality}>
-              {t(imageQualityLabelKey(quality))}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        />
       </SettingRow>
     </>
   )

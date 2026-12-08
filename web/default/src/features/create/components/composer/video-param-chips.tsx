@@ -1,13 +1,20 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
+  Camera,
+  ChevronDown,
   Clock,
   Layers,
   Monitor,
-  Proportions,
   Volume2,
   VolumeX,
 } from '@/components/icons'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import {
   AspectGlyph,
   ParamChip,
@@ -21,13 +28,20 @@ import { BATCH_COUNTS } from '@/features/playground/lib/studio/batch-plan'
 import {
   applyResolvedVideoSettings,
   resolveVideoOptions,
+  VIDEO_CAMERA_CONTROLS,
   videoDurationOptions,
   videoResolutionsForRatio,
   withReferenceVideoRatio,
   type VideoAspectRatio,
 } from '@/features/playground/lib/studio/video-capabilities'
 import type { StudioSettings } from '@/features/playground/types'
+import { cn } from '@/lib/utils'
 import { usePlaygroundStore } from '@/stores/playground-store'
+
+import {
+  VideoCameraGrid,
+  VisualAspectRatioGrid,
+} from '../settings/visual-controls'
 
 /** Inline video parameters, resolved from the model capability profile. */
 export function VideoParamChips(props: {
@@ -36,6 +50,8 @@ export function VideoParamChips(props: {
   hasReferenceVideo?: boolean
 }) {
   const { t } = useTranslation()
+  const [ratioOpen, setRatioOpen] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const model = usePlaygroundStore((state) => state.config.model)
   const group = usePlaygroundStore((state) => state.config.group)
   const settings = usePlaygroundStore((state) => state.studioSettings)
@@ -81,21 +97,63 @@ export function VideoParamChips(props: {
   const adaptiveLabel = t(
     props.hasReferenceVideo ? 'Auto (match video)' : 'Auto (match image)'
   )
+  const activeCameraControl = VIDEO_CAMERA_CONTROLS.find(
+    (item) => item.value === settings.videoCameraControl
+  )
 
   return (
     <>
-      <ParamChip
-        icon={<Proportions />}
-        ariaLabel={t('Aspect ratio')}
-        valueLabel={ratioLabel(options.aspectRatio)}
-        value={options.aspectRatio}
-        onChange={(aspectRatio) => persist({ videoAspectRatio: aspectRatio })}
-        options={capabilities.aspectRatios.map((ratio) => ({
-          value: ratio,
-          label: ratio === 'adaptive' ? adaptiveLabel : ratioLabel(ratio),
-          glyph: <AspectGlyph size={ratio} />,
-        }))}
-      />
+      <Popover open={ratioOpen} onOpenChange={setRatioOpen}>
+        <PopoverTrigger
+          aria-label={t('Aspect ratio')}
+          title={t('Aspect ratio')}
+          className={cn(
+            'border-border/80 bg-background/70 text-foreground/85 inline-flex h-8 shrink-0 touch-manipulation items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium',
+            'hover:border-border hover:text-foreground focus-visible:ring-ring transition-colors outline-none focus-visible:ring-2',
+            ratioOpen && 'border-primary/50 text-foreground'
+          )}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <AspectGlyph size={options.aspectRatio} />
+          <span className='max-w-24 truncate tabular-nums'>
+            {ratioLabel(options.aspectRatio)}
+          </span>
+          <ChevronDown
+            className={cn(
+              'text-muted-foreground size-3 transition-transform',
+              ratioOpen && 'rotate-180'
+            )}
+            aria-hidden='true'
+          />
+        </PopoverTrigger>
+        <PopoverContent
+          align='start'
+          side='top'
+          sideOffset={8}
+          className='w-72 p-2.5'
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <p className='text-muted-foreground text-2xs mb-2 font-medium'>
+            {t('Aspect ratio')}
+          </p>
+          <VisualAspectRatioGrid
+            ariaLabel={t('Aspect ratio')}
+            columns={capabilities.aspectRatios.length <= 3 ? 3 : 4}
+            value={options.aspectRatio}
+            onChange={(aspectRatio) => {
+              persist({ videoAspectRatio: aspectRatio })
+              setRatioOpen(false)
+            }}
+            options={capabilities.aspectRatios.map((ratio) => ({
+              value: ratio,
+              label: ratioLabel(ratio),
+              hint: ratio === 'adaptive' ? adaptiveLabel : ratioLabel(ratio),
+              glyphSize: ratio,
+            }))}
+          />
+        </PopoverContent>
+      </Popover>
+
       <ParamChip
         icon={<Monitor />}
         ariaLabel={t('Resolution')}
@@ -128,6 +186,53 @@ export function VideoParamChips(props: {
           label: t('{{count}}s', { count: duration }),
         }))}
       />
+      {capabilities.supportsCameraControl ? (
+        <Popover open={cameraOpen} onOpenChange={setCameraOpen}>
+          <PopoverTrigger
+            aria-label={t('Camera control')}
+            title={t('Camera control')}
+            className={cn(
+              'border-border/80 bg-background/70 text-foreground/85 inline-flex h-8 shrink-0 touch-manipulation items-center gap-1 rounded-full border px-2.5 text-xs font-medium',
+              'hover:border-border hover:text-foreground focus-visible:ring-ring transition-colors outline-none focus-visible:ring-2',
+              (cameraOpen || Boolean(settings.videoCameraControl)) &&
+                'border-primary/50 text-foreground'
+            )}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <Camera className='text-muted-foreground size-3.5' />
+            <span className='max-w-24 truncate'>
+              {activeCameraControl
+                ? t(activeCameraControl.labelKey)
+                : t('Auto')}
+            </span>
+            <ChevronDown
+              className={cn(
+                'text-muted-foreground size-3 transition-transform',
+                cameraOpen && 'rotate-180'
+              )}
+              aria-hidden='true'
+            />
+          </PopoverTrigger>
+          <PopoverContent
+            align='start'
+            side='top'
+            sideOffset={8}
+            className='w-72 p-2.5'
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <p className='text-muted-foreground text-2xs mb-2 font-medium'>
+              {t('Camera control')}
+            </p>
+            <VideoCameraGrid
+              value={settings.videoCameraControl ?? ''}
+              onChange={(videoCameraControl) => {
+                persist({ videoCameraControl })
+                setCameraOpen(false)
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+      ) : null}
       {capabilities.supportsAudioToggle ? (
         <TogglePill
           icon={options.generateAudio ? <Volume2 /> : <VolumeX />}

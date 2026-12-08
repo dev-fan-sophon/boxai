@@ -19,7 +19,11 @@ import { cn } from '@/lib/utils'
  * Studio balance chip: current balance, and on open how long it lasts at the
  * user's recent spending pace. Turns into a warning when the forecast is low.
  */
-export function BalanceForecast() {
+export function BalanceForecast(props: {
+  compact?: boolean
+  side?: 'top' | 'right' | 'bottom' | 'left'
+  align?: 'start' | 'center' | 'end'
+}) {
   const { t } = useTranslation()
   const forecast = useQuotaForecast().data
   if (!forecast) return null
@@ -34,20 +38,40 @@ export function BalanceForecast() {
         render={
           <button
             type='button'
+            title={`${t('Balance')}: ${balance}`}
             className={cn(
-              'focus-visible:ring-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium tabular-nums ring-1 outline-none focus-visible:ring-2',
-              forecast.low
-                ? 'bg-warning/10 text-warning ring-warning/30'
-                : 'bg-muted/70 text-muted-foreground ring-border/60 hover:text-foreground'
+              'focus-visible:ring-ring transition-ui duration-control inline-flex shrink-0 items-center justify-center text-xs font-medium tabular-nums outline-none focus-visible:ring-2',
+              props.compact
+                ? 'relative size-10 rounded-xl'
+                : 'h-7 gap-1.5 rounded-full px-2.5 ring-1',
+              props.compact &&
+                (forecast.low
+                  ? 'bg-warning/15 text-warning hover:bg-warning/25'
+                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'),
+              !props.compact &&
+                (forecast.low
+                  ? 'bg-warning/10 text-warning ring-warning/30'
+                  : 'bg-muted/70 text-muted-foreground ring-border/60 hover:text-foreground')
             )}
-            aria-label={t('Balance forecast')}
+            aria-label={`${t('Balance forecast')}: ${balance}`}
           />
         }
       >
-        <Icon className='size-3.5' aria-hidden='true' />
-        {balance}
+        <Icon className='size-4' aria-hidden='true' />
+        {!props.compact && <span>{balance}</span>}
+        {props.compact && forecast.low && (
+          <span
+            aria-hidden='true'
+            className='bg-warning absolute top-2 right-2 size-1.5 rounded-full'
+          />
+        )}
       </PopoverTrigger>
-      <PopoverContent align='end' sideOffset={8} className='w-72 gap-3 p-3'>
+      <PopoverContent
+        align={props.align ?? 'end'}
+        side={props.side ?? 'bottom'}
+        sideOffset={8}
+        className='w-72 gap-3 p-3'
+      >
         <PopoverHeader>
           <PopoverTitle>{t('Balance forecast')}</PopoverTitle>
           <PopoverDescription>

@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Download, Loader2, Pause, Play, Repeat2 } from '@/components/icons'
+import {
+  Download,
+  Loader2,
+  Pause,
+  Pin,
+  Play,
+  Repeat2,
+} from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { fetchGeneratedMedia } from '@/features/playground/lib/download-generated-media'
 import { cn } from '@/lib/utils'
@@ -87,13 +94,14 @@ function useWaveform(src: string, target: React.RefObject<HTMLElement | null>) {
 
 /**
  * Player for one generated clip: play/pause, a seekable waveform (or
- * progress bar), elapsed / total time and download.
+ * progress bar), elapsed / total time, optional pin to sticky bar, and download.
  */
 export function AudioPlayer(props: {
   src: string
   caption?: string
   downloading: boolean
   onDownload: () => void
+  onPin?: () => void
 }) {
   const { t } = useTranslation()
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -138,7 +146,7 @@ export function AudioPlayer(props: {
   }
 
   return (
-    <div className='border-border/70 bg-muted/30 generation-result-enter flex items-center gap-2.5 rounded-xl border p-2.5'>
+    <div className='border-border/60 bg-card/60 generation-result-enter flex items-center gap-2.5 rounded-2xl border p-2.5 backdrop-blur-sm'>
       <Button
         type='button'
         size='icon'
@@ -241,6 +249,23 @@ export function AudioPlayer(props: {
         >
           <Repeat2 className='size-3.5' aria-hidden='true' />
         </Button>
+        {props.onPin && (
+          <Button
+            type='button'
+            size='icon-sm'
+            variant='ghost'
+            className='text-muted-foreground hover:text-foreground shrink-0'
+            aria-label={t('Keep playing in dock')}
+            title={t('Keep playing in dock')}
+            disabled={failed}
+            onClick={() => {
+              audioRef.current?.pause()
+              props.onPin?.()
+            }}
+          >
+            <Pin className='size-3.5' aria-hidden='true' />
+          </Button>
+        )}
         <Button
           type='button'
           size='icon-sm'

@@ -5,21 +5,21 @@ import { Wand2 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { useCreateStore } from '@/stores/create-store'
 
 import { MAX_STORYBOARD_SCENES } from '../../constants'
 import type { Storyboard } from '../../hooks/use-storyboard'
 import { PanelSection } from '../panel/panel-section'
+import { StyledSelect } from '../settings/visual-controls'
 
 const SHOT_COUNTS = [2, 3, 4, 5, 6, 8, 10, 12].filter(
   (count) => count <= MAX_STORYBOARD_SCENES
 )
 
 /**
- * Left column in storyboard mode: the script and how to split it. A chat
- * model writes one prompt per scene; the scenes stay editable afterwards.
+ * Script drawer panel in storyboard mode: the story text and AI shot splitter.
+ * A chat model writes one prompt per scene; the scenes stay editable afterwards.
  */
 export function StoryboardScriptPanel(props: {
   storyboard: Storyboard
@@ -41,7 +41,7 @@ export function StoryboardScriptPanel(props: {
   }, [firstChatModel, props.chatModels, setStoryboardModel, storyboardModel])
 
   return (
-    <>
+    <div className='space-y-5'>
       <PanelSection title={t('Script')}>
         <Textarea
           value={draft.script}
@@ -60,44 +60,35 @@ export function StoryboardScriptPanel(props: {
             <Label htmlFor='storyboard-shots' className='text-xs'>
               {t('Scenes')}
             </Label>
-            <NativeSelect
+            <StyledSelect
               id='storyboard-shots'
-              size='sm'
-              className='w-full'
+              ariaLabel={t('Scenes')}
               value={String(draft.shotCount)}
-              onChange={(event) =>
-                storyboard.setShotCount(Number(event.target.value))
-              }
-            >
-              {SHOT_COUNTS.map((count) => (
-                <NativeSelectOption key={count} value={String(count)}>
-                  {count}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              onChange={(value) => storyboard.setShotCount(Number(value))}
+              options={SHOT_COUNTS.map((count) => ({
+                value: String(count),
+                label: String(count),
+              }))}
+            />
           </div>
           <div className='space-y-1.5'>
             <Label htmlFor='storyboard-model' className='text-xs'>
               {t('Writer model')}
             </Label>
-            <NativeSelect
+            <StyledSelect
               id='storyboard-model'
-              size='sm'
-              className='w-full'
+              ariaLabel={t('Writer model')}
               value={storyboardModel}
-              onChange={(event) => setStoryboardModel(event.target.value)}
-            >
-              {props.chatModels.length === 0 && (
-                <NativeSelectOption value=''>
-                  {t('No chat models')}
-                </NativeSelectOption>
-              )}
-              {props.chatModels.map((model) => (
-                <NativeSelectOption key={model} value={model}>
-                  {model}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+              onChange={setStoryboardModel}
+              options={
+                props.chatModels.length > 0
+                  ? props.chatModels.map((model) => ({
+                      value: model,
+                      label: model,
+                    }))
+                  : [{ value: '', label: t('No chat models') }]
+              }
+            />
           </div>
         </div>
         <div className='space-y-1.5'>
@@ -138,6 +129,6 @@ export function StoryboardScriptPanel(props: {
           </p>
         )}
       </PanelSection>
-    </>
+    </div>
   )
 }

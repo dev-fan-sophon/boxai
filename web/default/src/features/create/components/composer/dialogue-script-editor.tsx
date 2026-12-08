@@ -4,13 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { Plus, Trash2, Users } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { listElevenVoices } from '../../lib/audio-api'
+import { StyledSelect } from '../settings/visual-controls'
 
 export type DialogueScriptTurn = {
   id: string
@@ -99,31 +99,26 @@ export function DialogueScriptEditor(props: {
                 <span className='bg-muted text-muted-foreground text-3xs flex size-5 shrink-0 items-center justify-center rounded-md font-semibold tabular-nums'>
                   {index + 1}
                 </span>
-                <NativeSelect
-                  size='sm'
-                  className='min-w-0 flex-1'
-                  aria-label={t('Speaker {{number}} voice', {
-                    number: index + 1,
-                  })}
-                  value={hasVoiceOption ? turn.voiceId : '__custom__'}
-                  onChange={(event) => {
-                    if (event.target.value !== '__custom__') {
-                      updateTurn(turn.id, { voiceId: event.target.value })
-                    }
-                  }}
-                >
-                  {voiceOptions.map((voice) => (
-                    <NativeSelectOption
-                      key={voice.voice_id}
-                      value={voice.voice_id}
-                    >
-                      {voice.name}
-                    </NativeSelectOption>
-                  ))}
-                  <NativeSelectOption value='__custom__'>
-                    {t('Custom voice ID')}
-                  </NativeSelectOption>
-                </NativeSelect>
+                <div className='min-w-0 flex-1'>
+                  <StyledSelect
+                    ariaLabel={t('Speaker {{number}} voice', {
+                      number: index + 1,
+                    })}
+                    value={hasVoiceOption ? turn.voiceId : '__custom__'}
+                    onChange={(value) => {
+                      if (value !== '__custom__') {
+                        updateTurn(turn.id, { voiceId: value })
+                      }
+                    }}
+                    options={[
+                      ...voiceOptions.map((voice) => ({
+                        value: voice.voice_id,
+                        label: voice.name,
+                      })),
+                      { value: '__custom__', label: t('Custom voice ID') },
+                    ]}
+                  />
+                </div>
                 {!hasVoiceOption && (
                   <Input
                     value={turn.voiceId}

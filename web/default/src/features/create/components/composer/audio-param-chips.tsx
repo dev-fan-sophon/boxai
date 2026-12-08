@@ -9,11 +9,16 @@ import {
   Mic,
   Piano,
   Repeat,
+  Sparkles,
   Users,
   VolumeX,
 } from '@/components/icons'
 import { ParamChip } from '@/features/playground/components/composer/param-chip'
-import { AUDIO_LANGUAGES } from '@/features/playground/lib/studio/audio-settings'
+import {
+  AUDIO_LANGUAGES,
+  MINIMAX_DEFAULT_VOICES,
+  MINIMAX_EMOTIONS,
+} from '@/features/playground/lib/studio/audio-settings'
 import {
   AUDIO_FORMATS,
   SPEEDS,
@@ -21,6 +26,7 @@ import {
 } from '@/features/playground/lib/studio/generation-options'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
+import { useAudioCapabilities } from '../../hooks/use-audio-capabilities'
 import { useAudioTool } from '../../hooks/use-audio-tool'
 import { useStudioSettingUpdater } from '../../hooks/use-studio-setting-updater'
 import { languageName, outputFormatLabel } from '../../lib/audio-format'
@@ -36,14 +42,75 @@ const AUTO = 'auto'
 export function AudioParamChips() {
   const { t, i18n } = useTranslation()
   const audio = useAudioTool()
+  const group = usePlaygroundStore((state) => state.config.group)
   const settings = usePlaygroundStore((state) => state.studioSettings)
   const update = useStudioSettingUpdater()
+  const capabilities = useAudioCapabilities(group, audio.model, true).data
   const onOff = [
     { value: 'on', label: t('On') },
     { value: 'off', label: t('Off') },
   ]
 
+  if (audio.tool === 'speech' && capabilities?.family === 'minimax') {
+    const voices = capabilities.voices.length
+      ? capabilities.voices
+      : MINIMAX_DEFAULT_VOICES
+    const emotions = capabilities.emotions.length
+      ? capabilities.emotions
+      : MINIMAX_EMOTIONS
+    const currentVoice =
+      voices.find((voice) => voice.id === settings.minimaxVoiceId)?.name ??
+      settings.minimaxVoiceId
+    return (
+      <>
+        <ParamChip
+          icon={<Mic />}
+          ariaLabel={t('Voice')}
+          valueLabel={currentVoice}
+          value={settings.minimaxVoiceId}
+          onChange={(value) => update('minimaxVoiceId', value)}
+          options={voices.map((voice) => ({
+            value: voice.id,
+            label: voice.language
+              ? `${voice.name} (${voice.language})`
+              : voice.name,
+          }))}
+        />
+        {capabilities.supportsEmotion && (
+          <ParamChip
+            icon={<Sparkles />}
+            ariaLabel={t('Emotion')}
+            valueLabel={settings.minimaxEmotion}
+            value={settings.minimaxEmotion}
+            onChange={(value) => update('minimaxEmotion', value)}
+            options={emotions.map((emotion) => ({
+              value: emotion,
+              label: emotion,
+            }))}
+          />
+        )}
+        <ParamChip
+          icon={<Gauge />}
+          ariaLabel={t('Speed')}
+          valueLabel={`${settings.speed}×`}
+          value={String(settings.speed)}
+          onChange={(value) => update('speed', Number(value))}
+          options={SPEEDS.map((speed) => ({
+            value: String(speed),
+            label: `${speed}×`,
+          }))}
+        />
+      </>
+    )
+  }
+
   if (!audio.native) {
+    const voices = capabilities?.voices.length
+      ? capabilities.voices
+      : VOICES.map((voice) => ({ id: voice, name: voice }))
+    const formats = capabilities?.formats.length
+      ? capabilities.formats
+      : [...AUDIO_FORMATS]
     return (
       <>
         <ParamChip
@@ -52,7 +119,10 @@ export function AudioParamChips() {
           valueLabel={settings.voice}
           value={settings.voice}
           onChange={(value) => update('voice', value)}
-          options={VOICES.map((voice) => ({ value: voice, label: voice }))}
+          options={voices.map((voice) => ({
+            value: voice.id,
+            label: voice.name,
+          }))}
         />
         <ParamChip
           icon={<Gauge />}
@@ -71,9 +141,9 @@ export function AudioParamChips() {
           valueLabel={settings.audioFormat}
           value={settings.audioFormat}
           onChange={(value) => update('audioFormat', value)}
-          options={AUDIO_FORMATS.map((format) => ({
+          options={formats.map((format) => ({
             value: format,
-            label: format,
+            label: format.toUpperCase(),
           }))}
         />
       </>

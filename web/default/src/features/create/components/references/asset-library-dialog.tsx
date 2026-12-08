@@ -15,7 +15,6 @@ import {
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
   deletePlaygroundAsset,
   listPlaygroundAssets,
@@ -28,6 +27,7 @@ import { cn } from '@/lib/utils'
 
 import { probeMediaMetadata } from '../../lib/media'
 import { formatClock } from '../../lib/transcript'
+import { StyledSelect } from '../settings/visual-controls'
 
 type AssetLibraryDialogProps = {
   open: boolean
@@ -418,21 +418,18 @@ export function AssetLibraryDialog(props: AssetLibraryDialogProps) {
                       aria-label={t('Asset name')}
                       className='h-8 text-xs'
                     />
-                    <NativeSelect
-                      size='sm'
-                      aria-label={t('Category')}
+                    <StyledSelect
+                      ariaLabel={t('Category')}
                       value={editCategory}
-                      onChange={(event) => setEditCategory(event.target.value)}
-                    >
-                      <NativeSelectOption value=''>
-                        {t('No category')}
-                      </NativeSelectOption>
-                      {ASSET_CATEGORIES.map((item) => (
-                        <NativeSelectOption key={item} value={item}>
-                          {categoryLabel(item, t)}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      onChange={setEditCategory}
+                      options={[
+                        { value: '', label: t('No category') },
+                        ...ASSET_CATEGORIES.map((item) => ({
+                          value: item,
+                          label: categoryLabel(item, t),
+                        })),
+                      ]}
+                    />
                     <div className='flex items-center gap-1'>
                       <Input
                         value={editTags}

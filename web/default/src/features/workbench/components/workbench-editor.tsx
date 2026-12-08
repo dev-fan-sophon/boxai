@@ -283,39 +283,44 @@ export function WorkbenchEditor(props: { projectId: number }) {
   }
 
   return (
-    <div className='flex h-full flex-col'>
-      <div className='border-border/60 bg-background/80 flex h-12 shrink-0 items-center gap-1.5 border-b px-2 backdrop-blur sm:gap-2 sm:px-3'>
-        <Button
-          size='icon-sm'
-          variant='ghost'
-          className='shrink-0'
-          aria-label={t('Back to canvases')}
-          onClick={() => navigate({ to: '/studio/canvas' })}
-        >
-          <ArrowLeft />
-        </Button>
-        <Input
-          value={title}
-          aria-label={t('Canvas title')}
-          title={title}
-          className='hover:border-border h-8 min-w-0 flex-1 truncate border-transparent bg-transparent px-2 font-semibold shadow-none sm:max-w-72 dark:bg-transparent'
-          onChange={(event) => setTitle(event.target.value)}
-        />
-        <span className='text-muted-foreground hidden shrink-0 text-xs whitespace-nowrap sm:inline'>
-          {saveState === 'saving' ? t('Saving') : null}
-          {saveState === 'saved' ? t('Saved') : null}
-          {saveState === 'conflict' ? t('Not saved') : null}
-          {saveState === 'error' ? t('Not saved') : null}
-        </span>
-        <div className='ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5'>
+    <div className='relative flex h-full flex-col'>
+      <div className='z-sticky pointer-events-none absolute inset-x-3 top-3 flex items-center justify-between gap-2'>
+        <div className='border-border/70 bg-background/80 supports-backdrop-filter:bg-background/70 shadow-panel pointer-events-auto flex min-w-0 items-center gap-1 rounded-2xl border p-1 backdrop-blur-xl sm:gap-1.5'>
+          <Button
+            size='icon-sm'
+            variant='ghost'
+            className='shrink-0 rounded-xl'
+            aria-label={t('Back to canvases')}
+            onClick={() => navigate({ to: '/studio/canvas' })}
+          >
+            <ArrowLeft />
+          </Button>
+          <Input
+            value={title}
+            aria-label={t('Canvas title')}
+            title={title}
+            className='hover:border-border h-8 min-w-0 flex-1 truncate rounded-xl border-transparent bg-transparent px-2 text-sm font-semibold shadow-none sm:w-52 md:w-64 dark:bg-transparent'
+            onChange={(event) => setTitle(event.target.value)}
+          />
+          {saveState !== 'idle' && (
+            <span className='text-muted-foreground hidden shrink-0 pr-2 text-xs whitespace-nowrap sm:inline'>
+              {saveState === 'saving' ? t('Saving') : null}
+              {saveState === 'saved' ? t('Saved') : null}
+              {saveState === 'conflict' ? t('Not saved') : null}
+              {saveState === 'error' ? t('Not saved') : null}
+            </span>
+          )}
+        </div>
+
+        <div className='border-border/70 bg-background/80 supports-backdrop-filter:bg-background/70 shadow-panel pointer-events-auto flex shrink-0 items-center gap-1 rounded-2xl border p-1 backdrop-blur-xl'>
           <div className='relative'>
             <Button
               size='sm'
-              variant='outline'
+              variant='ghost'
               aria-expanded={searchOpen}
               title={t('Search nodes')}
               aria-label={t('Search nodes')}
-              className='max-sm:size-8 max-sm:px-0'
+              className='rounded-xl max-sm:size-8 max-sm:px-0'
               onClick={() => setSearchOpen((open) => !open)}
             >
               <Search />
@@ -325,7 +330,7 @@ export function WorkbenchEditor(props: { projectId: number }) {
               </kbd>
             </Button>
             {searchOpen ? (
-              <div className='bg-popover shadow-lifted ring-border/70 absolute top-10 right-0 z-50 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl p-2 ring-1 max-sm:fixed max-sm:top-24 max-sm:right-3'>
+              <div className='bg-popover shadow-lifted ring-border/70 z-floating absolute top-11 right-0 w-[min(20rem,calc(100vw-1.5rem))] rounded-xl p-2 ring-1 max-sm:fixed max-sm:top-16 max-sm:right-3'>
                 <Input
                   autoFocus
                   role='searchbox'
@@ -371,7 +376,7 @@ export function WorkbenchEditor(props: { projectId: number }) {
           >
             <SelectTrigger
               size='sm'
-              className='hidden max-w-40 min-w-0 md:flex'
+              className='hidden max-w-40 min-w-0 rounded-xl border-transparent bg-transparent shadow-none md:flex dark:bg-transparent'
               aria-label={t('Canvas mode')}
             >
               <SelectValue>
@@ -387,10 +392,10 @@ export function WorkbenchEditor(props: { projectId: number }) {
           </Select>
           <Button
             size='sm'
-            variant='outline'
+            variant='ghost'
             title={t('Share')}
             aria-label={t('Share')}
-            className='max-sm:size-8 max-sm:px-0'
+            className='rounded-xl max-sm:size-8 max-sm:px-0'
             onClick={() => setShareOpen(true)}
           >
             <Share2 />
@@ -398,10 +403,10 @@ export function WorkbenchEditor(props: { projectId: number }) {
           </Button>
           <Button
             size='sm'
-            variant='outline'
+            variant='ghost'
             title={t('History')}
             aria-label={t('History')}
-            className='max-sm:size-8 max-sm:px-0'
+            className='rounded-xl max-sm:size-8 max-sm:px-0'
             onClick={() => setHistoryOpen(true)}
           >
             <History />
@@ -410,6 +415,7 @@ export function WorkbenchEditor(props: { projectId: number }) {
           <Button
             size='icon-sm'
             variant='ghost'
+            className='rounded-xl'
             title={t('Show me how')}
             aria-label={t('Show me how')}
             onClick={() =>

@@ -14,11 +14,13 @@ export function PromptPresetPills({
   modality,
   value,
   onChange,
+  singleLine,
   className,
 }: {
   modality: CreateTool
   value: string
   onChange: (next: string) => void
+  singleLine?: boolean
   className?: string
 }) {
   const { t } = useTranslation()
@@ -29,7 +31,13 @@ export function PromptPresetPills({
 
   return (
     <div
-      className={cn('flex flex-wrap items-center gap-1.5', className)}
+      className={cn(
+        'flex items-center gap-1.5',
+        singleLine
+          ? '[scrollbar-width:none] flex-nowrap overflow-x-auto [&::-webkit-scrollbar]:hidden'
+          : 'flex-wrap',
+        className
+      )}
       role='group'
       aria-label={t('Style presets')}
     >
@@ -45,10 +53,10 @@ export function PromptPresetPills({
               onChange(togglePresetInPrompt(value, preset.snippet))
             }
             className={cn(
-              'text-2xs transition-ui inline-flex items-center rounded-full border px-2 py-0.5 font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'text-2xs transition-ui focus-visible:ring-ring inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 font-medium whitespace-nowrap outline-none focus-visible:ring-2',
               active
-                ? 'border-primary/40 bg-primary/10 text-primary'
-                : 'border-border/70 text-muted-foreground hover:border-border hover:text-foreground'
+                ? 'border-primary/50 bg-primary/12 text-primary'
+                : 'border-border/60 bg-background/50 text-muted-foreground hover:border-border hover:text-foreground'
             )}
           >
             {t(preset.labelKey)}

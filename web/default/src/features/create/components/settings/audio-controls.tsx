@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
 import { Label } from '@/components/ui/label'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -10,6 +9,7 @@ import {
 } from '@/features/playground/lib/studio/audio-settings'
 
 import { languageName, outputFormatLabel } from '../../lib/audio-format'
+import { StyledSelect } from './visual-controls'
 
 /** Labelled slider with its current value shown on the right. */
 export function SliderRow(props: {
@@ -84,20 +84,19 @@ export function LanguageSelect(props: {
 }) {
   const { i18n } = useTranslation()
   return (
-    <NativeSelect
+    <StyledSelect
       id={props.id}
-      size='sm'
-      className='w-full'
+      ariaLabel={props.autoLabel}
       value={props.value}
-      onChange={(event) => props.onChange(event.target.value)}
-    >
-      <NativeSelectOption value=''>{props.autoLabel}</NativeSelectOption>
-      {AUDIO_LANGUAGES.map((code) => (
-        <NativeSelectOption key={code} value={code}>
-          {languageName(code, i18n.language)}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+      onChange={props.onChange}
+      options={[
+        { value: '', label: props.autoLabel },
+        ...AUDIO_LANGUAGES.map((code) => ({
+          value: code,
+          label: languageName(code, i18n.language),
+        })),
+      ]}
+    />
   )
 }
 
@@ -107,18 +106,14 @@ export function OutputFormatSelect(props: {
   onChange: (value: string) => void
 }) {
   return (
-    <NativeSelect
+    <StyledSelect
       id={props.id}
-      size='sm'
-      className='w-full'
       value={props.value}
-      onChange={(event) => props.onChange(event.target.value)}
-    >
-      {ELEVEN_OUTPUT_FORMATS.map((format) => (
-        <NativeSelectOption key={format} value={format}>
-          {outputFormatLabel(format)}
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+      onChange={props.onChange}
+      options={ELEVEN_OUTPUT_FORMATS.map((format) => ({
+        value: format,
+        label: outputFormatLabel(format),
+      }))}
+    />
   )
 }

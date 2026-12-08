@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-import { AspectGlyph } from '@/features/playground/components/composer/param-chip'
-import { cn } from '@/lib/utils'
+import { VisualAspectRatioGrid } from './visual-controls'
 
 /**
  * Aspect ratio picker for aspect-based image models (Grok, Gemini): one
@@ -15,36 +14,16 @@ export function ImageAspectRatioGrid(props: {
 }) {
   const { t } = useTranslation()
   return (
-    <div
+    <VisualAspectRatioGrid
       id={props.id}
-      role='radiogroup'
-      aria-label={t('Aspect ratio')}
-      className='grid grid-cols-4 gap-1'
-    >
-      {props.ratios.map((ratio) => {
-        const selected = ratio === props.value
-        return (
-          <button
-            key={ratio}
-            type='button'
-            role='radio'
-            aria-checked={selected}
-            onClick={() => props.onChange(ratio)}
-            className={cn(
-              'flex h-12 flex-col items-center justify-center gap-1 rounded-md border text-2xs font-medium tabular-nums',
-              'focus-visible:ring-ring transition-colors outline-none focus-visible:ring-2',
-              selected
-                ? 'border-primary/50 bg-primary/10 text-foreground'
-                : 'border-border/70 text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-            )}
-          >
-            <span className='flex h-4 items-center justify-center'>
-              <AspectGlyph size={ratio} />
-            </span>
-            {ratio === 'auto' ? t('Auto') : ratio}
-          </button>
-        )
-      })}
-    </div>
+      ariaLabel={t('Aspect ratio')}
+      value={props.value}
+      onChange={props.onChange}
+      options={props.ratios.map((ratio) => ({
+        value: ratio,
+        label: ratio === 'auto' ? t('Auto') : ratio,
+        glyphSize: ratio,
+      }))}
+    />
   )
 }

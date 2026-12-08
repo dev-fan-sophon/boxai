@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useReducedMotion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -59,7 +60,7 @@ function useElapsedLabel(startedAt?: number): string {
 const MODALITY_ICON = { image: ImageIcon, video: Video, audio: Music2 }
 
 const TILE_FRAME =
-  'relative w-full overflow-hidden rounded-xl border generation-slot-enter'
+  'relative w-full overflow-hidden rounded-xl ring-1 ring-border/50 generation-slot-enter'
 
 /**
  * Placeholder for one job of a batch: queued (cancellable), running (live
@@ -99,7 +100,7 @@ export function PendingTile(props: {
       <div
         className={cn(
           TILE_FRAME,
-          'border-destructive/30 bg-destructive/5 flex flex-col gap-2 p-3'
+          'ring-destructive/40 bg-destructive/8 flex flex-col gap-2 p-3'
         )}
         style={{ aspectRatio: props.ratio }}
         role='alert'
@@ -136,9 +137,7 @@ export function PendingTile(props: {
     <div
       className={cn(
         TILE_FRAME,
-        queued
-          ? 'border-border/70 bg-muted/20 border-dashed'
-          : 'border-border/70 bg-muted/40'
+        queued ? 'bg-muted/20 ring-dashed' : 'bg-card/60'
       )}
       style={{ aspectRatio: props.ratio }}
       role='status'
@@ -156,7 +155,7 @@ export function PendingTile(props: {
       <div className='absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-2 text-center'>
         <span
           className={cn(
-            'bg-background/50 text-muted-foreground flex size-9 items-center justify-center rounded-full backdrop-blur-sm',
+            'bg-background/60 text-muted-foreground ring-border/50 flex size-9 items-center justify-center rounded-full ring-1 backdrop-blur-md',
             !queued && 'generation-orb-pulse'
           )}
           aria-hidden='true'
@@ -164,7 +163,7 @@ export function PendingTile(props: {
           {queued ? (
             <Clock className='size-4 opacity-70' />
           ) : (
-            <Icon className='size-4 opacity-70' />
+            <Icon className='size-4 opacity-75' />
           )}
         </span>
         <span className='text-muted-foreground text-2xs font-medium tabular-nums'>
@@ -174,7 +173,7 @@ export function PendingTile(props: {
       {queued && (
         <button
           type='button'
-          className='bg-background/80 text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute top-1.5 right-1.5 flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-2'
+          className='bg-background/80 text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute top-2 right-2 flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-2'
           aria-label={t('Cancel')}
           title={t('Cancel')}
           onClick={props.onCancel}
@@ -203,8 +202,8 @@ function TileActionIcon(props: { downloading: boolean; done: boolean }) {
 }
 
 /**
- * Finished image in the batch grid. The box starts at the requested ratio and
- * snaps to the natural one on load; click opens the lightbox.
+ * Finished image in the gallery grid: edge-to-edge framing with subtle glass
+ * metadata & action overlays on hover, favorite indicator, and lightbox zoom.
  */
 export function ImageResultTile(props: {
   url: string
@@ -241,13 +240,13 @@ export function ImageResultTile(props: {
     <figure
       className={cn(
         TILE_FRAME,
-        'border-border/70 bg-muted/40 group generation-result-enter hover:border-border hover:shadow-raised transition-ui duration-control',
+        'bg-card/50 group generation-result-enter hover:ring-border hover:shadow-raised transition-ui duration-control',
         props.selected &&
-          'border-primary ring-primary ring-offset-background hover:border-primary ring-2 ring-offset-2'
+          'ring-primary ring-offset-background hover:ring-primary ring-2 ring-offset-2'
       )}
       style={{
         aspectRatio: natural ? natural.w / natural.h : props.ratio,
-        animationDelay: `${Math.min(props.index, 8) * 50}ms`,
+        animationDelay: `${Math.min(props.index, 8) * 40}ms`,
       }}
     >
       {!loaded && <div className='skeleton-shimmer absolute inset-0' />}
@@ -255,7 +254,7 @@ export function ImageResultTile(props: {
         src={props.url}
         alt={props.alt}
         className={cn(
-          'absolute inset-0 size-full object-contain',
+          'duration-page absolute inset-0 size-full object-contain transition-transform group-hover:scale-[1.015]',
           loaded ? 'generation-image-reveal opacity-100' : 'opacity-0'
         )}
         referrerPolicy='no-referrer'
@@ -277,7 +276,6 @@ export function ImageResultTile(props: {
           aria-checked={Boolean(props.selected)}
           aria-label={t('Select image')}
           className='focus-visible:ring-ring absolute inset-0 z-[5] cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset'
-          // Shift-click would otherwise extend the page's text selection.
           onMouseDown={(event) => {
             if (event.shiftKey) event.preventDefault()
           }}
@@ -289,7 +287,6 @@ export function ImageResultTile(props: {
           className='focus-visible:ring-ring absolute inset-0 z-[5] cursor-zoom-in rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-inset'
           aria-label={t('View full image')}
           onClick={(event) => {
-            // Modifier-click starts a selection straight from browsing.
             const modified = event.shiftKey || event.metaKey || event.ctrlKey
             if (modified && props.onSelect) {
               props.onSelect(event.shiftKey)
@@ -320,14 +317,35 @@ export function ImageResultTile(props: {
         />
       )}
       {natural && !props.selectMode && (
-        <span className='bg-background/85 text-foreground/90 text-3xs pointer-events-none absolute top-2 left-2 z-10 rounded-full px-1.5 py-0.5 font-mono opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-hover:opacity-100'>
+        <span className='bg-background/80 text-foreground/90 text-3xs pointer-events-none absolute top-2 left-2 z-10 rounded-full px-1.5 py-0.5 font-mono opacity-0 shadow-xs backdrop-blur-md transition-opacity group-hover:opacity-100'>
           {natural.w}×{natural.h}
         </span>
       )}
+      {props.onToggleFavorite && !props.selectMode && (
+        <Button
+          type='button'
+          size='icon-sm'
+          variant='secondary'
+          className={cn(
+            'bg-background/80 text-foreground hover:bg-background pointer-events-auto absolute top-2 right-2 z-10 size-7 rounded-full shadow-xs backdrop-blur-md transition-opacity',
+            props.favorite
+              ? 'opacity-100'
+              : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+          )}
+          aria-label={props.favorite ? t('Remove favorite') : t('Favorite')}
+          title={props.favorite ? t('Remove favorite') : t('Favorite')}
+          onClick={props.onToggleFavorite}
+        >
+          <Heart
+            weight={props.favorite ? 'fill' : 'regular'}
+            className={cn('size-3.5', props.favorite && 'text-destructive')}
+          />
+        </Button>
+      )}
       <div
         className={cn(
-          'pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1.5 p-1.5',
-          'bg-gradient-to-t from-black/60 via-black/25 to-transparent',
+          'pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1.5 p-2',
+          'bg-gradient-to-t from-black/70 via-black/30 to-transparent',
           'opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100',
           props.selectMode && 'hidden'
         )}
@@ -338,30 +356,12 @@ export function ImageResultTile(props: {
           </figcaption>
         )}
         <div className='flex items-center justify-end gap-1'>
-          {props.onToggleFavorite && (
-            <Button
-              type='button'
-              size='icon-sm'
-              variant='secondary'
-              className='bg-background/90 text-foreground hover:bg-background pointer-events-auto shadow-sm'
-              aria-label={props.favorite ? t('Remove favorite') : t('Favorite')}
-              title={props.favorite ? t('Remove favorite') : t('Favorite')}
-              onClick={props.onToggleFavorite}
-            >
-              <Heart
-                className={cn(
-                  'size-3.5',
-                  props.favorite && 'fill-destructive text-destructive'
-                )}
-              />
-            </Button>
-          )}
           {props.onInspect && (
             <Button
               type='button'
               size='icon-sm'
               variant='secondary'
-              className='bg-background/90 text-foreground hover:bg-background pointer-events-auto shadow-sm'
+              className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
               aria-label={t('Inspect recipe')}
               title={t('Inspect recipe')}
               onClick={props.onInspect}
@@ -374,7 +374,7 @@ export function ImageResultTile(props: {
               type='button'
               size='icon-sm'
               variant='secondary'
-              className='bg-background/90 text-foreground hover:bg-background pointer-events-auto shadow-sm'
+              className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
               aria-label={t('Vary')}
               title={t('Vary: new batch from this image')}
               onClick={props.onVary}
@@ -387,7 +387,7 @@ export function ImageResultTile(props: {
               type='button'
               size='icon-sm'
               variant='secondary'
-              className='bg-background/90 text-foreground hover:bg-background pointer-events-auto shadow-sm'
+              className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
               aria-label={t('Use as reference')}
               title={t('Use as reference')}
               onClick={props.onUseAsReference}
@@ -399,7 +399,7 @@ export function ImageResultTile(props: {
             type='button'
             size='icon-sm'
             variant='secondary'
-            className='bg-background/90 text-foreground hover:bg-background pointer-events-auto shadow-sm'
+            className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
             aria-label={t('Download')}
             title={t('Download')}
             disabled={props.downloading}
@@ -448,10 +448,13 @@ export function VideoResultTile(props: {
   onInspect?: () => void
 }) {
   const { t } = useTranslation()
+  const shouldReduceMotion = useReducedMotion()
+  const videoRef = useRef<HTMLVideoElement>(null)
   const video = useVideoRunSource(props.run)
   const chargeLabel = props.charge ? formatTaskCharge(props.charge, t) : ''
   const [natural, setNatural] = useState<number | null>(null)
   const [readingFrame, setReadingFrame] = useState(false)
+  const [hoverPlaying, setHoverPlaying] = useState(false)
 
   const continueFromFrame = async () => {
     const onContinue = props.onContinueFromFrame
@@ -476,7 +479,7 @@ export function VideoResultTile(props: {
       <div
         className={cn(
           TILE_FRAME,
-          'border-destructive/30 bg-destructive/5 flex items-start gap-2 p-3'
+          'ring-destructive/40 bg-destructive/8 flex items-start gap-2 p-3'
         )}
         style={{ aspectRatio: props.ratio }}
         role='alert'
@@ -503,7 +506,7 @@ export function VideoResultTile(props: {
         : null
     return (
       <div
-        className={cn(TILE_FRAME, 'border-border/70 bg-muted/40')}
+        className={cn(TILE_FRAME, 'bg-card/60')}
         style={{ aspectRatio: props.ratio }}
         role='status'
         aria-label={t('Rendering video…')}
@@ -539,14 +542,35 @@ export function VideoResultTile(props: {
   return (
     <figure className='group flex flex-col gap-1.5'>
       <div
-        className={cn(TILE_FRAME, 'border-border/70 bg-black')}
+        className={cn(TILE_FRAME, 'bg-black')}
         style={{ aspectRatio: natural ?? props.ratio }}
+        onMouseEnter={() => {
+          if (shouldReduceMotion) return
+          const el = videoRef.current
+          if (!el || !el.paused) return
+          el.muted = true
+          el.loop = true
+          setHoverPlaying(true)
+          void el.play().catch(() => setHoverPlaying(false))
+        }}
+        onMouseLeave={() => {
+          const el = videoRef.current
+          if (!el || !hoverPlaying) return
+          el.pause()
+          el.muted = false
+          el.loop = false
+          setHoverPlaying(false)
+        }}
       >
         <video
+          ref={videoRef}
           controls
           preload='metadata'
           className='absolute inset-0 size-full'
           src={video.src}
+          onPlay={() => {
+            if (!videoRef.current?.muted) setHoverPlaying(false)
+          }}
           onLoadedMetadata={(event) => {
             const element = event.currentTarget
             if (element.videoWidth > 0 && element.videoHeight > 0) {
@@ -556,100 +580,101 @@ export function VideoResultTile(props: {
         >
           {t('Your browser does not support video playback.')}
         </video>
-      </div>
-      <div className='flex items-center gap-1.5'>
-        {props.caption ? (
-          <figcaption className='text-muted-foreground text-2xs line-clamp-1 min-w-0 flex-1'>
-            {props.caption}
-          </figcaption>
-        ) : (
-          <span className='flex-1' />
-        )}
+
         {chargeLabel && (
-          <span className='text-muted-foreground text-2xs shrink-0 tabular-nums'>
+          <span className='bg-background/80 text-foreground/90 text-3xs pointer-events-none absolute top-2 left-2 z-10 rounded-full px-2 py-0.5 tabular-nums shadow-xs backdrop-blur-md'>
             {chargeLabel}
           </span>
         )}
-        {props.onContinueFromFrame ? (
-          <Button
-            type='button'
-            size='sm'
-            variant='ghost'
-            className='text-muted-foreground hover:text-foreground h-7 gap-1 px-2 text-xs'
-            title={t(
-              'Use the last frame of this video as the first frame of a new one'
-            )}
-            loading={readingFrame}
-            onClick={() => void continueFromFrame()}
-          >
-            {readingFrame ? null : <StepForward aria-hidden='true' />}
-            {t('Continue')}
-          </Button>
-        ) : null}
-        {props.onRemix && props.run.taskId ? (
-          <Button
-            type='button'
-            size='sm'
-            variant='ghost'
-            className='text-muted-foreground hover:text-foreground h-7 gap-1 px-2 text-xs'
-            title={t('Remix this video with a new prompt')}
-            onClick={() =>
-              props.onRemix?.(
-                props.run.taskId as string,
-                props.run.prompt ?? ''
-              )
-            }
-          >
-            <Wand2 className='size-3.5' aria-hidden='true' />
-            {t('Remix')}
-          </Button>
-        ) : null}
-        {props.onToggleFavorite ? (
-          <Button
-            type='button'
-            size='icon-sm'
-            variant='ghost'
-            className='text-muted-foreground hover:text-foreground'
-            aria-label={
-              props.run.favorite ? t('Remove favorite') : t('Favorite')
-            }
-            title={props.run.favorite ? t('Remove favorite') : t('Favorite')}
-            onClick={props.onToggleFavorite}
-          >
-            <Heart
-              className={cn(
-                'size-3.5',
-                props.run.favorite && 'fill-destructive text-destructive'
+
+        <div className='pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'>
+          {props.onContinueFromFrame ? (
+            <Button
+              type='button'
+              size='icon-sm'
+              variant='secondary'
+              className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
+              aria-label={t('Continue')}
+              title={t(
+                'Use the last frame of this video as the first frame of a new one'
               )}
-            />
-          </Button>
-        ) : null}
-        {props.onInspect ? (
+              loading={readingFrame}
+              onClick={() => void continueFromFrame()}
+            >
+              {readingFrame ? null : <StepForward className='size-3.5' />}
+            </Button>
+          ) : null}
+          {props.onRemix && props.run.taskId ? (
+            <Button
+              type='button'
+              size='icon-sm'
+              variant='secondary'
+              className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
+              aria-label={t('Remix')}
+              title={t('Remix this video with a new prompt')}
+              onClick={() =>
+                props.onRemix?.(
+                  props.run.taskId as string,
+                  props.run.prompt ?? ''
+                )
+              }
+            >
+              <Wand2 className='size-3.5' aria-hidden='true' />
+            </Button>
+          ) : null}
+          {props.onToggleFavorite ? (
+            <Button
+              type='button'
+              size='icon-sm'
+              variant='secondary'
+              className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
+              aria-label={
+                props.run.favorite ? t('Remove favorite') : t('Favorite')
+              }
+              title={props.run.favorite ? t('Remove favorite') : t('Favorite')}
+              onClick={props.onToggleFavorite}
+            >
+              <Heart
+                weight={props.run.favorite ? 'fill' : 'regular'}
+                className={cn(
+                  'size-3.5',
+                  props.run.favorite && 'text-destructive'
+                )}
+              />
+            </Button>
+          ) : null}
+          {props.onInspect ? (
+            <Button
+              type='button'
+              size='icon-sm'
+              variant='secondary'
+              className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
+              aria-label={t('Inspect recipe')}
+              title={t('Inspect recipe')}
+              onClick={props.onInspect}
+            >
+              <Info className='size-3.5' />
+            </Button>
+          ) : null}
           <Button
             type='button'
             size='icon-sm'
-            variant='ghost'
-            className='text-muted-foreground hover:text-foreground'
-            aria-label={t('Inspect recipe')}
-            title={t('Inspect recipe')}
-            onClick={props.onInspect}
+            variant='secondary'
+            className='bg-background/85 text-foreground hover:bg-background pointer-events-auto size-7 rounded-full shadow-xs backdrop-blur-md'
+            aria-label={t('Download video')}
+            title={t('Download video')}
+            disabled={props.downloading}
+            onClick={() => props.onDownload(video.src)}
           >
-            <Info className='size-3.5' />
+            <TileActionIcon downloading={props.downloading} done={false} />
           </Button>
-        ) : null}
-        <Button
-          type='button'
-          size='icon-sm'
-          variant='ghost'
-          className='text-muted-foreground hover:text-foreground'
-          aria-label={t('Download video')}
-          title={t('Download video')}
-          disabled={props.downloading}
-          onClick={() => props.onDownload(video.src)}
-        >
-          <TileActionIcon downloading={props.downloading} done={false} />
-        </Button>
+        </div>
       </div>
+      {props.caption && (
+        <figcaption className='text-muted-foreground text-2xs line-clamp-1 px-0.5'>
+          {props.caption}
+        </figcaption>
+      )}
     </figure>
   )
 }
@@ -659,6 +684,7 @@ export function AudioResultRow(props: {
   caption?: string
   downloading: boolean
   onDownload: () => void
+  onPin?: () => void
   onToggleFavorite?: () => void
   onInspect?: () => void
 }) {
@@ -680,6 +706,7 @@ export function AudioResultRow(props: {
         caption={props.caption}
         downloading={props.downloading}
         onDownload={props.onDownload}
+        onPin={props.onPin}
       />
     )
   }
@@ -700,10 +727,8 @@ export function AudioResultRow(props: {
           onClick={props.onToggleFavorite}
         >
           <Heart
-            className={cn(
-              'size-3.5',
-              props.run.favorite && 'fill-destructive text-destructive'
-            )}
+            weight={props.run.favorite ? 'fill' : 'regular'}
+            className={cn('size-3.5', props.run.favorite && 'text-destructive')}
           />
         </Button>
       )}

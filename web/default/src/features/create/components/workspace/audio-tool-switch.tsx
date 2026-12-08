@@ -25,17 +25,62 @@ const PRIMARY_TOOLS: Array<{ value: AudioKind; Icon: IconComponent }> = [
 ]
 
 /**
- * Audio sub-tool picker of /studio/audio: a radio grid of the six everyday
- * tools plus forced alignment as an advanced extra. Tools without a model
- * the user can call are disabled rather than hidden, so the layout is stable.
+ * Audio sub-tool picker of /studio/audio: defaults to a sleek horizontal
+ * pill bar in the context header, with an optional compact grid variant.
  */
 export function AudioToolSwitch(props: {
   value: AudioKind
   availableKinds: ReadonlySet<AudioKind>
   onValueChange: (tool: AudioKind) => void
+  layout?: 'pills' | 'grid'
 }) {
   const { t } = useTranslation()
   const showAlign = props.availableKinds.has('align') || props.value === 'align'
+  const layout = props.layout ?? 'pills'
+
+  if (layout === 'pills') {
+    const tools = showAlign
+      ? [
+          ...PRIMARY_TOOLS,
+          { value: 'align' as AudioKind, Icon: TextCursorInput },
+        ]
+      : PRIMARY_TOOLS
+    return (
+      <div
+        role='radiogroup'
+        aria-label={t('Audio tool')}
+        className='bg-muted/50 flex max-w-full [scrollbar-width:none] items-center gap-0.5 overflow-x-auto rounded-lg p-0.5 [&::-webkit-scrollbar]:hidden'
+      >
+        {tools.map((tool) => {
+          const checked = props.value === tool.value
+          const available = props.availableKinds.has(tool.value)
+          return (
+            <button
+              key={tool.value}
+              type='button'
+              role='radio'
+              aria-checked={checked}
+              disabled={!available && !checked}
+              title={available ? undefined : t('No model available')}
+              onClick={() => props.onValueChange(tool.value)}
+              className={cn(
+                'focus-visible:ring-ring transition-ui duration-control flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-40',
+                checked
+                  ? 'bg-background text-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <tool.Icon
+                className={cn('size-3.5 shrink-0', checked && 'text-primary')}
+                aria-hidden='true'
+              />
+              <span>{t(AUDIO_TOOL_LABEL_KEYS[tool.value])}</span>
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
 
   return (
     <div className='space-y-1.5'>

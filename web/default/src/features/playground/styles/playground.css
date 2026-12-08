@@ -292,8 +292,23 @@
 .playground-modality-switch::-webkit-scrollbar {
   display: none;
 }
-/* Dark-mode contrast polish for playground reading surfaces */
-.dark .playground-stage {
+.studio-stage {
+  background:
+    radial-gradient(
+      95% 60% at 50% -12%,
+      color-mix(in oklab, var(--primary) 4.5%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--muted) 25%, transparent),
+      transparent 24%
+    );
+}
+
+/* Dark-mode contrast polish for playground reading and Studio gallery surfaces */
+.dark .playground-stage,
+.dark .studio-stage {
   background:
     radial-gradient(
       120% 70% at 50% -10%,
@@ -302,7 +317,7 @@
     ),
     linear-gradient(
       180deg,
-      color-mix(in oklab, var(--muted) 28%, transparent),
+      color-mix(in oklab, var(--muted) 26%, transparent),
       transparent 30%
     );
 }

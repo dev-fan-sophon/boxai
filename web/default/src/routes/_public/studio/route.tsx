@@ -15,7 +15,7 @@ export const Route = createFileRoute('/_public/studio')({
 function CreateRouteLayout() {
   return (
     <PublicLayout showMainContainer={false}>
-      <div className='playground-page h-dvh max-h-dvh overflow-hidden pt-[calc(var(--app-header-height,3.5rem)+env(safe-area-inset-top,0px))]'>
+      <div className='playground-page h-dvh max-h-dvh overflow-hidden'>
         <CreateLayout>
           <Outlet />
         </CreateLayout>

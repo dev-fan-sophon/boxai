@@ -27,7 +27,9 @@ type ThemeProviderState = {
   defaultTheme: Theme
   resolvedTheme: ResolvedTheme
   theme: Theme
+  themeOverride: ResolvedTheme | null
   setTheme: (theme: Theme) => void
+  setThemeOverride: (override: ResolvedTheme | null) => void
   resetTheme: () => void
 }
 
@@ -35,7 +37,9 @@ const initialState: ThemeProviderState = {
   defaultTheme: DEFAULT_THEME,
   resolvedTheme: 'light',
   theme: DEFAULT_THEME,
+  themeOverride: null,
   setTheme: () => null,
+  setThemeOverride: () => null,
   resetTheme: () => null,
 }
 
@@ -85,13 +89,15 @@ export function ThemeProvider({
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
     resolveTheme(getStoredTheme(storageKey, defaultTheme))
   )
+  const [themeOverride, _setThemeOverride] = useState<ResolvedTheme | null>(
+    null
+  )
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
     const sync = () => {
       const next = theme === 'system' ? getSystemTheme() : theme
-      applyResolvedThemeToDom(next)
       setResolvedTheme(next)
     }
 
@@ -112,12 +118,14 @@ export function ThemeProvider({
     return () => mediaQuery.removeListener(sync)
   }, [theme])
 
+  const effectiveResolvedTheme = themeOverride ?? resolvedTheme
+
   // Brand token preset is applied asynchronously after status loads. Re-apply
   // theme classes after body mounts / when children re-render the body attrs
   // so html.dark brand dark tokens take effect immediately.
   useEffect(() => {
-    applyResolvedThemeToDom(resolvedTheme)
-  }, [resolvedTheme])
+    applyResolvedThemeToDom(effectiveResolvedTheme)
+  }, [effectiveResolvedTheme])
 
   const setTheme = useCallback(
     (next: Theme) => {
@@ -127,6 +135,10 @@ export function ThemeProvider({
     [storageKey]
   )
 
+  const setThemeOverride = useCallback((override: ResolvedTheme | null) => {
+    _setThemeOverride(override)
+  }, [])
+
   const resetTheme = useCallback(() => {
     removeCookie(storageKey)
     _setTheme(defaultTheme)
@@ -135,12 +147,22 @@ export function ThemeProvider({
   const contextValue = useMemo(
     () => ({
       defaultTheme,
-      resolvedTheme,
+      resolvedTheme: effectiveResolvedTheme,
       resetTheme,
+      setThemeOverride,
       theme,
+      themeOverride,
       setTheme,
     }),
-    [defaultTheme, resolvedTheme, resetTheme, theme, setTheme]
+    [
+      defaultTheme,
+      effectiveResolvedTheme,
+      resetTheme,
+      setThemeOverride,
+      theme,
+      themeOverride,
+      setTheme,
+    ]
   )
 
   return (

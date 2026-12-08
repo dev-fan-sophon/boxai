@@ -1,13 +1,19 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
+  ChevronDown,
   FileImage,
   Gauge,
   Layers,
-  Proportions,
   Scan,
   SquareDashed,
 } from '@/components/icons'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import {
   AspectGlyph,
   ParamChip,
@@ -27,12 +33,76 @@ import {
   isGeminiImageModel,
   legacyGptImageQuality,
 } from '@/features/playground/lib/studio/image-request-schema'
+import { cn } from '@/lib/utils'
 
 import { useImageOptions } from '../../hooks/use-image-options'
+import {
+  VisualAspectRatioGrid,
+  type VisualAspectOption,
+} from '../settings/visual-controls'
 
 function sizeChipLabel(size: string, t: (key: string) => string): string {
   if (size === 'auto') return t('Auto')
   return imagePixelSizeLabel(size).split(' · ')[0] ?? size
+}
+
+function AspectRatioGridChip(props: {
+  ariaLabel: string
+  valueLabel: string
+  value: string
+  options: VisualAspectOption[]
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={props.ariaLabel}
+        title={props.ariaLabel}
+        className={cn(
+          'border-border/80 bg-background/70 text-foreground/85 inline-flex h-8 shrink-0 touch-manipulation items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium',
+          'hover:border-border hover:text-foreground focus-visible:ring-ring transition-colors outline-none focus-visible:ring-2',
+          open && 'border-primary/50 text-foreground'
+        )}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <span className='flex items-center justify-center'>
+          <AspectGlyph size={props.value} />
+        </span>
+        <span className='max-w-24 truncate tabular-nums'>
+          {props.valueLabel}
+        </span>
+        <ChevronDown
+          className={cn(
+            'text-muted-foreground size-3 transition-transform',
+            open && 'rotate-180'
+          )}
+          aria-hidden='true'
+        />
+      </PopoverTrigger>
+      <PopoverContent
+        align='start'
+        side='top'
+        sideOffset={8}
+        className='w-72 p-2.5'
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <p className='text-muted-foreground text-2xs mb-2 font-medium'>
+          {props.ariaLabel}
+        </p>
+        <VisualAspectRatioGrid
+          ariaLabel={props.ariaLabel}
+          columns={props.options.length <= 3 ? 3 : 4}
+          value={props.value}
+          options={props.options}
+          onChange={(next) => {
+            props.onChange(next)
+            setOpen(false)
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 /** Inline image parameters for the composer, per the model capabilities. */
@@ -59,8 +129,7 @@ export function ImageParamChips() {
   return (
     <>
       {aspectMode && options?.aspectRatio && (
-        <ParamChip
-          icon={<Proportions />}
+        <AspectRatioGridChip
           ariaLabel={t('Aspect ratio')}
           valueLabel={
             options.aspectRatio === 'auto' ? t('Auto') : options.aspectRatio
@@ -70,7 +139,7 @@ export function ImageParamChips() {
           options={capabilities.aspectRatios.map((ratio) => ({
             value: ratio,
             label: ratio === 'auto' ? t('Auto') : ratio,
-            glyph: <AspectGlyph size={ratio} />,
+            glyphSize: ratio,
           }))}
         />
       )}
@@ -88,16 +157,16 @@ export function ImageParamChips() {
         />
       )}
       {sizes.length > 0 && (
-        <ParamChip
-          icon={<Proportions />}
+        <AspectRatioGridChip
           ariaLabel={t('Image size')}
           valueLabel={sizeChipLabel(currentSize, t)}
           value={currentSize}
           onChange={(value) => state.update('imageSize', value)}
           options={sizes.map((size) => ({
             value: size,
-            label: size === 'auto' ? t('Auto') : imagePixelSizeLabel(size),
-            glyph: <AspectGlyph size={size} />,
+            label: sizeChipLabel(size, t),
+            hint: size === 'auto' ? t('Auto') : imagePixelSizeLabel(size),
+            glyphSize: size,
           }))}
         />
       )}

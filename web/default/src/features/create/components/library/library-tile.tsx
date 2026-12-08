@@ -33,13 +33,18 @@ function formatDate(seconds: number): string {
   }).format(new Date(seconds * 1000))
 }
 
-/** One library result: the media, its prompt, recipe metadata, and actions. */
+/**
+ * One library result in either natural-aspect Masonry or uniform Grid layout:
+ * edge-to-edge media frame with hover glass actions and a quiet prompt footer.
+ */
 export function LibraryTile(props: {
   run: PlaygroundRun
   summary: StudioRunSummary
+  masonry?: boolean
   onOpen: () => void
   onReuse: () => void
   onInspect?: () => void
+  onPinAudio?: () => void
   onToggleFavorite?: () => void
   onDelete?: () => void
   selectable?: boolean
@@ -69,33 +74,110 @@ export function LibraryTile(props: {
   let media: React.ReactNode = null
   if (run.modality === 'image') {
     media = persistedUrl ? (
-      <button
-        type='button'
-        onClick={canSelect ? props.onToggleSelect : props.onOpen}
-        aria-pressed={canSelect ? Boolean(props.selected) : undefined}
-        className='focus-visible:ring-ring relative block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2'
-        aria-label={canSelect ? t('Select result') : t('Open image')}
-      >
-        <img
-          src={persistedUrl}
-          alt={run.prompt}
-          loading='lazy'
-          className='bg-muted duration-page aspect-square w-full object-cover transition-transform group-hover:scale-[1.03]'
-        />
-        {canSelect && (
-          <span
-            aria-hidden='true'
+      <div className='relative overflow-hidden'>
+        <button
+          type='button'
+          onClick={canSelect ? props.onToggleSelect : props.onOpen}
+          aria-pressed={canSelect ? Boolean(props.selected) : undefined}
+          className='focus-visible:ring-ring relative block w-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset'
+          aria-label={canSelect ? t('Select result') : t('Open image')}
+        >
+          <img
+            src={persistedUrl}
+            alt={run.prompt}
+            loading='lazy'
             className={cn(
-              'absolute top-2 left-2 flex size-5 items-center justify-center rounded-full border shadow-sm',
-              props.selected
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-white/70 bg-black/45 text-transparent'
+              'bg-muted duration-page w-full object-cover transition-transform group-hover:scale-[1.02]',
+              props.masonry ? 'h-auto' : 'aspect-square'
             )}
-          >
-            <Check className='size-3.5' />
-          </span>
+          />
+          {canSelect && (
+            <span
+              aria-hidden='true'
+              className={cn(
+                'absolute top-2.5 left-2.5 flex size-5 items-center justify-center rounded-full border shadow-sm',
+                props.selected
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-white/70 bg-black/45 text-transparent'
+              )}
+            >
+              <Check className='size-3.5' />
+            </span>
+          )}
+        </button>
+
+        {!canSelect && (
+          <>
+            <div className='pointer-events-none absolute top-2 right-2 flex items-center gap-1'>
+              {props.onToggleFavorite && (
+                <button
+                  type='button'
+                  aria-label={
+                    run.favorite ? t('Remove favorite') : t('Favorite')
+                  }
+                  title={run.favorite ? t('Remove favorite') : t('Favorite')}
+                  onClick={props.onToggleFavorite}
+                  className={cn(
+                    'bg-background/85 text-foreground hover:bg-background duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full shadow-xs backdrop-blur-md transition-opacity',
+                    run.favorite
+                      ? 'opacity-100'
+                      : 'opacity-90 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+                  )}
+                >
+                  <Heart
+                    weight={run.favorite ? 'fill' : 'regular'}
+                    className={cn(
+                      'size-3.5',
+                      run.favorite && 'text-destructive'
+                    )}
+                  />
+                </button>
+              )}
+              {props.onInspect && (
+                <button
+                  type='button'
+                  aria-label={t('Inspect recipe')}
+                  title={t('Inspect recipe')}
+                  onClick={props.onInspect}
+                  className='bg-background/85 text-foreground hover:bg-background duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full opacity-90 shadow-xs backdrop-blur-md transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+                >
+                  <Info className='size-3.5' />
+                </button>
+              )}
+              <button
+                type='button'
+                disabled={downloading}
+                aria-label={t('Download')}
+                title={t('Download')}
+                onClick={() => download(persistedUrl, 'image')}
+                className='bg-background/85 text-foreground hover:bg-background duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full opacity-90 shadow-xs backdrop-blur-md transition-opacity disabled:opacity-50 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+              >
+                <Download className='size-3.5' />
+              </button>
+              {props.onDelete && (
+                <button
+                  type='button'
+                  aria-label={t('Delete')}
+                  title={t('Delete')}
+                  onClick={props.onDelete}
+                  className='bg-background/85 text-foreground hover:bg-destructive hover:text-destructive-foreground duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full opacity-90 shadow-xs backdrop-blur-md transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+                >
+                  <Trash2 className='size-3.5' />
+                </button>
+              )}
+            </div>
+
+            <button
+              type='button'
+              onClick={props.onReuse}
+              className='bg-background/85 text-foreground hover:bg-background duration-control text-3xs absolute bottom-2 left-2 flex items-center gap-1 rounded-full px-2.5 py-1 font-medium opacity-95 shadow-xs backdrop-blur-md transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+            >
+              <Repeat2 className='size-3' aria-hidden='true' />
+              {t('Reuse')}
+            </button>
+          </>
         )}
-      </button>
+      </div>
     ) : (
       <ExpiredResult />
     )
@@ -106,6 +188,8 @@ export function LibraryTile(props: {
         ratio={16 / 9}
         downloading={downloading}
         onDownload={(src) => download(src, 'video')}
+        onToggleFavorite={props.onToggleFavorite}
+        onInspect={props.onInspect}
       />
     )
   } else if (transcript) {
@@ -116,6 +200,7 @@ export function LibraryTile(props: {
         src={persistedUrl}
         downloading={downloading}
         onDownload={() => download(persistedUrl, 'audio')}
+        onPin={props.onPinAudio}
       />
     )
   } else {
@@ -125,10 +210,11 @@ export function LibraryTile(props: {
   return (
     <motion.article
       {...MOTION_VARIANTS.cardItem}
-      whileHover={{ y: -2 }}
       transition={MOTION_SPRING.smooth}
       className={cn(
-        'group border-border/70 bg-card relative flex flex-col gap-2.5 rounded-2xl border p-2 shadow-xs',
+        'group border-border/65 bg-card relative flex flex-col overflow-hidden rounded-2xl border shadow-xs',
+        !isImage && 'gap-2 p-2',
+        props.masonry && 'mb-3 break-inside-avoid',
         canSelect &&
           props.selected &&
           'border-primary/60 ring-primary/40 ring-2'
@@ -152,8 +238,13 @@ export function LibraryTile(props: {
         </button>
       )}
       {media}
-      <div className='flex min-h-0 flex-1 flex-col gap-1.5 px-1'>
-        <p className='text-foreground line-clamp-2 text-xs leading-relaxed'>
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 flex-col gap-1',
+          isImage ? 'px-3 py-2.5' : 'px-1 pb-0.5'
+        )}
+      >
+        <p className='text-foreground/90 line-clamp-1 text-xs'>
           {transcript
             ? `${t('Transcript')} · ${transcript.source}`
             : run.prompt || t('No prompt')}
@@ -175,74 +266,63 @@ export function LibraryTile(props: {
             ))}
           </div>
         )}
-        <div className='text-muted-foreground text-2xs mt-auto flex items-center gap-1'>
+        <div className='text-muted-foreground text-3xs mt-auto flex items-center gap-1'>
           <span className='min-w-0 flex-1 truncate font-mono'>{run.model}</span>
           <span className='shrink-0'>{formatDate(run.created_at)}</span>
         </div>
-        <div className='flex items-center gap-0.5'>
-          <Button
-            variant='ghost'
-            size='sm'
-            className='h-7 min-w-0 flex-1 gap-1 px-2 text-xs'
-            onClick={props.onReuse}
-          >
-            <Repeat2 className='size-3.5 shrink-0' aria-hidden='true' />
-            <span className='truncate'>{t('Reuse')}</span>
-          </Button>
-          {props.onToggleFavorite && (
+
+        {!isImage && (
+          <div className='mt-0.5 flex items-center gap-0.5'>
             <Button
               variant='ghost'
-              size='icon'
-              className='size-7 shrink-0'
-              aria-label={run.favorite ? t('Remove favorite') : t('Favorite')}
-              title={run.favorite ? t('Remove favorite') : t('Favorite')}
-              onClick={props.onToggleFavorite}
+              size='sm'
+              className='h-7 min-w-0 flex-1 gap-1 px-2 text-xs'
+              onClick={props.onReuse}
             >
-              <Heart
-                className={cn(
-                  'size-3.5',
-                  run.favorite && 'fill-destructive text-destructive'
-                )}
-              />
+              <Repeat2 className='size-3.5 shrink-0' aria-hidden='true' />
+              <span className='truncate'>{t('Reuse')}</span>
             </Button>
-          )}
-          {props.onInspect && (
-            <Button
-              variant='ghost'
-              size='icon'
-              className='size-7 shrink-0'
-              aria-label={t('Inspect recipe')}
-              title={t('Inspect recipe')}
-              onClick={props.onInspect}
-            >
-              <Info className='size-3.5' />
-            </Button>
-          )}
-          {persistedUrl && run.modality === 'image' && (
-            <Button
-              variant='ghost'
-              size='icon'
-              className='size-7 shrink-0'
-              disabled={downloading}
-              aria-label={t('Download')}
-              onClick={() => download(persistedUrl, 'image')}
-            >
-              <Download className='size-3.5' />
-            </Button>
-          )}
-          {props.onDelete && (
-            <Button
-              variant='ghost'
-              size='icon'
-              className='text-muted-foreground hover:text-destructive size-7 shrink-0'
-              aria-label={t('Delete')}
-              title={t('Delete')}
-              onClick={props.onDelete}
-            >
-              <Trash2 className='size-3.5' />
-            </Button>
-          )}
-        </div>
+            {run.modality !== 'video' && props.onToggleFavorite && (
+              <Button
+                variant='ghost'
+                size='icon'
+                className='size-7 shrink-0'
+                aria-label={run.favorite ? t('Remove favorite') : t('Favorite')}
+                title={run.favorite ? t('Remove favorite') : t('Favorite')}
+                onClick={props.onToggleFavorite}
+              >
+                <Heart
+                  weight={run.favorite ? 'fill' : 'regular'}
+                  className={cn('size-3.5', run.favorite && 'text-destructive')}
+                />
+              </Button>
+            )}
+            {run.modality !== 'video' && props.onInspect && (
+              <Button
+                variant='ghost'
+                size='icon'
+                className='size-7 shrink-0'
+                aria-label={t('Inspect recipe')}
+                title={t('Inspect recipe')}
+                onClick={props.onInspect}
+              >
+                <Info className='size-3.5' />
+              </Button>
+            )}
+            {props.onDelete && (
+              <Button
+                variant='ghost'
+                size='icon'
+                className='text-muted-foreground hover:text-destructive size-7 shrink-0'
+                aria-label={t('Delete')}
+                title={t('Delete')}
+                onClick={props.onDelete}
+              >
+                <Trash2 className='size-3.5' />
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </motion.article>
   )
