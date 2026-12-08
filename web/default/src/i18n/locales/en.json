@@ -8868,6 +8868,9 @@
     "One key per line": "One key per line",
     "New keys are appended and start enabled. Duplicates are skipped.": "New keys are appended and start enabled. Duplicates are skipped.",
     "Keys added": "Keys added",
-    "Keys alive now. Click to manage keys": "Keys alive now. Click to manage keys"
+    "Keys alive now. Click to manage keys": "Keys alive now. Click to manage keys",
+    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "This channel uses multiple keys. Add, switch, check and remove them in key management.",
+    "Key strategy saved": "Key strategy saved",
+    "Use keys in turn, one after another": "Use keys in turn, one after another"
   }
 }

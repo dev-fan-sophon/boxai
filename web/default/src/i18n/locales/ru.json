@@ -8868,6 +8868,9 @@
     "One key per line": "По одному ключу в строке",
     "New keys are appended and start enabled. Duplicates are skipped.": "Новые ключи добавляются включёнными. Дубликаты пропускаются.",
     "Keys added": "Ключи добавлены",
-    "Keys alive now. Click to manage keys": "Доступные ключи. Нажмите для управления"
+    "Keys alive now. Click to manage keys": "Доступные ключи. Нажмите для управления",
+    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "Канал использует несколько ключей. Добавляйте, включайте, проверяйте и удаляйте их в управлении ключами.",
+    "Key strategy saved": "Стратегия ключей сохранена",
+    "Use keys in turn, one after another": "Использовать ключи по очереди"
   }
 }

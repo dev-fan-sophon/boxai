@@ -21,7 +21,6 @@ import type { Channel, ChannelRouteChanges, RoutePosition } from '../types'
 type UseChannelMutateFormParams = {
   currentRow?: Channel | null
   isEditing: boolean
-  isMultiKeyChannel: boolean
   /** Where the channel joins the routes of the models this save adds. */
   routePosition: RoutePosition
   onSuccess: () => void
@@ -90,23 +89,9 @@ export function useChannelMutateForm(props: UseChannelMutateFormParams) {
             delete payload[field]
           }
         }
-        const payloadWithKeyMode =
-          canEditSensitive &&
-          props.isMultiKeyChannel &&
-          data.key?.trim() &&
-          data.key_mode
-            ? {
-                ...payload,
-                key_mode: data.key_mode,
-              }
-            : payload
-
         const response = await updateChannel(props.currentRow.id, {
-          ...payloadWithKeyMode,
+          ...payload,
           route_position: props.routePosition,
-          ...(canEditSensitive && props.isMultiKeyChannel
-            ? { multi_key_mode: data.multi_key_type }
-            : {}),
         })
         if (!response.success) {
           throw new Error(response.message || t(ERROR_MESSAGES.UPDATE_FAILED))

@@ -8868,6 +8868,9 @@
     "One key per line": "每行一個金鑰",
     "New keys are appended and start enabled. Duplicates are skipped.": "新金鑰追加到末尾並預設啟用，重複的會略過。",
     "Keys added": "金鑰已新增",
-    "Keys alive now. Click to manage keys": "目前可用金鑰，點擊管理金鑰"
+    "Keys alive now. Click to manage keys": "目前可用金鑰，點擊管理金鑰",
+    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "該渠道使用多個金鑰，請在金鑰管理中新增、開關、檢查和刪除。",
+    "Key strategy saved": "金鑰策略已儲存",
+    "Use keys in turn, one after another": "按順序輪流使用每個金鑰"
   }
 }

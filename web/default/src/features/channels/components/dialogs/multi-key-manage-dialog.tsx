@@ -115,6 +115,8 @@ export function MultiKeyManageDialog({
   const [newKeys, setNewKeys] = useState('')
   const [adding, setAdding] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [strategy, setStrategy] = useState<'random' | 'polling'>('random')
+  const [savingStrategy, setSavingStrategy] = useState(false)
 
   const statusQuery = useQuery({
     queryKey: [...channelsQueryKeys.all, 'multi-key-status', channelId],
@@ -142,14 +144,20 @@ export function MultiKeyManageDialog({
     refetchInterval: 60_000,
   })
 
+  const savedStrategy =
+    currentRow?.channel_info?.multi_key_mode === 'polling'
+      ? 'polling'
+      : 'random'
+
   useEffect(() => {
     if (!open) return
     setFilter('all')
     setAddOpen(false)
     setNewKeys('')
+    setStrategy(savedStrategy)
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [open, channelId])
+  }, [open, channelId, savedStrategy])
 
   if (!currentRow) return null
 
@@ -231,6 +239,29 @@ export function MultiKeyManageDialog({
       await clearChannelKeyRest(channelId, keyIndex)
       toast.success(t('Rest cleared'))
     })
+
+  const changeStrategy = async (next: 'random' | 'polling') => {
+    const previous = strategy
+    setStrategy(next)
+    setSavingStrategy(true)
+    try {
+      const response = await updateChannel(channelId, {
+        multi_key_mode: next,
+      } as Parameters<typeof updateChannel>[1])
+      if (!response.success) {
+        throw new Error(response.message || t('Operation failed'))
+      }
+      toast.success(t('Key strategy saved'))
+      queryClient.invalidateQueries({ queryKey: channelsQueryKeys.lists() })
+    } catch (error: unknown) {
+      setStrategy(previous)
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
+    } finally {
+      setSavingStrategy(false)
+    }
+  }
 
   const appendKeys = async () => {
     const lines = newKeys
@@ -550,17 +581,6 @@ export function MultiKeyManageDialog({
               variant='neutral'
               copyable={false}
             />
-            {currentRow.channel_info?.multi_key_mode && (
-              <StatusBadge
-                label={
-                  currentRow.channel_info.multi_key_mode === 'random'
-                    ? t('Random')
-                    : t('Polling')
-                }
-                variant='neutral'
-                copyable={false}
-              />
-            )}
           </>
         }
         description={t(
@@ -596,6 +616,30 @@ export function MultiKeyManageDialog({
                 )}
               </div>
             ))}
+          </div>
+
+          <div className='flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2'>
+            <div className='min-w-0'>
+              <div className='text-sm font-medium'>
+                {t('Multi-Key Strategy')}
+              </div>
+              <div className='text-muted-foreground text-xs'>
+                {strategy === 'polling'
+                  ? t('Use keys in turn, one after another')
+                  : t('Randomly select a key from the pool for each request')}
+              </div>
+            </div>
+            <SegmentedControl<'random' | 'polling'>
+              size='sm'
+              aria-label={t('Multi-Key Strategy')}
+              value={strategy}
+              disabled={savingStrategy || !canEditSensitive}
+              onValueChange={changeStrategy}
+              options={[
+                { value: 'random', label: t('Random') },
+                { value: 'polling', label: t('Polling') },
+              ]}
+            />
           </div>
 
           <div className='flex shrink-0 flex-wrap items-center justify-between gap-2'>

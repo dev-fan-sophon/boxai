@@ -8868,6 +8868,9 @@
     "One key per line": "Mỗi dòng một khóa",
     "New keys are appended and start enabled. Duplicates are skipped.": "Khóa mới được thêm vào cuối và bật sẵn. Khóa trùng sẽ bị bỏ qua.",
     "Keys added": "Đã thêm khóa",
-    "Keys alive now. Click to manage keys": "Khóa đang khả dụng. Nhấn để quản lý"
+    "Keys alive now. Click to manage keys": "Khóa đang khả dụng. Nhấn để quản lý",
+    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "Kênh này dùng nhiều khóa. Thêm, bật/tắt, kiểm tra và xóa khóa trong phần quản lý khóa.",
+    "Key strategy saved": "Đã lưu chiến lược khóa",
+    "Use keys in turn, one after another": "Dùng lần lượt từng khóa"
   }
 }

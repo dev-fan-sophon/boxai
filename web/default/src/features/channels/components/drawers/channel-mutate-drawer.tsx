@@ -105,6 +105,7 @@ import {
   MissingModelsConfirmationDialog,
   type MissingModelsAction,
 } from '../dialogs/missing-models-confirmation-dialog'
+import { MultiKeyManageDialog } from '../dialogs/multi-key-manage-dialog'
 import { ParamOverrideEditorDialog } from '../dialogs/param-override-editor-dialog'
 import { StatusCodeRiskDialog } from '../dialogs/status-code-risk-dialog'
 import { ChannelAdvancedSettings } from './channel-advanced-settings'
@@ -147,7 +148,6 @@ const SENSITIVE_FORM_FIELDS = [
   'key',
   'openai_organization',
   'other',
-  'key_mode',
   'param_override',
   'header_override',
   'settings',
@@ -208,6 +208,7 @@ export function ChannelMutateDrawer({
   const [routePosition, setRoutePosition] = useState<RoutePosition>('backup')
   const [channelKey, setChannelKey] = useState<string | null>(null)
   const [isChannelKeyLoading, setIsChannelKeyLoading] = useState(false)
+  const [keysOpen, setKeysOpen] = useState(false)
   const [isCodexCredentialRefreshing, setIsCodexCredentialRefreshing] =
     useState(false)
   const initialModelsRef = useRef<string[]>([])
@@ -304,7 +305,6 @@ export function ChannelMutateDrawer({
   // Watch form values for conditional rendering
   const multiKeyMode = form.watch('multi_key_mode')
   const multiKeyType = form.watch('multi_key_type')
-  const keyMode = form.watch('key_mode')
   const currentGroups = form.watch('group')
   const currentType = form.watch('type')
   const currentStatus = form.watch('status')
@@ -545,7 +545,6 @@ export function ChannelMutateDrawer({
     formErrors.other ||
     formErrors.multi_key_mode ||
     formErrors.multi_key_type ||
-    formErrors.key_mode ||
     formErrors.vertex_key_type ||
     formErrors.aws_key_type ||
     formErrors.azure_responses_version
@@ -1214,7 +1213,6 @@ export function ChannelMutateDrawer({
   const channelMutation = useChannelMutateForm({
     currentRow,
     isEditing,
-    isMultiKeyChannel,
     routePosition,
     onSuccess: handleSuccess,
   })
@@ -1651,7 +1649,6 @@ export function ChannelMutateDrawer({
                         channelId={channelId}
                         vertexKeyType={vertexKeyType}
                         awsKeyType={awsKeyType}
-                        keyMode={keyMode}
                         multiKeyMode={multiKeyMode}
                         multiKeyType={multiKeyType}
                         isMultiKeyChannel={isMultiKeyChannel}
@@ -1682,6 +1679,7 @@ export function ChannelMutateDrawer({
                         onRevealKey={handleRevealKey}
                         onCopyKey={copyToClipboard}
                         onRefreshCodexCredential={handleRefreshCodexCredential}
+                        onManageKeys={() => setKeysOpen(true)}
                       />
                     </div>
 
@@ -1842,6 +1840,7 @@ export function ChannelMutateDrawer({
         onOpenChange={setMissingModelsDialogOpen}
       />
 
+      <MultiKeyManageDialog open={keysOpen} onOpenChange={setKeysOpen} />
       <StatusCodeRiskDialog
         open={statusCodeRiskOpen}
         onOpenChange={(v) => {

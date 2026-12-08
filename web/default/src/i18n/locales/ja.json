@@ -8868,6 +8868,9 @@
     "One key per line": "1行に1つのキー",
     "New keys are appended and start enabled. Duplicates are skipped.": "新しいキーは末尾に追加され有効になります。重複はスキップされます。",
     "Keys added": "キーを追加しました",
-    "Keys alive now. Click to manage keys": "現在利用可能なキー。クリックして管理"
+    "Keys alive now. Click to manage keys": "現在利用可能なキー。クリックして管理",
+    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "このチャネルは複数のキーを使用します。キー管理で追加・切替・確認・削除できます。",
+    "Key strategy saved": "キー戦略を保存しました",
+    "Use keys in turn, one after another": "キーを順番に使用します"
   }
 }

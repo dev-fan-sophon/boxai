@@ -8868,6 +8868,9 @@
     "One key per line": "Une clé par ligne",
     "New keys are appended and start enabled. Duplicates are skipped.": "Les nouvelles clés sont ajoutées et activées. Les doublons sont ignorés.",
     "Keys added": "Clés ajoutées",
-    "Keys alive now. Click to manage keys": "Clés disponibles. Cliquez pour les gérer"
+    "Keys alive now. Click to manage keys": "Clés disponibles. Cliquez pour les gérer",
+    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "Ce canal utilise plusieurs clés. Ajoutez, activez, vérifiez et supprimez-les dans la gestion des clés.",
+    "Key strategy saved": "Stratégie de clés enregistrée",
+    "Use keys in turn, one after another": "Utiliser les clés à tour de rôle"
   }
 }
