@@ -9,13 +9,15 @@ export type DesktopAuthorizationRequest = {
   expires_at: number
 }
 
-export type AuthorizationProduct = 'desktop' | 'connect' | 'mcp'
+export type AuthorizationProduct = 'desktop' | 'connect' | 'mcp' | 'admin-mcp'
 
 /** MCP clients authorize through the OAuth endpoints under /api/mcp/oauth. */
 function requestsPath(product: AuthorizationProduct) {
-  return product === 'mcp'
-    ? '/api/mcp/oauth/authorization-requests'
-    : `/api/${product}/authorization-requests`
+  if (product === 'mcp') return '/api/mcp/oauth/authorization-requests'
+  if (product === 'admin-mcp') {
+    return '/api/admin-mcp/oauth/authorization-requests'
+  }
+  return `/api/${product}/authorization-requests`
 }
 
 type ApiEnvelope<T> = { success?: boolean; message?: string; data?: T }

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 
 import {
   Activity,
+  Bot,
   Box,
   FileText,
   HeartPulse,
@@ -117,6 +118,14 @@ export function useSidebarData(): SidebarData {
             url: '/admin/monitor/overview',
             activeUrls: ['/admin/monitor'],
             icon: HeartPulse,
+            requiredRole: ROLE.ADMIN,
+          },
+          {
+            // Lets an AI agent run these admin pages (controller/admin_mcp.go)
+            title: 'Admin MCP',
+            url: '/admin/mcp',
+            activeUrls: ['/admin/mcp'],
+            icon: Bot,
             requiredRole: ROLE.ADMIN,
           },
           {

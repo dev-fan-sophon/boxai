@@ -218,6 +218,8 @@ func main() {
 		SameSite: http.SameSiteStrictMode,
 	})
 	server.Use(sessions.Sessions("session", store))
+	// Lets Admin MCP read each console route's handler chain without running it.
+	server.Use(middleware.AdminMCPCatalogProbe())
 
 	InjectUmamiAnalytics()
 	InjectGoogleAnalytics()

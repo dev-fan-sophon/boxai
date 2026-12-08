@@ -25,7 +25,24 @@ func SetRouter(router *gin.Engine, assets WebAssets) {
 		mcpDiscovery.GET("/oauth-protected-resource/mcp", controller.GetMCPProtectedResourceMetadata)
 		mcpDiscovery.GET("/oauth-authorization-server", controller.GetMCPAuthorizationServerMetadata)
 		mcpDiscovery.GET("/oauth-authorization-server/mcp", controller.GetMCPAuthorizationServerMetadata)
+		// Admin MCP is a separate resource with its own issuer, <origin>/admin-mcp.
+		mcpDiscovery.GET("/oauth-protected-resource/admin-mcp", controller.GetAdminMCPProtectedResourceMetadata)
+		mcpDiscovery.GET("/oauth-authorization-server/admin-mcp", controller.GetAdminMCPAuthorizationServerMetadata)
+		mcpDiscovery.GET("/openid-configuration/admin-mcp", controller.GetAdminMCPAuthorizationServerMetadata)
 	}
+	router.GET("/admin-mcp/.well-known/oauth-authorization-server", middleware.RouteTag("api"), middleware.CORS(), controller.GetAdminMCPAuthorizationServerMetadata)
+	// BoxAI Admin MCP (Streamable HTTP). Accepts only admin MCP grants, never
+	// relay keys or the user MCP's credentials.
+	adminMCPRouter := router.Group("/admin-mcp", middleware.RouteTag("mcp"))
+	adminMCPRouter.Use(func(c *gin.Context) {
+		if c.Request.Method == http.MethodGet && strings.Contains(c.GetHeader("Accept"), "text/html") {
+			c.Redirect(http.StatusFound, "/admin/mcp")
+			c.Abort()
+		}
+	})
+	adminMCPRouter.Use(middleware.AdminMCPAuth(controller.AdminMCPResourceMetadataURL))
+	adminMCPRouter.Any("", controller.HandleAdminMCP)
+	defer controller.SetAdminMCPEngine(router)
 	// SEO discovery endpoints (must be registered before the SPA static fallback).
 	router.GET("/robots.txt", middleware.RouteTag("web"), controller.GetRobotsTxt)
 	router.GET("/sitemap.xml", middleware.RouteTag("web"), controller.GetSitemapXML)

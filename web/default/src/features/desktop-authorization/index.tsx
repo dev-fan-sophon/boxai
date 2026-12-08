@@ -89,6 +89,12 @@ export function AuthorizationPage(props: {
       ? `${request.client_name} · BoxAI MCP`
       : 'BoxAI MCP'
   }
+  if (props.product === 'admin-mcp') {
+    productName = request?.client_name
+      ? `${request.client_name} · BoxAI Admin MCP`
+      : 'BoxAI Admin MCP'
+  }
+  const isMcp = props.product === 'mcp' || props.product === 'admin-mcp'
 
   let stateMessage: string | null = null
   if (!requestId) stateMessage = t('The authorization request is missing')
@@ -100,7 +106,7 @@ export function AuthorizationPage(props: {
     stateMessage = t('This authorization request has already been decided')
   }
 
-  const permissions =
+  let permissions =
     props.product === 'mcp'
       ? [
           t('Create an API key that you can manage in Keys'),
@@ -114,6 +120,13 @@ export function AuthorizationPage(props: {
           t('Read the models available to your account'),
           t('Call BoxAI models on behalf of your account'),
         ]
+  if (props.product === 'admin-mcp') {
+    permissions = [
+      t('Run admin console operations with your admin permissions'),
+      t('Ask before deletes, bulk, money and system changes'),
+      t('Never receive keys you enter or view in BoxAI dialogs'),
+    ]
+  }
 
   return (
     <SectionPageLayout>
@@ -185,18 +198,23 @@ export function AuthorizationPage(props: {
                   })}
                 </CardTitle>
                 <CardDescription>
-                  {props.product === 'mcp'
-                    ? t('Only approve if you just added BoxAI MCP to this app.')
-                    : t(
-                        'Only approve if you started this request in the desktop app.'
-                      )}
+                  {props.product === 'admin-mcp' &&
+                    t(
+                      'Only approve if you just added BoxAI Admin MCP to this app. It can change this site with your admin permissions.'
+                    )}
+                  {props.product === 'mcp' &&
+                    t('Only approve if you just added BoxAI MCP to this app.')}
+                  {!isMcp &&
+                    t(
+                      'Only approve if you started this request in the desktop app.'
+                    )}
                 </CardDescription>
               </CardHeader>
               <CardContent className='space-y-5'>
                 <dl className='bg-surface-subtle ring-border/60 divide-border/60 divide-y rounded-xl text-sm ring-1'>
                   <div className='flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3'>
                     <dt className='text-muted-foreground'>
-                      {props.product === 'mcp' ? t('App') : t('Device name')}
+                      {isMcp ? t('App') : t('Device name')}
                     </dt>
                     <dd className='min-w-0 font-medium break-words'>
                       {request.client_name}

@@ -20,10 +20,12 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { AdminMcpInstallCard } from '@/features/admin-mcp/install-card'
 import { getApiKeys } from '@/features/keys/api'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels } from '@/lib/api'
 import { formatNumber } from '@/lib/format'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -312,6 +314,7 @@ export function OverviewDashboard() {
     panelKeys.push('api-info')
   }
   const visiblePanels = panelKeys.slice(0, 2)
+  const isAdmin = Boolean(user && user.role >= ROLE.ADMIN)
 
   return (
     <div className='flex flex-col gap-3 sm:gap-4'>
@@ -324,6 +327,14 @@ export function OverviewDashboard() {
           />
         </CardStaggerItem>
       </CardStaggerContainer>
+
+      {isAdmin && (
+        <CardStaggerContainer>
+          <CardStaggerItem>
+            <AdminMcpInstallCard compact />
+          </CardStaggerItem>
+        </CardStaggerContainer>
+      )}
 
       {showGettingStarted && (
         <CardStaggerContainer>

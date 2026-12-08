@@ -148,6 +148,27 @@ func SetApiRouter(router *gin.Engine) {
 			mcpOAuthRoute.POST("/authorization-requests/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideMCPOAuthAuthorization)
 		}
 
+		// Admin MCP has its own OAuth server; approval needs an admin session.
+		adminMCPOAuthRoute := apiRouter.Group("/admin-mcp/oauth")
+		{
+			adminMCPOAuthRoute.OPTIONS("/register", middleware.CORS())
+			adminMCPOAuthRoute.OPTIONS("/token", middleware.CORS())
+			adminMCPOAuthRoute.POST("/register", middleware.CORS(), middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.RegisterAdminMCPOAuthClient)
+			adminMCPOAuthRoute.GET("/authorize", middleware.CriticalRateLimit(), controller.StartAdminMCPOAuthAuthorization)
+			adminMCPOAuthRoute.POST("/token", middleware.CORS(), middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ExchangeAdminMCPOAuthToken)
+			adminMCPOAuthRoute.GET("/authorization-requests/:id", middleware.UserSessionAuth(), controller.GetAdminMCPOAuthAuthorization)
+			adminMCPOAuthRoute.POST("/authorization-requests/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideAdminMCPOAuthAuthorization)
+		}
+		adminMCPConsoleRoute := apiRouter.Group("/admin-mcp")
+		adminMCPConsoleRoute.Use(middleware.AdminAuth())
+		{
+			adminMCPConsoleRoute.GET("/grants", controller.GetAdminMCPGrants)
+			adminMCPConsoleRoute.DELETE("/grants/:id", controller.RevokeAdminMCPGrant)
+			adminMCPConsoleRoute.GET("/calls", controller.GetAdminMCPCalls)
+			adminMCPConsoleRoute.GET("/secrets/:id", controller.GetAdminMCPSecretRequest)
+			adminMCPConsoleRoute.POST("/secrets/:id", middleware.CriticalRateLimit(), controller.SubmitAdminMCPSecret)
+		}
+
 		// TokenAuth, not UserSessionAuth: a BoxAI Connect install holds the sk-
 		// relay key its desktop authorization minted, never a portal session.
 		apiRouter.GET("/connect/provisioning", middleware.TokenAuthReadOnly(), controller.GetConnectProvisioning)

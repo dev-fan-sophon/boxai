@@ -93,6 +93,9 @@ func auditOperatorInfo(c *gin.Context) map[string]interface{} {
 }
 
 func auditAuthMethod(c *gin.Context) string {
+	if c.GetBool("auth_via_admin_mcp") {
+		return "admin_mcp"
+	}
 	if c.GetBool("use_access_token") {
 		return "access_token"
 	}

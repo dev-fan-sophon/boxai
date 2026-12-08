@@ -87,6 +87,9 @@ import { Route as PublicStudioLibraryRouteImport } from './routes/_public/studio
 import { Route as ShareCanvasTokenRouteImport } from './routes/share/canvas/$token'
 import { Route as AuthenticatedAdminAnalyticsIndexRouteImport } from './routes/_authenticated/admin/analytics/index'
 import { Route as AuthenticatedAdminAnalyticsSectionRouteImport } from './routes/_authenticated/admin/analytics/$section'
+import { Route as AuthenticatedAdminMcpIndexRouteImport } from './routes/_authenticated/admin/mcp/index'
+import { Route as AuthenticatedAdminMcpAuthorizeRouteImport } from './routes/_authenticated/admin/mcp/authorize'
+import { Route as AuthenticatedAdminMcpSecretRouteImport } from './routes/_authenticated/admin/mcp/secret'
 import { Route as AuthenticatedAdminMonitorIndexRouteImport } from './routes/_authenticated/admin/monitor/index'
 import { Route as AuthenticatedAdminMonitorSectionRouteImport } from './routes/_authenticated/admin/monitor/$section'
 import { Route as AuthenticatedAdminUsageLogsIndexRouteImport } from './routes/_authenticated/admin/usage-logs/index'
@@ -523,6 +526,24 @@ const AuthenticatedAdminAnalyticsSectionRoute =
     path: '/admin/analytics/$section',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAdminMcpIndexRoute =
+  AuthenticatedAdminMcpIndexRouteImport.update({
+    id: '/admin/mcp/',
+    path: '/admin/mcp/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminMcpAuthorizeRoute =
+  AuthenticatedAdminMcpAuthorizeRouteImport.update({
+    id: '/admin/mcp/authorize',
+    path: '/admin/mcp/authorize',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAdminMcpSecretRoute =
+  AuthenticatedAdminMcpSecretRouteImport.update({
+    id: '/admin/mcp/secret',
+    path: '/admin/mcp/secret',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminMonitorIndexRoute =
   AuthenticatedAdminMonitorIndexRouteImport.update({
     id: '/admin/monitor/',
@@ -724,6 +745,8 @@ export interface FileRoutesByFullPath {
   '/rankings/': typeof PublicRankingsIndexRoute
   '/studio/': typeof PublicStudioIndexRoute
   '/admin/analytics/$section': typeof AuthenticatedAdminAnalyticsSectionRoute
+  '/admin/mcp/authorize': typeof AuthenticatedAdminMcpAuthorizeRoute
+  '/admin/mcp/secret': typeof AuthenticatedAdminMcpSecretRoute
   '/admin/monitor/$section': typeof AuthenticatedAdminMonitorSectionRoute
   '/admin/usage-logs/$section': typeof AuthenticatedAdminUsageLogsSectionRoute
   '/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
@@ -735,6 +758,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/admin/analytics/': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/admin/mcp/': typeof AuthenticatedAdminMcpIndexRoute
   '/admin/monitor/': typeof AuthenticatedAdminMonitorIndexRoute
   '/admin/usage-logs/': typeof AuthenticatedAdminUsageLogsIndexRoute
   '/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
@@ -820,6 +844,8 @@ export interface FileRoutesByTo {
   '/rankings': typeof PublicRankingsIndexRoute
   '/studio': typeof PublicStudioIndexRoute
   '/admin/analytics/$section': typeof AuthenticatedAdminAnalyticsSectionRoute
+  '/admin/mcp/authorize': typeof AuthenticatedAdminMcpAuthorizeRoute
+  '/admin/mcp/secret': typeof AuthenticatedAdminMcpSecretRoute
   '/admin/monitor/$section': typeof AuthenticatedAdminMonitorSectionRoute
   '/admin/usage-logs/$section': typeof AuthenticatedAdminUsageLogsSectionRoute
   '/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
@@ -831,6 +857,7 @@ export interface FileRoutesByTo {
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/admin/mcp': typeof AuthenticatedAdminMcpIndexRoute
   '/admin/monitor': typeof AuthenticatedAdminMonitorIndexRoute
   '/admin/usage-logs': typeof AuthenticatedAdminUsageLogsIndexRoute
   '/system-settings/auth': typeof AuthenticatedSystemSettingsAuthIndexRoute
@@ -922,6 +949,8 @@ export interface FileRoutesById {
   '/_public/rankings/': typeof PublicRankingsIndexRoute
   '/_public/studio/': typeof PublicStudioIndexRoute
   '/_authenticated/admin/analytics/$section': typeof AuthenticatedAdminAnalyticsSectionRoute
+  '/_authenticated/admin/mcp/authorize': typeof AuthenticatedAdminMcpAuthorizeRoute
+  '/_authenticated/admin/mcp/secret': typeof AuthenticatedAdminMcpSecretRoute
   '/_authenticated/admin/monitor/$section': typeof AuthenticatedAdminMonitorSectionRoute
   '/_authenticated/admin/usage-logs/$section': typeof AuthenticatedAdminUsageLogsSectionRoute
   '/_authenticated/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
@@ -933,6 +962,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/_public/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/_authenticated/admin/analytics/': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/_authenticated/admin/mcp/': typeof AuthenticatedAdminMcpIndexRoute
   '/_authenticated/admin/monitor/': typeof AuthenticatedAdminMonitorIndexRoute
   '/_authenticated/admin/usage-logs/': typeof AuthenticatedAdminUsageLogsIndexRoute
   '/_authenticated/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
@@ -1022,6 +1052,8 @@ export interface FileRouteTypes {
     | '/rankings/'
     | '/studio/'
     | '/admin/analytics/$section'
+    | '/admin/mcp/authorize'
+    | '/admin/mcp/secret'
     | '/admin/monitor/$section'
     | '/admin/usage-logs/$section'
     | '/system-settings/auth/$section'
@@ -1033,6 +1065,7 @@ export interface FileRouteTypes {
     | '/system-settings/site/$section'
     | '/studio/canvas/$projectId'
     | '/admin/analytics/'
+    | '/admin/mcp/'
     | '/admin/monitor/'
     | '/admin/usage-logs/'
     | '/system-settings/auth/'
@@ -1118,6 +1151,8 @@ export interface FileRouteTypes {
     | '/rankings'
     | '/studio'
     | '/admin/analytics/$section'
+    | '/admin/mcp/authorize'
+    | '/admin/mcp/secret'
     | '/admin/monitor/$section'
     | '/admin/usage-logs/$section'
     | '/system-settings/auth/$section'
@@ -1129,6 +1164,7 @@ export interface FileRouteTypes {
     | '/system-settings/site/$section'
     | '/studio/canvas/$projectId'
     | '/admin/analytics'
+    | '/admin/mcp'
     | '/admin/monitor'
     | '/admin/usage-logs'
     | '/system-settings/auth'
@@ -1219,6 +1255,8 @@ export interface FileRouteTypes {
     | '/_public/rankings/'
     | '/_public/studio/'
     | '/_authenticated/admin/analytics/$section'
+    | '/_authenticated/admin/mcp/authorize'
+    | '/_authenticated/admin/mcp/secret'
     | '/_authenticated/admin/monitor/$section'
     | '/_authenticated/admin/usage-logs/$section'
     | '/_authenticated/system-settings/auth/$section'
@@ -1230,6 +1268,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/site/$section'
     | '/_public/studio/canvas/$projectId'
     | '/_authenticated/admin/analytics/'
+    | '/_authenticated/admin/mcp/'
     | '/_authenticated/admin/monitor/'
     | '/_authenticated/admin/usage-logs/'
     | '/_authenticated/system-settings/auth/'
@@ -1807,6 +1846,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAnalyticsSectionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin/mcp/': {
+      id: '/_authenticated/admin/mcp/'
+      path: '/admin/mcp'
+      fullPath: '/admin/mcp/'
+      preLoaderRoute: typeof AuthenticatedAdminMcpIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/mcp/authorize': {
+      id: '/_authenticated/admin/mcp/authorize'
+      path: '/admin/mcp/authorize'
+      fullPath: '/admin/mcp/authorize'
+      preLoaderRoute: typeof AuthenticatedAdminMcpAuthorizeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/admin/mcp/secret': {
+      id: '/_authenticated/admin/mcp/secret'
+      path: '/admin/mcp/secret'
+      fullPath: '/admin/mcp/secret'
+      preLoaderRoute: typeof AuthenticatedAdminMcpSecretRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/monitor/': {
       id: '/_authenticated/admin/monitor/'
       path: '/admin/monitor'
@@ -2074,9 +2134,12 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUsageIndexRoute: typeof AuthenticatedUsageIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedAdminAnalyticsSectionRoute: typeof AuthenticatedAdminAnalyticsSectionRoute
+  AuthenticatedAdminMcpAuthorizeRoute: typeof AuthenticatedAdminMcpAuthorizeRoute
+  AuthenticatedAdminMcpSecretRoute: typeof AuthenticatedAdminMcpSecretRoute
   AuthenticatedAdminMonitorSectionRoute: typeof AuthenticatedAdminMonitorSectionRoute
   AuthenticatedAdminUsageLogsSectionRoute: typeof AuthenticatedAdminUsageLogsSectionRoute
   AuthenticatedAdminAnalyticsIndexRoute: typeof AuthenticatedAdminAnalyticsIndexRoute
+  AuthenticatedAdminMcpIndexRoute: typeof AuthenticatedAdminMcpIndexRoute
   AuthenticatedAdminMonitorIndexRoute: typeof AuthenticatedAdminMonitorIndexRoute
   AuthenticatedAdminUsageLogsIndexRoute: typeof AuthenticatedAdminUsageLogsIndexRoute
 }
@@ -2119,10 +2182,13 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedAdminAnalyticsSectionRoute:
     AuthenticatedAdminAnalyticsSectionRoute,
+  AuthenticatedAdminMcpAuthorizeRoute: AuthenticatedAdminMcpAuthorizeRoute,
+  AuthenticatedAdminMcpSecretRoute: AuthenticatedAdminMcpSecretRoute,
   AuthenticatedAdminMonitorSectionRoute: AuthenticatedAdminMonitorSectionRoute,
   AuthenticatedAdminUsageLogsSectionRoute:
     AuthenticatedAdminUsageLogsSectionRoute,
   AuthenticatedAdminAnalyticsIndexRoute: AuthenticatedAdminAnalyticsIndexRoute,
+  AuthenticatedAdminMcpIndexRoute: AuthenticatedAdminMcpIndexRoute,
   AuthenticatedAdminMonitorIndexRoute: AuthenticatedAdminMonitorIndexRoute,
   AuthenticatedAdminUsageLogsIndexRoute: AuthenticatedAdminUsageLogsIndexRoute,
 }

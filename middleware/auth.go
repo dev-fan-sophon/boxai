@@ -41,6 +41,22 @@ func authHelper(c *gin.Context, minRole int) {
 	status := session.Get("status")
 	group := session.Get("group")
 	useAccessToken := false
+	// Admin MCP runs console routes in-process as the admin it authenticated;
+	// the identity comes from the request context, which clients cannot set.
+	if actorID, ok := common.AdminMCPActor(c.Request.Context()); ok && username == nil {
+		user, err := model.GetUserById(actorID, false)
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"success": false,
+				"message": common.TranslateMessage(c, i18n.MsgAuthNotLoggedIn),
+			})
+			c.Abort()
+			return
+		}
+		username, role, id, status, group = user.Username, user.Role, user.Id, user.Status, user.Group
+		useAccessToken = true
+		c.Set("auth_via_admin_mcp", true)
+	}
 	if username == nil {
 		// Check access token
 		accessToken := c.Request.Header.Get("Authorization")
