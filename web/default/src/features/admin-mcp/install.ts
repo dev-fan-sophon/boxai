@@ -6,6 +6,8 @@
  * open BoxAI in the browser on first use; no key is copied.
  */
 
+import { cursorInstallLink } from '@/features/mcp/install'
+
 export const ADMIN_MCP_SERVER_NAME = 'boxai-admin'
 
 export function adminMcpServerUrl(origin: string): string {
@@ -49,7 +51,7 @@ export function adminMcpRecipes(url: string): AdminMcpRecipe[] {
         'Add it in one click, or paste into ~/.cursor/mcp.json, then click Connect in Settings → MCP.',
       copy: JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2),
       link: {
-        href: `cursor://anysphere.cursor-deeplink/mcp/install?name=${name}&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`,
+        href: cursorInstallLink(url, name),
         labelKey: 'Add to Cursor',
       },
     },

@@ -32,8 +32,11 @@ export type McpClientGuide = {
 }
 
 /** Cursor's install link: the server entry as base64 JSON. */
-export function cursorInstallLink(url: string): string {
-  return `cursor://anysphere.cursor-deeplink/mcp/install?name=${MCP_SERVER_NAME}&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`
+export function cursorInstallLink(
+  url: string,
+  name: string = MCP_SERVER_NAME
+): string {
+  return `cursor://anysphere.cursor-deeplink/mcp/install?name=${name}&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`
 }
 
 /** VS Code's install link: the server entry as URL-encoded JSON. */
