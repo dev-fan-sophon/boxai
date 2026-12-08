@@ -84,7 +84,11 @@ export const MINIMAX_DEFAULT_VOICES = [
     name: 'Vietnamese Kindhearted Girl',
     language: 'vi',
   },
-  { id: 'Vietnamese_gentle_man', name: 'Vietnamese Gentle Man', language: 'vi' },
+  {
+    id: 'Vietnamese_gentle_man',
+    name: 'Vietnamese Gentle Man',
+    language: 'vi',
+  },
   { id: 'female-shaonv', name: 'Youthful Female', language: 'zh' },
   { id: 'male-qn-qingse', name: 'Fresh Male', language: 'zh' },
   { id: 'female-yujie', name: 'Mature Female', language: 'zh' },

@@ -344,9 +344,7 @@ export function ImageResultTile(props: {
               size='icon-sm'
               variant='secondary'
               className='bg-background/90 text-foreground hover:bg-background pointer-events-auto shadow-sm'
-              aria-label={
-                props.favorite ? t('Remove favorite') : t('Favorite')
-              }
+              aria-label={props.favorite ? t('Remove favorite') : t('Favorite')}
               title={props.favorite ? t('Remove favorite') : t('Favorite')}
               onClick={props.onToggleFavorite}
             >
@@ -596,7 +594,10 @@ export function VideoResultTile(props: {
             className='text-muted-foreground hover:text-foreground h-7 gap-1 px-2 text-xs'
             title={t('Remix this video with a new prompt')}
             onClick={() =>
-              props.onRemix?.(props.run.taskId as string, props.run.prompt ?? '')
+              props.onRemix?.(
+                props.run.taskId as string,
+                props.run.prompt ?? ''
+              )
             }
           >
             <Wand2 className='size-3.5' aria-hidden='true' />
@@ -694,9 +695,7 @@ export function AudioResultRow(props: {
           size='icon-sm'
           variant='ghost'
           className='text-muted-foreground hover:text-foreground shrink-0'
-          aria-label={
-            props.run.favorite ? t('Remove favorite') : t('Favorite')
-          }
+          aria-label={props.run.favorite ? t('Remove favorite') : t('Favorite')}
           title={props.run.favorite ? t('Remove favorite') : t('Favorite')}
           onClick={props.onToggleFavorite}
         >

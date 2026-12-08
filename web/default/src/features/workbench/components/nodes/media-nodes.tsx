@@ -242,10 +242,7 @@ export function ImageNodeBody(props: CanvasNodeBodyProps) {
                 type='text'
                 value={metadata.negativePrompt ?? ''}
                 placeholder={t('Negative prompt')}
-                className={cn(
-                  'h-7 text-xs',
-                  !showSeed && 'col-span-2'
-                )}
+                className={cn('h-7 text-xs', !showSeed && 'col-span-2')}
                 onPointerDown={(event) => event.stopPropagation()}
                 onChange={(event) =>
                   props.onMetadataChange({ negativePrompt: event.target.value })
@@ -408,7 +405,10 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
     ? audioCaps.voices
     : VOICES.map((voice) => ({ id: voice, name: voice }))
   const activeVoice =
-    metadata.audioVoice || audioCaps?.defaultVoice || voiceOptions[0]?.id || 'alloy'
+    metadata.audioVoice ||
+    audioCaps?.defaultVoice ||
+    voiceOptions[0]?.id ||
+    'alloy'
   const activeFormat =
     metadata.audioFormat ||
     audioCaps?.defaultFormat ||
@@ -426,7 +426,11 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
     activeFormat,
     `${metadata.audioSpeed ?? '1'}×`,
   ]
-  if (showEmotion && metadata.audioEmotion && metadata.audioEmotion !== 'neutral') {
+  if (
+    showEmotion &&
+    metadata.audioEmotion &&
+    metadata.audioEmotion !== 'neutral'
+  ) {
     chipItems.push(metadata.audioEmotion)
   }
 
@@ -441,7 +445,10 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
             onPointerDown={(event) => event.stopPropagation()}
           />
         ) : (
-          <NodeEmptyMedia icon={<Music className='size-4' />} label={placeholder} />
+          <NodeEmptyMedia
+            icon={<Music className='size-4' />}
+            label={placeholder}
+          />
         )}
         <NodeStatusOverlay
           status={metadata.status}

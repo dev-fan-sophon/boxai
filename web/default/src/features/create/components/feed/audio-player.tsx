@@ -214,7 +214,7 @@ export function AudioPlayer(props: {
           type='button'
           size='xs'
           variant='ghost'
-          className='text-muted-foreground hover:text-foreground h-7 px-1.5 font-mono text-2xs tabular-nums'
+          className='text-muted-foreground hover:text-foreground text-2xs h-7 px-1.5 font-mono tabular-nums'
           aria-label={t('Playback speed')}
           title={t('Playback speed')}
           disabled={failed}
@@ -229,7 +229,9 @@ export function AudioPlayer(props: {
           size='icon-sm'
           variant={loop ? 'secondary' : 'ghost'}
           className={cn(
-            loop ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+            loop
+              ? 'text-primary'
+              : 'text-muted-foreground hover:text-foreground'
           )}
           aria-label={t('Loop playback')}
           title={t('Loop playback')}

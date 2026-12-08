@@ -119,7 +119,10 @@ function OpenAISpeechSettings(props: {
         </NativeSelect>
       </SettingRow>
       {props.capabilities?.supportsInstructions && (
-        <SettingRow label={t('Voice instructions')} htmlFor='gen-audio-instructions'>
+        <SettingRow
+          label={t('Voice instructions')}
+          htmlFor='gen-audio-instructions'
+        >
           <Textarea
             id='gen-audio-instructions'
             rows={3}

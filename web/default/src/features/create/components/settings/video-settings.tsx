@@ -126,8 +126,8 @@ export function VideoSettings(props: {
       capabilities.durationRange.max - capabilities.durationRange.min + 1
   const showAdvanced = Boolean(
     capabilities.supportsSeed ||
-      capabilities.supportsWatermark ||
-      capabilities.supportsNegativePrompt
+    capabilities.supportsWatermark ||
+    capabilities.supportsNegativePrompt
   )
   const ratioLabel = (ratio: VideoAspectRatio) =>
     ratio === 'adaptive'

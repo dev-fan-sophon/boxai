@@ -350,14 +350,14 @@ export function AssetLibraryDialog(props: AssetLibraryDialogProps) {
                       <span className='text-muted-foreground text-2xs flex flex-wrap items-center gap-1.5'>
                         <span>{metaParts.join(' · ')}</span>
                         {asset.category && (
-                          <span className='bg-background text-foreground/80 rounded px-1 py-0.5 text-3xs'>
+                          <span className='bg-background text-foreground/80 text-3xs rounded px-1 py-0.5'>
                             {categoryLabel(asset.category, t)}
                           </span>
                         )}
                         {(asset.tags ?? []).slice(0, 2).map((tag) => (
                           <span
                             key={tag}
-                            className='bg-primary/10 text-primary rounded px-1 py-0.5 text-3xs'
+                            className='bg-primary/10 text-primary text-3xs rounded px-1 py-0.5'
                           >
                             {tag}
                           </span>

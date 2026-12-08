@@ -40,12 +40,15 @@ vi.mock('@/features/create/lib/audio-api', () => ({
   generateSoundEffect: vi.fn(),
   synthesizeSpeech: vi.fn(),
 }))
-vi.mock('@/features/playground/lib/studio/audio-capabilities', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@/features/playground/lib/studio/audio-capabilities')
-  >()),
-  getAudioCapabilities: vi.fn(),
-}))
+vi.mock(
+  '@/features/playground/lib/studio/audio-capabilities',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@/features/playground/lib/studio/audio-capabilities')
+    >()),
+    getAudioCapabilities: vi.fn(),
+  })
+)
 vi.mock('@/features/playground/lib/download-generated-media', () => ({
   persistGeneratedMediaAsset: vi.fn(),
 }))

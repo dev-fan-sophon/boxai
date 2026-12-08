@@ -75,7 +75,9 @@ describe('parseImageCapabilities', () => {
     expect(parseImageCapabilities({ ...gpt, family: 'flux' })?.family).toBe(
       'flux'
     )
-    expect(parseImageCapabilities({ ...gpt, family: 'unknown-family' })).toBeNull()
+    expect(
+      parseImageCapabilities({ ...gpt, family: 'unknown-family' })
+    ).toBeNull()
     expect(parseImageCapabilities({ ...gpt, sizeMode: 'other' })).toBeNull()
   })
 

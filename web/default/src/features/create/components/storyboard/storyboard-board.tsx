@@ -81,7 +81,9 @@ export function StoryboardBoard(props: {
       } else if (progress?.pending.length) {
         statusLabel = t('Running')
       }
-      lines.push(`### ${t('Scene {{number}}', { number: index + 1 })} (${statusLabel})`)
+      lines.push(
+        `### ${t('Scene {{number}}', { number: index + 1 })} (${statusLabel})`
+      )
       lines.push('', scene.prompt.trim() || '-', '')
     })
     const blob = new Blob([lines.join('\n')], {

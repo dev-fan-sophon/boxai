@@ -241,9 +241,7 @@ function parseVoices(raw: unknown): AudioVoiceOption[] {
     .map((item) => ({
       id: typeof item.id === 'string' ? item.id : '',
       name: typeof item.name === 'string' ? item.name : '',
-      ...(typeof item.language === 'string'
-        ? { language: item.language }
-        : {}),
+      ...(typeof item.language === 'string' ? { language: item.language } : {}),
       ...(typeof item.gender === 'string' ? { gender: item.gender } : {}),
       ...(typeof item.style === 'string' ? { style: item.style } : {}),
     }))
@@ -506,8 +504,7 @@ export function inferFallbackAudioCapabilities(
       supportsDialogue: false,
       supportsTimestamps: false,
       supportsCompositionPlan: false,
-      supportsInstructions:
-        lower.includes('gpt-4o') || lower.includes('-tts'),
+      supportsInstructions: lower.includes('gpt-4o') || lower.includes('-tts'),
       supportsEmotion: false,
       emotions: [],
       supportsPitch: false,

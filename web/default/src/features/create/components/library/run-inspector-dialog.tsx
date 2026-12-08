@@ -104,7 +104,8 @@ export function RunInspectorDialog(props: {
         ([, val]) => val !== undefined && val !== null && val !== ''
       )
     : []
-  const transcript = run.modality === 'audio' ? parseTranscript(run.prompt) : null
+  const transcript =
+    run.modality === 'audio' ? parseTranscript(run.prompt) : null
   const displayPrompt = transcript
     ? transcript.segments.map((segment) => segment.text).join('\n')
     : run.prompt
@@ -153,7 +154,12 @@ export function RunInspectorDialog(props: {
   } else if (run.modality === 'audio' && run.resultUrl) {
     preview = (
       // oxlint-disable-next-line jsx-a11y/media-has-caption -- user generated audio
-      <audio controls preload='metadata' src={run.resultUrl} className='w-full' />
+      <audio
+        controls
+        preload='metadata'
+        src={run.resultUrl}
+        className='w-full'
+      />
     )
   }
 

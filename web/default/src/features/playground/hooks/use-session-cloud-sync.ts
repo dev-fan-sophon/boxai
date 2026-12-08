@@ -160,7 +160,9 @@ function parseRunTags(raw?: string): string[] | undefined {
   try {
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return undefined
-    const tags = parsed.filter((item): item is string => typeof item === 'string')
+    const tags = parsed.filter(
+      (item): item is string => typeof item === 'string'
+    )
     return tags.length > 0 ? tags : undefined
   } catch {
     return undefined
@@ -677,7 +679,9 @@ export function useSessionCloudSync(userId?: number) {
           serverId = created.id
           patchSessionById(session.id, { serverId, isDraft: false })
           studioFingerprintRef.current.set(session.id, fingerprint)
-        } else if (studioFingerprintRef.current.get(session.id) !== fingerprint) {
+        } else if (
+          studioFingerprintRef.current.get(session.id) !== fingerprint
+        ) {
           await updateProject(serverId, {
             title: session.title,
             model: session.model,

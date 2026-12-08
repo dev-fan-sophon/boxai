@@ -398,7 +398,10 @@ describe('server-authoritative video submission', () => {
 
   it('submits video remix to /pg/videos/:video_id/remix with prompt and group', async () => {
     vi.mocked(api.post).mockResolvedValue({
-      data: { success: true, data: { task_id: 'remix-task-9', status: 'queued' } },
+      data: {
+        success: true,
+        data: { task_id: 'remix-task-9', status: 'queued' },
+      },
     })
     const result = await remixVideo({
       videoId: 'video-task-1',

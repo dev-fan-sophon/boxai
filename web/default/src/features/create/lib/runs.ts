@@ -68,7 +68,10 @@ export function applyRunParamsToSettings(
     if (typeof params.resolution === 'string') {
       next.videoResolution = params.resolution
     }
-    if (typeof params.duration === 'number' && Number.isFinite(params.duration)) {
+    if (
+      typeof params.duration === 'number' &&
+      Number.isFinite(params.duration)
+    ) {
       next.videoDuration = params.duration
     }
     if (typeof params.generateAudio === 'boolean') {
@@ -117,7 +120,10 @@ export function applyRunParamsToSettings(
   if (typeof params.languageBoost === 'string') {
     next.minimaxLanguageBoost = params.languageBoost
   }
-  if (typeof params.stability === 'number' && Number.isFinite(params.stability)) {
+  if (
+    typeof params.stability === 'number' &&
+    Number.isFinite(params.stability)
+  ) {
     next.elevenStability = params.stability
   }
   if (
@@ -129,10 +135,7 @@ export function applyRunParamsToSettings(
   if (typeof params.style === 'number' && Number.isFinite(params.style)) {
     next.elevenStyle = params.style
   }
-  if (
-    typeof params.sfxDuration === 'number' ||
-    params.sfxDuration === null
-  ) {
+  if (typeof params.sfxDuration === 'number' || params.sfxDuration === null) {
     next.sfxDuration = params.sfxDuration as number | null
   }
   if (

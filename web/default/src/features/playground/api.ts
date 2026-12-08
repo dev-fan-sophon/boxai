@@ -1362,7 +1362,9 @@ export async function updatePlaygroundRun(
     skipBusinessError: true,
     skipErrorHandler: true,
   })
-  if (!res.data?.success) throw new Error(res.data?.message || t('Update failed'))
+  if (!res.data?.success) {
+    throw new Error(res.data?.message || t('Update failed'))
+  }
   return res.data.data as PlaygroundRun
 }
 
@@ -1371,7 +1373,9 @@ export async function deletePlaygroundRun(id: number): Promise<void> {
     skipBusinessError: true,
     skipErrorHandler: true,
   })
-  if (!res.data?.success) throw new Error(res.data?.message || t('Delete failed'))
+  if (!res.data?.success) {
+    throw new Error(res.data?.message || t('Delete failed'))
+  }
 }
 
 export async function batchDeletePlaygroundRuns(
@@ -1385,7 +1389,9 @@ export async function batchDeletePlaygroundRuns(
       skipErrorHandler: true,
     }
   )
-  if (!res.data?.success) throw new Error(res.data?.message || t('Delete failed'))
+  if (!res.data?.success) {
+    throw new Error(res.data?.message || t('Delete failed'))
+  }
   return { deleted: Number(res.data.data?.deleted ?? 0) }
 }
 

@@ -2,7 +2,14 @@ import { motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Check, Download, Heart, Info, Repeat2, Trash2 } from '@/components/icons'
+import {
+  Check,
+  Download,
+  Heart,
+  Info,
+  Repeat2,
+  Trash2,
+} from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import type { PlaygroundRun } from '@/features/playground/api'
 import { downloadGeneratedMedia } from '@/features/playground/lib/download-generated-media'
@@ -187,9 +194,7 @@ export function LibraryTile(props: {
               variant='ghost'
               size='icon'
               className='size-7 shrink-0'
-              aria-label={
-                run.favorite ? t('Remove favorite') : t('Favorite')
-              }
+              aria-label={run.favorite ? t('Remove favorite') : t('Favorite')}
               title={run.favorite ? t('Remove favorite') : t('Favorite')}
               onClick={props.onToggleFavorite}
             >

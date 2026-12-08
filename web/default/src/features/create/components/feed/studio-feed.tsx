@@ -29,11 +29,11 @@ import {
   type LightboxItem,
 } from '@/features/playground/components/media/media-lightbox'
 import { videoTaskQueryOptions } from '@/features/playground/hooks/use-video-task-result'
+import { isStudioSession } from '@/features/playground/lib'
 import {
   downloadGeneratedMedia,
   downloadGeneratedMediaZip,
 } from '@/features/playground/lib/download-generated-media'
-import { isStudioSession } from '@/features/playground/lib'
 import type { StudioRunSummary } from '@/features/playground/lib/session/session-types'
 import type { StudioFeedDensity } from '@/features/playground/lib/storage/store-migration'
 import {
@@ -80,7 +80,10 @@ type StudioFeedProps = {
   modality: StudioModalityKind
   batches: StudioFeedBatch[]
   /** Loads the batch's prompt(s) and optional recipe back into the composer. */
-  onReusePrompt: (prompt: string, params?: Record<string, unknown> | null) => void
+  onReusePrompt: (
+    prompt: string,
+    params?: Record<string, unknown> | null
+  ) => void
   /** Queues the same jobs again with the current settings. */
   onRerun: (prompts: string[]) => void
   onUseAsReference?: (image: ResultImage) => void
@@ -200,10 +203,7 @@ export function StudioFeed(props: StudioFeedProps) {
     taskIds.filter((_, index) => tasks[index].data?.status === 'SUCCESS')
   )
 
-  const patchLocalRun = (
-    runId: number,
-    patch: Partial<StudioRunSummary>
-  ) => {
+  const patchLocalRun = (runId: number, patch: Partial<StudioRunSummary>) => {
     usePlaygroundStore.setState((state) => ({
       sessions: state.sessions.map((session) =>
         isStudioSession(session)
@@ -271,10 +271,7 @@ export function StudioFeed(props: StudioFeedProps) {
   const lightboxOpen = lightbox != null
   const compareOpen = compareItems != null
   const modalOpen =
-    lightboxOpen ||
-    compareOpen ||
-    inspectTarget != null ||
-    remixTarget != null
+    lightboxOpen || compareOpen || inspectTarget != null || remixTarget != null
   useEffect(() => {
     if (!selectMode || modalOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -599,7 +596,8 @@ export function StudioFeed(props: StudioFeedProps) {
                 modality: props.modality,
                 model: inspectTarget.run.model || inspectTarget.model || '',
                 prompt: inspectTarget.run.prompt ?? '',
-                resultUrl: persistedStudioResultUrl(inspectTarget.run) ?? undefined,
+                resultUrl:
+                  persistedStudioResultUrl(inspectTarget.run) ?? undefined,
                 assetId: inspectTarget.run.assetId,
                 taskId: inspectTarget.run.taskId,
                 paramsJson: inspectTarget.run.paramsJson,
@@ -615,9 +613,13 @@ export function StudioFeed(props: StudioFeedProps) {
         onUpdated={(updated) => {
           let nextTags: string[] = []
           try {
-            const parsed = updated.tags ? (JSON.parse(updated.tags) as unknown) : []
+            const parsed = updated.tags
+              ? (JSON.parse(updated.tags) as unknown)
+              : []
             if (Array.isArray(parsed)) {
-              nextTags = parsed.filter((v): v is string => typeof v === 'string')
+              nextTags = parsed.filter(
+                (v): v is string => typeof v === 'string'
+              )
             }
           } catch {
             nextTags = []
@@ -682,7 +684,10 @@ function BatchCard(props: {
   ) => Promise<void>
   onDownloadAll: () => void
   onOpenImage: (items: LightboxItem[], index: number) => void
-  onReusePrompt: (prompt: string, params?: Record<string, unknown> | null) => void
+  onReusePrompt: (
+    prompt: string,
+    params?: Record<string, unknown> | null
+  ) => void
   onRerun: (prompts: string[]) => void
   onUseAsReference?: (image: ResultImage) => void
   onVary?: (image: ResultImage & { prompt?: string }) => void
@@ -793,7 +798,9 @@ function BatchCard(props: {
           onDownload={() => void props.onDownload(url, filename, 'image')}
           favorite={run.favorite}
           onToggleFavorite={
-            canToggleFavorite ? () => props.onToggleFavoriteRun?.(run) : undefined
+            canToggleFavorite
+              ? () => props.onToggleFavoriteRun?.(run)
+              : undefined
           }
           onInspect={
             props.onInspectRun
@@ -837,7 +844,9 @@ function BatchCard(props: {
               : undefined
           }
           onToggleFavorite={
-            canToggleFavorite ? () => props.onToggleFavoriteRun?.(run) : undefined
+            canToggleFavorite
+              ? () => props.onToggleFavoriteRun?.(run)
+              : undefined
           }
           onInspect={
             props.onInspectRun

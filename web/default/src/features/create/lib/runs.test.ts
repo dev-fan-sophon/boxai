@@ -16,7 +16,9 @@ describe('playground run recipe helpers', () => {
     expect(parseRunParams('{bad-json')).toBeNull()
     expect(parseRunParams('[1,2,3]')).toBeNull()
     expect(
-      parseRunParams('{"aspectRatio":"16:9","seed":42,"cameraControl":"pan_left"}')
+      parseRunParams(
+        '{"aspectRatio":"16:9","seed":42,"cameraControl":"pan_left"}'
+      )
     ).toEqual({
       aspectRatio: '16:9',
       seed: 42,

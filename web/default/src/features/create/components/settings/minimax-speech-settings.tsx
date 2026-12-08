@@ -58,7 +58,9 @@ export function MiniMaxSpeechSettings(props: {
         >
           {voices.map((voice) => (
             <NativeSelectOption key={voice.id} value={voice.id}>
-              {voice.language ? `${voice.name} (${voice.language})` : voice.name}
+              {voice.language
+                ? `${voice.name} (${voice.language})`
+                : voice.name}
             </NativeSelectOption>
           ))}
           <NativeSelectOption value='__custom__'>

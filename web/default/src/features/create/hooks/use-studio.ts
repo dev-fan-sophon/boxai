@@ -436,9 +436,17 @@ export function useStudio() {
         const file = await resolveAudioInput(inputUrl)
         let response
         if (audio.tool === 'align') {
-          response = await alignAudio({ ...call, file, text: generation.prompt })
+          response = await alignAudio({
+            ...call,
+            file,
+            text: generation.prompt,
+          })
         } else if (audio.native) {
-          response = await transcribeAudio({ ...call, file, settings: snapshot })
+          response = await transcribeAudio({
+            ...call,
+            file,
+            settings: snapshot,
+          })
         } else {
           response = await transcribeOpenAIAudio({
             ...call,

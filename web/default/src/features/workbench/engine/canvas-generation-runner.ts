@@ -527,7 +527,8 @@ export async function runCanvasAudioGeneration(input: {
   } catch {
     serverCaps = null
   }
-  const caps = serverCaps ?? inferFallbackAudioCapabilities(input.settings.model)
+  const caps =
+    serverCaps ?? inferFallbackAudioCapabilities(input.settings.model)
   const studioSettings = buildAudioStudioSettings(input.settings, caps)
   const call = { model: input.settings.model, group: input.settings.group }
   let blob: Blob

@@ -57,10 +57,7 @@ describe('planCanvasWorkflowStages', () => {
       makeNode('vid', CanvasNodeType.Video, 400, 0),
       makeNode('aud', CanvasNodeType.Audio, 400, 250),
     ]
-    const connections = [
-      edge('imgA', 'vid'),
-      edge('imgB', 'vid'),
-    ]
+    const connections = [edge('imgA', 'vid'), edge('imgB', 'vid')]
 
     expect(planCanvasWorkflowStages(nodes, connections)).toEqual({
       stages: [['imgA', 'imgB', 'aud'], ['vid']],
