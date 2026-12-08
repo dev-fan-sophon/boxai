@@ -399,7 +399,6 @@ func TestUserAuthAcceptsBoxAIUserAndLegacyFallback(t *testing.T) {
 	}
 }
 
-
 // A session keeps the status the user had at login; TokenOrUserAuth (video
 // content, media proxy) must read the live account so a ban applies at once.
 func TestTokenOrUserAuthRejectsSessionOfUserBannedAfterLogin(t *testing.T) {
