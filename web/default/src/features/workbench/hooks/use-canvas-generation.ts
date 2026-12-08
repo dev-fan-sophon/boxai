@@ -37,6 +37,7 @@ import {
 } from '../engine/canvas-video-batch'
 import { shouldRecoverCanvasVideoTask } from '../engine/canvas-video-recovery'
 import { fitNodeSize } from '../engine/canvas-viewport'
+import { planCanvasWorkflowStages } from '../engine/canvas-workflow-run'
 import { useCanvasStore } from '../store/canvas-store'
 import {
   CanvasNodeType,
@@ -60,6 +61,8 @@ export type CanvasGenerationActions = {
   generateNode: (nodeId: string, options?: GenerateNodeOptions) => Promise<void>
   cancelNode: (nodeId: string) => void
   isNodeRunning: (nodeId: string) => boolean
+  runWorkflow: (nodeIds?: string[]) => Promise<void>
+  isWorkflowRunning: boolean
 }
 
 const CanvasGenerationContext = createContext<CanvasGenerationActions | null>(
@@ -114,7 +117,9 @@ function useCanvasGenerationManager(
   const { t } = useTranslation()
   const controllersRef = useRef(new Map<string, AbortController>())
   const stoppedObservationIdsRef = useRef(new Set<string>())
+  const workflowRunningRef = useRef(false)
   const [runningIds, setRunningIds] = useState<string[]>([])
+  const [isWorkflowRunning, setIsWorkflowRunning] = useState(false)
   const nodes = useCanvasStore((state) => state.nodes)
 
   const syncRunningIds = useCallback(() => {
@@ -609,9 +614,61 @@ function useCanvasGenerationManager(
     [generateSingleNode, options.enabled, t]
   )
 
+  const runWorkflow = useCallback(
+    async (nodeIds?: string[]) => {
+      if (options.enabled === false || workflowRunningRef.current) return
+      const store = useCanvasStore.getState()
+      const plan = planCanvasWorkflowStages(
+        store.nodes,
+        store.connections,
+        nodeIds
+      )
+      if (plan.totalRunnable === 0) {
+        toast.info(t('Add an image, video, or audio card to run a flow.'))
+        return
+      }
+      if (plan.skippedCycleNodeIds.length > 0) {
+        toast.warning(
+          t('Skipped {{count}} nodes in a connection cycle.', {
+            count: plan.skippedCycleNodeIds.length,
+          })
+        )
+      }
+      workflowRunningRef.current = true
+      setIsWorkflowRunning(true)
+      try {
+        for (let index = 0; index < plan.stages.length; index += 1) {
+          const stage = plan.stages[index]
+          await Promise.all(stage.map((id) => generateNode(id)))
+          if (index === plan.stages.length - 1) break
+          const currentNodes = useCanvasStore.getState().nodes
+          const allFailed = stage.every(
+            (id) =>
+              currentNodes.find((item) => item.id === id)?.metadata?.status ===
+              'error'
+          )
+          if (allFailed) {
+            toast.error(t('Flow stopped because an upstream step failed.'))
+            break
+          }
+        }
+      } finally {
+        workflowRunningRef.current = false
+        setIsWorkflowRunning(false)
+      }
+    },
+    [generateNode, options.enabled, t]
+  )
+
   return useMemo(
-    () => ({ generateNode, cancelNode, isNodeRunning }),
-    [cancelNode, generateNode, isNodeRunning]
+    () => ({
+      generateNode,
+      cancelNode,
+      isNodeRunning,
+      runWorkflow,
+      isWorkflowRunning,
+    }),
+    [cancelNode, generateNode, isNodeRunning, isWorkflowRunning, runWorkflow]
   )
 }
 

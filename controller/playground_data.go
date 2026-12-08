@@ -1,9 +1,11 @@
 package controller
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -37,6 +39,102 @@ func normalizePlaygroundAssetSource(raw string) string {
 	}
 }
 
+func normalizePlaygroundAssetCategory(raw string) (string, bool) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "", "character", "style", "scene", "object", "voice", "audio", "general":
+		return v, true
+	default:
+		return "", false
+	}
+}
+
+func normalizePlaygroundTags(tags []string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	cleaned := make([]string, 0, len(tags))
+	seen := make(map[string]struct{}, len(tags))
+	for _, t := range tags {
+		tag := strings.ReplaceAll(strings.TrimSpace(t), `"`, "")
+		tag = strings.ReplaceAll(tag, "\r", "")
+		tag = strings.ReplaceAll(tag, "\n", "")
+		tag = truncateRunes(tag, 32)
+		if tag == "" {
+			continue
+		}
+		key := strings.ToLower(tag)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		cleaned = append(cleaned, tag)
+		if len(cleaned) >= 20 {
+			break
+		}
+	}
+	if len(cleaned) == 0 {
+		return ""
+	}
+	for len(cleaned) > 0 {
+		raw, err := common.Marshal(cleaned)
+		if err == nil && len(raw) <= 512 {
+			return string(raw)
+		}
+		cleaned = cleaned[:len(cleaned)-1]
+	}
+	return ""
+}
+
+func normalizePlaygroundJSONText(raw string, maxBytes int, requireObject bool) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if len(trimmed) > maxBytes {
+		return "", fmt.Errorf("json payload exceeds %d bytes", maxBytes)
+	}
+	if requireObject {
+		var obj map[string]any
+		if err := common.UnmarshalJsonStr(trimmed, &obj); err != nil || obj == nil {
+			return "", errors.New("params_json must be a JSON object")
+		}
+		encoded, err := common.Marshal(obj)
+		if err != nil {
+			return "", errors.New("invalid params_json")
+		}
+		return string(encoded), nil
+	}
+	var val any
+	if err := common.UnmarshalJsonStr(trimmed, &val); err != nil {
+		return "", errors.New("invalid json payload")
+	}
+	encoded, err := common.Marshal(val)
+	if err != nil {
+		return "", errors.New("invalid json payload")
+	}
+	return string(encoded), nil
+}
+
+func clampAssetDimensions(width, height int, duration float64) (int, int, float64) {
+	if width < 0 {
+		width = 0
+	} else if width > 65536 {
+		width = 65536
+	}
+	if height < 0 {
+		height = 0
+	} else if height > 65536 {
+		height = 65536
+	}
+	if math.IsNaN(duration) || math.IsInf(duration, 0) || duration < 0 {
+		duration = 0
+	} else if duration > 86400 {
+		duration = 86400
+	}
+	return width, height, duration
+}
+
 func UploadPlaygroundAsset(c *gin.Context) {
 	userId := c.GetInt("id")
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, service.PlaygroundAssetMaxVideoBytes+(1<<20))
@@ -60,6 +158,24 @@ func UploadPlaygroundAsset(c *gin.Context) {
 	if source == "" {
 		source = model.PlaygroundAssetSourceLibrary
 	}
+	category, ok := normalizePlaygroundAssetCategory(c.PostForm("category"))
+	if !ok {
+		common.ApiErrorMsg(c, "invalid asset category")
+		return
+	}
+	width, _ := strconv.Atoi(strings.TrimSpace(c.PostForm("width")))
+	height, _ := strconv.Atoi(strings.TrimSpace(c.PostForm("height")))
+	duration, _ := strconv.ParseFloat(strings.TrimSpace(c.PostForm("duration")), 64)
+	width, height, duration = clampAssetDimensions(width, height, duration)
+	var rawTags []string
+	if rawTagsField := strings.TrimSpace(c.PostForm("tags")); rawTagsField != "" {
+		if strings.HasPrefix(rawTagsField, "[") {
+			_ = common.UnmarshalJsonStr(rawTagsField, &rawTags)
+		} else {
+			rawTags = strings.Split(rawTagsField, ",")
+		}
+	}
+	tags := normalizePlaygroundTags(rawTags)
 
 	// pre-check size against largest cap; precise cap applied after kind sniff
 	if file.Size > service.PlaygroundAssetMaxVideoBytes {
@@ -92,6 +208,11 @@ func UploadPlaygroundAsset(c *gin.Context) {
 		Backend:     backend,
 		Mime:        mimeType,
 		Size:        file.Size,
+		Width:       width,
+		Height:      height,
+		Duration:    duration,
+		Category:    category,
+		Tags:        tags,
 		ContentHash: contentHash,
 	}
 	if err := model.CreatePlaygroundAsset(asset); err != nil {
@@ -120,8 +241,14 @@ func UploadPlaygroundAsset(c *gin.Context) {
 func ImportPlaygroundAsset(c *gin.Context) {
 	userId := c.GetInt("id")
 	var body struct {
-		SourceURL string `json:"source_url"`
-		Kind      string `json:"kind"`
+		SourceURL string   `json:"source_url"`
+		Kind      string   `json:"kind"`
+		Name      string   `json:"name"`
+		Width     int      `json:"width"`
+		Height    int      `json:"height"`
+		Duration  float64  `json:"duration"`
+		Category  string   `json:"category"`
+		Tags      []string `json:"tags"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		common.ApiError(c, err)
@@ -130,6 +257,11 @@ func ImportPlaygroundAsset(c *gin.Context) {
 	body.Kind = strings.TrimSpace(body.Kind)
 	if body.Kind != "image" && body.Kind != "video" && body.Kind != "audio" {
 		common.ApiErrorMsg(c, "invalid asset kind")
+		return
+	}
+	category, ok := normalizePlaygroundAssetCategory(body.Category)
+	if !ok {
+		common.ApiErrorMsg(c, "invalid asset category")
 		return
 	}
 	body.SourceURL = strings.TrimSpace(body.SourceURL)
@@ -149,7 +281,34 @@ func ImportPlaygroundAsset(c *gin.Context) {
 		return
 	}
 	asset.URL = playgroundAssetContentURL(asset.Id)
-	if err := model.DB.Model(asset).Update("url", asset.URL).Error; err != nil {
+	if name := strings.TrimSpace(body.Name); name != "" {
+		asset.Name = truncateRunes(name, 255)
+	}
+	if body.Width != 0 {
+		asset.Width = body.Width
+	}
+	if body.Height != 0 {
+		asset.Height = body.Height
+	}
+	if body.Duration != 0 {
+		asset.Duration = body.Duration
+	}
+	asset.Width, asset.Height, asset.Duration = clampAssetDimensions(asset.Width, asset.Height, asset.Duration)
+	if category != "" {
+		asset.Category = category
+	}
+	if len(body.Tags) > 0 {
+		asset.Tags = normalizePlaygroundTags(body.Tags)
+	}
+	if err := model.DB.Model(asset).Updates(map[string]any{
+		"url":      asset.URL,
+		"name":     asset.Name,
+		"width":    asset.Width,
+		"height":   asset.Height,
+		"duration": asset.Duration,
+		"category": asset.Category,
+		"tags":     asset.Tags,
+	}).Error; err != nil {
 		service.DeletePlaygroundAssetFile(asset.Backend, asset.StorageKey)
 		_ = model.DeletePlaygroundAsset(asset.Id, userId)
 		common.ApiError(c, err)
@@ -163,7 +322,26 @@ func ListPlaygroundAssets(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	kind := strings.TrimSpace(c.Query("kind"))
 	source := normalizePlaygroundAssetSource(c.Query("source"))
-	items, total, err := model.ListPlaygroundAssets(userId, kind, source, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	category, ok := normalizePlaygroundAssetCategory(c.Query("category"))
+	if !ok {
+		common.ApiErrorMsg(c, "invalid asset category")
+		return
+	}
+	favRaw := strings.TrimSpace(c.Query("favorite"))
+	favoriteOnly := favRaw == "1" || strings.EqualFold(favRaw, "true")
+	tag := strings.ReplaceAll(strings.TrimSpace(c.Query("tag")), `"`, "")
+	items, total, err := model.QueryPlaygroundAssets(model.PlaygroundAssetQuery{
+		UserId:       userId,
+		Kind:         kind,
+		Source:       source,
+		Category:     category,
+		Tag:          tag,
+		FavoriteOnly: favoriteOnly,
+		Search:       strings.TrimSpace(c.Query("q")),
+		Sort:         strings.TrimSpace(c.Query("sort")),
+		Offset:       pageInfo.GetStartIdx(),
+		Limit:        pageInfo.GetPageSize(),
+	})
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -178,6 +356,77 @@ func ListPlaygroundAssets(c *gin.Context) {
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(out)
 	common.ApiSuccess(c, pageInfo)
+}
+
+func UpdatePlaygroundAsset(c *gin.Context) {
+	userId := c.GetInt("id")
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid id")
+		return
+	}
+	asset, err := model.GetPlaygroundAsset(id, userId)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			common.ApiErrorMsg(c, "asset not found")
+			return
+		}
+		common.ApiError(c, err)
+		return
+	}
+	var body struct {
+		Name     *string   `json:"name"`
+		Category *string   `json:"category"`
+		Tags     *[]string `json:"tags"`
+		Favorite *bool     `json:"favorite"`
+		Width    *int      `json:"width"`
+		Height   *int      `json:"height"`
+		Duration *float64  `json:"duration"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if body.Name != nil {
+		name := strings.TrimSpace(*body.Name)
+		if name == "" {
+			common.ApiErrorMsg(c, "name cannot be empty")
+			return
+		}
+		asset.Name = truncateRunes(name, 255)
+	}
+	if body.Category != nil {
+		category, ok := normalizePlaygroundAssetCategory(*body.Category)
+		if !ok {
+			common.ApiErrorMsg(c, "invalid asset category")
+			return
+		}
+		asset.Category = category
+	}
+	if body.Tags != nil {
+		asset.Tags = normalizePlaygroundTags(*body.Tags)
+	}
+	if body.Favorite != nil {
+		asset.Favorite = *body.Favorite
+	}
+	if body.Width != nil {
+		asset.Width = *body.Width
+	}
+	if body.Height != nil {
+		asset.Height = *body.Height
+	}
+	if body.Duration != nil {
+		asset.Duration = *body.Duration
+	}
+	asset.Width, asset.Height, asset.Duration = clampAssetDimensions(asset.Width, asset.Height, asset.Duration)
+	if err := model.UpdatePlaygroundAsset(asset); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if asset.URL == "" {
+		asset.URL = playgroundAssetContentURL(asset.Id)
+	}
+	common.ApiSuccess(c, model.PublicPlaygroundAssetDTO(asset))
 }
 
 func DeletePlaygroundAsset(c *gin.Context) {
@@ -572,26 +821,68 @@ func ListPlaygroundProjects(c *gin.Context) {
 		common.ApiErrorMsg(c, "invalid modality")
 		return
 	}
-	items, total, err := model.ListPlaygroundProjects(userId, modality, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	var updatedAfter int64
+	if rawAfter := strings.TrimSpace(c.Query("updated_after")); rawAfter != "" {
+		parsed, err := strconv.ParseInt(rawAfter, 10, 64)
+		if err != nil || parsed < 0 {
+			common.ApiErrorMsg(c, "invalid updated_after")
+			return
+		}
+		updatedAfter = parsed
+	}
+	includeRunsRaw := strings.TrimSpace(c.Query("include_runs"))
+	includeRuns := includeRunsRaw == "1" || strings.EqualFold(includeRunsRaw, "true")
+	items, total, err := model.ListPlaygroundProjectsSince(userId, modality, updatedAfter, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(items)
+	if !includeRuns {
+		pageInfo.SetItems(items)
+		common.ApiSuccess(c, pageInfo)
+		return
+	}
+	projectIDs := make([]int, 0, len(items))
+	for _, p := range items {
+		projectIDs = append(projectIDs, p.Id)
+	}
+	groupedRuns, err := model.ListPlaygroundRunsByProjectIDs(userId, projectIDs)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	type projectWithRuns struct {
+		model.PlaygroundProject
+		Runs []model.PlaygroundRun `json:"runs"`
+	}
+	enriched := make([]projectWithRuns, 0, len(items))
+	for _, p := range items {
+		runs := groupedRuns[p.Id]
+		if runs == nil {
+			runs = []model.PlaygroundRun{}
+		}
+		enriched = append(enriched, projectWithRuns{
+			PlaygroundProject: p,
+			Runs:              runs,
+		})
+	}
+	pageInfo.SetItems(enriched)
 	common.ApiSuccess(c, pageInfo)
 }
 
 func CreatePlaygroundProject(c *gin.Context) {
 	userId := c.GetInt("id")
 	var body struct {
-		Modality    string   `json:"modality"`
-		Title       string   `json:"title"`
-		Model       string   `json:"model"`
-		Group       string   `json:"group"`
-		ClientKey   string   `json:"client_key"`
-		LastPrompt  string   `json:"last_prompt"`
-		PreviewURLs []string `json:"preview_urls"`
+		Modality       string   `json:"modality"`
+		Title          string   `json:"title"`
+		Model          string   `json:"model"`
+		Group          string   `json:"group"`
+		ClientKey      string   `json:"client_key"`
+		LastPrompt     string   `json:"last_prompt"`
+		PreviewURLs    []string `json:"preview_urls"`
+		Pinned         bool     `json:"pinned"`
+		StoryboardJson string   `json:"storyboard_json"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		common.ApiError(c, err)
@@ -600,6 +891,11 @@ func CreatePlaygroundProject(c *gin.Context) {
 	mod := strings.TrimSpace(body.Modality)
 	if mod != "image" && mod != "video" && mod != "audio" {
 		common.ApiErrorMsg(c, "invalid modality")
+		return
+	}
+	storyboardJson, err := normalizePlaygroundJSONText(body.StoryboardJson, 60000, false)
+	if err != nil {
+		common.ApiErrorMsg(c, "invalid storyboard_json")
 		return
 	}
 	clientKey := strings.TrimSpace(body.ClientKey)
@@ -638,14 +934,16 @@ func CreatePlaygroundProject(c *gin.Context) {
 		}
 	}
 	p := &model.PlaygroundProject{
-		UserId:      userId,
-		Modality:    mod,
-		Title:       title,
-		Model:       truncateRunes(strings.TrimSpace(body.Model), 191),
-		Group:       truncateRunes(strings.TrimSpace(body.Group), 50),
-		ClientKey:   clientKey,
-		LastPrompt:  truncateRunes(body.LastPrompt, 4000),
-		PreviewURLs: previewJSON,
+		UserId:         userId,
+		Modality:       mod,
+		Title:          title,
+		Model:          truncateRunes(strings.TrimSpace(body.Model), 191),
+		Group:          truncateRunes(strings.TrimSpace(body.Group), 50),
+		ClientKey:      clientKey,
+		LastPrompt:     truncateRunes(body.LastPrompt, 4000),
+		PreviewURLs:    previewJSON,
+		Pinned:         body.Pinned,
+		StoryboardJson: storyboardJson,
 	}
 	if err := model.CreatePlaygroundProject(p); err != nil {
 		common.ApiError(c, err)
@@ -690,11 +988,13 @@ func UpdatePlaygroundProject(c *gin.Context) {
 		return
 	}
 	var body struct {
-		Title       *string  `json:"title"`
-		Model       *string  `json:"model"`
-		Group       *string  `json:"group"`
-		LastPrompt  *string  `json:"last_prompt"`
-		PreviewURLs []string `json:"preview_urls"`
+		Title          *string  `json:"title"`
+		Model          *string  `json:"model"`
+		Group          *string  `json:"group"`
+		LastPrompt     *string  `json:"last_prompt"`
+		PreviewURLs    []string `json:"preview_urls"`
+		Pinned         *bool    `json:"pinned"`
+		StoryboardJson *string  `json:"storyboard_json"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		common.ApiError(c, err)
@@ -711,6 +1011,17 @@ func UpdatePlaygroundProject(c *gin.Context) {
 	}
 	if body.LastPrompt != nil {
 		p.LastPrompt = truncateRunes(*body.LastPrompt, 4000)
+	}
+	if body.Pinned != nil {
+		p.Pinned = *body.Pinned
+	}
+	if body.StoryboardJson != nil {
+		storyboardJson, sbErr := normalizePlaygroundJSONText(*body.StoryboardJson, 60000, false)
+		if sbErr != nil {
+			common.ApiErrorMsg(c, "invalid storyboard_json")
+			return
+		}
+		p.StoryboardJson = storyboardJson
 	}
 	if body.PreviewURLs != nil {
 		urls := make([]string, 0, len(body.PreviewURLs))
@@ -791,9 +1102,14 @@ func CreatePlaygroundRun(c *gin.Context) {
 		AssetId   int    `json:"asset_id"`
 		ProjectId int    `json:"project_id"`
 		// Quota from client is ignored — runs are not a billing ledger
-		Quota   int    `json:"quota"`
-		TaskId  string `json:"task_id"`
-		BatchId string `json:"batch_id"`
+		Quota      int             `json:"quota"`
+		TaskId     string          `json:"task_id"`
+		BatchId    string          `json:"batch_id"`
+		ParamsJson string          `json:"params_json"`
+		Params     json.RawMessage `json:"params"`
+		Favorite   bool            `json:"favorite"`
+		Tags       []string        `json:"tags"`
+		Folder     string          `json:"folder"`
 	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		common.ApiError(c, err)
@@ -806,6 +1122,17 @@ func CreatePlaygroundRun(c *gin.Context) {
 		common.ApiErrorMsg(c, "invalid modality")
 		return
 	}
+	rawParams := body.ParamsJson
+	if strings.TrimSpace(rawParams) == "" && len(body.Params) > 0 {
+		rawParams = string(body.Params)
+	}
+	paramsJson, err := normalizePlaygroundJSONText(rawParams, 8192, true)
+	if err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	tagsJson := normalizePlaygroundTags(body.Tags)
+	folder := truncateRunes(strings.TrimSpace(body.Folder), 120)
 	promptLimit := 4000
 	if mod == "audio" {
 		// Transcription runs keep their transcript (with timestamps) as the
@@ -909,16 +1236,20 @@ func CreatePlaygroundRun(c *gin.Context) {
 		resultURL = resultURL[:1000]
 	}
 	run := &model.PlaygroundRun{
-		UserId:    userId,
-		ProjectId: projectId,
-		Modality:  mod,
-		AssetId:   assetId,
-		Model:     body.Model,
-		Prompt:    prompt,
-		ResultURL: resultURL,
-		Quota:     0, // never trust client-supplied quota
-		TaskId:    taskId,
-		BatchId:   batchId,
+		UserId:     userId,
+		ProjectId:  projectId,
+		Modality:   mod,
+		AssetId:    assetId,
+		Model:      body.Model,
+		Prompt:     prompt,
+		ResultURL:  resultURL,
+		Quota:      0, // never trust client-supplied quota
+		TaskId:     taskId,
+		BatchId:    batchId,
+		ParamsJson: paramsJson,
+		Favorite:   body.Favorite,
+		Tags:       tagsJson,
+		Folder:     folder,
 	}
 	if err := model.CreatePlaygroundRun(run); err != nil {
 		common.ApiError(c, err)
@@ -950,6 +1281,164 @@ func CreatePlaygroundRun(c *gin.Context) {
 		}
 	}
 	common.ApiSuccess(c, run)
+}
+
+func ListPlaygroundRuns(c *gin.Context) {
+	userId := c.GetInt("id")
+	pageInfo := common.GetPageQuery(c)
+	modality := strings.TrimSpace(c.Query("modality"))
+	if modality != "" && modality != "image" && modality != "video" && modality != "audio" && modality != "chat" {
+		common.ApiErrorMsg(c, "invalid modality")
+		return
+	}
+	var projectId int
+	if rawProj := strings.TrimSpace(c.Query("project_id")); rawProj != "" {
+		parsed, err := strconv.Atoi(rawProj)
+		if err != nil || parsed < 0 {
+			common.ApiErrorMsg(c, "invalid project id")
+			return
+		}
+		projectId = parsed
+	}
+	favRaw := strings.TrimSpace(c.Query("favorite"))
+	favoriteOnly := favRaw == "1" || strings.EqualFold(favRaw, "true")
+	tag := strings.ReplaceAll(strings.TrimSpace(c.Query("tag")), `"`, "")
+	items, total, err := model.QueryPlaygroundRuns(model.PlaygroundRunQuery{
+		UserId:       userId,
+		Modality:     modality,
+		ProjectId:    projectId,
+		Model:        strings.TrimSpace(c.Query("model")),
+		BatchId:      strings.TrimSpace(c.Query("batch_id")),
+		Folder:       strings.TrimSpace(c.Query("folder")),
+		Tag:          tag,
+		FavoriteOnly: favoriteOnly,
+		Search:       strings.TrimSpace(c.Query("q")),
+		Offset:       pageInfo.GetStartIdx(),
+		Limit:        pageInfo.GetPageSize(),
+	})
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	pageInfo.SetTotal(int(total))
+	pageInfo.SetItems(items)
+	common.ApiSuccess(c, pageInfo)
+}
+
+func UpdatePlaygroundRun(c *gin.Context) {
+	userId := c.GetInt("id")
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid id")
+		return
+	}
+	run, err := model.GetPlaygroundRun(id, userId)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			common.ApiErrorMsg(c, "run not found")
+			return
+		}
+		common.ApiError(c, err)
+		return
+	}
+	var body struct {
+		Favorite  *bool     `json:"favorite"`
+		Tags      *[]string `json:"tags"`
+		Folder    *string   `json:"folder"`
+		ProjectId *int      `json:"project_id"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if body.Favorite != nil {
+		run.Favorite = *body.Favorite
+	}
+	if body.Tags != nil {
+		run.Tags = normalizePlaygroundTags(*body.Tags)
+	}
+	if body.Folder != nil {
+		run.Folder = truncateRunes(strings.TrimSpace(*body.Folder), 120)
+	}
+	if body.ProjectId != nil {
+		if *body.ProjectId < 0 {
+			common.ApiErrorMsg(c, "invalid project id")
+			return
+		}
+		if *body.ProjectId > 0 {
+			p, err := model.GetPlaygroundProject(*body.ProjectId, userId)
+			if err != nil {
+				common.ApiErrorMsg(c, "project not found")
+				return
+			}
+			if run.Modality != "chat" && p.Modality != run.Modality {
+				common.ApiErrorMsg(c, "project modality does not match run")
+				return
+			}
+		}
+		run.ProjectId = *body.ProjectId
+	}
+	if err := model.UpdatePlaygroundRun(run); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, run)
+}
+
+func DeletePlaygroundRun(c *gin.Context) {
+	userId := c.GetInt("id")
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid id")
+		return
+	}
+	if err := model.DeletePlaygroundRun(id, userId); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			common.ApiErrorMsg(c, "run not found")
+			return
+		}
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
+func BatchDeletePlaygroundRuns(c *gin.Context) {
+	userId := c.GetInt("id")
+	var body struct {
+		Ids []int `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if len(body.Ids) == 0 {
+		common.ApiErrorMsg(c, "ids is required")
+		return
+	}
+	if len(body.Ids) > 200 {
+		common.ApiErrorMsg(c, "too many ids")
+		return
+	}
+	seen := make(map[int]struct{}, len(body.Ids))
+	ids := make([]int, 0, len(body.Ids))
+	for _, id := range body.Ids {
+		if id <= 0 {
+			common.ApiErrorMsg(c, "invalid id")
+			return
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	deleted, err := model.BatchDeletePlaygroundRuns(userId, ids)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"deleted": deleted})
 }
 
 // ---------- Voices ----------

@@ -12,6 +12,9 @@ export type ImageModelFamily =
   | 'seedream'
   | 'seedream-ark'
   | 'qwen-image'
+  | 'imagen'
+  | 'flux'
+  | 'minimax'
 export type ImageSizeMode = 'pixels' | 'aspect'
 
 export type ImageModelCapabilities = {
@@ -25,6 +28,8 @@ export type ImageModelCapabilities = {
   qualities: string[]
   maxN: number
   supportsMask: boolean
+  supportsSeed?: boolean
+  supportsNegativePrompt?: boolean
   backgrounds: string[]
   outputFormats: string[]
   moderation: string[]
@@ -65,6 +70,9 @@ const FAMILIES = new Set<string>([
   'seedream',
   'seedream-ark',
   'qwen-image',
+  'imagen',
+  'flux',
+  'minimax',
 ])
 
 function stringList(value: unknown): string[] {
@@ -104,6 +112,8 @@ export function parseImageCapabilities(
     qualities: stringList(raw.qualities),
     maxN: Math.max(1, Math.floor(maxN)),
     supportsMask: raw.supportsMask === true,
+    supportsSeed: raw.supportsSeed === true,
+    supportsNegativePrompt: raw.supportsNegativePrompt === true,
     backgrounds: stringList(raw.backgrounds),
     outputFormats: stringList(raw.outputFormats),
     moderation: stringList(raw.moderation),

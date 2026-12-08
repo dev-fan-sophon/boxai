@@ -1,4 +1,4 @@
-import { useQueries } from '@tanstack/react-query'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useReducedMotion } from 'motion/react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,6 +23,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { updatePlaygroundRun } from '@/features/playground/api'
 import {
   MediaLightbox,
   type LightboxItem,
@@ -32,6 +33,7 @@ import {
   downloadGeneratedMedia,
   downloadGeneratedMediaZip,
 } from '@/features/playground/lib/download-generated-media'
+import { isStudioSession } from '@/features/playground/lib'
 import type { StudioRunSummary } from '@/features/playground/lib/session/session-types'
 import type { StudioFeedDensity } from '@/features/playground/lib/storage/store-migration'
 import {
@@ -41,6 +43,7 @@ import {
 import {
   EMPTY_STUDIO_SELECTION,
   clickStudioSelection,
+  persistedStudioResultUrl,
   selectableStudioImages,
   toggleStudioSelectionGroup,
   type StudioSelection,
@@ -50,7 +53,12 @@ import { cn } from '@/lib/utils'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { useTaskCharges } from '../../hooks/use-task-billing'
+import { parseRunParams } from '../../lib/runs'
 import { parseTranscript } from '../../lib/transcript'
+import {
+  RunInspectorDialog,
+  type InspectableRun,
+} from '../library/run-inspector-dialog'
 import {
   StudioCompareDialog,
   type CompareMediaItem,
@@ -62,6 +70,7 @@ import {
   PendingTile,
   VideoResultTile,
 } from './studio-tiles'
+import { VideoRemixDialog } from './video-remix-dialog'
 
 type StudioModalityKind = 'image' | 'video' | 'audio'
 
@@ -70,8 +79,8 @@ type ResultImage = { url: string; assetId?: number }
 type StudioFeedProps = {
   modality: StudioModalityKind
   batches: StudioFeedBatch[]
-  /** Loads the batch's prompt(s) back into the composer, one per line. */
-  onReusePrompt: (prompt: string) => void
+  /** Loads the batch's prompt(s) and optional recipe back into the composer. */
+  onReusePrompt: (prompt: string, params?: Record<string, unknown> | null) => void
   /** Queues the same jobs again with the current settings. */
   onRerun: (prompts: string[]) => void
   onUseAsReference?: (image: ResultImage) => void
@@ -81,6 +90,12 @@ type StudioFeedProps = {
   onVary?: (image: ResultImage & { prompt?: string }) => void
   /** Seeds the next video run with a finished video's last frame. */
   onContinueFromFrame?: (frameUrl: string) => void
+  /** Remixes a finished video task. */
+  onRemixVideo?: (input: {
+    videoId: string
+    prompt: string
+    model: string
+  }) => Promise<void>
   onSendToCanvas: (runs: StudioRunSummary[]) => void
   sendingToCanvas: boolean
   onRetry: (clientIds: string[]) => void
@@ -139,6 +154,7 @@ function batchRatio(modality: StudioModalityKind, batch: StudioFeedBatch) {
  */
 export function StudioFeed(props: StudioFeedProps) {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const shouldReduce = useReducedMotion()
   const anchorRef = useRef<HTMLDivElement>(null)
   const density = usePlaygroundStore((state) => state.ui.feedDensity)
@@ -147,6 +163,15 @@ export function StudioFeed(props: StudioFeedProps) {
   const [lightbox, setLightbox] = useState<{
     items: LightboxItem[]
     index: number
+  } | null>(null)
+  const [inspectTarget, setInspectTarget] = useState<{
+    run: StudioRunSummary
+    model: string
+  } | null>(null)
+  const [remixTarget, setRemixTarget] = useState<{
+    taskId: string
+    prompt: string
+    model: string
   } | null>(null)
   const [selectModeOn, setSelectModeOn] = useState(false)
   const [selection, setSelection] = useState<StudioSelection>(
@@ -174,6 +199,37 @@ export function StudioFeed(props: StudioFeedProps) {
   const successfulTasks = new Set(
     taskIds.filter((_, index) => tasks[index].data?.status === 'SUCCESS')
   )
+
+  const patchLocalRun = (
+    runId: number,
+    patch: Partial<StudioRunSummary>
+  ) => {
+    usePlaygroundStore.setState((state) => ({
+      sessions: state.sessions.map((session) =>
+        isStudioSession(session)
+          ? {
+              ...session,
+              runs: (session.runs ?? []).map((run) =>
+                run.id === runId ? { ...run, ...patch } : run
+              ),
+            }
+          : session
+      ),
+    }))
+  }
+
+  const toggleFavoriteRun = async (run: StudioRunSummary) => {
+    if (run.id <= 0) return
+    const next = !run.favorite
+    patchLocalRun(run.id, { favorite: next })
+    try {
+      await updatePlaygroundRun(run.id, { favorite: next })
+      void queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
+    } catch (error) {
+      patchLocalRun(run.id, { favorite: run.favorite })
+      toast.error(error instanceof Error ? error.message : t('Update failed'))
+    }
+  }
 
   // Multi-select covers finished images; reading the selection back through
   // the current feed drops runs that left it (session switch, history trim).
@@ -214,8 +270,13 @@ export function StudioFeed(props: StudioFeedProps) {
 
   const lightboxOpen = lightbox != null
   const compareOpen = compareItems != null
+  const modalOpen =
+    lightboxOpen ||
+    compareOpen ||
+    inspectTarget != null ||
+    remixTarget != null
   useEffect(() => {
-    if (!selectMode || lightboxOpen || compareOpen) return
+    if (!selectMode || modalOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       setSelectModeOn(false)
@@ -223,7 +284,7 @@ export function StudioFeed(props: StudioFeedProps) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [selectMode, lightboxOpen, compareOpen])
+  }, [selectMode, modalOpen])
 
   const resultCount = props.batches.reduce(
     (sum, batch) => sum + batch.runs.length,
@@ -397,6 +458,14 @@ export function StudioFeed(props: StudioFeedProps) {
           onUseAsReference={props.onUseAsReference}
           onVary={props.onVary}
           onContinueFromFrame={props.onContinueFromFrame}
+          onRemixVideo={
+            props.onRemixVideo
+              ? (taskId, prompt, model) =>
+                  setRemixTarget({ taskId, prompt, model })
+              : undefined
+          }
+          onToggleFavoriteRun={(run) => void toggleFavoriteRun(run)}
+          onInspectRun={(run, model) => setInspectTarget({ run, model })}
           onRetry={props.onRetry}
           onCancelQueued={props.onCancelQueued}
           onDismiss={props.onDismiss}
@@ -517,6 +586,79 @@ export function StudioFeed(props: StudioFeedProps) {
         }}
         items={compareItems}
       />
+
+      <RunInspectorDialog
+        open={inspectTarget != null}
+        onOpenChange={(open) => {
+          if (!open) setInspectTarget(null)
+        }}
+        run={
+          inspectTarget
+            ? ({
+                id: inspectTarget.run.id,
+                modality: props.modality,
+                model: inspectTarget.run.model || inspectTarget.model || '',
+                prompt: inspectTarget.run.prompt ?? '',
+                resultUrl: persistedStudioResultUrl(inspectTarget.run) ?? undefined,
+                assetId: inspectTarget.run.assetId,
+                taskId: inspectTarget.run.taskId,
+                paramsJson: inspectTarget.run.paramsJson,
+                favorite: inspectTarget.run.favorite,
+                tags: inspectTarget.run.tags,
+                folder: inspectTarget.run.folder,
+                createdAt: inspectTarget.run.createdAt,
+              } satisfies InspectableRun)
+            : null
+        }
+        canEditCloud={Boolean(inspectTarget && inspectTarget.run.id > 0)}
+        onReuse={props.onReusePrompt}
+        onUpdated={(updated) => {
+          let nextTags: string[] = []
+          try {
+            const parsed = updated.tags ? (JSON.parse(updated.tags) as unknown) : []
+            if (Array.isArray(parsed)) {
+              nextTags = parsed.filter((v): v is string => typeof v === 'string')
+            }
+          } catch {
+            nextTags = []
+          }
+          patchLocalRun(updated.id, {
+            favorite: updated.favorite,
+            folder: updated.folder,
+            tags: nextTags,
+          })
+          setInspectTarget((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  run: {
+                    ...prev.run,
+                    favorite: updated.favorite,
+                    folder: updated.folder,
+                    tags: nextTags,
+                  },
+                }
+              : null
+          )
+        }}
+      />
+
+      <VideoRemixDialog
+        open={remixTarget != null}
+        onOpenChange={(open) => {
+          if (!open) setRemixTarget(null)
+        }}
+        taskId={remixTarget?.taskId ?? null}
+        initialPrompt={remixTarget?.prompt ?? ''}
+        onSubmit={async (videoId, prompt) => {
+          if (!props.onRemixVideo || !remixTarget) return
+          await props.onRemixVideo({
+            videoId,
+            prompt,
+            model: remixTarget.model,
+          })
+        }}
+      />
     </div>
   )
 }
@@ -540,11 +682,14 @@ function BatchCard(props: {
   ) => Promise<void>
   onDownloadAll: () => void
   onOpenImage: (items: LightboxItem[], index: number) => void
-  onReusePrompt: (prompt: string) => void
+  onReusePrompt: (prompt: string, params?: Record<string, unknown> | null) => void
   onRerun: (prompts: string[]) => void
   onUseAsReference?: (image: ResultImage) => void
   onVary?: (image: ResultImage & { prompt?: string }) => void
   onContinueFromFrame?: (frameUrl: string) => void
+  onRemixVideo?: (taskId: string, prompt: string, model: string) => void
+  onToggleFavoriteRun?: (run: StudioRunSummary) => void
+  onInspectRun?: (run: StudioRunSummary, model: string) => void
   onRetry: (clientIds: string[]) => void
   onCancelQueued: (clientIds: string[]) => void
   onDismiss: (clientIds: string[]) => void
@@ -621,6 +766,8 @@ function BatchCard(props: {
   )
 
   const renderRun = (run: (typeof batch.runs)[number]) => {
+    const modelName = run.model || batch.model || ''
+    const canToggleFavorite = Boolean(props.onToggleFavoriteRun && run.id > 0)
     if (props.modality === 'image') {
       if (!run.resultUrl) return null
       const url = run.resultUrl
@@ -644,6 +791,15 @@ function BatchCard(props: {
           }
           onOpen={() => props.onOpenImage(lightboxItems, index)}
           onDownload={() => void props.onDownload(url, filename, 'image')}
+          favorite={run.favorite}
+          onToggleFavorite={
+            canToggleFavorite ? () => props.onToggleFavoriteRun?.(run) : undefined
+          }
+          onInspect={
+            props.onInspectRun
+              ? () => props.onInspectRun?.(run, modelName)
+              : undefined
+          }
           onUseAsReference={
             props.onUseAsReference
               ? () => props.onUseAsReference?.({ url, assetId: run.assetId })
@@ -674,6 +830,20 @@ function BatchCard(props: {
           downloading={props.downloading === filename}
           onDownload={(src) => void props.onDownload(src, filename, 'video')}
           onContinueFromFrame={props.onContinueFromFrame}
+          onRemix={
+            props.onRemixVideo && run.taskId
+              ? (taskId, prompt) =>
+                  props.onRemixVideo?.(taskId, prompt, modelName)
+              : undefined
+          }
+          onToggleFavorite={
+            canToggleFavorite ? () => props.onToggleFavoriteRun?.(run) : undefined
+          }
+          onInspect={
+            props.onInspectRun
+              ? () => props.onInspectRun?.(run, modelName)
+              : undefined
+          }
         />
       )
     }
@@ -687,9 +857,19 @@ function BatchCard(props: {
         onDownload={() =>
           void props.onDownload(run.resultUrl as string, filename, 'audio')
         }
+        onToggleFavorite={
+          canToggleFavorite ? () => props.onToggleFavoriteRun?.(run) : undefined
+        }
+        onInspect={
+          props.onInspectRun
+            ? () => props.onInspectRun?.(run, modelName)
+            : undefined
+        }
       />
     )
   }
+
+  const batchParams = parseRunParams(batch.runs[0]?.paramsJson)
 
   return (
     <article className='flex flex-col gap-2.5' aria-busy={inFlight > 0}>
@@ -734,7 +914,9 @@ function BatchCard(props: {
           {jobPrompts.length > 0 && !transcript && (
             <BatchAction
               label={t('Edit prompt in composer')}
-              onClick={() => props.onReusePrompt(batch.prompts.join('\n'))}
+              onClick={() =>
+                props.onReusePrompt(batch.prompts.join('\n'), batchParams)
+              }
             >
               <PenLine className='size-3.5' />
             </BatchAction>

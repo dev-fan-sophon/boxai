@@ -315,6 +315,8 @@ export type StudioSettings = {
   imageOutputFormat: string
   /** Composer holds one prompt per line and generates each. */
   imageBatchMode: boolean
+  imageSeed?: number | null
+  imageNegativePrompt?: string
   videoDuration: number
   /** Derived `WxH` kept for legacy readers and price estimates. */
   videoSize: string
@@ -329,6 +331,8 @@ export type StudioSettings = {
   videoSeed?: number | null
   /** Ask the provider for a visible watermark (Seedance). */
   videoWatermark?: boolean
+  videoNegativePrompt?: string
+  videoCameraControl?: string
   /** OpenAI-compatible speech (non-ElevenLabs TTS models, canvas). */
   voice: string
   speed: number

@@ -29,6 +29,7 @@ import { usePlaygroundStore } from '@/stores/playground-store'
 import type { MediaReference } from '../components/references/media-reference-slot'
 import type { CreateTool } from '../constants'
 import { CreateWorkspaceContext } from '../context/workspace-context'
+import { useAudioCapabilities } from './use-audio-capabilities'
 import { useAudioTool } from './use-audio-tool'
 import { useImageCapabilities } from './use-image-capabilities'
 
@@ -39,11 +40,15 @@ export type GenerationEstimateParams = {
   modality: CreateTool
   n: number
   size?: string
+  quality?: string
   duration?: number
   has_reference: boolean
   resolution?: string
   aspect_ratio?: string
   has_video_reference?: boolean
+  text_length?: number
+  audio_duration?: number
+  audio_tool?: string
 }
 
 /**
@@ -58,6 +63,8 @@ export function useGenerationDraft(input: {
   text: string
   /** Prompts of the multi-prompt editor; used while batch mode is on. */
   promptRows?: string[]
+  /** Multi-speaker ElevenLabs dialogue turns; used when dialogue mode is on. */
+  dialogueTurns?: Array<{ voiceId: string; text: string }>
   references: MediaReference[]
   /** Typed reference media; only sent in references mode. */
   referenceVideos?: MediaReference[]
@@ -73,6 +80,8 @@ export function useGenerationDraft(input: {
   const isAudio = input.modality === 'audio'
   const audio = useAudioTool()
   const signedIn = useAuthStore((state) => Boolean(state.auth.user))
+  const audioCapabilityQuery = useAudioCapabilities(group, model, isAudio)
+  const audioCapabilities = isAudio ? (audioCapabilityQuery.data ?? null) : null
   const capabilityQuery = useVideoCapabilities(group, model, isVideo)
   const settings = {
     ...storedSettings,
@@ -172,12 +181,24 @@ export function useGenerationDraft(input: {
     count = videoOptions?.count ?? clampBatchCount(settings.videoCount)
   }
 
+  const isDialogueMode = Boolean(
+    isAudio &&
+    audio.tool === 'speech' &&
+    audioCapabilities?.supportsDialogue &&
+    settings.dialogueMode
+  )
   // Audio text is spoken or described verbatim, so it never expands into
   // variants. File tools (transcribe, voice changer, isolate) run on the
   // attached file; their run is labelled with the tool and the file name.
   const trimmed = input.text.trim()
+  const dialogueText = isDialogueMode
+    ? (input.dialogueTurns ?? [])
+        .map((turn) => turn.text.trim())
+        .filter(Boolean)
+        .join('\n')
+    : ''
   const audioInput = isAudio && audio.usesFile ? input.references[0] : undefined
-  let audioPrompt = trimmed
+  let audioPrompt = isDialogueMode ? dialogueText : trimmed
   if (isAudio && audio.usesFile && audio.tool !== 'align') {
     audioPrompt = audioInput ? `${audio.label} · ${audioInput.name}` : ''
   } else if (isAudio && audio.tool === 'align' && !audioInput) {
@@ -191,11 +212,20 @@ export function useGenerationDraft(input: {
         count,
         prompts: batchMode ? input.promptRows : undefined,
       })
-  const charLimit =
-    isAudio && audio.tool === 'speech' && audio.native
-      ? elevenTtsCharLimit(model)
-      : null
-  const charCount = [...input.text].length
+  let charLimit: number | null = null
+  if (isAudio && audio.tool === 'speech') {
+    if (audioCapabilities?.maxChars && audioCapabilities.maxChars > 0) {
+      charLimit = audioCapabilities.maxChars
+    } else if (audio.native) {
+      charLimit = elevenTtsCharLimit(model)
+    }
+  }
+  const charCount = isDialogueMode
+    ? (input.dialogueTurns ?? []).reduce(
+        (sum, turn) => sum + [...turn.text].length,
+        0
+      )
+    : [...input.text].length
 
   const overCharLimit = charLimit !== null && charCount > charLimit
   const audioModelMismatch =
@@ -313,7 +343,7 @@ export function useGenerationDraft(input: {
 
   let placeholder = t('Describe what you want to create…')
   if (isAudio) {
-    placeholder = audioPlaceholder(audio.tool, t)
+    placeholder = audioPlaceholder(audio.tool, isDialogueMode, t)
   } else if (batchMode) {
     placeholder = t('One prompt per line · use {a|b} for variants')
   } else if (isVideo) {
@@ -337,6 +367,16 @@ export function useGenerationDraft(input: {
     planSummary = t('{{count}} results', { count: jobCount })
   }
 
+  let audioDuration: number | undefined
+  if (isAudio) {
+    if (audio.tool === 'sfx') audioDuration = settings.sfxDuration ?? 5
+    else if (audio.tool === 'music') {
+      audioDuration = settings.musicLengthSeconds ?? 30
+    } else if (audio.usesFile && audioInput?.duration) {
+      audioDuration = audioInput.duration
+    }
+  }
+
   const estimateParams: GenerationEstimateParams = {
     modality: input.modality,
     n: Math.max(1, jobCount),
@@ -346,11 +386,20 @@ export function useGenerationDraft(input: {
           videoOptions?.resolution ?? '720p'
         )
       : (imageOptions?.size ?? settings.imageSize),
+    quality: isImage
+      ? (imageOptions?.quality ?? settings.imageQuality)
+      : undefined,
     duration: isVideo ? videoOptions?.duration : undefined,
     has_reference: hasImage,
     resolution: isVideo ? (videoOptions?.resolution ?? '720p') : undefined,
     aspect_ratio: isVideo ? videoOptions?.aspectRatio : undefined,
     has_video_reference: isVideo && referenceVideoCount > 0,
+    text_length:
+      isAudio && (audio.tool === 'speech' || audio.tool === 'sfx')
+        ? Math.max(charCount, 1)
+        : undefined,
+    audio_duration: audioDuration,
+    audio_tool: isAudio ? audio.tool : undefined,
   }
 
   return {
@@ -396,6 +445,8 @@ export function useGenerationDraft(input: {
       (isImage && (maxFiles > 0 || input.references.length > 0)) ||
       (isVideo && (Boolean(uploadProfile) || input.references.length > 0)),
     audio,
+    audioCapabilities,
+    isDialogueMode,
     audioIssue,
     charLimit,
     charCount,
@@ -419,8 +470,12 @@ export type GenerationDraft = ReturnType<typeof useGenerationDraft>
 
 function audioPlaceholder(
   tool: ReturnType<typeof useAudioTool>['tool'],
+  isDialogueMode: boolean,
   t: (key: string) => string
 ): string {
+  if (isDialogueMode) {
+    return t('Write a multi-speaker script, assigning a voice to each line…')
+  }
   switch (tool) {
     case 'sfx':
       return t('Describe a sound, e.g. rain on a tin roof at night…')

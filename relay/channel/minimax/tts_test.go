@@ -159,3 +159,44 @@ func TestAudioResponseUsageBoundsAndSSE(t *testing.T) {
 		})
 	}
 }
+
+func TestConvertAudioRequestMapsVoicesAndClampsSpeed(t *testing.T) {
+	slow := 0.2
+	fast := 3.5
+	tests := []struct {
+		name      string
+		voice     string
+		speed     *float64
+		wantVoice string
+		wantSpeed float64
+	}{
+		{name: "empty voice defaults", voice: "", wantVoice: "English_expressive_narrator", wantSpeed: 0},
+		{name: "alloy maps", voice: "alloy", wantVoice: "English_expressive_narrator", wantSpeed: 0},
+		{name: "nova maps", voice: "nova", wantVoice: "female-shaonv", wantSpeed: 0},
+		{name: "cedar maps", voice: "cedar", wantVoice: "male-qn-qingse", wantSpeed: 0},
+		{name: "native Vietnamese voice preserved", voice: "Vietnamese_kindhearted_girl", wantVoice: "Vietnamese_kindhearted_girl", wantSpeed: 0},
+		{name: "speed clamps up to 0.5", voice: "alloy", speed: &slow, wantVoice: "English_expressive_narrator", wantSpeed: 0.5},
+		{name: "speed clamps down to 2.0", voice: "nova", speed: &fast, wantVoice: "female-shaonv", wantSpeed: 2.0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			info := &relaycommon.RelayInfo{
+				RelayMode:   relayconstant.RelayModeAudioSpeech,
+				ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "speech-2.8-turbo"},
+			}
+			body, err := (&Adaptor{}).ConvertAudioRequest(c, info, dto.AudioRequest{
+				Model: "speech-2.8-turbo",
+				Input: "Xin chao Box AI",
+				Voice: tt.voice,
+				Speed: tt.speed,
+			})
+			require.NoError(t, err)
+			var payload MiniMaxTTSRequest
+			require.NoError(t, common.DecodeJson(body, &payload))
+			assert.Equal(t, tt.wantVoice, payload.VoiceSetting.VoiceID)
+			assert.InDelta(t, tt.wantSpeed, payload.VoiceSetting.Speed, 1e-9)
+		})
+	}
+}

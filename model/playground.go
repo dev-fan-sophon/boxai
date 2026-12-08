@@ -38,8 +38,14 @@ type PlaygroundAsset struct {
 	// ContentHash (sha256 hex) links document assets to their cached parse, so
 	// the same file uploaded twice is only ever parsed once. Empty on legacy
 	// rows and on non-document kinds.
-	ContentHash string `json:"-" gorm:"type:varchar(64);index"`
-	CreatedAt   int64  `json:"created_at" gorm:"bigint;index"`
+	ContentHash string  `json:"-" gorm:"type:varchar(64);index"`
+	Width       int     `json:"width"`
+	Height      int     `json:"height"`
+	Duration    float64 `json:"duration"`
+	Category    string  `json:"category" gorm:"type:varchar(32);index"`
+	Tags        string  `json:"tags" gorm:"type:varchar(512)"`
+	Favorite    bool    `json:"favorite" gorm:"index"`
+	CreatedAt   int64   `json:"created_at" gorm:"bigint;index"`
 }
 
 func (PlaygroundAsset) TableName() string { return "playground_assets" }
@@ -233,10 +239,12 @@ type PlaygroundProject struct {
 	Group    string `json:"group" gorm:"type:varchar(50)"`
 	// ClientKey is the local session id used for idempotent create/merge.
 	ClientKey   string `json:"client_key" gorm:"type:varchar(64);index"`
-	LastPrompt  string `json:"last_prompt" gorm:"type:text"`
-	PreviewURLs string `json:"preview_urls" gorm:"type:text"` // JSON string array
-	CreatedAt   int64  `json:"created_at" gorm:"bigint;index"`
-	UpdatedAt   int64  `json:"updated_at" gorm:"bigint;index"`
+	LastPrompt     string `json:"last_prompt" gorm:"type:text"`
+	PreviewURLs    string `json:"preview_urls" gorm:"type:text"` // JSON string array
+	Pinned         bool   `json:"pinned" gorm:"index"`
+	StoryboardJson string `json:"storyboard_json" gorm:"type:text"`
+	CreatedAt      int64  `json:"created_at" gorm:"bigint;index"`
+	UpdatedAt      int64  `json:"updated_at" gorm:"bigint;index"`
 }
 
 func (PlaygroundProject) TableName() string { return "playground_projects" }
@@ -268,8 +276,12 @@ type PlaygroundRun struct {
 	TaskId    string `json:"task_id" gorm:"type:varchar(191);index"`
 	// BatchId groups the runs produced by one studio submit (N images, a
 	// multi-prompt video batch) so every client renders them as one card.
-	BatchId   string `json:"batch_id" gorm:"type:varchar(64)"`
-	CreatedAt int64  `json:"created_at" gorm:"bigint;index"`
+	BatchId    string `json:"batch_id" gorm:"type:varchar(64)"`
+	ParamsJson string `json:"params_json" gorm:"type:text"`
+	Favorite   bool   `json:"favorite" gorm:"index"`
+	Tags       string `json:"tags" gorm:"type:varchar(512)"`
+	Folder     string `json:"folder" gorm:"type:varchar(128);index"`
+	CreatedAt  int64  `json:"created_at" gorm:"bigint;index"`
 }
 
 func (PlaygroundRun) TableName() string { return "playground_runs" }
@@ -333,24 +345,81 @@ func GetPlaygroundAssetById(id int) (*PlaygroundAsset, error) {
 	return &a, nil
 }
 
-func ListPlaygroundAssets(userId int, kind string, source string, offset, limit int) ([]PlaygroundAsset, int64, error) {
-	q := DB.Model(&PlaygroundAsset{}).Where("user_id = ?", userId).
+type PlaygroundAssetQuery struct {
+	UserId       int
+	Kind         string
+	Source       string
+	Category     string
+	Tag          string
+	FavoriteOnly bool
+	Search       string
+	Sort         string
+	Offset       int
+	Limit        int
+}
+
+func QueryPlaygroundAssets(q PlaygroundAssetQuery) ([]PlaygroundAsset, int64, error) {
+	dbQuery := DB.Model(&PlaygroundAsset{}).Where("user_id = ?", q.UserId).
 		Where("upload_state IS NULL OR upload_state IN ?", []string{"", "ready"})
-	if kind != "" {
-		q = q.Where("kind = ?", kind)
+	if q.Kind != "" {
+		dbQuery = dbQuery.Where("kind = ?", q.Kind)
 	}
-	if source == PlaygroundAssetSourceLibrary {
-		q = q.Where("source = ? OR source = ?", PlaygroundAssetSourceLibrary, "")
-	} else if source != "" {
-		q = q.Where("source = ?", source)
+	if q.Source == PlaygroundAssetSourceLibrary {
+		dbQuery = dbQuery.Where("(source = ? OR source = ?)", PlaygroundAssetSourceLibrary, "")
+	} else if q.Source != "" {
+		dbQuery = dbQuery.Where("source = ?", q.Source)
+	}
+	if q.Category != "" {
+		dbQuery = dbQuery.Where("category = ?", q.Category)
+	}
+	if q.FavoriteOnly {
+		dbQuery = dbQuery.Where("favorite = ?", true)
+	}
+	if tag := strings.TrimSpace(q.Tag); tag != "" {
+		dbQuery = dbQuery.Where("LOWER(tags) LIKE LOWER(?)", "%\""+tag+"\"%")
+	}
+	if search := strings.TrimSpace(q.Search); search != "" {
+		like := "%" + search + "%"
+		dbQuery = dbQuery.Where("(LOWER(name) LIKE LOWER(?) OR LOWER(tags) LIKE LOWER(?))", like, like)
 	}
 	var total int64
-	if err := q.Count(&total).Error; err != nil {
+	if err := dbQuery.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
+	orderBy := "id DESC"
+	switch q.Sort {
+	case "oldest":
+		orderBy = "id ASC"
+	case "favorites":
+		orderBy = "favorite DESC, id DESC"
+	}
 	var items []PlaygroundAsset
-	err := q.Order("id DESC").Offset(offset).Limit(limit).Find(&items).Error
+	err := dbQuery.Order(orderBy).Offset(q.Offset).Limit(q.Limit).Find(&items).Error
 	return items, total, err
+}
+
+func ListPlaygroundAssets(userId int, kind string, source string, offset, limit int) ([]PlaygroundAsset, int64, error) {
+	return QueryPlaygroundAssets(PlaygroundAssetQuery{
+		UserId: userId,
+		Kind:   kind,
+		Source: source,
+		Offset: offset,
+		Limit:  limit,
+	})
+}
+
+func UpdatePlaygroundAsset(a *PlaygroundAsset) error {
+	return DB.Model(&PlaygroundAsset{}).
+		Where("id = ? AND user_id = ?", a.Id, a.UserId).
+		Updates(map[string]any{
+			"name":     a.Name,
+			"category": a.Category,
+			"tags":     a.Tags,
+			"favorite": a.Favorite,
+			"width":    a.Width,
+			"height":   a.Height,
+			"duration": a.Duration,
+		}).Error
 }
 
 func DeletePlaygroundAsset(id int, userId int) error {
@@ -536,29 +605,38 @@ func GetPlaygroundProjectByClientKey(userId int, clientKey string) (*PlaygroundP
 	return &p, nil
 }
 
-func ListPlaygroundProjects(userId int, modality string, offset, limit int) ([]PlaygroundProject, int64, error) {
+func ListPlaygroundProjectsSince(userId int, modality string, updatedAfter int64, offset, limit int) ([]PlaygroundProject, int64, error) {
 	q := DB.Model(&PlaygroundProject{}).Where("user_id = ?", userId)
 	if modality != "" {
 		q = q.Where("modality = ?", modality)
+	}
+	if updatedAfter > 0 {
+		q = q.Where("updated_at > ?", updatedAfter)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var items []PlaygroundProject
-	err := q.Order("updated_at DESC").Offset(offset).Limit(limit).Find(&items).Error
+	err := q.Order("pinned DESC, updated_at DESC").Offset(offset).Limit(limit).Find(&items).Error
 	return items, total, err
+}
+
+func ListPlaygroundProjects(userId int, modality string, offset, limit int) ([]PlaygroundProject, int64, error) {
+	return ListPlaygroundProjectsSince(userId, modality, 0, offset, limit)
 }
 
 func UpdatePlaygroundProject(p *PlaygroundProject) error {
 	p.UpdatedAt = time.Now().Unix()
 	return DB.Model(p).Where("id = ? AND user_id = ?", p.Id, p.UserId).Updates(map[string]any{
-		"title":        p.Title,
-		"model":        p.Model,
-		"group":        p.Group,
-		"last_prompt":  p.LastPrompt,
-		"preview_urls": p.PreviewURLs,
-		"updated_at":   p.UpdatedAt,
+		"title":           p.Title,
+		"model":           p.Model,
+		"group":           p.Group,
+		"last_prompt":     p.LastPrompt,
+		"preview_urls":    p.PreviewURLs,
+		"pinned":          p.Pinned,
+		"storyboard_json": p.StoryboardJson,
+		"updated_at":      p.UpdatedAt,
 	}).Error
 }
 
@@ -588,7 +666,37 @@ func ListPlaygroundRunsByProject(userId, projectId int) ([]PlaygroundRun, error)
 	return items, err
 }
 
+func ListPlaygroundRunsByProjectIDs(userId int, projectIDs []int) (map[int][]PlaygroundRun, error) {
+	grouped := make(map[int][]PlaygroundRun)
+	if len(projectIDs) == 0 {
+		return grouped, nil
+	}
+	var items []PlaygroundRun
+	if err := DB.Where("user_id = ? AND project_id IN ?", userId, projectIDs).
+		Order("id ASC").Find(&items).Error; err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		grouped[item.ProjectId] = append(grouped[item.ProjectId], item)
+	}
+	return grouped, nil
+}
+
 // --- Run helpers ---
+
+type PlaygroundRunQuery struct {
+	UserId       int
+	Modality     string
+	ProjectId    int
+	Model        string
+	BatchId      string
+	Folder       string
+	Tag          string
+	FavoriteOnly bool
+	Search       string
+	Offset       int
+	Limit        int
+}
 
 func CreatePlaygroundRun(r *PlaygroundRun) error {
 	if r.CreatedAt == 0 {
@@ -611,18 +719,88 @@ func GetPlaygroundRunByTaskId(taskId string, userId int) (*PlaygroundRun, error)
 	return &r, nil
 }
 
-func ListPlaygroundRuns(userId int, modality string, offset, limit int) ([]PlaygroundRun, int64, error) {
-	q := DB.Model(&PlaygroundRun{}).Where("user_id = ?", userId)
-	if modality != "" {
-		q = q.Where("modality = ?", modality)
+func GetPlaygroundRun(id, userId int) (*PlaygroundRun, error) {
+	var r PlaygroundRun
+	err := DB.Where("id = ? AND user_id = ?", id, userId).First(&r).Error
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+func QueryPlaygroundRuns(q PlaygroundRunQuery) ([]PlaygroundRun, int64, error) {
+	dbQuery := DB.Model(&PlaygroundRun{}).Where("user_id = ?", q.UserId)
+	if q.Modality != "" {
+		dbQuery = dbQuery.Where("modality = ?", q.Modality)
+	}
+	if q.ProjectId > 0 {
+		dbQuery = dbQuery.Where("project_id = ?", q.ProjectId)
+	}
+	if q.Model != "" {
+		dbQuery = dbQuery.Where("model = ?", q.Model)
+	}
+	if q.BatchId != "" {
+		dbQuery = dbQuery.Where("batch_id = ?", q.BatchId)
+	}
+	if q.Folder != "" {
+		dbQuery = dbQuery.Where("folder = ?", q.Folder)
+	}
+	if q.FavoriteOnly {
+		dbQuery = dbQuery.Where("favorite = ?", true)
+	}
+	if tag := strings.TrimSpace(q.Tag); tag != "" {
+		dbQuery = dbQuery.Where("LOWER(tags) LIKE LOWER(?)", "%\""+tag+"\"%")
+	}
+	if search := strings.TrimSpace(q.Search); search != "" {
+		like := "%" + search + "%"
+		dbQuery = dbQuery.Where("(LOWER(prompt) LIKE LOWER(?) OR LOWER(model) LIKE LOWER(?) OR LOWER(tags) LIKE LOWER(?))", like, like, like)
 	}
 	var total int64
-	if err := q.Count(&total).Error; err != nil {
+	if err := dbQuery.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var items []PlaygroundRun
-	err := q.Order("id DESC").Offset(offset).Limit(limit).Find(&items).Error
+	err := dbQuery.Order("id DESC").Offset(q.Offset).Limit(q.Limit).Find(&items).Error
 	return items, total, err
+}
+
+func ListPlaygroundRuns(userId int, modality string, offset, limit int) ([]PlaygroundRun, int64, error) {
+	return QueryPlaygroundRuns(PlaygroundRunQuery{
+		UserId:   userId,
+		Modality: modality,
+		Offset:   offset,
+		Limit:    limit,
+	})
+}
+
+func UpdatePlaygroundRun(r *PlaygroundRun) error {
+	return DB.Model(&PlaygroundRun{}).
+		Where("id = ? AND user_id = ?", r.Id, r.UserId).
+		Updates(map[string]any{
+			"favorite":   r.Favorite,
+			"tags":       r.Tags,
+			"folder":     r.Folder,
+			"project_id": r.ProjectId,
+		}).Error
+}
+
+func DeletePlaygroundRun(id, userId int) error {
+	res := DB.Where("id = ? AND user_id = ?", id, userId).Delete(&PlaygroundRun{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func BatchDeletePlaygroundRuns(userId int, ids []int) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	res := DB.Where("user_id = ? AND id IN ?", userId, ids).Delete(&PlaygroundRun{})
+	return res.RowsAffected, res.Error
 }
 
 // --- Voice helpers ---
@@ -693,6 +871,13 @@ func PublicPlaygroundAssetDTO(a *PlaygroundAsset) map[string]any {
 	if a == nil {
 		return nil
 	}
+	tags := []string{}
+	if strings.TrimSpace(a.Tags) != "" {
+		var parsed []string
+		if err := common.UnmarshalJsonStr(a.Tags, &parsed); err == nil && parsed != nil {
+			tags = parsed
+		}
+	}
 	return map[string]any{
 		"id":                a.Id,
 		"user_id":           a.UserId,
@@ -704,6 +889,12 @@ func PublicPlaygroundAssetDTO(a *PlaygroundAsset) map[string]any {
 		"public_url":        a.PublicURL,
 		"mime":              a.Mime,
 		"size":              a.Size,
+		"width":             a.Width,
+		"height":            a.Height,
+		"duration":          a.Duration,
+		"category":          a.Category,
+		"tags":              tags,
+		"favorite":          a.Favorite,
 		"created_at":        a.CreatedAt,
 		"upload_state":      a.UploadState,
 		"upload_expires_at": a.UploadExpiresAt,

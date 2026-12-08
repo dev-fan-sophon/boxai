@@ -7,8 +7,10 @@ import {
   FolderArchive,
   Frame,
   Image as ImageIcon,
+  Loader2,
   Maximize,
   Music,
+  Play,
   Redo2,
   Settings2,
   StickyNote,
@@ -46,6 +48,9 @@ type CanvasToolbarProps = {
   scale: number
   canUndo: boolean
   canRedo: boolean
+  canRunFlow: boolean
+  isWorkflowRunning: boolean
+  onRunFlow: () => void
   onAddNode: (type: CanvasNodeType) => void
   onUndo: () => void
   onRedo: () => void
@@ -114,6 +119,25 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
           <button.icon className='size-4' />
         </Button>
       ))}
+
+      <Separator orientation='vertical' className='mx-1 h-5 shrink-0' />
+
+      <Button
+        size='sm'
+        variant='ghost'
+        className='h-8 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-medium'
+        title={t('Run flow')}
+        aria-label={t('Run flow')}
+        disabled={!props.canRunFlow || props.isWorkflowRunning}
+        onClick={props.onRunFlow}
+      >
+        {props.isWorkflowRunning ? (
+          <Loader2 className='size-3.5 animate-spin' />
+        ) : (
+          <Play className='size-3.5' />
+        )}
+        {t('Run flow')}
+      </Button>
 
       <Separator orientation='vertical' className='mx-1 h-5 shrink-0' />
 

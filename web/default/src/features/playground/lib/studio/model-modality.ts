@@ -148,7 +148,10 @@ function elevenLabsKind(model: ModelModalityMetadata): AudioKind | null {
 /** Audio sub-tool of a model; null when the model is not an audio model. */
 export function getAudioKind(model: ModelModalityMetadata): AudioKind | null {
   if (getModelModality(model) !== 'audio') return null
-  return elevenLabsKind(model) ?? 'speech'
+  const elevenKind = elevenLabsKind(model)
+  if (elevenKind) return elevenKind
+  if (/whisper|transcribe/i.test(model.model_name)) return 'transcribe'
+  return 'speech'
 }
 
 /**

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
+  Camera,
   Clock,
   ImagePlus,
   Layers,
@@ -13,6 +14,7 @@ import {
   VolumeX,
   X,
 } from '@/components/icons'
+import { Input } from '@/components/ui/input'
 import {
   AspectGlyph,
   ParamChip,
@@ -27,6 +29,7 @@ import {
   MAX_STUDIO_BATCH_JOBS,
 } from '@/features/playground/lib/studio/batch-plan'
 import {
+  VIDEO_CAMERA_CONTROLS,
   getVideoUploadProfile,
   resolveVideoOptions,
   videoResolutionsForRatio,
@@ -72,6 +75,7 @@ export function VideoNodeBody(props: CanvasNodeBodyProps) {
   const nodes = useCanvasStore((state) => state.nodes)
   const connections = useCanvasStore((state) => state.connections)
   const removeConnection = useCanvasStore((state) => state.removeConnection)
+  const experienceMode = useCanvasStore((state) => state.experienceMode)
   const mediaImport = useCanvasMediaImport()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -516,6 +520,25 @@ export function VideoNodeBody(props: CanvasNodeBodyProps) {
                 label: t('{{count}} videos', { count }),
               }))}
             />
+            {capabilities.supportsCameraControl ? (
+              <ParamChip
+                icon={<Camera />}
+                ariaLabel={t('Camera control')}
+                valueLabel={t(
+                  VIDEO_CAMERA_CONTROLS.find(
+                    (item) => item.value === (metadata.cameraControl ?? '')
+                  )?.labelKey ?? 'Auto'
+                )}
+                value={metadata.cameraControl ?? ''}
+                onChange={(cameraControl) =>
+                  props.onMetadataChange({ cameraControl })
+                }
+                options={VIDEO_CAMERA_CONTROLS.map((item) => ({
+                  value: item.value,
+                  label: t(item.labelKey),
+                }))}
+              />
+            ) : null}
             <TogglePill
               icon={<ListOrdered />}
               label={t('Batch')}
@@ -536,6 +559,52 @@ export function VideoNodeBody(props: CanvasNodeBodyProps) {
           </>
         ) : null}
       </div>
+      {experienceMode === 'professional' &&
+      (capabilities?.supportsNegativePrompt || capabilities?.supportsSeed) ? (
+        <div
+          className='grid shrink-0 grid-cols-[minmax(0,1fr)_5.5rem] gap-1.5'
+          data-canvas-no-zoom
+        >
+          {capabilities.supportsNegativePrompt ? (
+            <Input
+              type='text'
+              value={metadata.negativePrompt ?? ''}
+              placeholder={t('Negative prompt')}
+              className={cn(
+                'h-7 text-xs',
+                !capabilities.supportsSeed && 'col-span-2'
+              )}
+              onPointerDown={(event) => event.stopPropagation()}
+              onChange={(event) =>
+                props.onMetadataChange({ negativePrompt: event.target.value })
+              }
+            />
+          ) : null}
+          {capabilities.supportsSeed ? (
+            <Input
+              type='number'
+              min={-1}
+              value={metadata.seed ?? ''}
+              placeholder={t('Seed')}
+              className={cn(
+                'h-7 text-xs tabular-nums',
+                !capabilities.supportsNegativePrompt && 'col-span-2'
+              )}
+              onPointerDown={(event) => event.stopPropagation()}
+              onChange={(event) => {
+                const val = event.target.value
+                const num = Number(val)
+                props.onMetadataChange({
+                  seed:
+                    val === '' || !Number.isFinite(num)
+                      ? null
+                      : Math.floor(num),
+                })
+              }}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -73,6 +73,7 @@ type CreateStoreState = {
     sessionId: string,
     updater: (scenes: StoryboardScene[]) => StoryboardScene[]
   ) => void
+  hydrateStoryboard: (sessionId: string, draft: StoryboardDraft) => void
   resetCreateData: () => void
 }
 
@@ -88,20 +89,96 @@ export function selectStoryboard(
   return state.storyboards[sessionId] ?? EMPTY_STORYBOARD
 }
 
+function stripTransientFrames(draft: StoryboardDraft): StoryboardDraft {
+  return {
+    ...draft,
+    scenes: draft.scenes.map((scene) => {
+      if (!scene.frame) return scene
+      if (!scene.frame.assetId) return { ...scene, frame: undefined }
+      return { ...scene, frame: { ...scene.frame, dataUrl: undefined } }
+    }),
+  }
+}
+
+/** Serialize storyboard draft for cloud storage, omitting local-only frame data URLs. */
+export function serializeStoryboardDraft(draft: StoryboardDraft): string {
+  return JSON.stringify(stripTransientFrames(draft))
+}
+
+/** Parse and normalize a cloud-persisted storyboard JSON string. */
+export function parseStoryboardDraft(
+  raw: string | null | undefined
+): StoryboardDraft | null {
+  if (!raw?.trim()) return null
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return null
+    const record = parsed as Record<string, unknown>
+    const script = typeof record.script === 'string' ? record.script : ''
+    const style = typeof record.style === 'string' ? record.style : ''
+    const rawShotCount = Number(record.shotCount)
+    const shotCount =
+      Number.isFinite(rawShotCount) && rawShotCount > 0
+        ? Math.min(MAX_STORYBOARD_SCENES, Math.round(rawShotCount))
+        : 4
+    const chainScenes = record.chainScenes === true
+    const rawScenes = Array.isArray(record.scenes) ? record.scenes : []
+    const scenes: StoryboardScene[] = []
+    for (const item of rawScenes) {
+      if (!item || typeof item !== 'object') continue
+      const row = item as Record<string, unknown>
+      const id = typeof row.id === 'string' && row.id ? row.id : nanoid(10)
+      const prompt = typeof row.prompt === 'string' ? row.prompt : ''
+      const selected = row.selected !== false
+      const batchId =
+        typeof row.batchId === 'string' && row.batchId ? row.batchId : undefined
+      let frame: StoryboardFrame | undefined
+      if (row.frame && typeof row.frame === 'object') {
+        const rawFrame = row.frame as Record<string, unknown>
+        const assetId =
+          typeof rawFrame.assetId === 'number' && rawFrame.assetId > 0
+            ? rawFrame.assetId
+            : undefined
+        if (assetId) {
+          frame = {
+            id:
+              typeof rawFrame.id === 'string' && rawFrame.id
+                ? rawFrame.id
+                : nanoid(8),
+            name: typeof rawFrame.name === 'string' ? rawFrame.name : '',
+            assetId,
+          }
+        }
+      }
+      scenes.push({
+        id,
+        prompt,
+        selected,
+        ...(batchId ? { batchId } : {}),
+        ...(frame ? { frame } : {}),
+      })
+      if (scenes.length >= MAX_STORYBOARD_SCENES) break
+    }
+    if (!script.trim() && !style.trim() && scenes.length === 0) return null
+    return {
+      script,
+      style,
+      shotCount,
+      ...(chainScenes ? { chainScenes: true } : {}),
+      scenes,
+    }
+  } catch {
+    return null
+  }
+}
+
 /** Keep storyboards small in storage: frame bytes are re-read from assets. */
 function persistableStoryboards(
   storyboards: Record<string, StoryboardDraft>
 ): Record<string, StoryboardDraft> {
   const next: Record<string, StoryboardDraft> = {}
   for (const [sessionId, draft] of Object.entries(storyboards)) {
-    next[sessionId] = {
-      ...draft,
-      scenes: draft.scenes.map((scene) => {
-        if (!scene.frame) return scene
-        if (!scene.frame.assetId) return { ...scene, frame: undefined }
-        return { ...scene, frame: { ...scene.frame, dataUrl: undefined } }
-      }),
-    }
+    next[sessionId] = stripTransientFrames(draft)
   }
   return next
 }
@@ -136,6 +213,23 @@ export const useCreateStore = create<CreateStoreState>()(
                 ...current,
                 scenes: updater(current.scenes).slice(0, MAX_STORYBOARD_SCENES),
               },
+            },
+          }
+        }),
+      hydrateStoryboard: (sessionId, draft) =>
+        set((state) => {
+          const existing = state.storyboards[sessionId]
+          const hasLocal = Boolean(
+            existing &&
+            (existing.script.trim() ||
+              existing.style.trim() ||
+              existing.scenes.length > 0)
+          )
+          if (hasLocal) return state
+          return {
+            storyboards: {
+              ...state.storyboards,
+              [sessionId]: stripTransientFrames(draft),
             },
           }
         }),

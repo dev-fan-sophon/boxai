@@ -3,6 +3,7 @@ package controller
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/dto"
@@ -103,12 +104,17 @@ func RelayElevenLabs(c *gin.Context) {
 	statusCode := resp.StatusCode
 	usage = elevenlabs.UpdateUsageFromResponseHeaders(usage, resp.Header)
 	usageDTO = elevenlabs.UsageDTO(usage)
+	finalQuota := quota
 	if usage.BillingKind != elevenlabs.BillingNone {
-		if _, err := service.CalculateAudioQuotaForUsage(relayInfo, usageDTO); err != nil {
+		finalQuota, err = service.CalculateAudioQuotaForUsage(relayInfo, usageDTO)
+		if err != nil {
 			service.CloseResponseBodyGracefully(resp)
 			newAPIError = types.NewError(err, types.ErrorCodeModelPriceError, types.ErrOptionWithStatusCode(http.StatusBadRequest), types.ErrOptionWithSkipRetry())
 			return
 		}
+	}
+	if statusCode >= http.StatusOK && statusCode < http.StatusBadRequest {
+		c.Header("X-BoxAI-Quota", strconv.Itoa(finalQuota))
 	}
 	if err := elevenlabs.CopyNativeResponse(c, resp); err != nil {
 		newAPIError = types.NewOpenAIError(err, types.ErrorCodeReadResponseBodyFailed, http.StatusInternalServerError)

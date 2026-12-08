@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 
@@ -12,8 +13,14 @@ import {
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { useAudioCapabilities } from '@/features/create/hooks/use-audio-capabilities'
+import {
+  getImageCapabilities,
+  imageCapabilitiesQueryKey,
+} from '@/features/create/lib/image-capabilities-api'
 import {
   AspectGlyph,
   ParamChip,
@@ -29,6 +36,7 @@ import {
 } from '@/features/playground/lib/studio/generation-options'
 import { normalizeImageGenerationSettings } from '@/features/playground/lib/studio/image-request-schema'
 import { cn } from '@/lib/utils'
+import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { useWorkbenchModels } from '../../hooks/use-workbench-models'
 import { useCanvasStore } from '../../store/canvas-store'
@@ -49,6 +57,19 @@ export function ImageNodeBody(props: CanvasNodeBodyProps) {
   const batchChildIds = metadata.batchChildIds ?? []
   const updateNodeMetadata = useCanvasStore((state) => state.updateNodeMetadata)
   const experienceMode = useCanvasStore((state) => state.experienceMode)
+  const group = usePlaygroundStore((state) => state.config.group)
+  const imageCapQuery = useQuery({
+    queryKey: imageCapabilitiesQueryKey(group, metadata.model ?? ''),
+    queryFn: () => getImageCapabilities(group, metadata.model ?? ''),
+    enabled: Boolean(metadata.model),
+    staleTime: 5 * 60_000,
+  })
+  const imageCaps = imageCapQuery.data ?? null
+  const supportsTransparent = Boolean(
+    imageCaps?.backgrounds.includes('transparent')
+  )
+  const showSeed = !imageCaps || Boolean(imageCaps.supportsSeed)
+  const showNegative = !imageCaps || Boolean(imageCaps.supportsNegativePrompt)
   const normalized = normalizeImageGenerationSettings({
     imageCount: metadata.count,
     imageSize: metadata.size,
@@ -185,28 +206,77 @@ export function ImageNodeBody(props: CanvasNodeBodyProps) {
       <div
         className={
           experienceMode === 'professional'
-            ? 'flex shrink-0 flex-wrap items-center gap-3'
+            ? 'flex shrink-0 flex-col gap-1.5'
             : 'hidden'
         }
         data-canvas-no-zoom
       >
-        <label className='text-2xs flex items-center gap-1'>
-          <Checkbox
-            checked={Boolean(metadata.freeResize)}
-            onCheckedChange={(checked) =>
-              props.onMetadataChange({ freeResize: checked === true })
-            }
-          />
-          {t('Free resize')}
-        </label>
-        <label
-          className='text-2xs flex items-center gap-1'
-          title={t(
-            'Transparent background is not supported by this generation API.'
-          )}
-        >
-          <Checkbox disabled checked={false} /> {t('Transparent background')}
-        </label>
+        <div className='flex flex-wrap items-center gap-3'>
+          <label className='text-2xs flex items-center gap-1'>
+            <Checkbox
+              checked={Boolean(metadata.freeResize)}
+              onCheckedChange={(checked) =>
+                props.onMetadataChange({ freeResize: checked === true })
+              }
+            />
+            {t('Free resize')}
+          </label>
+          {supportsTransparent ? (
+            <label className='text-2xs flex items-center gap-1'>
+              <Checkbox
+                checked={metadata.background === 'transparent'}
+                onCheckedChange={(checked) =>
+                  props.onMetadataChange({
+                    background: checked === true ? 'transparent' : 'auto',
+                  })
+                }
+              />
+              {t('Transparent background')}
+            </label>
+          ) : null}
+        </div>
+        {showSeed || showNegative ? (
+          <div className='grid grid-cols-[minmax(0,1fr)_5.5rem] gap-1.5'>
+            {showNegative ? (
+              <Input
+                type='text'
+                value={metadata.negativePrompt ?? ''}
+                placeholder={t('Negative prompt')}
+                className={cn(
+                  'h-7 text-xs',
+                  !showSeed && 'col-span-2'
+                )}
+                onPointerDown={(event) => event.stopPropagation()}
+                onChange={(event) =>
+                  props.onMetadataChange({ negativePrompt: event.target.value })
+                }
+              />
+            ) : null}
+            {showSeed ? (
+              <Input
+                type='number'
+                min={0}
+                value={metadata.seed ?? ''}
+                placeholder={t('Seed')}
+                className={cn(
+                  'h-7 text-xs tabular-nums',
+                  !showNegative && 'col-span-2'
+                )}
+                onPointerDown={(event) => event.stopPropagation()}
+                onChange={(event) => {
+                  const val = event.target.value
+                  const num = Number(val)
+                  props.onMetadataChange({
+                    seed:
+                      val === '' || !Number.isFinite(num)
+                        ? null
+                        : Math.max(0, Math.floor(num)),
+                  })
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>
   )
@@ -323,6 +393,42 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
   const models = useWorkbenchModels()
   const metadata = props.node.metadata ?? {}
   const experienceMode = useCanvasStore((state) => state.experienceMode)
+  const group = usePlaygroundStore((state) => state.config.group)
+  const audioCapQuery = useAudioCapabilities(group, metadata.model ?? '')
+  const audioCaps = audioCapQuery.data ?? null
+  const tool = audioCaps?.tool ?? 'speech'
+  let placeholder = t('Enter the text to speak')
+  if (tool === 'sfx') placeholder = t('Describe the sound effect')
+  else if (tool === 'music') placeholder = t('Describe the music track')
+
+  const formatOptions = audioCaps?.formats.length
+    ? audioCaps.formats
+    : AUDIO_FORMATS
+  const voiceOptions = audioCaps?.voices.length
+    ? audioCaps.voices
+    : VOICES.map((voice) => ({ id: voice, name: voice }))
+  const activeVoice =
+    metadata.audioVoice || audioCaps?.defaultVoice || voiceOptions[0]?.id || 'alloy'
+  const activeFormat =
+    metadata.audioFormat ||
+    audioCaps?.defaultFormat ||
+    formatOptions[0] ||
+    'mp3'
+  const showVoice = tool === 'speech'
+  const showEmotion = Boolean(
+    audioCaps?.supportsEmotion && audioCaps.emotions.length > 0
+  )
+  const showInstructions =
+    tool === 'speech' && (!audioCaps || audioCaps.supportsInstructions)
+
+  const chipItems = [
+    ...(showVoice ? [activeVoice] : []),
+    activeFormat,
+    `${metadata.audioSpeed ?? '1'}×`,
+  ]
+  if (showEmotion && metadata.audioEmotion && metadata.audioEmotion !== 'neutral') {
+    chipItems.push(metadata.audioEmotion)
+  }
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2'>
@@ -335,10 +441,7 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
             onPointerDown={(event) => event.stopPropagation()}
           />
         ) : (
-          <NodeEmptyMedia
-            icon={<Music className='size-4' />}
-            label={t('Enter the text to speak')}
-          />
+          <NodeEmptyMedia icon={<Music className='size-4' />} label={placeholder} />
         )}
         <NodeStatusOverlay
           status={metadata.status}
@@ -349,7 +452,7 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
 
       <NodePromptBar
         value={metadata.prompt ?? ''}
-        placeholder={t('Enter the text to speak')}
+        placeholder={placeholder}
         isGenerating={props.isGenerating}
         disabled={!metadata.model}
         onChange={(prompt) => props.onMetadataChange({ prompt })}
@@ -364,13 +467,7 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
           onChange={(model) => props.onMetadataChange({ model })}
         />
       </NodePromptBar>
-      <NodeSettingsChips
-        items={[
-          metadata.audioVoice ?? 'alloy',
-          metadata.audioFormat ?? 'mp3',
-          `${metadata.audioSpeed ?? '1'}×`,
-        ]}
-      />
+      <NodeSettingsChips items={chipItems} />
       <div
         className={
           experienceMode === 'professional'
@@ -379,26 +476,44 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
         }
         data-canvas-no-zoom
       >
+        {showVoice && audioCaps?.nativeElevenLabs ? (
+          <Input
+            type='text'
+            value={metadata.audioVoice ?? ''}
+            placeholder={t('Voice ID')}
+            className='h-8 text-xs'
+            onPointerDown={(event) => event.stopPropagation()}
+            onChange={(event) =>
+              props.onMetadataChange({ audioVoice: event.target.value })
+            }
+          />
+        ) : null}
+        {showVoice && !audioCaps?.nativeElevenLabs ? (
+          <NativeSelect
+            size='sm'
+            value={activeVoice}
+            onChange={(event) =>
+              props.onMetadataChange({ audioVoice: event.target.value })
+            }
+          >
+            {voiceOptions.map((voice) => (
+              <option key={voice.id} value={voice.id}>
+                {voice.name}
+              </option>
+            ))}
+          </NativeSelect>
+        ) : null}
         <NativeSelect
           size='sm'
-          value={metadata.audioVoice ?? 'alloy'}
-          onChange={(event) =>
-            props.onMetadataChange({ audioVoice: event.target.value })
-          }
-        >
-          {VOICES.map((voice) => (
-            <option key={voice}>{voice}</option>
-          ))}
-        </NativeSelect>
-        <NativeSelect
-          size='sm'
-          value={metadata.audioFormat ?? 'mp3'}
+          value={activeFormat}
           onChange={(event) =>
             props.onMetadataChange({ audioFormat: event.target.value })
           }
         >
-          {AUDIO_FORMATS.map((format) => (
-            <option key={format}>{format}</option>
+          {formatOptions.map((format) => (
+            <option key={format} value={format}>
+              {format}
+            </option>
           ))}
         </NativeSelect>
         <NativeSelect
@@ -414,13 +529,29 @@ export function AudioNodeBody(props: CanvasNodeBodyProps) {
             </option>
           ))}
         </NativeSelect>
+        {showEmotion ? (
+          <NativeSelect
+            size='sm'
+            value={metadata.audioEmotion ?? 'neutral'}
+            onChange={(event) =>
+              props.onMetadataChange({ audioEmotion: event.target.value })
+            }
+          >
+            {audioCaps?.emotions.map((emotion) => (
+              <option key={emotion} value={emotion}>
+                {emotion}
+              </option>
+            ))}
+          </NativeSelect>
+        ) : null}
       </div>
-      {experienceMode === 'professional' ? (
+      {experienceMode === 'professional' && showInstructions ? (
         <Textarea
           value={metadata.audioInstructions ?? ''}
           placeholder={t('Voice instructions')}
           rows={2}
           className='min-h-10 shrink-0 resize-none text-xs'
+          onPointerDown={(event) => event.stopPropagation()}
           onChange={(event) =>
             props.onMetadataChange({ audioInstructions: event.target.value })
           }

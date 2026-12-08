@@ -87,6 +87,8 @@ export type ImageGenerationSettingsInput = {
   imageResolution?: unknown
   imageBackground?: unknown
   imageOutputFormat?: unknown
+  imageSeed?: unknown
+  imageNegativePrompt?: unknown
 }
 
 export type NormalizedImageGenerationSettings = {
@@ -107,6 +109,8 @@ export type ImageGenerationRequestBody = {
   resolution?: string
   background?: string
   output_format?: string
+  seed?: number
+  negative_prompt?: string
   image?: string
   images?: string[]
   mask?: string
@@ -385,6 +389,21 @@ export function buildImageGenerationRequestBody(input: {
   const mask = input.mask?.trim()
   if (mask && uniqueReferences.length > 0 && input.capabilities?.supportsMask) {
     body.mask = mask
+  }
+  if (
+    input.capabilities?.supportsSeed &&
+    typeof input.settings.imageSeed === 'number' &&
+    Number.isInteger(input.settings.imageSeed) &&
+    input.settings.imageSeed >= 0
+  ) {
+    body.seed = input.settings.imageSeed
+  }
+  const negativePrompt =
+    typeof input.settings.imageNegativePrompt === 'string'
+      ? input.settings.imageNegativePrompt.trim()
+      : ''
+  if (input.capabilities?.supportsNegativePrompt && negativePrompt) {
+    body.negative_prompt = negativePrompt
   }
 
   return body

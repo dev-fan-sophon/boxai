@@ -2,6 +2,7 @@ import { t } from 'i18next'
 
 import { api } from '@/lib/api'
 
+import type { ElevenLabsTranscriptResponse } from '../create/lib/transcript'
 import { API_ENDPOINTS } from './constants'
 import type { VideoCapabilities } from './hooks/use-video-capabilities'
 import { parseRequestErrorDetails } from './lib/streaming/request-error-utils'
@@ -117,6 +118,8 @@ export async function getVideoCapabilities(
       audioReferenceRequiresVisual: value.audioReferenceRequiresVisual ?? false,
       supportsSeed: value.supportsSeed ?? false,
       supportsWatermark: value.supportsWatermark ?? false,
+      supportsNegativePrompt: value.supportsNegativePrompt ?? false,
+      supportsCameraControl: value.supportsCameraControl ?? false,
       returnsLastFrame: value.returnsLastFrame ?? false,
     }
   }
@@ -246,6 +249,8 @@ export type VideoSubmitInput = {
   resolution?: VideoResolution
   duration?: number
   generateAudio?: boolean
+  negativePrompt?: string
+  cameraControl?: string
   capabilities?: VideoModelCapabilities
 }
 
@@ -320,12 +325,31 @@ export async function buildVideoRequestBody(
   if (capabilities.supportsAudioToggle && input.generateAudio !== undefined) {
     metadata.generate_audio = input.generateAudio
   }
+  if (capabilities.supportsSeed && input.seed !== undefined) {
+    metadata.seed = input.seed
+    if (capabilities.family === 'wan') {
+      metadata.parameters = { seed: input.seed }
+    }
+  }
+  if (capabilities.supportsNegativePrompt && input.negativePrompt?.trim()) {
+    const negative = input.negativePrompt.trim()
+    body.negative_prompt = negative
+    metadata.negative_prompt = negative
+    if (capabilities.family === 'veo') {
+      metadata.negativePrompt = negative
+    }
+    if (capabilities.family === 'wan') {
+      metadata.input = { negative_prompt: negative }
+    }
+  }
+  if (capabilities.supportsCameraControl && input.cameraControl) {
+    const control = { type: input.cameraControl }
+    body.camera_control = control
+    metadata.camera_control = control
+  }
   if (capabilities.usesVolcengineMetadata) {
     if (input.resolution) metadata.resolution = input.resolution
     if (input.aspectRatio) metadata.ratio = input.aspectRatio
-    if (capabilities.supportsSeed && input.seed !== undefined) {
-      metadata.seed = input.seed
-    }
     if (capabilities.supportsWatermark && input.watermark !== undefined) {
       metadata.watermark = input.watermark
     }
@@ -450,6 +474,33 @@ export async function submitVideo(
   }
 }
 
+export async function remixVideo(input: {
+  videoId: string
+  prompt: string
+  group: string
+}): Promise<VideoSubmission> {
+  try {
+    const response = await api.post(
+      `${API_ENDPOINTS.VIDEO_REMIX_BASE}/${encodeURIComponent(input.videoId)}/remix`,
+      {
+        prompt: input.prompt,
+        group: input.group,
+      },
+      { skipErrorHandler: true } as Record<string, unknown>
+    )
+    const data = response.data?.data ?? response.data
+    return {
+      taskId: String(data?.task_id ?? data?.id ?? ''),
+      status: data?.status,
+    }
+  } catch (error) {
+    const details = parseRequestErrorDetails(error)
+    throw Object.assign(new Error(details.errorMessage), {
+      code: details.errorCode,
+    })
+  }
+}
+
 export async function generateSpeech(input: {
   model: string
   group: string
@@ -457,6 +508,7 @@ export async function generateSpeech(input: {
   settings: StudioSettings
   voiceId?: string
   instructions?: string
+  metadata?: Record<string, unknown>
 }): Promise<Blob> {
   try {
     const response = await api.post(
@@ -471,6 +523,7 @@ export async function generateSpeech(input: {
         ...(input.instructions !== undefined
           ? { instructions: input.instructions }
           : {}),
+        ...(input.metadata ? { metadata: input.metadata } : {}),
       },
       { responseType: 'blob', skipErrorHandler: true } as Record<
         string,
@@ -520,6 +573,72 @@ export async function generateSpeech(input: {
   }
 }
 
+export async function transcribeOpenAIAudio(input: {
+  file: File
+  model: string
+  group: string
+  language?: string
+}): Promise<ElevenLabsTranscriptResponse> {
+  const form = new FormData()
+  form.append('file', input.file)
+  form.append('model', input.model)
+  form.append('group', input.group)
+  form.append('response_format', 'verbose_json')
+  form.append('timestamp_granularities[]', 'word')
+  form.append('timestamp_granularities[]', 'segment')
+  if (input.language?.trim()) {
+    form.append('language', input.language.trim())
+  }
+  try {
+    const response = await api.post(API_ENDPOINTS.AUDIO_TRANSCRIPTIONS, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      skipErrorHandler: true,
+    } as Record<string, unknown>)
+    const raw = (response.data?.data ?? response.data ?? {}) as {
+      text?: string
+      language?: string
+      words?: Array<{ word?: string; start?: number; end?: number }>
+      segments?: Array<{ text?: string; start?: number; end?: number }>
+    }
+    const tokens: NonNullable<ElevenLabsTranscriptResponse['words']> = []
+    if (Array.isArray(raw.words) && raw.words.length > 0) {
+      raw.words.forEach((word, index) => {
+        if (index > 0) {
+          tokens.push({ text: ' ', type: 'spacing' })
+        }
+        tokens.push({
+          text: word.word ?? '',
+          start: word.start,
+          end: word.end,
+          type: 'word',
+        })
+      })
+    } else if (Array.isArray(raw.segments) && raw.segments.length > 0) {
+      raw.segments.forEach((segment, index) => {
+        if (index > 0) {
+          tokens.push({ text: '\n', type: 'spacing' })
+        }
+        tokens.push({
+          text: (segment.text ?? '').trim(),
+          start: segment.start,
+          end: segment.end,
+          type: 'word',
+        })
+      })
+    }
+    return {
+      text: raw.text ?? '',
+      language_code: raw.language,
+      words: tokens,
+    }
+  } catch (error) {
+    const details = parseRequestErrorDetails(error)
+    throw Object.assign(new Error(details.errorMessage), {
+      code: details.errorCode,
+    })
+  }
+}
+
 // ---- Estimate ----
 
 export type PlaygroundEstimateInput = {
@@ -528,6 +647,7 @@ export type PlaygroundEstimateInput = {
   group: string
   n?: number
   size?: string
+  quality?: string
   duration?: number
   has_reference?: boolean
   /** Video output tier and shape; size cannot express an adaptive ratio. */
@@ -535,6 +655,9 @@ export type PlaygroundEstimateInput = {
   aspect_ratio?: string
   /** Reference videos add input frames to token-billed video usage. */
   has_video_reference?: boolean
+  text_length?: number
+  audio_duration?: number
+  audio_tool?: string
   max_tokens?: number
   /** Rough prompt token hint for token-mode estimates */
   prompt_tokens?: number
@@ -580,12 +703,31 @@ export type PlaygroundAsset = {
   url: string
   mime: string
   size: number
+  width?: number
+  height?: number
+  duration?: number
+  category?: string
+  tags?: string[]
+  favorite?: boolean
   created_at: number
+}
+
+export type PlaygroundAssetUploadMetadata = {
+  width?: number
+  height?: number
+  duration?: number
+  category?: string
+  tags?: string[]
 }
 
 export async function listPlaygroundAssets(params?: {
   kind?: string
   source?: string
+  category?: string
+  favorite?: boolean | number
+  tag?: string
+  q?: string
+  sort?: string
   p?: number
   page_size?: number
 }): Promise<{ items: PlaygroundAsset[]; total: number }> {
@@ -598,17 +740,53 @@ export async function listPlaygroundAssets(params?: {
   }
 }
 
+export async function updatePlaygroundAsset(
+  id: number,
+  input: {
+    name?: string
+    category?: string
+    tags?: string[]
+    favorite?: boolean
+    width?: number
+    height?: number
+    duration?: number
+  }
+): Promise<PlaygroundAsset> {
+  const res = await api.patch(`${API_ENDPOINTS.ASSETS}/${id}`, input, {
+    skipBusinessError: true,
+    skipErrorHandler: true,
+  })
+  if (!res.data?.success) {
+    throw new Error(res.data?.message || t('Update failed'))
+  }
+  return res.data.data as PlaygroundAsset
+}
+
 export async function uploadPlaygroundAsset(
   file: File,
   kind?: string,
-  source?: string
+  source?: string,
+  metadata?: PlaygroundAssetUploadMetadata
 ): Promise<PlaygroundAsset> {
-  const direct = await uploadPlaygroundAssetDirect(file, kind, source)
+  const direct = await uploadPlaygroundAssetDirect(file, kind, source, metadata)
   if (direct) return direct
   const form = new FormData()
   form.append('file', file)
   if (kind) form.append('kind', kind)
   if (source) form.append('source', source)
+  if (metadata?.category) form.append('category', metadata.category)
+  if (metadata?.width && metadata.width > 0) {
+    form.append('width', String(metadata.width))
+  }
+  if (metadata?.height && metadata.height > 0) {
+    form.append('height', String(metadata.height))
+  }
+  if (metadata?.duration && metadata.duration > 0) {
+    form.append('duration', String(metadata.duration))
+  }
+  if (metadata?.tags?.length) {
+    form.append('tags', JSON.stringify(metadata.tags))
+  }
   const res = await api.post(API_ENDPOINTS.ASSETS, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
@@ -621,7 +799,8 @@ export async function uploadPlaygroundAsset(
 async function uploadPlaygroundAssetDirect(
   file: File,
   kind?: string,
-  source?: string
+  source?: string,
+  metadata?: PlaygroundAssetUploadMetadata
 ): Promise<PlaygroundAsset | null> {
   if (!kind || kind === 'document' || !file.type) return null
   const intent = await api.post(
@@ -633,6 +812,17 @@ async function uploadPlaygroundAssetDirect(
       kind,
       source,
       create_only: true,
+      ...(metadata?.width && metadata.width > 0
+        ? { width: metadata.width }
+        : {}),
+      ...(metadata?.height && metadata.height > 0
+        ? { height: metadata.height }
+        : {}),
+      ...(metadata?.duration && metadata.duration > 0
+        ? { duration: metadata.duration }
+        : {}),
+      ...(metadata?.category ? { category: metadata.category } : {}),
+      ...(metadata?.tags?.length ? { tags: metadata.tags } : {}),
     },
     { skipErrorHandler: true, validateStatus: () => true }
   )
@@ -651,8 +841,20 @@ async function uploadPlaygroundAssetDirect(
   if (!put.ok) {
     throw new Error(`Direct upload failed (${put.status})`)
   }
+  const finalizeBody =
+    metadata &&
+    (metadata.width || metadata.height || metadata.duration !== undefined)
+      ? {
+          ...(metadata.width ? { width: metadata.width } : {}),
+          ...(metadata.height ? { height: metadata.height } : {}),
+          ...(metadata.duration !== undefined
+            ? { duration: metadata.duration }
+            : {}),
+        }
+      : undefined
   const finalized = await api.post(
-    `${API_ENDPOINTS.ASSETS}/${intent.data.data.asset.id}/finalize`
+    `${API_ENDPOINTS.ASSETS}/${intent.data.data.asset.id}/finalize`,
+    finalizeBody
   )
   if (
     !finalized.data?.success ||
@@ -917,6 +1119,9 @@ export type ServerProject = {
   client_key?: string
   last_prompt?: string
   preview_urls?: string
+  pinned?: boolean
+  storyboard_json?: string
+  runs?: PlaygroundRun[]
   created_at: number
   updated_at: number
 }
@@ -925,6 +1130,8 @@ export async function listProjects(params?: {
   p?: number
   page_size?: number
   modality?: string
+  updated_after?: number
+  include_runs?: boolean
 }): Promise<{ items: ServerProject[]; total: number }> {
   const res = await api.get(API_ENDPOINTS.PROJECTS, { params })
   if (!res.data?.success) return { items: [], total: 0 }
@@ -942,6 +1149,8 @@ export async function createProject(input: {
   client_key?: string
   last_prompt?: string
   preview_urls?: string[]
+  pinned?: boolean
+  storyboard_json?: string
 }): Promise<ServerProject> {
   const res = await api.post(API_ENDPOINTS.PROJECTS, input)
   if (!res.data?.success) throw new Error(res.data?.message || 'Create failed')
@@ -968,6 +1177,8 @@ export async function updateProject(
     group?: string
     last_prompt?: string
     preview_urls?: string[]
+    pinned?: boolean
+    storyboard_json?: string
   }
 ): Promise<ServerProject> {
   const res = await api.patch(`${API_ENDPOINTS.PROJECTS}/${id}`, input, {
@@ -1065,6 +1276,10 @@ export type PlaygroundRun = {
   quota: number
   task_id: string
   batch_id?: string
+  params_json?: string
+  favorite?: boolean
+  tags?: string
+  folder?: string
   created_at: number
 }
 
@@ -1086,6 +1301,27 @@ export async function listPlaygroundTasks(params?: {
   }
 }
 
+export async function listPlaygroundRuns(params?: {
+  modality?: string
+  project_id?: number
+  model?: string
+  batch_id?: string
+  folder?: string
+  tag?: string
+  favorite?: boolean | number
+  q?: string
+  p?: number
+  page_size?: number
+}): Promise<{ items: PlaygroundRun[]; total: number }> {
+  const res = await api.get(API_ENDPOINTS.PLAYGROUND_RUNS, { params })
+  if (!res.data?.success) return { items: [], total: 0 }
+  const data = res.data.data
+  return {
+    items: (data?.items ?? []) as PlaygroundRun[],
+    total: Number(data?.total ?? 0),
+  }
+}
+
 export async function createPlaygroundRun(input: {
   modality: string
   model: string
@@ -1096,6 +1332,11 @@ export async function createPlaygroundRun(input: {
   quota?: number
   task_id?: string
   batch_id?: string
+  params_json?: string
+  params?: Record<string, unknown>
+  favorite?: boolean
+  tags?: string[]
+  folder?: string
 }): Promise<PlaygroundRun | null> {
   try {
     const res = await api.post(API_ENDPOINTS.PLAYGROUND_RUNS, input, {
@@ -1106,6 +1347,46 @@ export async function createPlaygroundRun(input: {
   } catch {
     return null
   }
+}
+
+export async function updatePlaygroundRun(
+  id: number,
+  input: {
+    favorite?: boolean
+    tags?: string[]
+    folder?: string
+    project_id?: number
+  }
+): Promise<PlaygroundRun> {
+  const res = await api.patch(`${API_ENDPOINTS.PLAYGROUND_RUNS}/${id}`, input, {
+    skipBusinessError: true,
+    skipErrorHandler: true,
+  })
+  if (!res.data?.success) throw new Error(res.data?.message || t('Update failed'))
+  return res.data.data as PlaygroundRun
+}
+
+export async function deletePlaygroundRun(id: number): Promise<void> {
+  const res = await api.delete(`${API_ENDPOINTS.PLAYGROUND_RUNS}/${id}`, {
+    skipBusinessError: true,
+    skipErrorHandler: true,
+  })
+  if (!res.data?.success) throw new Error(res.data?.message || t('Delete failed'))
+}
+
+export async function batchDeletePlaygroundRuns(
+  ids: number[]
+): Promise<{ deleted: number }> {
+  const res = await api.post(
+    `${API_ENDPOINTS.PLAYGROUND_RUNS}/batch-delete`,
+    { ids },
+    {
+      skipBusinessError: true,
+      skipErrorHandler: true,
+    }
+  )
+  if (!res.data?.success) throw new Error(res.data?.message || t('Delete failed'))
+  return { deleted: Number(res.data.data?.deleted ?? 0) }
 }
 
 // ---- Multi-chat ----

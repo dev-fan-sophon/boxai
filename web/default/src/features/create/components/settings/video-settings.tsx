@@ -12,11 +12,13 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { useVideoCapabilities } from '@/features/playground/hooks/use-video-capabilities'
 import {
   applyResolvedVideoSettings,
   MAX_VIDEO_SEED,
   resolveVideoOptions,
+  VIDEO_CAMERA_CONTROLS,
   videoDurationOptions,
   videoResolutionsForRatio,
   withReferenceVideoRatio,
@@ -123,7 +125,9 @@ export function VideoSettings(props: {
     durations.length ===
       capabilities.durationRange.max - capabilities.durationRange.min + 1
   const showAdvanced = Boolean(
-    capabilities.supportsSeed || capabilities.supportsWatermark
+    capabilities.supportsSeed ||
+      capabilities.supportsWatermark ||
+      capabilities.supportsNegativePrompt
   )
   const ratioLabel = (ratio: VideoAspectRatio) =>
     ratio === 'adaptive'
@@ -266,23 +270,47 @@ export function VideoSettings(props: {
           />
         </div>
       ) : null}
+      {capabilities.supportsCameraControl ? (
+        <SettingRow label={t('Camera control')} htmlFor='gen-video-camera'>
+          <NativeSelect
+            id='gen-video-camera'
+            size='sm'
+            className='w-full'
+            value={settings.videoCameraControl}
+            onChange={(event) =>
+              persistVideo({ videoCameraControl: event.target.value })
+            }
+          >
+            {VIDEO_CAMERA_CONTROLS.map((control) => (
+              <NativeSelectOption key={control.value} value={control.value}>
+                {t(control.labelKey)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </SettingRow>
+      ) : null}
       {showAdvanced ? (
         <VideoAdvancedSettings
           supportsSeed={Boolean(capabilities.supportsSeed)}
           supportsWatermark={Boolean(capabilities.supportsWatermark)}
+          supportsNegativePrompt={Boolean(capabilities.supportsNegativePrompt)}
         />
       ) : null}
     </div>
   )
 }
 
-/** Seed and watermark, folded away: most runs never need them. */
+/** Seed, negative prompt and watermark, folded away by default. */
 function VideoAdvancedSettings(props: {
   supportsSeed: boolean
   supportsWatermark: boolean
+  supportsNegativePrompt: boolean
 }) {
   const { t } = useTranslation()
   const seed = usePlaygroundStore((state) => state.studioSettings.videoSeed)
+  const negativePrompt = usePlaygroundStore(
+    (state) => state.studioSettings.videoNegativePrompt
+  )
   const watermark = usePlaygroundStore(
     (state) => state.studioSettings.videoWatermark
   )
@@ -293,7 +321,13 @@ function VideoAdvancedSettings(props: {
     setStudioSettings((prev) => ({ ...prev, videoSeed: value }))
 
   return (
-    <Collapsible defaultOpen={typeof seed === 'number' || watermark === true}>
+    <Collapsible
+      defaultOpen={Boolean(
+        typeof seed === 'number' ||
+        watermark === true ||
+        (negativePrompt ?? '').trim()
+      )}
+    >
       <CollapsibleTrigger className='text-muted-foreground hover:text-foreground group flex w-full items-center justify-between py-1 text-xs font-medium'>
         {t('Advanced')}
         <ChevronDown
@@ -302,6 +336,23 @@ function VideoAdvancedSettings(props: {
         />
       </CollapsibleTrigger>
       <CollapsibleContent className='space-y-3 pt-2'>
+        {props.supportsNegativePrompt ? (
+          <SettingRow label={t('Negative prompt')} htmlFor='gen-video-negative'>
+            <Textarea
+              id='gen-video-negative'
+              rows={2}
+              className='text-xs'
+              value={negativePrompt}
+              onChange={(event) =>
+                setStudioSettings((prev) => ({
+                  ...prev,
+                  videoNegativePrompt: event.target.value,
+                }))
+              }
+              placeholder={t('Things to avoid in the generated video…')}
+            />
+          </SettingRow>
+        ) : null}
         {props.supportsSeed ? (
           <SettingRow label={t('Seed')} htmlFor='gen-video-seed'>
             <div className='flex items-center gap-1'>

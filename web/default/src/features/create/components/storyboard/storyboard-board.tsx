@@ -1,10 +1,27 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
-import { Link2, LayoutPanelTop, Plus, Square } from '@/components/icons'
+import {
+  Download,
+  FileText,
+  FolderArchive,
+  Link2,
+  LayoutPanelTop,
+  Plus,
+  Square,
+} from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
+import { downloadGeneratedMediaZip } from '@/features/playground/lib/download-generated-media'
 import { MOTION_VARIANTS, MOTION_TRANSITION } from '@/lib/motion'
 
 import { MAX_STORYBOARD_SCENES } from '../../constants'
@@ -18,6 +35,7 @@ export function StoryboardBoard(props: {
   studio: UseStudioResult
 }) {
   const { t } = useTranslation()
+  const [exportingZip, setExportingZip] = useState(false)
   const storyboard = props.storyboard
   const scenes = storyboard.draft.scenes
   const allSelected =
@@ -27,6 +45,74 @@ export function StoryboardBoard(props: {
       .get(scene.id)
       ?.pending.some((job) => job.status === 'error')
   ).length
+
+  const completedClips = scenes.flatMap((scene, index) => {
+    const runs = storyboard.progress.get(scene.id)?.runs ?? []
+    const latest = [...runs]
+      .reverse()
+      .find((run) => Boolean(run.resultUrl || run.taskId))
+    if (!latest) return []
+    const url = latest.resultUrl || `/v1/videos/${latest.taskId}/content`
+    return [
+      {
+        url,
+        filename: `scene-${String(index + 1).padStart(2, '0')}.mp4`,
+        kind: 'video' as const,
+      },
+    ]
+  })
+
+  const exportShotListMarkdown = () => {
+    const lines: string[] = [`# ${t('Storyboard')}`, '']
+    if (storyboard.draft.style.trim()) {
+      lines.push(`**${t('Style')}:** ${storyboard.draft.style.trim()}`, '')
+    }
+    if (storyboard.draft.script.trim()) {
+      lines.push(`## ${t('Script')}`, '', storyboard.draft.script.trim(), '')
+    }
+    lines.push(`## ${t('Scenes')}`, '')
+    scenes.forEach((scene, index) => {
+      const progress = storyboard.progress.get(scene.id)
+      let statusLabel = t('Pending')
+      if (progress?.runs.some((run) => Boolean(run.resultUrl || run.taskId))) {
+        statusLabel = t('Completed')
+      } else if (progress?.pending.some((job) => job.status === 'error')) {
+        statusLabel = t('Failed')
+      } else if (progress?.pending.length) {
+        statusLabel = t('Running')
+      }
+      lines.push(`### ${t('Scene {{number}}', { number: index + 1 })} (${statusLabel})`)
+      lines.push('', scene.prompt.trim() || '-', '')
+    })
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/markdown;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'storyboard.md'
+    document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+    toast.success(t('Shot list exported'))
+  }
+
+  const downloadClipsZip = async () => {
+    if (completedClips.length === 0 || exportingZip) return
+    setExportingZip(true)
+    try {
+      const count = await downloadGeneratedMediaZip(
+        completedClips,
+        'storyboard-videos.zip'
+      )
+      toast.success(t('Downloaded {{count}} clips', { count }))
+    } catch {
+      toast.error(t('No completed videos could be downloaded.'))
+    } finally {
+      setExportingZip(false)
+    }
+  }
 
   if (scenes.length === 0) {
     return (
@@ -109,6 +195,29 @@ export function StoryboardBoard(props: {
             {t('Chain scenes')}
           </label>
         ) : null}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant='outline' size='sm' className='gap-1.5'>
+                <Download className='size-3.5' aria-hidden='true' />
+                {t('Export')}
+              </Button>
+            }
+          />
+          <DropdownMenuContent align='end'>
+            <DropdownMenuItem
+              disabled={completedClips.length === 0 || exportingZip}
+              onClick={() => void downloadClipsZip()}
+            >
+              <FolderArchive />
+              {t('Download videos (ZIP)')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={exportShotListMarkdown}>
+              <FileText />
+              {t('Export shot list (.md)')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button
           variant='outline'
           size='sm'

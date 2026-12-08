@@ -4,12 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { fetchPlaygroundAssetBlob } from '@/features/playground/api'
+import { syncStudioProjectStoryboard } from '@/features/playground/hooks/use-session-cloud-sync'
 import type { StudioRunSummary } from '@/features/playground/lib/session/session-types'
 import type { PendingStudioRun } from '@/features/playground/lib/studio/studio-feed'
 import { requestStoryboardShots } from '@/features/workbench/engine/canvas-storyboard-ai'
+import { useAuthStore } from '@/stores/auth-store'
 import {
   newStoryboardScene,
   selectStoryboard,
+  serializeStoryboardDraft,
   useCreateStore,
   type StoryboardScene,
 } from '@/stores/create-store'
@@ -24,6 +27,7 @@ import type { UseStudioResult } from './use-studio'
 /** Poll interval and patience while a chained scene waits for its predecessor. */
 const CHAIN_POLL_MS = 5000
 const CHAIN_TIMEOUT_MS = 45 * 60 * 1000
+const STORYBOARD_SYNC_DEBOUNCE_MS = 1200
 
 export type SceneProgress = {
   pending: PendingStudioRun[]
@@ -53,6 +57,7 @@ export function useStoryboard(input: {
   const { t } = useTranslation()
   const { controller, studio } = input
   const sessionId = controller.studioSession?.id ?? null
+  const signedIn = useAuthStore((state) => Boolean(state.auth.user))
   const draft = useCreateStore((state) => selectStoryboard(state, sessionId))
   const patchStoryboard = useCreateStore((state) => state.patchStoryboard)
   const setScenesInStore = useCreateStore((state) => state.setScenes)
@@ -65,6 +70,10 @@ export function useStoryboard(input: {
   // and stops when asked or when the workspace unmounts.
   const runsRef = useRef<StudioRunSummary[]>([])
   const pendingRef = useRef<PendingStudioRun[]>([])
+  const lastSyncedRef = useRef<{ sessionId: string | null; json: string }>({
+    sessionId: null,
+    json: '',
+  })
   // Each chain owns a token; stopping or unmounting invalidates it.
   const chainToken = useRef(0)
   useEffect(() => {
@@ -77,6 +86,27 @@ export function useStoryboard(input: {
     },
     []
   )
+  useEffect(() => {
+    if (!sessionId) {
+      lastSyncedRef.current = { sessionId: null, json: '' }
+      return
+    }
+    const serialized = serializeStoryboardDraft(draft)
+    if (lastSyncedRef.current.sessionId !== sessionId) {
+      lastSyncedRef.current = { sessionId, json: serialized }
+      return
+    }
+    if (!signedIn || serialized === lastSyncedRef.current.json) return
+    const hasContent = Boolean(
+      draft.script.trim() || draft.style.trim() || draft.scenes.length > 0
+    )
+    if (!hasContent) return
+    const timer = window.setTimeout(() => {
+      lastSyncedRef.current = { sessionId, json: serialized }
+      void syncStudioProjectStoryboard(sessionId, draft)
+    }, STORYBOARD_SYNC_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [sessionId, draft, signedIn])
 
   /** Storyboards belong to a project; the first edit creates one. */
   const ensureSession = (): string | undefined =>

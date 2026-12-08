@@ -8,14 +8,17 @@ import {
   Check,
   Clock,
   Download,
+  Heart,
   ImageIcon,
   ImagePlus,
+  Info,
   Loader2,
   Music2,
   RefreshCcw,
   Sparkles,
   StepForward,
   Video,
+  Wand2,
   X,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -219,6 +222,9 @@ export function ImageResultTile(props: {
   onDownload: () => void
   onUseAsReference?: () => void
   onVary?: () => void
+  favorite?: boolean
+  onToggleFavorite?: () => void
+  onInspect?: () => void
 }) {
   const { t } = useTranslation()
   const [loaded, setLoaded] = useState(false)
@@ -332,6 +338,39 @@ export function ImageResultTile(props: {
           </figcaption>
         )}
         <div className='flex items-center justify-end gap-1'>
+          {props.onToggleFavorite && (
+            <Button
+              type='button'
+              size='icon-sm'
+              variant='secondary'
+              className='bg-background/90 text-foreground hover:bg-background pointer-events-auto shadow-sm'
+              aria-label={
+                props.favorite ? t('Remove favorite') : t('Favorite')
+              }
+              title={props.favorite ? t('Remove favorite') : t('Favorite')}
+              onClick={props.onToggleFavorite}
+            >
+              <Heart
+                className={cn(
+                  'size-3.5',
+                  props.favorite && 'fill-destructive text-destructive'
+                )}
+              />
+            </Button>
+          )}
+          {props.onInspect && (
+            <Button
+              type='button'
+              size='icon-sm'
+              variant='secondary'
+              className='bg-background/90 text-foreground hover:bg-background pointer-events-auto shadow-sm'
+              aria-label={t('Inspect recipe')}
+              title={t('Inspect recipe')}
+              onClick={props.onInspect}
+            >
+              <Info className='size-3.5' />
+            </Button>
+          )}
           {props.onVary && (
             <Button
               type='button'
@@ -406,6 +445,9 @@ export function VideoResultTile(props: {
   onDownload: (src: string) => void
   /** Starts a new draft whose first frame is this video's last frame. */
   onContinueFromFrame?: (frameUrl: string) => void
+  onRemix?: (taskId: string, prompt: string) => void
+  onToggleFavorite?: () => void
+  onInspect?: () => void
 }) {
   const { t } = useTranslation()
   const video = useVideoRunSource(props.run)
@@ -546,6 +588,54 @@ export function VideoResultTile(props: {
             {t('Continue')}
           </Button>
         ) : null}
+        {props.onRemix && props.run.taskId ? (
+          <Button
+            type='button'
+            size='sm'
+            variant='ghost'
+            className='text-muted-foreground hover:text-foreground h-7 gap-1 px-2 text-xs'
+            title={t('Remix this video with a new prompt')}
+            onClick={() =>
+              props.onRemix?.(props.run.taskId as string, props.run.prompt ?? '')
+            }
+          >
+            <Wand2 className='size-3.5' aria-hidden='true' />
+            {t('Remix')}
+          </Button>
+        ) : null}
+        {props.onToggleFavorite ? (
+          <Button
+            type='button'
+            size='icon-sm'
+            variant='ghost'
+            className='text-muted-foreground hover:text-foreground'
+            aria-label={
+              props.run.favorite ? t('Remove favorite') : t('Favorite')
+            }
+            title={props.run.favorite ? t('Remove favorite') : t('Favorite')}
+            onClick={props.onToggleFavorite}
+          >
+            <Heart
+              className={cn(
+                'size-3.5',
+                props.run.favorite && 'fill-destructive text-destructive'
+              )}
+            />
+          </Button>
+        ) : null}
+        {props.onInspect ? (
+          <Button
+            type='button'
+            size='icon-sm'
+            variant='ghost'
+            className='text-muted-foreground hover:text-foreground'
+            aria-label={t('Inspect recipe')}
+            title={t('Inspect recipe')}
+            onClick={props.onInspect}
+          >
+            <Info className='size-3.5' />
+          </Button>
+        ) : null}
         <Button
           type='button'
           size='icon-sm'
@@ -568,23 +658,69 @@ export function AudioResultRow(props: {
   caption?: string
   downloading: boolean
   onDownload: () => void
+  onToggleFavorite?: () => void
+  onInspect?: () => void
 }) {
   const { t } = useTranslation()
   const transcript = parseTranscript(props.run.prompt)
-  if (transcript) return <TranscriptCard transcript={transcript} />
-  if (!props.run.resultUrl) {
-    return (
+  let body: React.ReactNode
+  if (transcript) {
+    body = <TranscriptCard transcript={transcript} />
+  } else if (!props.run.resultUrl) {
+    body = (
       <p className='text-muted-foreground border-border/70 bg-muted/30 rounded-xl border border-dashed px-3 py-3 text-center text-xs'>
         {t('Result is no longer available.')}
       </p>
     )
+  } else {
+    body = (
+      <AudioPlayer
+        src={props.run.resultUrl}
+        caption={props.caption}
+        downloading={props.downloading}
+        onDownload={props.onDownload}
+      />
+    )
+  }
+  if (!props.onToggleFavorite && !props.onInspect) {
+    return body
   }
   return (
-    <AudioPlayer
-      src={props.run.resultUrl}
-      caption={props.caption}
-      downloading={props.downloading}
-      onDownload={props.onDownload}
-    />
+    <div className='flex items-center gap-1.5'>
+      <div className='min-w-0 flex-1'>{body}</div>
+      {props.onToggleFavorite && (
+        <Button
+          type='button'
+          size='icon-sm'
+          variant='ghost'
+          className='text-muted-foreground hover:text-foreground shrink-0'
+          aria-label={
+            props.run.favorite ? t('Remove favorite') : t('Favorite')
+          }
+          title={props.run.favorite ? t('Remove favorite') : t('Favorite')}
+          onClick={props.onToggleFavorite}
+        >
+          <Heart
+            className={cn(
+              'size-3.5',
+              props.run.favorite && 'fill-destructive text-destructive'
+            )}
+          />
+        </Button>
+      )}
+      {props.onInspect && (
+        <Button
+          type='button'
+          size='icon-sm'
+          variant='ghost'
+          className='text-muted-foreground hover:text-foreground shrink-0'
+          aria-label={t('Inspect recipe')}
+          title={t('Inspect recipe')}
+          onClick={props.onInspect}
+        >
+          <Info className='size-3.5' />
+        </Button>
+      )}
+    </div>
   )
 }

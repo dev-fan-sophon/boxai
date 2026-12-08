@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
@@ -42,7 +43,7 @@ type TaskSubmitResult struct {
 func ResolveOriginTask(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskError {
 	// 检测 remix action
 	path := c.Request.URL.Path
-	if strings.Contains(path, "/v1/videos/") && strings.HasSuffix(path, "/remix") {
+	if (strings.Contains(path, "/v1/videos/") || strings.Contains(path, "/pg/videos/")) && strings.HasSuffix(path, "/remix") {
 		info.Action = constant.TaskActionRemix
 	}
 
@@ -334,8 +335,17 @@ func resolveTaskFileReferences(c *gin.Context) *dto.TaskError {
 // normalization; their values must agree with the explicit frames.
 var playgroundFrameMetadataKeys = []string{"first_frame", "first_frame_url", "last_frame", "last_frame_url"}
 
-// playgroundVolcengineMetadataKeys travel only through Volcengine metadata.
-var playgroundVolcengineMetadataKeys = map[string]bool{"resolution": true, "ratio": true, "generate_audio": true, "return_last_frame": true, "seed": true, "watermark": true}
+// playgroundVolcengineMetadataKeys travel through transport metadata.
+var playgroundVolcengineMetadataKeys = map[string]bool{
+	"resolution":        true,
+	"ratio":             true,
+	"generate_audio":    true,
+	"return_last_frame": true,
+	"seed":              true,
+	"watermark":         true,
+	"negative_prompt":   true,
+	"camera_control":    true,
+}
 
 // maxVideoSeed is the Ark seed upper bound ([-1, 2^32-1]).
 const maxVideoSeed = 4294967295
@@ -433,8 +443,14 @@ func validatePlaygroundVideoCapability(c *gin.Context, info *relaycommon.RelayIn
 		if !playgroundVolcengineMetadataKeys[key] {
 			return invalid(fmt.Sprintf("metadata field %q is unavailable", key))
 		}
-		// Allow dimensions only on transports that actually consume them.
-		if !profile.UsesVolcengineMetadata && !(key == "generate_audio" && profile.SupportsAudioToggle) && !((profile.Family == "wan" || isH3 || isPPIOKling) && (key == "resolution" || key == "ratio")) {
+		// Allow options only on transports that consume them.
+		allowsField := profile.UsesVolcengineMetadata ||
+			(key == "generate_audio" && profile.SupportsAudioToggle) ||
+			(key == "seed" && profile.SupportsSeed) ||
+			(key == "negative_prompt" && profile.SupportsNegativePrompt) ||
+			(key == "camera_control" && profile.SupportsCameraControl) ||
+			((profile.Family == "wan" || isH3 || isPPIOKling) && (key == "resolution" || key == "ratio"))
+		if !allowsField {
 			return unsupported(fmt.Sprintf("metadata field %q is unavailable for this video transport", key))
 		}
 		switch key {
@@ -460,6 +476,15 @@ func validatePlaygroundVideoCapability(c *gin.Context, info *relaycommon.RelayIn
 			if !isNumber || number != math.Trunc(number) || number < -1 || number > maxVideoSeed {
 				return invalid(fmt.Sprintf("seed must be an integer between -1 and %d", maxVideoSeed))
 			}
+		case "negative_prompt":
+			text, isString := value.(string)
+			if !isString || utf8.RuneCountInString(text) > 2000 {
+				return invalid("negative_prompt must be a string up to 2000 characters")
+			}
+		case "camera_control":
+			if _, isMap := value.(map[string]any); !isMap {
+				return invalid("camera_control must be an object")
+			}
 		}
 		switch {
 		case key == "generate_audio":
@@ -470,6 +495,10 @@ func validatePlaygroundVideoCapability(c *gin.Context, info *relaycommon.RelayIn
 			return unsupported("watermark is unavailable")
 		case key == "return_last_frame" && !profile.ReturnsLastFrame:
 			return unsupported("last frame output is unavailable")
+		case key == "negative_prompt" && !profile.SupportsNegativePrompt:
+			return unsupported("negative_prompt is unavailable")
+		case key == "camera_control" && !profile.SupportsCameraControl:
+			return unsupported("camera_control is unavailable")
 		}
 	}
 	if req.Duration > 0 && req.Seconds != "" {

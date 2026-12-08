@@ -1,13 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getVideoCapabilities, submitVideo } from '@/features/playground/api'
+import {
+  composeMusic,
+  generateSoundEffect,
+  synthesizeSpeech,
+} from '@/features/create/lib/audio-api'
+import { getImageCapabilities } from '@/features/create/lib/image-capabilities-api'
+import {
+  generateSpeech,
+  getVideoCapabilities,
+  submitVideo,
+  uploadPlaygroundAsset,
+} from '@/features/playground/api'
 import { persistGeneratedMediaAsset } from '@/features/playground/lib/download-generated-media'
+import { getAudioCapabilities } from '@/features/playground/lib/studio/audio-capabilities'
 import type { VideoModelCapabilities } from '@/features/playground/lib/studio/video-capabilities'
 import { getUserTaskLogs } from '@/features/usage-logs/api'
 
 import {
   buildCanvasVideoSubmitInput,
   pollCanvasVideoTask,
+  runCanvasAudioGeneration,
   runCanvasVideoGeneration,
   resumeCanvasVideoGeneration,
 } from './canvas-generation-runner'
@@ -18,6 +31,20 @@ vi.mock('@/features/playground/api', () => ({
   getVideoCapabilities: vi.fn(),
   submitVideo: vi.fn(),
   uploadPlaygroundAsset: vi.fn(),
+}))
+vi.mock('@/features/create/lib/image-capabilities-api', () => ({
+  getImageCapabilities: vi.fn(),
+}))
+vi.mock('@/features/create/lib/audio-api', () => ({
+  composeMusic: vi.fn(),
+  generateSoundEffect: vi.fn(),
+  synthesizeSpeech: vi.fn(),
+}))
+vi.mock('@/features/playground/lib/studio/audio-capabilities', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/playground/lib/studio/audio-capabilities')
+  >()),
+  getAudioCapabilities: vi.fn(),
 }))
 vi.mock('@/features/playground/lib/download-generated-media', () => ({
   persistGeneratedMediaAsset: vi.fn(),
@@ -43,6 +70,8 @@ const capabilities: VideoModelCapabilities = {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(getVideoCapabilities).mockResolvedValue({ text: capabilities })
+  vi.mocked(getImageCapabilities).mockResolvedValue(null)
+  vi.mocked(getAudioCapabilities).mockResolvedValue(null)
 })
 
 describe('canvas video observation lifecycle', () => {
@@ -210,5 +239,132 @@ describe('buildCanvasVideoSubmitInput', () => {
     expect(input.firstFrame).toBeUndefined()
     expect(input.lastFrame).toBeUndefined()
     expect(input.generateAudio).toBeUndefined()
+  })
+
+  it('forwards seed, negativePrompt, and cameraControl only when supported', () => {
+    const supported = buildCanvasVideoSubmitInput({
+      prompt: 'drone orbit shot',
+      referenceImages: [],
+      settings: {
+        model: 'kling-v2',
+        group: 'g',
+        seed: 1234,
+        negativePrompt: ' blur, artifacts ',
+        cameraControl: 'orbit_left',
+      },
+      capabilities: {
+        ...capabilities,
+        family: 'kling',
+        supportsSeed: true,
+        supportsNegativePrompt: true,
+        supportsCameraControl: true,
+      },
+    })
+    expect(supported.seed).toBe(1234)
+    expect(supported.negativePrompt).toBe('blur, artifacts')
+    expect(supported.cameraControl).toBe('orbit_left')
+
+    const unsupported = buildCanvasVideoSubmitInput({
+      prompt: 'drone orbit shot',
+      referenceImages: [],
+      settings: {
+        model: 'kling-v2',
+        group: 'g',
+        seed: 1234,
+        negativePrompt: 'blur',
+        cameraControl: 'orbit_left',
+      },
+      capabilities,
+    })
+    expect(unsupported.seed).toBeUndefined()
+    expect(unsupported.negativePrompt).toBeUndefined()
+    expect(unsupported.cameraControl).toBeUndefined()
+  })
+})
+
+describe('runCanvasAudioGeneration', () => {
+  it('routes MiniMax models with voice_setting metadata', async () => {
+    vi.mocked(generateSpeech).mockResolvedValue(
+      new Blob(['audio'], { type: 'audio/mpeg' })
+    )
+    vi.mocked(uploadPlaygroundAsset).mockResolvedValue({
+      id: 77,
+      user_id: 1,
+      url: '/api/playground/assets/77/content',
+      kind: 'audio',
+      name: 'canvas-audio.mp3',
+      mime: 'audio/mpeg',
+      size: 5,
+      created_at: 1700000000,
+    })
+
+    const result = await runCanvasAudioGeneration({
+      text: 'Xin chào Việt Nam',
+      settings: {
+        model: 'speech-2.8-hd',
+        group: 'default',
+        audioVoice: 'Vietnamese_kindhearted_girl',
+        audioEmotion: 'happy',
+        audioSpeed: '1.1',
+      },
+    })
+
+    expect(result).toEqual({
+      url: '/api/playground/assets/77/content',
+      assetId: 77,
+    })
+    expect(generateSpeech).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: 'speech-2.8-hd',
+        voiceId: 'Vietnamese_kindhearted_girl',
+        metadata: {
+          voice_setting: expect.objectContaining({
+            voice_id: 'Vietnamese_kindhearted_girl',
+            speed: 1.1,
+            emotion: 'happy',
+          }),
+        },
+      })
+    )
+  })
+
+  it('routes ElevenLabs speech, sound effects, and music natively', async () => {
+    vi.mocked(synthesizeSpeech).mockResolvedValue(
+      new Blob(['tts'], { type: 'audio/mpeg' })
+    )
+    vi.mocked(generateSoundEffect).mockResolvedValue(
+      new Blob(['sfx'], { type: 'audio/mpeg' })
+    )
+    vi.mocked(composeMusic).mockResolvedValue(
+      new Blob(['music'], { type: 'audio/mpeg' })
+    )
+    vi.mocked(uploadPlaygroundAsset).mockResolvedValue({
+      id: 88,
+      user_id: 1,
+      url: '/api/playground/assets/88/content',
+      kind: 'audio',
+      name: 'canvas-audio.mp3',
+      mime: 'audio/mpeg',
+      size: 3,
+      created_at: 1700000000,
+    })
+
+    await runCanvasAudioGeneration({
+      text: 'Hello',
+      settings: { model: 'eleven_v3', group: 'g' },
+    })
+    expect(synthesizeSpeech).toHaveBeenCalledTimes(1)
+
+    await runCanvasAudioGeneration({
+      text: 'Thunder storm',
+      settings: { model: 'eleven_text_to_sound_v2', group: 'g' },
+    })
+    expect(generateSoundEffect).toHaveBeenCalledTimes(1)
+
+    await runCanvasAudioGeneration({
+      text: 'Upbeat lo-fi beat',
+      settings: { model: 'music_v1', group: 'g' },
+    })
+    expect(composeMusic).toHaveBeenCalledTimes(1)
   })
 })

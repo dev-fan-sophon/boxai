@@ -29,6 +29,11 @@ export type VideoModelCapabilities = {
     | 'xai'
     | 'wan'
     | 'supergpt'
+    | 'sora'
+    | 'veo'
+    | 'kling'
+    | 'hailuo'
+    | 'vidu'
     | 'generic'
   aspectRatios: VideoAspectRatio[]
   resolutions: VideoResolution[]
@@ -60,12 +65,27 @@ export type VideoModelCapabilities = {
   supportsAudioToggle: boolean
   /** Emits Volcengine `metadata.{resolution,ratio,generate_audio}` alongside `size`. */
   usesVolcengineMetadata: boolean
-  /** Volcengine-only `metadata.seed` / `metadata.watermark`. */
+  /** `metadata.seed` / `metadata.watermark`. */
   supportsSeed?: boolean
   supportsWatermark?: boolean
+  supportsNegativePrompt?: boolean
+  supportsCameraControl?: boolean
   /** The provider can return the final frame (`metadata.return_last_frame`). */
   returnsLastFrame?: boolean
 }
+
+export const VIDEO_CAMERA_CONTROLS = [
+  { value: '', labelKey: 'Auto' },
+  { value: 'pan_left', labelKey: 'Pan left' },
+  { value: 'pan_right', labelKey: 'Pan right' },
+  { value: 'tilt_up', labelKey: 'Tilt up' },
+  { value: 'tilt_down', labelKey: 'Tilt down' },
+  { value: 'zoom_in', labelKey: 'Zoom in' },
+  { value: 'zoom_out', labelKey: 'Zoom out' },
+  { value: 'orbit_left', labelKey: 'Orbit left' },
+  { value: 'orbit_right', labelKey: 'Orbit right' },
+  { value: 'static', labelKey: 'Static camera' },
+] as const
 
 /** Ark seed bounds: -1 (random) to 2^32 - 1. */
 export const MAX_VIDEO_SEED = 4294967295

@@ -126,6 +126,13 @@ export async function listElevenVoices(input: {
   }
 }
 
+export type DialogueTurn = {
+  id: string
+  voiceId: string
+  voiceName?: string
+  text: string
+}
+
 export function synthesizeSpeech(
   input: AudioCall & { text: string; settings: AudioStudioSettings }
 ): Promise<Blob> {
@@ -146,6 +153,28 @@ export function synthesizeSpeech(
         use_speaker_boost: settings.elevenSpeakerBoost,
         speed: settings.elevenSpeed,
       },
+    },
+    input.group,
+    settings.elevenOutputFormat
+  )
+}
+
+export function synthesizeDialogue(
+  input: AudioCall & {
+    inputs: Array<{ text: string; voice_id: string }>
+    settings: AudioStudioSettings
+  }
+): Promise<Blob> {
+  const settings = input.settings
+  return postForAudio(
+    '/v1/text-to-dialogue',
+    {
+      model_id: input.model,
+      inputs: input.inputs,
+      ...(settings.elevenLanguage
+        ? { language_code: settings.elevenLanguage }
+        : {}),
+      ...(settings.elevenSeed !== null ? { seed: settings.elevenSeed } : {}),
     },
     input.group,
     settings.elevenOutputFormat

@@ -271,6 +271,22 @@ export function CreateWorkspace(props: { tool: CreateTool }) {
           onContinueFromFrame={
             tool === 'video' ? controller.continueFromFrame : undefined
           }
+          onRemixVideo={
+            tool === 'video'
+              ? async (input) => {
+                  if (!workspace.requireAuthentication()) return
+                  const sessionId = controller.ensureSessionId()
+                  if (!sessionId) return
+                  await studio.submitVideoRemix({
+                    videoId: input.videoId,
+                    prompt: input.prompt,
+                    model: input.model,
+                    group: controller.draft.group,
+                    sessionId,
+                  })
+                }
+              : undefined
+          }
           sendingToCanvas={canvas.sending}
           onSendToCanvas={(runs) => {
             if (workspace.requireAuthentication()) canvas.sendToCanvas(runs)

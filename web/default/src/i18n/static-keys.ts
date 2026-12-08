@@ -778,4 +778,19 @@ export const STATIC_I18N_KEYS = [
   'Channel #{{id}} keys: {{from}} → {{to}}',
   'Channel #{{id}} removed from tier {{tier}}',
   'Tiers: {{from}} → {{to}}',
+
+  // Studio video camera controls & Canvas workflow starters
+  'Pan left',
+  'Pan right',
+  'Tilt up',
+  'Tilt down',
+  'Zoom in',
+  'Zoom out',
+  'Orbit left',
+  'Orbit right',
+  'Static camera',
+  'Script to video',
+  'Split a concept into shots, render keyframe images, and animate clips.',
+  'Script & voiceover',
+  'Branch one creative brief into visual artwork and voiced narration.',
 ] as const

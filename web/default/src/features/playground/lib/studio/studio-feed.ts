@@ -178,6 +178,8 @@ export type StudioGenerationInput = {
    * file-based tools travel in `references`.
    */
   audio?: { tool: AudioKind; native: boolean; inputName?: string }
+  /** Multi-speaker ElevenLabs dialogue turns when dialogue mode is enabled. */
+  dialogueTurns?: Array<{ voiceId: string; voiceName?: string; text: string }>
   /** Image inpainting mask (PNG data URL) applied to the first reference. */
   mask?: string
 }

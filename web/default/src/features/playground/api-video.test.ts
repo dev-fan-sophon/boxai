@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 
-import { buildVideoRequestBody, submitVideo } from './api'
+import { buildVideoRequestBody, remixVideo, submitVideo } from './api'
 import { DEFAULT_STUDIO_SETTINGS } from './lib/storage/store-migration'
 import type { VideoModelCapabilities } from './lib/studio/video-capabilities'
 
@@ -327,6 +327,95 @@ describe('server-authoritative video submission', () => {
       size: '720x480',
       reference_images: ['https://m/a.png', 'https://m/b.png'],
       metadata: { generate_audio: true },
+    })
+  })
+
+  it('sends negative_prompt and camera_control for Kling and camelCase negativePrompt + seed for Veo', async () => {
+    const kling: VideoModelCapabilities = {
+      ...adaptive,
+      family: 'kling',
+      aspectRatios: ['16:9'],
+      resolutions: ['720p'],
+      defaults: { aspectRatio: '16:9', resolution: '720p', duration: 5 },
+      supportsLastFrame: false,
+      usesVolcengineMetadata: false,
+      supportsNegativePrompt: true,
+      supportsCameraControl: true,
+    }
+    const klingBody = await buildVideoRequestBody({
+      model: 'kling-v2',
+      group: 'default',
+      prompt: 'mountain lake',
+      settings: DEFAULT_STUDIO_SETTINGS,
+      capabilities: kling,
+      aspectRatio: '16:9',
+      resolution: '720p',
+      duration: 5,
+      negativePrompt: 'blur, fog',
+      cameraControl: 'pan_left',
+    })
+    expect(klingBody).toMatchObject({
+      negative_prompt: 'blur, fog',
+      camera_control: { type: 'pan_left' },
+      metadata: {
+        negative_prompt: 'blur, fog',
+        camera_control: { type: 'pan_left' },
+      },
+    })
+
+    const veo: VideoModelCapabilities = {
+      ...adaptive,
+      family: 'veo',
+      aspectRatios: ['16:9'],
+      resolutions: ['720p'],
+      defaults: { aspectRatio: '16:9', resolution: '720p', duration: 6 },
+      supportsLastFrame: false,
+      usesVolcengineMetadata: false,
+      supportsNegativePrompt: true,
+      supportsSeed: true,
+    }
+    const veoBody = await buildVideoRequestBody({
+      model: 'veo-3.0-generate',
+      group: 'default',
+      prompt: 'neon city',
+      settings: DEFAULT_STUDIO_SETTINGS,
+      capabilities: veo,
+      aspectRatio: '16:9',
+      resolution: '720p',
+      duration: 6,
+      seed: 42,
+      negativePrompt: 'text overlays',
+    })
+    expect(veoBody).toMatchObject({
+      negative_prompt: 'text overlays',
+      metadata: {
+        seed: 42,
+        negative_prompt: 'text overlays',
+        negativePrompt: 'text overlays',
+      },
+    })
+  })
+
+  it('submits video remix to /pg/videos/:video_id/remix with prompt and group', async () => {
+    vi.mocked(api.post).mockResolvedValue({
+      data: { success: true, data: { task_id: 'remix-task-9', status: 'queued' } },
+    })
+    const result = await remixVideo({
+      videoId: 'video-task-1',
+      prompt: 'change daylight to neon night',
+      group: 'vip',
+    })
+    expect(api.post).toHaveBeenCalledWith(
+      '/pg/videos/video-task-1/remix',
+      {
+        prompt: 'change daylight to neon night',
+        group: 'vip',
+      },
+      { skipErrorHandler: true }
+    )
+    expect(result).toEqual({
+      taskId: 'remix-task-9',
+      status: 'queued',
     })
   })
 })

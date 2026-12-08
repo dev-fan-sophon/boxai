@@ -21,6 +21,7 @@ export type MediaReference = {
   file?: File
   assetId?: number
   size?: number
+  duration?: number
 }
 
 type MediaReferenceSlotProps = {
@@ -140,10 +141,17 @@ export function MediaReferenceSlot(props: MediaReferenceSlotProps) {
     const references: MediaReference[] = []
     try {
       for (const file of acceptedFiles) {
+        const probed =
+          kind === 'audio' || kind === 'video'
+            ? await import('../../lib/media').then((m) =>
+                m.probeMediaMetadata(file, kind)
+              )
+            : undefined
         const asset = await uploadPlaygroundAsset(
           file,
           props.kind ?? 'image',
-          'attachment'
+          'attachment',
+          probed
         )
         if (startedGeneration !== generation.current) return
         references.push({
@@ -152,6 +160,7 @@ export function MediaReferenceSlot(props: MediaReferenceSlotProps) {
           dataUrl: asset.url,
           assetId: asset.id,
           size: asset.size,
+          duration: asset.duration || probed?.duration || undefined,
         })
       }
     } catch (error) {
@@ -199,6 +208,7 @@ export function MediaReferenceSlot(props: MediaReferenceSlotProps) {
         dataUrl: asset.url,
         assetId: asset.id,
         size: asset.size,
+        duration: asset.duration || undefined,
       },
     ])
     return true

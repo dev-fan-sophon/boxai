@@ -301,3 +301,56 @@ func TestIntersectVideoProfileUnionsRestrictionsAndFiltersDurations(t *testing.T
 	assert.ElementsMatch(t, []string{"720p", "1080p"}, merged.ImageOnlyResolutions)
 	assert.Equal(t, []int{5}, merged.Durations)
 }
+
+func TestExtensibleVideoCapabilitiesAndVerifiedGuards(t *testing.T) {
+	sora, ok := VideoProfileForSelectedChannel(constant.ChannelTypeSora, dto.ChannelSettings{}, "sora-2-pro", "text", "")
+	require.True(t, ok)
+	assert.Equal(t, "sora", sora.Family)
+	assert.Equal(t, []string{"720p", "1080p"}, sora.Resolutions)
+	assert.Equal(t, []int{4, 8, 12}, sora.Durations)
+
+	veo, ok := VideoProfileForSelectedChannel(constant.ChannelTypeGemini, dto.ChannelSettings{}, "veo-3.0-generate-001", "text", "")
+	require.True(t, ok)
+	assert.Equal(t, "veo", veo.Family)
+	assert.True(t, veo.SupportsAudioToggle)
+	assert.True(t, veo.SupportsNegativePrompt)
+	assert.True(t, veo.SupportsSeed)
+
+	kling, ok := VideoProfileForSelectedChannel(constant.ChannelTypeKling, dto.ChannelSettings{}, "kling-v2-master", "frames", "https://api.klingai.com")
+	require.True(t, ok)
+	assert.Equal(t, "kling", kling.Family)
+	assert.True(t, kling.SupportsNegativePrompt)
+	assert.True(t, kling.SupportsCameraControl)
+	assert.True(t, kling.SupportsLastFrame)
+
+	_, ppioKlingV3 := VideoProfileForSelectedChannel(constant.ChannelTypeKling, dto.ChannelSettings{}, "kling-v3", "text", "https://api.ppio.com/v3/kling")
+	assert.False(t, ppioKlingV3, "PPIO kling transport should stay limited to kling-3.0")
+
+	hailuo, ok := VideoProfileForSelectedChannel(constant.ChannelTypeMiniMax, dto.ChannelSettings{}, "MiniMax-Hailuo-02", "frames", "")
+	require.True(t, ok)
+	assert.Equal(t, "hailuo", hailuo.Family)
+	assert.Equal(t, []string{"768p", "1080p"}, hailuo.Resolutions)
+	assert.True(t, hailuo.SupportsLastFrame)
+
+	h3, ok := VideoProfileForSelectedChannel(constant.ChannelTypeMiniMax, dto.ChannelSettings{}, "MiniMax-H3", "text", "")
+	require.True(t, ok)
+	assert.Equal(t, "generic", h3.Family)
+	assert.False(t, h3.SupportsAudioToggle)
+
+	vidu, ok := VideoProfileForSelectedChannel(constant.ChannelTypeVidu, dto.ChannelSettings{}, "viduq2", "references", "")
+	require.True(t, ok)
+	assert.Equal(t, "vidu", vidu.Family)
+	assert.True(t, vidu.SupportsSeed)
+	assert.Equal(t, 7, vidu.MaxReferenceImages)
+
+	wan26, ok := VideoProfileForSelectedChannel(constant.ChannelTypeAli, dto.ChannelSettings{}, "wan2.6-t2v", "text", "")
+	require.True(t, ok)
+	assert.Equal(t, "wan", wan26.Family)
+	assert.True(t, wan26.SupportsAudioToggle)
+	assert.True(t, wan26.SupportsNegativePrompt)
+	assert.True(t, wan26.SupportsSeed)
+
+	wan25, ok := VideoProfileForSelectedChannel(constant.ChannelTypeAli, dto.ChannelSettings{}, "wan2.5-t2v", "text", "")
+	require.True(t, ok)
+	assert.False(t, wan25.SupportsAudioToggle)
+}

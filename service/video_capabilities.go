@@ -129,10 +129,108 @@ func profilesForChannel(channel *model.Channel, mappedModel string) map[string]d
 		return seedanceVideoProfiles(mappedModel)
 	}
 	// Relay dispatch recognizes this exact model on compatibility channels too.
-	if mappedModel != "grok-imagine-video" && mappedModel != "grok-imagine-video-1.5" {
-		return nil
+	if mappedModel == "grok-imagine-video" || mappedModel == "grok-imagine-video-1.5" {
+		return xaiVideoProfiles(mappedModel)
 	}
-	return xaiVideoProfiles(mappedModel)
+	return extensibleVideoProfiles(channel, mappedModel)
+}
+
+func extensibleVideoProfiles(channel *model.Channel, mappedModel string) map[string]dto.VideoModelCapabilities {
+	lower := strings.ToLower(strings.TrimSpace(mappedModel))
+	switch channel.Type {
+	case constant.ChannelTypeSora:
+		if lower == "sora-2" || lower == "sora-2-pro" {
+			res := []string{"720p"}
+			if lower == "sora-2-pro" {
+				res = []string{"720p", "1080p"}
+			}
+			p := dto.VideoModelCapabilities{
+				Family: "sora", AspectRatios: []string{"16:9", "9:16"},
+				Resolutions: res, ImageOnlyResolutions: []string{},
+				Durations: []int{4, 8, 12}, DiscreteDurations: true,
+				DurationRange: dto.VideoDurationRange{Min: 4, Max: 12},
+				Defaults:      dto.VideoDefaults{AspectRatio: "16:9", Resolution: "720p", Duration: 4},
+			}
+			frames := p
+			return map[string]dto.VideoModelCapabilities{"text": p, "frames": frames}
+		}
+	case constant.ChannelTypeGemini, constant.ChannelTypeVertexAi:
+		if strings.HasPrefix(lower, "veo-") {
+			p := dto.VideoModelCapabilities{
+				Family: "veo", AspectRatios: []string{"16:9", "9:16"},
+				Resolutions: []string{"720p", "1080p"}, ImageOnlyResolutions: []string{},
+				Durations: []int{4, 6, 8}, DiscreteDurations: true,
+				DurationRange:          dto.VideoDurationRange{Min: 4, Max: 8},
+				Defaults:               dto.VideoDefaults{AspectRatio: "16:9", Resolution: "720p", Duration: 6},
+				SupportsAudioToggle:    true,
+				SupportsNegativePrompt: true,
+				SupportsSeed:           true,
+			}
+			frames := p
+			return map[string]dto.VideoModelCapabilities{"text": p, "frames": frames}
+		}
+	case constant.ChannelTypeKling:
+		if !strings.HasSuffix(strings.TrimRight(channel.GetBaseURL(), "/"), "/v3/kling") && strings.HasPrefix(lower, "kling-v") {
+			p := dto.VideoModelCapabilities{
+				Family: "kling", AspectRatios: []string{"16:9", "9:16", "1:1"},
+				Resolutions: []string{"720p", "1080p"}, ImageOnlyResolutions: []string{},
+				Durations: []int{5, 10}, DiscreteDurations: true,
+				DurationRange:          dto.VideoDurationRange{Min: 5, Max: 10},
+				Defaults:               dto.VideoDefaults{AspectRatio: "16:9", Resolution: "720p", Duration: 5},
+				SupportsNegativePrompt: true,
+				SupportsCameraControl:  true,
+			}
+			frames := p
+			frames.SupportsLastFrame = true
+			return map[string]dto.VideoModelCapabilities{"text": p, "frames": frames}
+		}
+	case constant.ChannelTypeMiniMax:
+		if strings.HasPrefix(mappedModel, "MiniMax-Hailuo-") || strings.HasPrefix(mappedModel, "T2V-01") || strings.HasPrefix(mappedModel, "I2V-01") || strings.HasPrefix(mappedModel, "S2V-01") {
+			p := dto.VideoModelCapabilities{
+				Family: "hailuo", AspectRatios: []string{"16:9", "9:16", "1:1"},
+				Resolutions: []string{"768p", "1080p"}, ImageOnlyResolutions: []string{},
+				Durations: []int{6, 10}, DiscreteDurations: true,
+				DurationRange: dto.VideoDurationRange{Min: 6, Max: 10},
+				Defaults:      dto.VideoDefaults{AspectRatio: "16:9", Resolution: "768p", Duration: 6},
+			}
+			frames := p
+			frames.SupportsLastFrame = true
+			return map[string]dto.VideoModelCapabilities{"text": p, "frames": frames}
+		}
+	case constant.ChannelTypeVidu:
+		if strings.HasPrefix(lower, "vidu") {
+			p := dto.VideoModelCapabilities{
+				Family: "vidu", AspectRatios: []string{"16:9", "9:16", "1:1"},
+				Resolutions: []string{"720p", "1080p"}, ImageOnlyResolutions: []string{},
+				Durations: []int{4, 5, 8}, DiscreteDurations: true,
+				DurationRange: dto.VideoDurationRange{Min: 4, Max: 8},
+				Defaults:      dto.VideoDefaults{AspectRatio: "16:9", Resolution: "1080p", Duration: 5},
+				SupportsSeed:  true,
+			}
+			frames := p
+			frames.SupportsLastFrame = true
+			refs := p
+			refs.MaxReferenceImages = 7
+			return map[string]dto.VideoModelCapabilities{"text": p, "frames": frames, "references": refs}
+		}
+	case constant.ChannelTypeAli:
+		if strings.HasPrefix(lower, "wan2.") || strings.HasPrefix(lower, "wanx2.") {
+			p := dto.VideoModelCapabilities{
+				Family: "wan", AspectRatios: []string{"16:9", "9:16", "1:1"},
+				Resolutions: []string{"480p", "720p", "1080p"}, ImageOnlyResolutions: []string{},
+				Durations: []int{5, 10}, DiscreteDurations: true,
+				DurationRange:          dto.VideoDurationRange{Min: 5, Max: 10},
+				Defaults:               dto.VideoDefaults{AspectRatio: "16:9", Resolution: "720p", Duration: 5},
+				SupportsNegativePrompt: true,
+				SupportsSeed:           true,
+				SupportsAudioToggle:    strings.HasPrefix(lower, "wan2.6") || strings.HasPrefix(lower, "wan2.7"),
+			}
+			frames := p
+			frames.SupportsLastFrame = true
+			return map[string]dto.VideoModelCapabilities{"text": p, "frames": frames}
+		}
+	}
+	return nil
 }
 
 // SuperGPTVideoProfiles follows the supplier canvas's discrete SKU contracts,
@@ -348,6 +446,8 @@ func intersectVideoProfile(a, b dto.VideoModelCapabilities) (dto.VideoModelCapab
 	a.SupportsSeed = a.SupportsSeed && b.SupportsSeed
 	a.SupportsWatermark = a.SupportsWatermark && b.SupportsWatermark
 	a.ReturnsLastFrame = a.ReturnsLastFrame && b.ReturnsLastFrame
+	a.SupportsNegativePrompt = a.SupportsNegativePrompt && b.SupportsNegativePrompt
+	a.SupportsCameraControl = a.SupportsCameraControl && b.SupportsCameraControl
 	if len(a.AspectRatios) == 0 || len(a.Resolutions) == 0 || a.DurationRange.Min > a.DurationRange.Max {
 		return dto.VideoModelCapabilities{}, false
 	}

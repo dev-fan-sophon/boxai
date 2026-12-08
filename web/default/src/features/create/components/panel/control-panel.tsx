@@ -34,6 +34,7 @@ import type { GenerationController } from '../../hooks/use-generation-controller
 import { useOutputCount } from '../../hooks/use-output-count'
 import { seedanceReferenceVideoIssue } from '../../lib/reference-media-limits'
 import { referenceRoleLabeler } from '../../lib/reference-roles'
+import { DialogueScriptEditor } from '../composer/dialogue-script-editor'
 import { PriceHintBadge } from '../composer/price-hint'
 import { PromptListEditor } from '../composer/prompt-list-editor'
 import { PromptPresetPills } from '../composer/prompt-preset-pills'
@@ -164,6 +165,8 @@ function PromptAndReferences(props: { controller: GenerationController }) {
     promptTitle = t('Sound description')
   } else if (draft.audio.tool === 'music' && controller.modality === 'audio') {
     promptTitle = t('Music prompt')
+  } else if (draft.isDialogueMode) {
+    promptTitle = t('Dialogue script')
   } else if (controller.modality === 'audio') {
     promptTitle = t('Script')
   }
@@ -172,6 +175,58 @@ function PromptAndReferences(props: { controller: GenerationController }) {
   // Several prompts and several takes per prompt apply to images and videos.
   const canMultiPrompt =
     controller.modality === 'image' || controller.modality === 'video'
+
+  let promptEditor: React.ReactNode = (
+    <>
+      <Textarea
+        value={controller.text}
+        onChange={(event) => controller.setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault()
+            controller.submit()
+          }
+        }}
+        placeholder={draft.placeholder}
+        aria-label={draft.placeholder}
+        className='min-h-36 resize-y rounded-xl text-sm leading-relaxed'
+      />
+      <div className='text-muted-foreground text-2xs flex items-center justify-between gap-2'>
+        <span>{t('Ctrl/⌘ + Enter to generate')}</span>
+        <span className={cn('tabular-nums', overLimit && 'text-destructive')}>
+          {draft.charLimit === null
+            ? controller.text.length
+            : `${draft.charCount.toLocaleString()} / ${draft.charLimit.toLocaleString()}`}
+        </span>
+      </div>
+      <PromptPresetPills
+        modality={controller.modality}
+        value={controller.text}
+        onChange={controller.setText}
+        className='pt-1'
+      />
+    </>
+  )
+  if (draft.batchMode && canMultiPrompt) {
+    promptEditor = (
+      <PromptListEditor
+        rows={controller.promptRows}
+        onChange={controller.setPromptRows}
+        outputsPerPrompt={draft.outputsPerPrompt}
+        unit={controller.modality === 'video' ? 'video' : 'image'}
+        onSubmit={controller.submit}
+      />
+    )
+  } else if (draft.isDialogueMode) {
+    promptEditor = (
+      <DialogueScriptEditor
+        turns={controller.dialogueTurns}
+        onChange={controller.setDialogueTurns}
+        charLimit={draft.charLimit}
+        onSubmit={controller.submit}
+      />
+    )
+  }
 
   return (
     <>
@@ -218,53 +273,7 @@ function PromptAndReferences(props: { controller: GenerationController }) {
               : undefined
           }
         >
-          {draft.batchMode && canMultiPrompt ? (
-            <PromptListEditor
-              rows={controller.promptRows}
-              onChange={controller.setPromptRows}
-              outputsPerPrompt={draft.outputsPerPrompt}
-              unit={controller.modality === 'video' ? 'video' : 'image'}
-              onSubmit={controller.submit}
-            />
-          ) : (
-            <>
-              <Textarea
-                value={controller.text}
-                onChange={(event) => controller.setText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (
-                    event.key === 'Enter' &&
-                    (event.metaKey || event.ctrlKey)
-                  ) {
-                    event.preventDefault()
-                    controller.submit()
-                  }
-                }}
-                placeholder={draft.placeholder}
-                aria-label={draft.placeholder}
-                className='min-h-36 resize-y rounded-xl text-sm leading-relaxed'
-              />
-              <div className='text-muted-foreground text-2xs flex items-center justify-between gap-2'>
-                <span>{t('Ctrl/⌘ + Enter to generate')}</span>
-                <span
-                  className={cn(
-                    'tabular-nums',
-                    overLimit && 'text-destructive'
-                  )}
-                >
-                  {draft.charLimit === null
-                    ? controller.text.length
-                    : `${draft.charCount.toLocaleString()} / ${draft.charLimit.toLocaleString()}`}
-                </span>
-              </div>
-              <PromptPresetPills
-                modality={controller.modality}
-                value={controller.text}
-                onChange={controller.setText}
-                className='pt-1'
-              />
-            </>
-          )}
+          {promptEditor}
         </PanelSection>
       )}
 

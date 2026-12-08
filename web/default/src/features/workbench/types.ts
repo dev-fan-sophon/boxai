@@ -77,11 +77,18 @@ export type CanvasNodeMetadata = {
   size?: string
   quality?: string
   count?: number
+  background?: string
+  seed?: number | null
+  negativePrompt?: string
+  cameraControl?: string
   audioInstructions?: string
   seconds?: string
   audioVoice?: string
   audioFormat?: string
   audioSpeed?: string
+  audioEmotion?: string
+  audioPitch?: number
+  audioVolume?: number
   disableLastFrame?: boolean
   /** Video output aspect ratio, e.g. `16:9`, `9:16`, `adaptive`. */
   aspectRatio?: string

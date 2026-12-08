@@ -8,11 +8,15 @@ export type CostEstimateParams = {
   modality: string
   n?: number
   size?: string
+  quality?: string
   duration?: number
   has_reference?: boolean
   resolution?: string
   aspect_ratio?: string
   has_video_reference?: boolean
+  text_length?: number
+  audio_duration?: number
+  audio_tool?: string
   max_tokens?: number
 }
 
@@ -52,11 +56,15 @@ export function useCostEstimate(input: {
         group: input.group,
         n: debounced?.n,
         size: debounced?.size,
+        quality: debounced?.quality,
         duration: debounced?.duration,
         has_reference: debounced?.has_reference,
         resolution: debounced?.resolution,
         aspect_ratio: debounced?.aspect_ratio,
         has_video_reference: debounced?.has_video_reference,
+        text_length: debounced?.text_length,
+        audio_duration: debounced?.audio_duration,
+        audio_tool: debounced?.audio_tool,
         max_tokens: debounced?.max_tokens,
         // Rough display estimate; backend also defaults when omitted
         prompt_tokens: debounced?.modality === 'chat' ? 500 : undefined,

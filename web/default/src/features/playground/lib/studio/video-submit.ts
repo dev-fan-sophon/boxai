@@ -87,6 +87,16 @@ export function buildPlaygroundVideoSubmitInput(input: {
     watermark: capabilities.supportsWatermark
       ? input.settings.videoWatermark === true
       : undefined,
+    negativePrompt:
+      capabilities.supportsNegativePrompt &&
+      input.settings.videoNegativePrompt?.trim()
+        ? input.settings.videoNegativePrompt.trim()
+        : undefined,
+    cameraControl:
+      capabilities.supportsCameraControl &&
+      input.settings.videoCameraControl?.trim()
+        ? input.settings.videoCameraControl.trim()
+        : undefined,
     capabilities,
     ...assigned,
     referenceVideos: referenceVideos.length ? referenceVideos : undefined,

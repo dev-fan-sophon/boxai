@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
 
+import {
+  parseStoryboardDraft,
+  serializeStoryboardDraft,
+  useCreateStore,
+  type StoryboardDraft,
+} from '@/stores/create-store'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
 import {
@@ -149,6 +155,18 @@ function parsePreviewUrls(raw?: string): string[] | undefined {
   }
 }
 
+function parseRunTags(raw?: string): string[] | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return undefined
+    const tags = parsed.filter((item): item is string => typeof item === 'string')
+    return tags.length > 0 ? tags : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function runsFromServer(runs: PlaygroundRun[]): StudioRunSummary[] {
   return runs.map((run) => ({
     id: run.id,
@@ -158,8 +176,23 @@ function runsFromServer(runs: PlaygroundRun[]): StudioRunSummary[] {
     assetId: run.asset_id,
     taskId: run.task_id,
     batchId: run.batch_id || undefined,
+    paramsJson: run.params_json || undefined,
+    favorite: run.favorite === true ? true : undefined,
+    tags: parseRunTags(run.tags),
+    folder: run.folder || undefined,
     createdAt: run.created_at ? run.created_at * 1000 : undefined,
   }))
+}
+
+function studioProjectFingerprint(session: StudioSession): string {
+  return JSON.stringify([
+    session.title,
+    session.model,
+    session.group,
+    session.lastPrompt ?? '',
+    session.previewUrls ?? [],
+    Boolean(session.pinned),
+  ])
 }
 
 function studioFromServerProject(
@@ -181,7 +214,7 @@ function studioFromServerProject(
   const mergedPreviews = [...(previewUrls ?? []), ...fromRuns]
     .filter((url, index, all) => all.indexOf(url) === index)
     .slice(0, 12)
-  return createStudioSession(project.modality, {
+  const session = createStudioSession(project.modality, {
     id: project.client_key || `cloud_proj_${project.id}`,
     serverId: project.id,
     title: project.title || undefined,
@@ -194,6 +227,8 @@ function studioFromServerProject(
     createdAt: (project.created_at || 0) * 1000 || Date.now(),
     updatedAt: (project.updated_at || 0) * 1000 || Date.now(),
   })
+  session.pinned = Boolean(project.pinned)
+  return session
 }
 
 function chatSessionFromServerConversation(
@@ -441,6 +476,7 @@ export function useSessionCloudSync(userId?: number) {
   const inflightRef = useRef(false)
   const importedRef = useRef(false)
   const chatStatesRef = useRef<Map<string, ChatSyncState>>(new Map())
+  const studioFingerprintRef = useRef<Map<string, string>>(new Map())
   const convCursorRef = useRef<number>(0)
 
   useEffect(() => {
@@ -451,6 +487,7 @@ export function useSessionCloudSync(userId?: number) {
     inflightRef.current = false
     importedRef.current = false
     chatStatesRef.current.clear()
+    studioFingerprintRef.current.clear()
     convCursorRef.current = 0
   }, [userId])
 
@@ -623,6 +660,7 @@ export function useSessionCloudSync(userId?: number) {
     async (session: StudioSession) => {
       if (!isAuthenticated) return
       if (!hasSessionContent(session)) return
+      const fingerprint = studioProjectFingerprint(session)
       try {
         let serverId = session.serverId
         if (!serverId) {
@@ -634,17 +672,21 @@ export function useSessionCloudSync(userId?: number) {
             client_key: session.id,
             last_prompt: session.lastPrompt,
             preview_urls: session.previewUrls,
+            pinned: Boolean(session.pinned),
           })
           serverId = created.id
           patchSessionById(session.id, { serverId, isDraft: false })
-        } else {
+          studioFingerprintRef.current.set(session.id, fingerprint)
+        } else if (studioFingerprintRef.current.get(session.id) !== fingerprint) {
           await updateProject(serverId, {
             title: session.title,
             model: session.model,
             group: session.group,
             last_prompt: session.lastPrompt,
             preview_urls: session.previewUrls,
+            pinned: Boolean(session.pinned),
           })
+          studioFingerprintRef.current.set(session.id, fingerprint)
         }
       } catch {
         // Best-effort.
@@ -838,28 +880,74 @@ export function useSessionCloudSync(userId?: number) {
         const { items: projectItems, total: projectTotal } = await listProjects(
           {
             page_size: 50,
+            include_runs: true,
           }
         )
+        const hydrateRemoteStoryboard = (sessionId: string, raw?: string) => {
+          const parsed = parseStoryboardDraft(raw)
+          if (parsed) {
+            useCreateStore.getState().hydrateStoryboard(sessionId, parsed)
+          }
+        }
         for (const item of projectItems.slice(0, 40)) {
-          if (existingProjectServerIds.has(item.id)) continue
+          if (existingProjectServerIds.has(item.id)) {
+            const local = state.sessions.find(
+              (s) => isStudioSession(s) && s.serverId === item.id
+            )
+            if (local && isStudioSession(local)) {
+              const nextPinned = Boolean(item.pinned)
+              if (Boolean(local.pinned) !== nextPinned) {
+                patchSessionById(local.id, { pinned: nextPinned })
+              }
+              studioFingerprintRef.current.set(
+                local.id,
+                studioProjectFingerprint({ ...local, pinned: nextPinned })
+              )
+              hydrateRemoteStoryboard(local.id, item.storyboard_json)
+            }
+            continue
+          }
           if (item.client_key && existingClientKeys.has(item.client_key)) {
             // Bind local session to cloud id without duplicating.
             const local = state.sessions.find((s) => s.id === item.client_key)
-            if (local && isStudioSession(local) && !local.serverId) {
-              patchSessionById(local.id, { serverId: item.id, isDraft: false })
+            if (local && isStudioSession(local)) {
+              const nextPinned = Boolean(item.pinned)
+              if (!local.serverId || Boolean(local.pinned) !== nextPinned) {
+                patchSessionById(local.id, {
+                  serverId: item.id,
+                  isDraft: false,
+                  pinned: nextPinned,
+                })
+              }
               existingProjectServerIds.add(item.id)
+              studioFingerprintRef.current.set(
+                local.id,
+                studioProjectFingerprint({ ...local, pinned: nextPinned })
+              )
+              hydrateRemoteStoryboard(local.id, item.storyboard_json)
             }
             continue
           }
           let runs: PlaygroundRun[] = []
-          try {
-            const detail = await getProject(item.id)
-            runs = detail.runs ?? []
-          } catch {
-            runs = []
+          if (Array.isArray(item.runs)) {
+            runs = item.runs
+          } else {
+            try {
+              const detail = await getProject(item.id)
+              runs = detail.runs ?? []
+            } catch {
+              runs = []
+            }
           }
           const session = studioFromServerProject(item, runs)
-          if (session) additions.push(session)
+          if (session) {
+            studioFingerprintRef.current.set(
+              session.id,
+              studioProjectFingerprint(session)
+            )
+            additions.push(session)
+            hydrateRemoteStoryboard(session.id, item.storyboard_json)
+          }
         }
 
         const latest = usePlaygroundStore.getState()
@@ -891,6 +979,7 @@ export function useSessionCloudSync(userId?: number) {
         for (const session of latest.sessions) {
           if (retainedIds.has(session.id)) continue
           chatStatesRef.current.delete(session.id)
+          studioFingerprintRef.current.delete(session.id)
         }
         const sessions = [...additions, ...retained]
         const activeSessionByModality = {
@@ -940,6 +1029,7 @@ export async function ensureActiveStudioProjectId(
       client_key: session.id,
       last_prompt: session.lastPrompt,
       preview_urls: session.previewUrls,
+      pinned: Boolean(session.pinned),
     })
     patchSessionById(session.id, {
       serverId: created.id,
@@ -948,6 +1038,21 @@ export async function ensureActiveStudioProjectId(
     return created.id
   } catch {
     return 0
+  }
+}
+
+export async function syncStudioProjectStoryboard(
+  sessionId: string,
+  draft: StoryboardDraft
+): Promise<void> {
+  const serverId = await ensureActiveStudioProjectId(sessionId)
+  if (!serverId) return
+  try {
+    await updateProject(serverId, {
+      storyboard_json: serializeStoryboardDraft(draft),
+    })
+  } catch {
+    // Best-effort.
   }
 }
 

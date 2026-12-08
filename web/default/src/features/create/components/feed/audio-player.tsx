@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Download, Loader2, Pause, Play } from '@/components/icons'
+import { Download, Loader2, Pause, Play, Repeat2 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { fetchGeneratedMedia } from '@/features/playground/lib/download-generated-media'
 import { cn } from '@/lib/utils'
 
 import { formatClock } from '../../lib/transcript'
 
+const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2] as const
 const BAR_COUNT = 56
 /** Decoded peaks per source, so re-renders and remounts do not re-decode. */
 const peakCache = new Map<string, WaveformBar[]>()
@@ -101,8 +102,23 @@ export function AudioPlayer(props: {
   const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
   const [failed, setFailed] = useState(false)
+  const [rateIndex, setRateIndex] = useState(1)
+  const [loop, setLoop] = useState(false)
   const peaks = useWaveform(props.src, trackRef)
   const progress = duration > 0 ? Math.min(1, current / duration) : 0
+  const playbackRate = PLAYBACK_RATES[rateIndex] ?? 1
+
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    audio.playbackRate = playbackRate
+  }, [playbackRate])
+
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    audio.loop = loop
+  }, [loop])
 
   const toggle = () => {
     const audio = audioRef.current
@@ -193,22 +209,53 @@ export function AudioPlayer(props: {
           </span>
         </p>
       </div>
-      <Button
-        type='button'
-        size='icon-sm'
-        variant='ghost'
-        className='text-muted-foreground hover:text-foreground shrink-0'
-        aria-label={t('Download audio')}
-        title={t('Download audio')}
-        disabled={props.downloading}
-        onClick={props.onDownload}
-      >
-        {props.downloading ? (
-          <Loader2 className='size-3.5 animate-spin' />
-        ) : (
-          <Download className='size-3.5' />
-        )}
-      </Button>
+      <div className='flex shrink-0 items-center gap-0.5'>
+        <Button
+          type='button'
+          size='xs'
+          variant='ghost'
+          className='text-muted-foreground hover:text-foreground h-7 px-1.5 font-mono text-2xs tabular-nums'
+          aria-label={t('Playback speed')}
+          title={t('Playback speed')}
+          disabled={failed}
+          onClick={() =>
+            setRateIndex((prev) => (prev + 1) % PLAYBACK_RATES.length)
+          }
+        >
+          {playbackRate}×
+        </Button>
+        <Button
+          type='button'
+          size='icon-sm'
+          variant={loop ? 'secondary' : 'ghost'}
+          className={cn(
+            loop ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+          )}
+          aria-label={t('Loop playback')}
+          title={t('Loop playback')}
+          aria-pressed={loop}
+          disabled={failed}
+          onClick={() => setLoop((prev) => !prev)}
+        >
+          <Repeat2 className='size-3.5' aria-hidden='true' />
+        </Button>
+        <Button
+          type='button'
+          size='icon-sm'
+          variant='ghost'
+          className='text-muted-foreground hover:text-foreground shrink-0'
+          aria-label={t('Download audio')}
+          title={t('Download audio')}
+          disabled={props.downloading}
+          onClick={props.onDownload}
+        >
+          {props.downloading ? (
+            <Loader2 className='size-3.5 animate-spin' />
+          ) : (
+            <Download className='size-3.5' />
+          )}
+        </Button>
+      </div>
       {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- generated audio has no caption track */}
       <audio
         ref={audioRef}

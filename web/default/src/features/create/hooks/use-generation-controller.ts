@@ -15,10 +15,12 @@ import { buildStudioFeed } from '@/features/playground/lib/studio/studio-feed'
 import type { VideoReferenceMode } from '@/features/playground/lib/studio/video-capabilities'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
+import type { DialogueScriptTurn } from '../components/composer/dialogue-script-editor'
 import type { MediaReference } from '../components/references/media-reference-slot'
 import type { CreateTool } from '../constants'
 import { CreateWorkspaceContext } from '../context/workspace-context'
 import { blobToDataUrl } from '../lib/media'
+import { applyRunParamsToSettings } from '../lib/runs'
 import { useGenerationDraft } from './use-generation-draft'
 import type { UseStudioResult } from './use-studio'
 
@@ -59,10 +61,19 @@ export function useGenerationController(input: {
   const { modality, studio } = input
   const workspace = useContext(CreateWorkspaceContext)
   const { text, setText } = useComposerText()
+  const defaultElevenVoiceId = usePlaygroundStore(
+    (state) => state.studioSettings.elevenVoiceId
+  )
   const [promptRows, setPromptRows] = useState<PromptRow[]>(() => [
     newPromptRow(),
     newPromptRow(),
   ])
+  const [dialogueTurns, setDialogueTurns] = useState<DialogueScriptTurn[]>(
+    () => [
+      { id: crypto.randomUUID(), voiceId: defaultElevenVoiceId, text: '' },
+      { id: crypto.randomUUID(), voiceId: defaultElevenVoiceId, text: '' },
+    ]
+  )
   const [references, setReferences] = useState<MediaReference[]>([])
   const [referenceVideos, setReferenceVideos] = useState<MediaReference[]>([])
   const [referenceAudios, setReferenceAudios] = useState<MediaReference[]>([])
@@ -76,6 +87,7 @@ export function useGenerationController(input: {
     modality,
     text,
     promptRows: rowTexts,
+    dialogueTurns,
     references,
     referenceVideos,
     referenceAudios,
@@ -199,6 +211,14 @@ export function useGenerationController(input: {
       // re-labels the run from the current draft instead of reusing text.
       const audioPrompts = draft.usesAudioInput ? draft.plan.prompts : prompts
       if (audioPrompts.length === 0) return null
+      const activeDialogueTurns = draft.isDialogueMode
+        ? dialogueTurns
+            .map((turn) => ({
+              voiceId: turn.voiceId.trim(),
+              text: turn.text.trim(),
+            }))
+            .filter((turn) => turn.voiceId && turn.text)
+        : undefined
       return studio.startBatch({
         modality,
         sessionId,
@@ -211,6 +231,9 @@ export function useGenerationController(input: {
           native: draft.audio.native,
           inputName: draft.usesAudioInput ? references[0]?.name : undefined,
         },
+        ...(activeDialogueTurns?.length
+          ? { dialogueTurns: activeDialogueTurns }
+          : {}),
       })
     }
     return studio.startBatch({
@@ -363,7 +386,15 @@ export function useGenerationController(input: {
     )
   }
 
-  const reusePrompt = (prompt: string) => {
+  const reusePrompt = (
+    prompt: string,
+    params?: Record<string, unknown> | null
+  ) => {
+    if (params) {
+      setStudioSettings((prev) =>
+        applyRunParamsToSettings(modality, params, prev)
+      )
+    }
     // A multi-prompt batch comes back as lines: reopen it as prompt rows.
     if (prompt.includes('\n') && modality !== 'audio') {
       setPromptRows(promptRowsFromText(prompt))
@@ -384,6 +415,8 @@ export function useGenerationController(input: {
     promptRows,
     setPromptRows,
     setMultiPrompt,
+    dialogueTurns,
+    setDialogueTurns,
     references,
     setReferences,
     referenceVideos,

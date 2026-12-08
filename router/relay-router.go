@@ -113,7 +113,9 @@ func SetRelayRouter(router *gin.Engine) {
 		playgroundRouter.POST("/images/generations", studioKeepalive, middleware.Distribute(), controller.PlaygroundImage)
 		playgroundRouter.POST("/images/edits", studioKeepalive, middleware.Distribute(), controller.PlaygroundImageEdit)
 		playgroundRouter.POST("/audio/speech", middleware.Distribute(), controller.PlaygroundAudio)
+		playgroundRouter.POST("/audio/transcriptions", middleware.Distribute(), controller.PlaygroundAudioTranscription)
 		playgroundRouter.POST("/video/generations", middleware.Distribute(), controller.PlaygroundVideo)
+		playgroundRouter.POST("/videos/:video_id/remix", middleware.Distribute(), controller.PlaygroundVideoRemix)
 		// Native ElevenLabs tools for the audio studio; same allow-list and
 		// billing as /elevenlabs/*path, authenticated by the user session.
 		playgroundRouter.Any("/elevenlabs/*path", middleware.Distribute(), controller.PlaygroundElevenLabs)

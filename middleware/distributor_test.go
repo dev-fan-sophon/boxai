@@ -12,6 +12,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
 	appI18n "github.com/dev-fan-sophon/boxai/i18n"
+	relayconstant "github.com/dev-fan-sophon/boxai/relay/constant"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -156,3 +157,95 @@ func TestDistributeReportsRequestBodyFailureCause(t *testing.T) {
 		})
 	}
 }
+
+func TestPlaygroundVideoRemixAndTranscriptionRouting(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	t.Run("playground video remix skips channel selection and reads group", func(t *testing.T) {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Request = httptest.NewRequest(
+			http.MethodPost,
+			"/pg/videos/task_123/remix",
+			bytes.NewBufferString(`{"prompt":"make it sunset","group":"vip"}`),
+		)
+		ctx.Request.Header.Set("Content-Type", "application/json")
+		t.Cleanup(func() { common.CleanupBodyStorage(ctx) })
+
+		request, shouldSelectChannel, err := getModelRequest(ctx)
+
+		require.NoError(t, err)
+		require.NotNil(t, request)
+		assert.False(t, shouldSelectChannel)
+		assert.Equal(t, "vip", request.Group)
+		mode, exists := ctx.Get("relay_mode")
+		require.True(t, exists)
+		assert.Equal(t, relayconstant.RelayModeVideoSubmit, mode)
+	})
+
+	t.Run("Distribute preserves /pg/videos/:id/remix without demanding body.model", func(t *testing.T) {
+		require.NoError(t, appI18n.Init())
+		router := gin.New()
+		reachedNext := false
+		var seenGroup string
+		router.POST(
+			"/pg/videos/:video_id/remix",
+			func(c *gin.Context) {
+				common.SetContextKey(c, constant.ContextKeyUsingGroup, "default")
+				c.Next()
+			},
+			Distribute(),
+			func(c *gin.Context) {
+				reachedNext = true
+				seenGroup = common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
+				c.Status(http.StatusNoContent)
+			},
+		)
+
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/pg/videos/task_123/remix",
+			bytes.NewBufferString(`{"prompt":"cinematic sunset","group":"default"}`),
+		)
+		req.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+
+		router.ServeHTTP(recorder, req)
+
+		assert.Equal(t, http.StatusNoContent, recorder.Code)
+		assert.True(t, reachedNext)
+		assert.Equal(t, "default", seenGroup)
+	})
+
+	t.Run("playground audio transcriptions parses multipart model and group", func(t *testing.T) {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		boundary := "boxaitestboundary"
+		body := strings.Join([]string{
+			"--" + boundary,
+			`Content-Disposition: form-data; name="model"`,
+			"",
+			"gpt-4o-transcribe",
+			"--" + boundary,
+			`Content-Disposition: form-data; name="group"`,
+			"",
+			"pro",
+			"--" + boundary + "--",
+			"",
+		}, "\r\n")
+		ctx.Request = httptest.NewRequest(
+			http.MethodPost,
+			"/pg/audio/transcriptions",
+			strings.NewReader(body),
+		)
+		ctx.Request.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+		t.Cleanup(func() { common.CleanupBodyStorage(ctx) })
+
+		request, shouldSelectChannel, err := getModelRequest(ctx)
+
+		require.NoError(t, err)
+		require.NotNil(t, request)
+		assert.True(t, shouldSelectChannel)
+		assert.Equal(t, "gpt-4o-transcribe", request.Model)
+		assert.Equal(t, "pro", request.Group)
+	})
+}
+

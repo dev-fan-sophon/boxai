@@ -16,12 +16,17 @@ import (
 )
 
 type playgroundUploadIntentRequest struct {
-	Name        string `json:"name"`
-	ContentType string `json:"content_type"`
-	Size        int64  `json:"size"`
-	Kind        string `json:"kind"`
-	Source      string `json:"source"`
-	CreateOnly  bool   `json:"create_only"`
+	Name        string   `json:"name"`
+	ContentType string   `json:"content_type"`
+	Size        int64    `json:"size"`
+	Kind        string   `json:"kind"`
+	Source      string   `json:"source"`
+	CreateOnly  bool     `json:"create_only"`
+	Width       int      `json:"width"`
+	Height      int      `json:"height"`
+	Duration    float64  `json:"duration"`
+	Category    string   `json:"category"`
+	Tags        []string `json:"tags"`
 }
 
 // CreatePlaygroundUploadIntent returns a short-lived PUT URL so the browser
@@ -57,6 +62,13 @@ func CreatePlaygroundUploadIntent(c *gin.Context) {
 		common.ApiErrorMsg(c, "invalid asset source")
 		return
 	}
+	category, ok := normalizePlaygroundAssetCategory(req.Category)
+	if !ok {
+		common.ApiErrorMsg(c, "invalid asset category")
+		return
+	}
+	width, height, duration := clampAssetDimensions(req.Width, req.Height, req.Duration)
+	tags := normalizePlaygroundTags(req.Tags)
 	store := storage.Default()
 	ext := path.Ext(req.Name)
 	// Legacy clients use replayable staging PUTs; create-only clients avoid copying.
@@ -87,6 +99,11 @@ func CreatePlaygroundUploadIntent(c *gin.Context) {
 		Backend:         store.Backend(),
 		Mime:            req.ContentType,
 		Size:            req.Size,
+		Width:           width,
+		Height:          height,
+		Duration:        duration,
+		Category:        category,
+		Tags:            tags,
 		UploadState:     "pending",
 		UploadExpiresAt: expiresAt,
 	}

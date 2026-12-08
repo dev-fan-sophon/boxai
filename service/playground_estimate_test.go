@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/dev-fan-sophon/boxai/setting/billing_setting"
+	"github.com/dev-fan-sophon/boxai/setting/config"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -217,4 +219,150 @@ func TestEstimatePlaygroundCost_GeminiImageIncludesPerImageOutput(t *testing.T) 
 	expected := common.QuotaFromFloat((1000 + 1120*240) * 0.25 * one.GroupRatio)
 	assert.Equal(t, expected, *one.Quota)
 	assert.Greater(t, *two.Quota, *one.Quota)
+}
+
+func TestEstimatePlaygroundCost_SeedanceAndGeminiUseExplicitResolution(t *testing.T) {
+	savedPrices := ratio_setting.ModelPrice2JSONString()
+	savedRatios := ratio_setting.ModelRatio2JSONString()
+	savedComp := ratio_setting.CompletionRatio2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedPrices))
+		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(savedRatios))
+		require.NoError(t, ratio_setting.UpdateCompletionRatioByJSONString(savedComp))
+	})
+
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"dreamina-seedance-2-5":0.2}`))
+	seedanceRes := EstimatePlaygroundCost(PlaygroundEstimateRequest{
+		Modality:   "video",
+		Model:      "dreamina-seedance-2-5",
+		Resolution: "1080p",
+		Duration:   5,
+		Group:      "default",
+	})
+	assert.Equal(t, "per_request", seedanceRes.Kind)
+	require.NotNil(t, seedanceRes.Amount)
+	assert.InDelta(t, 0.2*5*2.5*seedanceRes.GroupRatio, *seedanceRes.Amount, 1e-6)
+
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"gemini-3.1-flash-image":0.25}`))
+	require.NoError(t, ratio_setting.UpdateCompletionRatioByJSONString(`{"gemini-3.1-flash-image":240}`))
+	res2K := EstimatePlaygroundCost(PlaygroundEstimateRequest{
+		Modality:   "image",
+		Model:      "gemini-3.1-flash-image",
+		Resolution: "2K",
+		N:          1,
+		Group:      "default",
+	})
+	res4K := EstimatePlaygroundCost(PlaygroundEstimateRequest{
+		Modality:   "image",
+		Model:      "gemini-3.1-flash-image",
+		Resolution: "4K",
+		N:          1,
+		Group:      "default",
+	})
+	require.NotNil(t, res2K.Quota)
+	require.NotNil(t, res4K.Quota)
+	assert.Equal(t, common.QuotaFromFloat((1000+1680*240)*0.25*res2K.GroupRatio), *res2K.Quota)
+	assert.Equal(t, common.QuotaFromFloat((1000+2520*240)*0.25*res4K.GroupRatio), *res4K.Quota)
+}
+
+func TestEstimatePlaygroundCost_TieredExpr(t *testing.T) {
+	savedPrices := ratio_setting.ModelPrice2JSONString()
+	savedModesBytes, err := common.Marshal(billing_setting.GetBillingModeCopy())
+	require.NoError(t, err)
+	savedExprsBytes, err := common.Marshal(billing_setting.GetBillingExprCopy())
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedPrices))
+		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+			"billing_setting.billing_mode": string(savedModesBytes),
+			"billing_setting.billing_expr": string(savedExprsBytes),
+		}))
+	})
+
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
+	modeBytes, err := common.Marshal(map[string]string{
+		"pg-test-tiered":         billing_setting.BillingModeTieredExpr,
+		"gemini-3.1-flash-image": billing_setting.BillingModeTieredExpr,
+	})
+	require.NoError(t, err)
+	exprBytes, err := common.Marshal(map[string]string{
+		"pg-test-tiered":         "p * 2 + c * 4",
+		"gemini-3.1-flash-image": "p * 1 + img_o * 60",
+	})
+	require.NoError(t, err)
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode": string(modeBytes),
+		"billing_setting.billing_expr": string(exprBytes),
+	}))
+
+	chatRes := EstimatePlaygroundCost(PlaygroundEstimateRequest{
+		Modality:     "chat",
+		Model:        "pg-test-tiered",
+		PromptTokens: 100,
+		MaxTokens:    50,
+		N:            1,
+		Group:        "default",
+	})
+	assert.Equal(t, "token", chatRes.Kind)
+	require.NotNil(t, chatRes.Quota)
+	expectedChatQuota := common.QuotaFromFloat(400.0 / 1_000_000 * common.QuotaPerUnit * chatRes.GroupRatio)
+	assert.Equal(t, expectedChatQuota, *chatRes.Quota)
+
+	imgRes := EstimatePlaygroundCost(PlaygroundEstimateRequest{
+		Modality:   "image",
+		Model:      "gemini-3.1-flash-image",
+		Resolution: "2K",
+		N:          2,
+		Group:      "default",
+	})
+	assert.Equal(t, "token", imgRes.Kind)
+	require.NotNil(t, imgRes.Quota)
+	expectedImgQuota := common.QuotaFromFloat(float64(1000+1680*2*60) / 1_000_000 * common.QuotaPerUnit * imgRes.GroupRatio)
+	assert.Equal(t, expectedImgQuota, *imgRes.Quota)
+}
+
+func TestEstimatePlaygroundCost_AudioModalities(t *testing.T) {
+	savedPrices := ratio_setting.ModelPrice2JSONString()
+	savedRatios := ratio_setting.ModelRatio2JSONString()
+	savedAudio := ratio_setting.AudioRatio2JSONString()
+	savedAudioComp := ratio_setting.AudioCompletionRatio2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedPrices))
+		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(savedRatios))
+		require.NoError(t, ratio_setting.UpdateAudioRatioByJSONString(savedAudio))
+		require.NoError(t, ratio_setting.UpdateAudioCompletionRatioByJSONString(savedAudioComp))
+	})
+
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"eleven_v4":1.5,"music_v2_5":50,"scribe_v3":2,"speech-2.8-turbo":16.438}`))
+	require.NoError(t, ratio_setting.UpdateAudioRatioByJSONString(`{"music_v2_5":1,"scribe_v3":1}`))
+	require.NoError(t, ratio_setting.UpdateAudioCompletionRatioByJSONString(`{"music_v2_5":1,"scribe_v3":1}`))
+
+	ttsRes := EstimatePlaygroundCost(PlaygroundEstimateRequest{Modality: "audio", Model: "eleven_v4", TextLength: 500, N: 1, Group: "default"})
+	assert.Equal(t, "per_request", ttsRes.Kind)
+	require.NotNil(t, ttsRes.Quota)
+	assert.Equal(t, common.QuotaFromFloat(500*1.5*ttsRes.GroupRatio), *ttsRes.Quota)
+
+	ttsEmpty := EstimatePlaygroundCost(PlaygroundEstimateRequest{Modality: "audio", Model: "eleven_v4", TextLength: 0, Group: "default"})
+	assert.Equal(t, "unknown", ttsEmpty.Kind)
+	assert.Contains(t, ttsEmpty.Message, "enter text")
+
+	musicRes := EstimatePlaygroundCost(PlaygroundEstimateRequest{Modality: "audio", Model: "music_v2_5", Duration: 60, N: 1, Group: "default"})
+	assert.Equal(t, "per_request", musicRes.Kind)
+	require.NotNil(t, musicRes.Quota)
+	assert.Equal(t, common.QuotaFromFloat(1000*50*musicRes.GroupRatio), *musicRes.Quota)
+
+	sttRes := EstimatePlaygroundCost(PlaygroundEstimateRequest{Modality: "audio", Model: "scribe_v3", AudioDuration: 120, N: 1, Group: "default"})
+	assert.Equal(t, "per_request", sttRes.Kind)
+	require.NotNil(t, sttRes.Quota)
+	assert.Equal(t, common.QuotaFromFloat(2000*2*sttRes.GroupRatio), *sttRes.Quota)
+
+	sttEmpty := EstimatePlaygroundCost(PlaygroundEstimateRequest{Modality: "audio", Model: "scribe_v3", AudioDuration: 0, Group: "default"})
+	assert.Equal(t, "unknown", sttEmpty.Kind)
+	assert.Contains(t, sttEmpty.Message, "upload audio")
+
+	mmRes := EstimatePlaygroundCost(PlaygroundEstimateRequest{Modality: "audio", Model: "speech-2.8-turbo", TextLength: 1000, N: 1, Group: "default"})
+	assert.Equal(t, "per_request", mmRes.Kind)
+	require.NotNil(t, mmRes.Quota)
+	assert.Equal(t, common.QuotaFromFloat(1000*16.438*mmRes.GroupRatio), *mmRes.Quota)
 }

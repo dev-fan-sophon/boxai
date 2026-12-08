@@ -1,15 +1,22 @@
 import { useTranslation } from 'react-i18next'
 
 import {
+  Clapperboard,
   Film,
   HelpCircle,
   Image as ImageIcon,
+  Mic,
   StickyNote,
   type IconComponent,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 
-export type CanvasStarterKind = 'image' | 'image-to-video' | 'note'
+export type CanvasStarterKind =
+  | 'image'
+  | 'image-to-video'
+  | 'storyboard-to-video'
+  | 'voiceover-flow'
+  | 'note'
 
 const STARTERS: Array<{
   kind: CanvasStarterKind
@@ -33,6 +40,20 @@ const STARTERS: Array<{
     chip: 'from-chart-10 to-chart-3',
   },
   {
+    kind: 'storyboard-to-video',
+    icon: Clapperboard,
+    title: 'Script to video',
+    body: 'Split a concept into shots, render keyframe images, and animate clips.',
+    chip: 'from-chart-1 to-chart-6',
+  },
+  {
+    kind: 'voiceover-flow',
+    icon: Mic,
+    title: 'Script & voiceover',
+    body: 'Branch one creative brief into visual artwork and voiced narration.',
+    chip: 'from-chart-4 to-chart-7',
+  },
+  {
     kind: 'note',
     icon: StickyNote,
     title: 'Jot down an idea',
@@ -43,7 +64,7 @@ const STARTERS: Array<{
 
 /**
  * Shown on an empty canvas. A blank grid gives no signal about what a canvas
- * is for, so the first screen states the three shapes a flow can take.
+ * is for, so the first screen states the shapes a flow can take.
  */
 export function CanvasEmptyState(props: {
   onStart: (kind: CanvasStarterKind) => void
@@ -53,7 +74,7 @@ export function CanvasEmptyState(props: {
 
   return (
     <div className='pointer-events-none absolute inset-0 flex items-center justify-center overflow-y-auto p-3 pb-20 sm:p-6 sm:pb-24'>
-      <div className='landing-animate-scale-in border-border/60 bg-background/85 shadow-lifted pointer-events-auto my-auto w-full max-w-xl rounded-2xl border p-5 backdrop-blur-2xl sm:p-7'>
+      <div className='landing-animate-scale-in border-border/60 bg-background/85 shadow-lifted pointer-events-auto my-auto w-full max-w-2xl rounded-2xl border p-5 backdrop-blur-2xl sm:p-7'>
         <p className='text-primary text-xs font-medium'>{t('Canvas')}</p>
         <h2 className='mt-1.5 text-lg font-semibold tracking-tight'>
           {t('Start your first flow')}
@@ -64,7 +85,7 @@ export function CanvasEmptyState(props: {
           )}
         </p>
 
-        <div className='mt-5 grid gap-2 sm:grid-cols-3 sm:gap-2.5'>
+        <div className='mt-5 grid gap-2 sm:grid-cols-2 sm:gap-2.5 lg:grid-cols-3'>
           {STARTERS.map((starter) => (
             <button
               key={starter.kind}

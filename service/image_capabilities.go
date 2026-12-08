@@ -35,6 +35,9 @@ func ResolveImageCapabilities(groups []string, publicModel string) (*dto.ImageMo
 		}
 		profile := relaycommon.DefaultImageCapabilities(mapped)
 		if profile == nil {
+			profile = extensibleImageCapabilities(mapped)
+		}
+		if profile == nil {
 			return nil, nil
 		}
 		if strings.TrimSpace(channel.GetSetting().ImageGenerationViaResponsesModel) != "" {
@@ -60,6 +63,60 @@ func ResolveImageCapabilities(groups []string, publicModel string) (*dto.ImageMo
 	return result, nil
 }
 
+func extensibleImageCapabilities(model string) *dto.ImageModelCapabilities {
+	bare := relaycommon.BareImageModel(model)
+	switch {
+	case strings.HasPrefix(bare, "imagen-"):
+		return &dto.ImageModelCapabilities{
+			Family:        "imagen",
+			Modes:         []string{"generate"},
+			SizeMode:      "aspect",
+			Sizes:         []string{},
+			AspectRatios:  []string{"1:1", "3:4", "4:3", "9:16", "16:9"},
+			Resolutions:   []string{"1K", "2K"},
+			Qualities:     []string{},
+			MaxN:          4,
+			Backgrounds:   []string{},
+			OutputFormats: []string{},
+			Moderation:    []string{},
+			Defaults:      dto.ImageModelDefaults{AspectRatio: "1:1", Resolution: "1K"},
+		}
+	case strings.HasPrefix(bare, "flux-"):
+		return &dto.ImageModelCapabilities{
+			Family:             "flux",
+			Modes:              []string{"generate", "edit"},
+			MaxReferenceImages: 1,
+			SizeMode:           "aspect",
+			Sizes:              []string{},
+			AspectRatios:       []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"},
+			Resolutions:        []string{},
+			Qualities:          []string{},
+			MaxN:               4,
+			SupportsSeed:       true,
+			Backgrounds:        []string{},
+			OutputFormats:      []string{},
+			Moderation:         []string{},
+			Defaults:           dto.ImageModelDefaults{AspectRatio: "1:1"},
+		}
+	case strings.HasPrefix(bare, "image-01"):
+		return &dto.ImageModelCapabilities{
+			Family:        "minimax",
+			Modes:         []string{"generate"},
+			SizeMode:      "aspect",
+			Sizes:         []string{},
+			AspectRatios:  []string{"1:1", "16:9", "4:3", "3:2", "2:3", "3:4", "9:16", "21:9"},
+			Resolutions:   []string{},
+			Qualities:     []string{},
+			MaxN:          9,
+			Backgrounds:   []string{},
+			OutputFormats: []string{},
+			Moderation:    []string{},
+			Defaults:      dto.ImageModelDefaults{AspectRatio: "1:1"},
+		}
+	}
+	return nil
+}
+
 func intersectImageProfile(a, b dto.ImageModelCapabilities) (dto.ImageModelCapabilities, bool) {
 	if a.Family != b.Family || a.SizeMode != b.SizeMode {
 		return dto.ImageModelCapabilities{}, false
@@ -75,6 +132,8 @@ func intersectImageProfile(a, b dto.ImageModelCapabilities) (dto.ImageModelCapab
 	a.MaxReferenceImages = min(a.MaxReferenceImages, b.MaxReferenceImages)
 	a.MaxN = min(a.MaxN, b.MaxN)
 	a.SupportsMask = a.SupportsMask && b.SupportsMask
+	a.SupportsSeed = a.SupportsSeed && b.SupportsSeed
+	a.SupportsNegativePrompt = a.SupportsNegativePrompt && b.SupportsNegativePrompt
 	if len(a.Modes) == 0 || a.MaxN < 1 {
 		return dto.ImageModelCapabilities{}, false
 	}

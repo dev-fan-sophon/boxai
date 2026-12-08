@@ -4,6 +4,7 @@ import { Dices } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import type { AudioModelCapabilities } from '@/features/playground/lib/studio/audio-capabilities'
 import {
   ELEVEN_SPEED_RANGE,
   ELEVEN_V3_STABILITY,
@@ -24,7 +25,10 @@ import { SettingRow } from './setting-row'
 const percent = (value: number) => `${Math.round(value * 100)}%`
 
 /** ElevenLabs text-to-speech parameters. */
-export function AudioSpeechSettings(props: { model: string }) {
+export function AudioSpeechSettings(props: {
+  model: string
+  capabilities?: AudioModelCapabilities | null
+}) {
   const { t } = useTranslation()
   const settings = usePlaygroundStore((state) => state.studioSettings)
   const update = useStudioSettingUpdater()
@@ -38,9 +42,19 @@ export function AudioSpeechSettings(props: { model: string }) {
 
   return (
     <div className='space-y-4'>
-      <SettingRow label={t('Voice')} htmlFor='gen-eleven-voice'>
-        <ElevenVoicePicker id='gen-eleven-voice' />
-      </SettingRow>
+      {props.capabilities?.supportsDialogue && (
+        <SwitchRow
+          label={t('Multi-speaker dialogue')}
+          hint={t('Assign a distinct voice to each line of dialogue.')}
+          checked={settings.dialogueMode}
+          onChange={(checked) => update('dialogueMode', checked)}
+        />
+      )}
+      {!settings.dialogueMode && (
+        <SettingRow label={t('Voice')} htmlFor='gen-eleven-voice'>
+          <ElevenVoicePicker id='gen-eleven-voice' />
+        </SettingRow>
+      )}
 
       {isV3 ? (
         <div className='space-y-1.5'>

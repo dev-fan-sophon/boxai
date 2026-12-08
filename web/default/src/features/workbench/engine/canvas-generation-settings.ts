@@ -31,6 +31,10 @@ export function resolveGenerationSettings(
     'size',
     'quality',
     'count',
+    'background',
+    'seed',
+    'negativePrompt',
+    'cameraControl',
     'seconds',
     'aspectRatio',
     'resolution',
@@ -40,6 +44,9 @@ export function resolveGenerationSettings(
     'audioFormat',
     'audioSpeed',
     'audioInstructions',
+    'audioEmotion',
+    'audioPitch',
+    'audioVolume',
   ]
   const merged = {
     ...pickDefinedMetadata(preset?.metadata, keys),
@@ -52,6 +59,17 @@ export function resolveGenerationSettings(
     size: typeof merged.size === 'string' ? merged.size : undefined,
     quality: typeof merged.quality === 'string' ? merged.quality : undefined,
     count: typeof merged.count === 'number' ? merged.count : undefined,
+    background:
+      typeof merged.background === 'string' ? merged.background : undefined,
+    seed: typeof merged.seed === 'number' ? merged.seed : undefined,
+    negativePrompt:
+      typeof merged.negativePrompt === 'string'
+        ? merged.negativePrompt
+        : undefined,
+    cameraControl:
+      typeof merged.cameraControl === 'string'
+        ? merged.cameraControl
+        : undefined,
     seconds: typeof merged.seconds === 'string' ? merged.seconds : undefined,
     aspectRatio: merged.aspectRatio,
     resolution: merged.resolution,
@@ -67,5 +85,11 @@ export function resolveGenerationSettings(
       typeof merged.audioInstructions === 'string'
         ? merged.audioInstructions
         : undefined,
+    audioEmotion:
+      typeof merged.audioEmotion === 'string' ? merged.audioEmotion : undefined,
+    audioPitch:
+      typeof merged.audioPitch === 'number' ? merged.audioPitch : undefined,
+    audioVolume:
+      typeof merged.audioVolume === 'number' ? merged.audioVolume : undefined,
   }
 }

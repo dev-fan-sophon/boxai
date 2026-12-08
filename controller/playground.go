@@ -32,6 +32,10 @@ func PlaygroundAudio(c *gin.Context) {
 	playgroundRelay(c, types.RelayFormatOpenAIAudio, false)
 }
 
+func PlaygroundAudioTranscription(c *gin.Context) {
+	playgroundRelay(c, types.RelayFormatOpenAIAudio, false)
+}
+
 // PlaygroundElevenLabs serves the native ElevenLabs passthrough
 // (/pg/elevenlabs/*path) with the signed-in user's session instead of an API
 // key, so the audio studio can use every ElevenLabs tool (speech, sound
@@ -46,6 +50,10 @@ func PlaygroundElevenLabs(c *gin.Context) {
 
 func PlaygroundVideo(c *gin.Context) {
 	_ = playgroundNormalizeVideoBody(c)
+	playgroundRelay(c, types.RelayFormatTask, true)
+}
+
+func PlaygroundVideoRemix(c *gin.Context) {
 	playgroundRelay(c, types.RelayFormatTask, true)
 }
 

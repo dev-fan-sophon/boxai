@@ -16,6 +16,7 @@ import { referenceRoleLabeler } from '../../lib/reference-roles'
 import { AudioInputDropzone } from '../references/audio-input-dropzone'
 import { ImageMaskButton } from '../references/image-mask-button'
 import { MediaReferenceSlot } from '../references/media-reference-slot'
+import { DialogueScriptEditor } from './dialogue-script-editor'
 import { GenerationParamChips } from './generation-param-chips'
 import { PriceHintBadge } from './price-hint'
 import { PromptListEditor } from './prompt-list-editor'
@@ -165,6 +166,9 @@ export function GenerationComposer(props: GenerationComposerProps) {
     </div>
   )
 
+  const useCardComposer =
+    (draft.batchMode && canMultiPrompt) || draft.isDialogueMode
+
   return (
     <div className='playground-composer-dock mx-auto w-full max-w-4xl shrink-0 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] sm:px-3 sm:py-3 md:px-3 md:py-3.5'>
       {(controller.activeJobs > 0 || planSummary || plan.truncated > 0) && (
@@ -195,16 +199,26 @@ export function GenerationComposer(props: GenerationComposerProps) {
           ) : null}
         </div>
       )}
-      {draft.batchMode && canMultiPrompt ? (
+      {useCardComposer ? (
         <div className='bg-card ring-border shadow-panel space-y-2.5 rounded-2xl p-2.5 ring-1'>
-          <PromptListEditor
-            compact
-            rows={controller.promptRows}
-            onChange={controller.setPromptRows}
-            outputsPerPrompt={draft.outputsPerPrompt}
-            unit={modality === 'video' ? 'video' : 'image'}
-            onSubmit={controller.submit}
-          />
+          {draft.isDialogueMode ? (
+            <DialogueScriptEditor
+              compact
+              turns={controller.dialogueTurns}
+              onChange={controller.setDialogueTurns}
+              charLimit={draft.charLimit}
+              onSubmit={controller.submit}
+            />
+          ) : (
+            <PromptListEditor
+              compact
+              rows={controller.promptRows}
+              onChange={controller.setPromptRows}
+              outputsPerPrompt={draft.outputsPerPrompt}
+              unit={modality === 'video' ? 'video' : 'image'}
+              onSubmit={controller.submit}
+            />
+          )}
           {tools}
           <div className='flex items-center gap-2'>
             <PriceHintBadge

@@ -7,6 +7,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/model"
+	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	"github.com/glebarez/sqlite"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
@@ -112,4 +113,52 @@ func TestIntersectImageProfileRejectsFamilyMismatchAndRepairsDefaults(t *testing
 	assert.Equal(t, []string{"1K"}, merged.Resolutions)
 	assert.Equal(t, "1K", merged.Defaults.Resolution)
 	assert.Equal(t, 6, merged.MaxReferenceImages)
+}
+
+func TestResolveExtensibleImageCapabilitiesFallback(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}))
+	oldDB := model.DB
+	model.DB = db
+	t.Cleanup(func() { model.DB = oldDB })
+
+	ch := &model.Channel{Id: 1, Type: constant.ChannelTypeOpenAI, Status: common.ChannelStatusEnabled, Key: "k"}
+	require.NoError(t, db.Create(ch).Error)
+	require.NoError(t, db.Create(&[]model.Ability{
+		{Group: "default", Model: "flux-pro", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "imagen-3.0-generate-002", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "image-01", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "doubao-seedream-5-5-261028", ChannelId: 1, Enabled: true},
+		{Group: "default", Model: "qwen-image-3.0-pro", ChannelId: 1, Enabled: true},
+	}).Error)
+
+	assert.Nil(t, relaycommon.DefaultImageCapabilities("flux-pro"), "relay gateway validator should leave flux-pro unmodeled")
+
+	flux, err := ResolveImageCapabilities([]string{"default"}, "flux-pro")
+	require.NoError(t, err)
+	require.NotNil(t, flux)
+	assert.Equal(t, "flux", flux.Family)
+	assert.Equal(t, 4, flux.MaxN)
+	assert.True(t, flux.SupportsSeed)
+	assert.Equal(t, 1, flux.MaxReferenceImages)
+
+	imagen, err := ResolveImageCapabilities([]string{"default"}, "imagen-3.0-generate-002")
+	require.NoError(t, err)
+	require.NotNil(t, imagen)
+	assert.Equal(t, "imagen", imagen.Family)
+	assert.Equal(t, []string{"1K", "2K"}, imagen.Resolutions)
+	assert.Equal(t, 4, imagen.MaxN)
+
+	mm, err := ResolveImageCapabilities([]string{"default"}, "image-01")
+	require.NoError(t, err)
+	require.NotNil(t, mm)
+	assert.Equal(t, "minimax", mm.Family)
+	assert.Equal(t, 9, mm.MaxN)
+
+	for _, unmodeled := range []string{"doubao-seedream-5-5-261028", "qwen-image-3.0-pro"} {
+		res, err := ResolveImageCapabilities([]string{"default"}, unmodeled)
+		require.NoError(t, err)
+		assert.Nil(t, res)
+	}
 }

@@ -1,4 +1,10 @@
 import {
+  composeMusic,
+  generateSoundEffect,
+  synthesizeSpeech,
+} from '@/features/create/lib/audio-api'
+import { getImageCapabilities } from '@/features/create/lib/image-capabilities-api'
+import {
   generateImages,
   generateSpeech,
   getVideoCapabilities,
@@ -8,6 +14,11 @@ import {
 } from '@/features/playground/api'
 import { persistGeneratedMediaAsset } from '@/features/playground/lib/download-generated-media'
 import { DEFAULT_STUDIO_SETTINGS } from '@/features/playground/lib/storage/store-migration'
+import {
+  getAudioCapabilities,
+  inferFallbackAudioCapabilities,
+  type AudioModelCapabilities,
+} from '@/features/playground/lib/studio/audio-capabilities'
 import {
   assignVideoReferences,
   getVideoUploadProfile,
@@ -24,6 +35,10 @@ export type CanvasGenerationSettings = {
   size?: string
   quality?: string
   count?: number
+  background?: string
+  seed?: number | null
+  negativePrompt?: string
+  cameraControl?: string
   seconds?: string
   aspectRatio?: string
   resolution?: string
@@ -33,6 +48,9 @@ export type CanvasGenerationSettings = {
   audioFormat?: string
   audioSpeed?: string
   audioInstructions?: string
+  audioEmotion?: string
+  audioPitch?: number
+  audioVolume?: number
 }
 
 export type CanvasImageGenerationResult = {
@@ -55,6 +73,15 @@ function buildImageStudioSettings(
     imageCount: settings.count ?? 1,
     imageSize: settings.size || DEFAULT_STUDIO_SETTINGS.imageSize,
     imageQuality: settings.quality || DEFAULT_STUDIO_SETTINGS.imageQuality,
+    imageAspectRatio:
+      settings.aspectRatio || DEFAULT_STUDIO_SETTINGS.imageAspectRatio,
+    imageResolution:
+      settings.resolution || DEFAULT_STUDIO_SETTINGS.imageResolution,
+    imageBackground:
+      settings.background || DEFAULT_STUDIO_SETTINGS.imageBackground,
+    imageSeed: settings.seed ?? DEFAULT_STUDIO_SETTINGS.imageSeed,
+    imageNegativePrompt:
+      settings.negativePrompt ?? DEFAULT_STUDIO_SETTINGS.imageNegativePrompt,
   }
 }
 
@@ -100,6 +127,7 @@ export function buildCanvasVideoSubmitInput(input: {
     referenceMode: options.referenceMode,
     disableLastFrame: input.disableLastFrame,
   })
+  const negative = input.settings.negativePrompt?.trim()
   return {
     model: input.settings.model,
     group: input.settings.group,
@@ -111,22 +139,58 @@ export function buildCanvasVideoSubmitInput(input: {
     generateAudio: capabilities.supportsAudioToggle
       ? options.generateAudio
       : undefined,
+    seed:
+      capabilities.supportsSeed && typeof input.settings.seed === 'number'
+        ? input.settings.seed
+        : undefined,
+    negativePrompt:
+      capabilities.supportsNegativePrompt && negative ? negative : undefined,
+    cameraControl:
+      capabilities.supportsCameraControl && input.settings.cameraControl
+        ? input.settings.cameraControl
+        : undefined,
     capabilities,
     ...assigned,
   }
 }
 
 function buildAudioStudioSettings(
-  settings: CanvasGenerationSettings
+  settings: CanvasGenerationSettings,
+  caps?: AudioModelCapabilities | null
 ): StudioSettings {
   const parsedSpeed = Number(settings.audioSpeed)
+  const resolvedSpeed = Number.isFinite(parsedSpeed)
+    ? parsedSpeed
+    : DEFAULT_STUDIO_SETTINGS.speed
+  const fallbackVoice = caps?.defaultVoice
+  const voice =
+    settings.audioVoice || fallbackVoice || DEFAULT_STUDIO_SETTINGS.voice
+  const format =
+    settings.audioFormat ||
+    caps?.defaultFormat ||
+    DEFAULT_STUDIO_SETTINGS.audioFormat
   return {
     ...DEFAULT_STUDIO_SETTINGS,
-    voice: settings.audioVoice || DEFAULT_STUDIO_SETTINGS.voice,
-    audioFormat: settings.audioFormat || DEFAULT_STUDIO_SETTINGS.audioFormat,
-    speed: Number.isFinite(parsedSpeed)
-      ? parsedSpeed
-      : DEFAULT_STUDIO_SETTINGS.speed,
+    voice,
+    audioFormat: format,
+    speed: resolvedSpeed,
+    elevenVoiceId:
+      settings.audioVoice ||
+      (caps?.nativeElevenLabs ? caps.defaultVoice : undefined) ||
+      DEFAULT_STUDIO_SETTINGS.elevenVoiceId,
+    elevenSpeed: resolvedSpeed,
+    elevenOutputFormat: format.includes('_')
+      ? format
+      : DEFAULT_STUDIO_SETTINGS.elevenOutputFormat,
+    minimaxVoiceId:
+      settings.audioVoice ||
+      (caps?.family === 'minimax' ? caps.defaultVoice : undefined) ||
+      DEFAULT_STUDIO_SETTINGS.minimaxVoiceId,
+    minimaxEmotion:
+      settings.audioEmotion || DEFAULT_STUDIO_SETTINGS.minimaxEmotion,
+    minimaxPitch: settings.audioPitch ?? DEFAULT_STUDIO_SETTINGS.minimaxPitch,
+    minimaxVolume:
+      settings.audioVolume ?? DEFAULT_STUDIO_SETTINGS.minimaxVolume,
   }
 }
 
@@ -318,6 +382,15 @@ export async function runCanvasImageGeneration(input: {
   referenceImages: string[]
   settings: CanvasGenerationSettings
 }): Promise<CanvasImageGenerationResult> {
+  let capabilities = null
+  try {
+    capabilities = await getImageCapabilities(
+      input.settings.group,
+      input.settings.model
+    )
+  } catch {
+    capabilities = null
+  }
   const [referenceImage, ...extraReferences] = input.referenceImages
   const generated = await generateImages({
     model: input.settings.model,
@@ -327,6 +400,7 @@ export async function runCanvasImageGeneration(input: {
     referenceImage,
     referenceImages: extraReferences,
     editMode: Boolean(referenceImage),
+    capabilities,
   })
 
   const timestamp = Date.now()
@@ -433,21 +507,81 @@ export async function runCanvasVideoGeneration(input: {
   return result
 }
 
+function resolveCanvasAudioExtension(rawFormat: string): string {
+  if (rawFormat.startsWith('opus')) return 'opus'
+  if (rawFormat.startsWith('wav')) return 'wav'
+  if (rawFormat.startsWith('mp3')) return 'mp3'
+  return rawFormat || 'mp3'
+}
+
 export async function runCanvasAudioGeneration(input: {
   text: string
   settings: CanvasGenerationSettings
 }): Promise<{ url: string; assetId?: number }> {
-  const studioSettings = buildAudioStudioSettings(input.settings)
-  const blob = await generateSpeech({
-    model: input.settings.model,
-    group: input.settings.group,
-    text: input.text,
-    settings: studioSettings,
-    voiceId: input.settings.audioVoice,
-    instructions: input.settings.audioInstructions,
-  })
+  let serverCaps: AudioModelCapabilities | null = null
+  try {
+    serverCaps = await getAudioCapabilities(
+      input.settings.group,
+      input.settings.model
+    )
+  } catch {
+    serverCaps = null
+  }
+  const caps = serverCaps ?? inferFallbackAudioCapabilities(input.settings.model)
+  const studioSettings = buildAudioStudioSettings(input.settings, caps)
+  const call = { model: input.settings.model, group: input.settings.group }
+  let blob: Blob
+  if (caps?.nativeElevenLabs && caps.tool === 'sfx') {
+    blob = await generateSoundEffect({
+      ...call,
+      text: input.text,
+      settings: studioSettings,
+    })
+  } else if (caps?.nativeElevenLabs && caps.tool === 'music') {
+    blob = await composeMusic({
+      ...call,
+      prompt: input.text,
+      settings: studioSettings,
+    })
+  } else if (caps?.nativeElevenLabs) {
+    blob = await synthesizeSpeech({
+      ...call,
+      text: input.text,
+      settings: studioSettings,
+    })
+  } else if (caps?.family === 'minimax') {
+    const emotion = studioSettings.minimaxEmotion
+    blob = await generateSpeech({
+      ...call,
+      text: input.text,
+      settings: studioSettings,
+      voiceId: studioSettings.minimaxVoiceId,
+      metadata: {
+        voice_setting: {
+          voice_id: studioSettings.minimaxVoiceId,
+          speed: studioSettings.speed,
+          vol: studioSettings.minimaxVolume,
+          pitch: studioSettings.minimaxPitch,
+          ...(emotion && emotion !== 'neutral' ? { emotion } : {}),
+        },
+      },
+    })
+  } else {
+    blob = await generateSpeech({
+      ...call,
+      text: input.text,
+      settings: studioSettings,
+      voiceId: input.settings.audioVoice,
+      ...(!caps || caps.supportsInstructions
+        ? { instructions: input.settings.audioInstructions }
+        : {}),
+    })
+  }
 
-  const extension = studioSettings.audioFormat || 'mp3'
+  const rawFormat = caps?.nativeElevenLabs
+    ? studioSettings.elevenOutputFormat
+    : studioSettings.audioFormat
+  const extension = resolveCanvasAudioExtension(rawFormat)
   const file = new File([blob], `canvas-audio-${Date.now()}.${extension}`, {
     type: blob.type || `audio/${extension}`,
   })

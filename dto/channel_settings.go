@@ -69,9 +69,11 @@ type VideoModelCapabilities struct {
 	UsesVolcengineMetadata       bool `json:"usesVolcengineMetadata"`
 	// SupportsSeed / SupportsWatermark / ReturnsLastFrame are Volcengine
 	// metadata options (metadata.seed / watermark / return_last_frame).
-	SupportsSeed      bool `json:"supportsSeed"`
-	SupportsWatermark bool `json:"supportsWatermark"`
-	ReturnsLastFrame  bool `json:"returnsLastFrame"`
+	SupportsSeed           bool `json:"supportsSeed"`
+	SupportsWatermark      bool `json:"supportsWatermark"`
+	ReturnsLastFrame       bool `json:"returnsLastFrame"`
+	SupportsNegativePrompt bool `json:"supportsNegativePrompt,omitempty"`
+	SupportsCameraControl  bool `json:"supportsCameraControl,omitempty"`
 }
 
 // MaxVideoReferenceMediaPerKind bounds typed reference videos/audios in any
@@ -103,12 +105,12 @@ func (s *ChannelSettings) ValidateVideoCapabilities() error {
 			if p.Family == "" || len(p.AspectRatios) == 0 || len(p.Resolutions) == 0 || p.DurationRange.Min < 1 || p.DurationRange.Max < p.DurationRange.Min || p.DurationRange.Max > 3600 {
 				return fmt.Errorf("invalid video capability profile for %s/%s", model, mode)
 			}
-			// Audio toggles travel as metadata.generate_audio, which only the
-			// Volcengine and xAI transports read.
-			if len(p.Durations) == 0 || (p.SupportsAudioToggle && !p.UsesVolcengineMetadata && p.Family != "xai") {
+			audioAllowed := p.UsesVolcengineMetadata || containsString([]string{"xai", "veo", "wan", "hailuo"}, p.Family)
+			seedAllowed := p.UsesVolcengineMetadata || containsString([]string{"veo", "vidu", "wan", "kling"}, p.Family)
+			if len(p.Durations) == 0 || (p.SupportsAudioToggle && !audioAllowed) {
 				return fmt.Errorf("invalid video options for %s/%s", model, mode)
 			}
-			if (p.SupportsSeed || p.SupportsWatermark || p.ReturnsLastFrame) && !p.UsesVolcengineMetadata {
+			if (p.SupportsSeed && !seedAllowed) || ((p.SupportsWatermark || p.ReturnsLastFrame) && !p.UsesVolcengineMetadata) {
 				return fmt.Errorf("invalid video options for %s/%s", model, mode)
 			}
 			for _, ratio := range p.AspectRatios {

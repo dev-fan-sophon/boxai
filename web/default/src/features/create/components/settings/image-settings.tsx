@@ -1,8 +1,12 @@
 import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Dices, X } from '@/components/icons'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Textarea } from '@/components/ui/textarea'
 import {
   IMAGE_QUALITIES,
   IMAGE_SIZES,
@@ -24,6 +28,8 @@ import { CreateWorkspaceContext } from '../../context/workspace-context'
 import { useImageOptions } from '../../hooks/use-image-options'
 import { ImageAspectRatioGrid } from './image-aspect-ratio-grid'
 import { SettingRow } from './setting-row'
+
+const MAX_IMAGE_SEED = 4294967295
 
 type ImageOptionsState = ReturnType<typeof useImageOptions>
 
@@ -70,6 +76,93 @@ export function ImageSettings() {
       {capabilities?.sizeMode === 'pixels' && <PixelControls state={state} />}
       {!capabilities && allowed && !isGeminiImageModel(state.model) && (
         <LegacyGptControls state={state} />
+      )}
+      {allowed &&
+        capabilities &&
+        (capabilities.supportsSeed || capabilities.supportsNegativePrompt) && (
+          <ImageAdvancedControls state={state} />
+        )}
+    </div>
+  )
+}
+
+function ImageAdvancedControls(props: { state: ImageOptionsState }) {
+  const { t } = useTranslation()
+  const capabilities = props.state.capabilities
+  if (!capabilities) return null
+  const seed = props.state.settings.imageSeed
+
+  return (
+    <div className='space-y-3 pt-1'>
+      {capabilities.supportsNegativePrompt && (
+        <SettingRow label={t('Negative prompt')} htmlFor='gen-image-negative'>
+          <Textarea
+            id='gen-image-negative'
+            rows={2}
+            className='text-xs'
+            value={props.state.settings.imageNegativePrompt}
+            onChange={(event) =>
+              props.state.update('imageNegativePrompt', event.target.value)
+            }
+            placeholder={t('Things to avoid in the generated image…')}
+          />
+        </SettingRow>
+      )}
+      {capabilities.supportsSeed && (
+        <SettingRow label={t('Seed')} htmlFor='gen-image-seed'>
+          <div className='flex items-center gap-1'>
+            <Input
+              id='gen-image-seed'
+              type='number'
+              inputMode='numeric'
+              min={0}
+              max={MAX_IMAGE_SEED}
+              step={1}
+              placeholder={t('Random')}
+              className='h-8 text-sm tabular-nums'
+              value={typeof seed === 'number' ? String(seed) : ''}
+              onChange={(event) => {
+                const raw = event.target.value.trim()
+                const parsed = Number(raw)
+                if (!raw) props.state.update('imageSeed', null)
+                else if (
+                  Number.isInteger(parsed) &&
+                  parsed >= 0 &&
+                  parsed <= MAX_IMAGE_SEED
+                ) {
+                  props.state.update('imageSeed', parsed)
+                }
+              }}
+            />
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon-sm'
+              aria-label={t('Random seed')}
+              title={t('Random seed')}
+              onClick={() =>
+                props.state.update(
+                  'imageSeed',
+                  Math.floor(Math.random() * MAX_IMAGE_SEED)
+                )
+              }
+            >
+              <Dices aria-hidden='true' />
+            </Button>
+            {typeof seed === 'number' && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon-sm'
+                aria-label={t('Clear seed')}
+                title={t('Clear seed')}
+                onClick={() => props.state.update('imageSeed', null)}
+              >
+                <X aria-hidden='true' />
+              </Button>
+            )}
+          </div>
+        </SettingRow>
       )}
     </div>
   )

@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/dev-fan-sophon/boxai/pkg/billingexpr"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
+	"github.com/dev-fan-sophon/boxai/setting/billing_setting"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 )
 
@@ -17,14 +19,18 @@ type PlaygroundEstimateRequest struct {
 	Group        string  `json:"group"`
 	N            int     `json:"n"`
 	Size         string  `json:"size"`
+	Quality      string  `json:"quality"`
 	Duration     float64 `json:"duration"`
 	HasReference bool    `json:"has_reference"`
 	// Video output tier and shape; size alone cannot express adaptive ratio.
-	Resolution        string `json:"resolution"`
-	AspectRatio       string `json:"aspect_ratio"`
-	HasVideoReference bool   `json:"has_video_reference"`
-	MaxTokens         int    `json:"max_tokens"`
-	PromptTokens      int    `json:"prompt_tokens"` // optional hint
+	Resolution        string  `json:"resolution"`
+	AspectRatio       string  `json:"aspect_ratio"`
+	HasVideoReference bool    `json:"has_video_reference"`
+	TextLength        int     `json:"text_length"`
+	AudioDuration     float64 `json:"audio_duration"`
+	AudioTool         string  `json:"audio_tool"`
+	MaxTokens         int     `json:"max_tokens"`
+	PromptTokens      int     `json:"prompt_tokens"` // optional hint
 }
 
 // PlaygroundEstimateResult is a structured, non-invented price estimate.
@@ -127,17 +133,20 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 				}
 			}
 			amount *= seconds
-			resolution := req.Resolution
+			resolution := strings.TrimSpace(req.Resolution)
 			if resolution == "" {
 				resolution, _ = relaycommon.GrokImagineDimensionsFromSize(req.Size)
 			}
 			amount *= relaycommon.WanResolutionRatio(modelName, resolution)
 			if relaycommon.IsSeedanceModel(modelName) {
-				resolution := relaycommon.ResolveSeedanceResolution("", req.Size)
-				amount *= relaycommon.SeedanceResolutionRatio(resolution)
+				seedanceRes := relaycommon.ResolveSeedanceResolution(req.Resolution, req.Size)
+				amount *= relaycommon.SeedanceResolutionRatio(seedanceRes)
 			} else if relaycommon.IsGrokImagineVideoModel(modelName) {
-				resolution := relaycommon.GrokImagineResolutionFromSize(req.Size)
-				amount *= relaycommon.GrokImagineResolutionRatio(modelName, resolution)
+				grokRes := strings.TrimSpace(req.Resolution)
+				if grokRes == "" {
+					grokRes = relaycommon.GrokImagineResolutionFromSize(req.Size)
+				}
+				amount *= relaycommon.GrokImagineResolutionRatio(modelName, grokRes)
 			}
 		}
 		if amount < 0 {
@@ -163,13 +172,6 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 		return result
 	}
 
-	// Token ratio: only when model is explicitly in the ratio map (no self-use default)
-	modelRatio, ok := configuredModelRatio(modelName)
-	if !ok {
-		result.Message = "model price/ratio not configured"
-		return result
-	}
-
 	promptTokens := req.PromptTokens
 	assumedPrompt := false
 	if promptTokens <= 0 {
@@ -187,13 +189,32 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 		maxTokens = 128000
 	}
 
+	if tiered, ok := estimateTieredExprCost(req, modelName, groupRatio, n, promptTokens, maxTokens); ok {
+		return tiered
+	}
+
+	// Token ratio: only when model is explicitly in the ratio map (no self-use default)
+	modelRatio, ok := configuredModelRatio(modelName)
+	if !ok {
+		result.Message = "model price/ratio not configured"
+		return result
+	}
+
+	if req.Modality == "audio" {
+		return estimateAudioModelCost(req, modelName, modelRatio, groupRatio, n, duration)
+	}
+
 	tokens := float64(promptTokens + maxTokens)
 	if req.Modality == "image" {
 		// Gemini image output is billed per generated image (settlement
 		// floors it at Google's published per-image token cost), so the
 		// prompt alone would quote a small fraction of the real charge.
 		if caps := relaycommon.DefaultImageCapabilities(modelName); caps != nil && caps.Family == "gemini" {
-			perImage := relaycommon.GeminiImageOutputTokens(modelName, req.Size)
+			tier := strings.TrimSpace(req.Resolution)
+			if tier == "" {
+				tier = req.Size
+			}
+			perImage := relaycommon.GeminiImageOutputTokens(modelName, tier)
 			tokens += float64(perImage*n) * ratio_setting.GetCompletionRatio(modelName)
 			// The per-image output dominates, so this is a usable quote even
 			// though the prompt size is assumed.
@@ -215,6 +236,180 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 		result.Message = fmt.Sprintf("assumed ~%d prompt tokens for display; not a billable quote", promptTokens)
 	}
 	return result
+}
+
+func estimateTieredExprCost(req PlaygroundEstimateRequest, modelName string, groupRatio float64, n, promptTokens, maxTokens int) (PlaygroundEstimateResult, bool) {
+	mode := billing_setting.GetBillingMode(modelName)
+	exprName := modelName
+	if mode != billing_setting.BillingModeTieredExpr {
+		alt := ratio_setting.FormatMatchingModelName(modelName)
+		if alt != "" && alt != modelName && billing_setting.GetBillingMode(alt) == billing_setting.BillingModeTieredExpr {
+			mode = billing_setting.BillingModeTieredExpr
+			exprName = alt
+		}
+	}
+	if mode != billing_setting.BillingModeTieredExpr {
+		return PlaygroundEstimateResult{}, false
+	}
+	exprStr, ok := billing_setting.GetBillingExpr(exprName)
+	if !ok || strings.TrimSpace(exprStr) == "" {
+		return PlaygroundEstimateResult{}, false
+	}
+
+	params := billingexpr.TokenParams{
+		P:   float64(promptTokens),
+		C:   float64(maxTokens),
+		Len: float64(promptTokens),
+	}
+	assumedPrompt := req.PromptTokens <= 0
+	if req.Modality == "image" {
+		if caps := relaycommon.DefaultImageCapabilities(modelName); caps != nil && caps.Family == "gemini" {
+			tier := strings.TrimSpace(req.Resolution)
+			if tier == "" {
+				tier = req.Size
+			}
+			perImage := relaycommon.GeminiImageOutputTokens(modelName, tier)
+			params.C = float64(perImage * n)
+			params.ImgO = float64(perImage * n)
+			assumedPrompt = false
+		}
+	}
+	rawCost, _, err := billingexpr.RunExprWithRequest(exprStr, params, billingexpr.RequestInput{})
+	if err != nil || math.IsNaN(rawCost) || math.IsInf(rawCost, 0) || rawCost < 0 {
+		return PlaygroundEstimateResult{}, false
+	}
+	multiplier := float64(n)
+	if req.Modality == "image" && params.ImgO > 0 {
+		// ImgO already accounts for n output images.
+		multiplier = 1
+	}
+	quotaVal := common.QuotaFromFloat(rawCost / 1_000_000 * common.QuotaPerUnit * groupRatio * multiplier)
+	amount := float64(quotaVal) / common.QuotaPerUnit
+	result := PlaygroundEstimateResult{
+		Kind:        "token",
+		Quota:       &quotaVal,
+		Amount:      &amount,
+		AmountLabel: formatAmountLabel(amount),
+		GroupRatio:  groupRatio,
+	}
+	if assumedPrompt {
+		result.Message = fmt.Sprintf("assumed ~%d prompt tokens for display; not a billable quote", promptTokens)
+	}
+	return result, true
+}
+
+func estimateAudioModelCost(req PlaygroundEstimateRequest, modelName string, modelRatio, groupRatio float64, n int, duration float64) PlaygroundEstimateResult {
+	result := PlaygroundEstimateResult{
+		Kind:       "unknown",
+		GroupRatio: groupRatio,
+		ModelRatio: &modelRatio,
+	}
+	caps := DefaultAudioCapabilities(modelName, 0)
+	billingUnit := "characters"
+	tool := strings.TrimSpace(req.AudioTool)
+	if caps != nil {
+		billingUnit = caps.BillingUnit
+		if tool == "" {
+			tool = caps.Tool
+		}
+	}
+	if tool == "music" {
+		billingUnit = "music_seconds"
+	} else if tool == "transcribe" || tool == "voice-changer" || tool == "isolate" || tool == "align" {
+		billingUnit = "audio_seconds"
+	} else if tool == "speech" || tool == "dialogue" || tool == "sfx" {
+		billingUnit = "characters"
+	}
+
+	switch billingUnit {
+	case "music_seconds":
+		sec := duration
+		if sec <= 0 {
+			sec = 30
+		}
+		if sec < 3 {
+			sec = 3
+		}
+		if sec > 600 {
+			sec = 600
+		}
+		units := common.QuotaRound(math.Ceil(sec) / 60 * 1000)
+		quotaVal, clamp := calculateAudioQuota(QuotaInfo{
+			OutputDetails: TokenDetails{AudioTokens: units * n},
+			ModelName:     modelName,
+			ModelRatio:    modelRatio,
+			GroupRatio:    groupRatio,
+		})
+		if clamp != nil {
+			result.Message = clamp.Error()
+			return result
+		}
+		amount := float64(quotaVal) / common.QuotaPerUnit
+		result.Kind = "per_request"
+		result.Quota = &quotaVal
+		result.Amount = &amount
+		result.AmountLabel = formatAmountLabel(amount)
+		result.Message = "estimated from requested music duration"
+		return result
+
+	case "audio_seconds":
+		sec := req.AudioDuration
+		if sec <= 0 {
+			sec = duration
+		}
+		if sec <= 0 {
+			result.Message = "upload audio to estimate cost"
+			return result
+		}
+		if sec > float64(relaycommon.MaxTaskDurationSeconds) {
+			sec = float64(relaycommon.MaxTaskDurationSeconds)
+		}
+		units := common.QuotaRound(math.Ceil(sec) / 60 * 1000)
+		quotaVal, clamp := calculateAudioQuota(QuotaInfo{
+			OutputDetails: TokenDetails{AudioTokens: units * n},
+			ModelName:     modelName,
+			ModelRatio:    modelRatio,
+			GroupRatio:    groupRatio,
+		})
+		if clamp != nil {
+			result.Message = clamp.Error()
+			return result
+		}
+		amount := float64(quotaVal) / common.QuotaPerUnit
+		result.Kind = "per_request"
+		result.Quota = &quotaVal
+		result.Amount = &amount
+		result.AmountLabel = formatAmountLabel(amount)
+		result.Message = "estimated from audio duration"
+		return result
+
+	default:
+		chars := req.TextLength
+		if chars > 1_000_000 {
+			chars = 1_000_000
+		}
+		if chars <= 0 {
+			result.Message = "enter text to estimate cost"
+			return result
+		}
+		quotaVal, clamp := calculateAudioQuota(QuotaInfo{
+			InputDetails: TokenDetails{TextTokens: chars * n},
+			ModelName:    modelName,
+			ModelRatio:   modelRatio,
+			GroupRatio:   groupRatio,
+		})
+		if clamp != nil {
+			result.Message = clamp.Error()
+			return result
+		}
+		amount := float64(quotaVal) / common.QuotaPerUnit
+		result.Kind = "per_request"
+		result.Quota = &quotaVal
+		result.Amount = &amount
+		result.AmountLabel = formatAmountLabel(amount)
+		result.Message = "estimated from character count"
+		return result
+	}
 }
 
 // configuredModelRatio returns the ratio only if the model is present in the

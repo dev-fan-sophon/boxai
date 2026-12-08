@@ -252,6 +252,8 @@ export const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   imageBackground: 'auto',
   imageOutputFormat: 'png',
   imageBatchMode: false,
+  imageSeed: null,
+  imageNegativePrompt: '',
   videoDuration: 5,
   videoSize: '1280x720',
   videoAspectRatio: '16:9',
@@ -263,6 +265,8 @@ export const DEFAULT_STUDIO_SETTINGS: StudioSettings = {
   videoDisableLastFrame: false,
   videoSeed: null,
   videoWatermark: false,
+  videoNegativePrompt: '',
+  videoCameraControl: '',
   voice: 'alloy',
   speed: 1,
   audioFormat: 'mp3',
@@ -344,6 +348,16 @@ export function normalizeStudioSettings(value: unknown): StudioSettings {
       DEFAULT_STUDIO_SETTINGS.imageOutputFormat
     ),
     imageBatchMode: merged.imageBatchMode === true,
+    imageSeed:
+      typeof merged.imageSeed === 'number' &&
+      Number.isInteger(merged.imageSeed) &&
+      merged.imageSeed >= 0
+        ? merged.imageSeed
+        : null,
+    imageNegativePrompt:
+      typeof merged.imageNegativePrompt === 'string'
+        ? merged.imageNegativePrompt.slice(0, 2000)
+        : '',
     videoDuration: clampNumber(
       merged.videoDuration,
       1,
@@ -378,6 +392,14 @@ export function normalizeStudioSettings(value: unknown): StudioSettings {
         ? merged.videoSeed
         : null,
     videoWatermark: merged.videoWatermark === true,
+    videoNegativePrompt:
+      typeof merged.videoNegativePrompt === 'string'
+        ? merged.videoNegativePrompt.slice(0, 2000)
+        : '',
+    videoCameraControl:
+      typeof merged.videoCameraControl === 'string'
+        ? merged.videoCameraControl.slice(0, 48)
+        : '',
     voice:
       typeof merged.voice === 'string'
         ? merged.voice

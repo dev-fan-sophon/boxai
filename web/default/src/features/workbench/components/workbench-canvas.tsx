@@ -424,6 +424,40 @@ function WorkbenchCanvasInner(props: { readOnly?: boolean }) {
         })
         return
       }
+      if (kind === 'storyboard-to-video') {
+        const script = store.addNode(CanvasNodeType.Script, {
+          x: center.x - 560,
+          y: center.y - 220,
+        })
+        const image = store.addNode(CanvasNodeType.Image, {
+          x: center.x - 80,
+          y: center.y - 210,
+        })
+        const video = store.addNode(CanvasNodeType.Video, {
+          x: center.x + 320,
+          y: center.y - 215,
+        })
+        useCanvasStore.getState().connectNodes(script.id, image.id)
+        useCanvasStore.getState().connectNodes(image.id, video.id)
+        return
+      }
+      if (kind === 'voiceover-flow') {
+        const brief = store.addNode(CanvasNodeType.Text, {
+          x: center.x - 460,
+          y: center.y - 120,
+        })
+        const image = store.addNode(CanvasNodeType.Image, {
+          x: center.x - 40,
+          y: center.y - 250,
+        })
+        const audio = store.addNode(CanvasNodeType.Audio, {
+          x: center.x - 40,
+          y: center.y + 80,
+        })
+        useCanvasStore.getState().connectNodes(brief.id, image.id)
+        useCanvasStore.getState().connectNodes(brief.id, audio.id)
+        return
+      }
       const image = store.addNode(CanvasNodeType.Image, {
         x: kind === 'image' ? center.x - 180 : center.x - 440,
         y: center.y - 200,
@@ -661,6 +695,9 @@ function WorkbenchCanvasInner(props: { readOnly?: boolean }) {
           scale={viewport.k}
           canUndo={canUndo}
           canRedo={canRedo}
+          canRunFlow={nodes.some((node) => isGenerationNode(node))}
+          isWorkflowRunning={generation.isWorkflowRunning}
+          onRunFlow={() => void generation.runWorkflow()}
           backgroundMode={backgroundMode}
           experienceMode={experienceMode}
           onBackgroundModeChange={(mode) =>

@@ -36,6 +36,10 @@ export type StudioRunSummary = {
   taskId?: string
   /** Shared by every run of one studio submit. Absent on legacy runs. */
   batchId?: string
+  paramsJson?: string
+  favorite?: boolean
+  tags?: string[]
+  folder?: string
   createdAt?: number
 }
 

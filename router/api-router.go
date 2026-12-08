@@ -72,6 +72,7 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/create/catalog", middleware.HeaderNavModuleAuth("create"), controller.GetPricing)
 		apiRouter.GET("/playground/video-capabilities", middleware.UserAuth(), controller.GetPlaygroundVideoCapabilities)
 		apiRouter.GET("/playground/image-capabilities", middleware.UserAuth(), controller.GetPlaygroundImageCapabilities)
+		apiRouter.GET("/playground/audio-capabilities", middleware.UserAuth(), controller.GetPlaygroundAudioCapabilities)
 		apiRouter.GET("/share/canvas/:token", controller.GetPublicPlaygroundCanvas)
 		apiRouter.GET("/share/canvas/:token/assets/:assetId", controller.GetPublicPlaygroundCanvasAsset)
 		perfMetricsRoute := apiRouter.Group("/perf-metrics")
@@ -624,6 +625,7 @@ func SetApiRouter(router *gin.Engine) {
 			playgroundDataRoute.POST("/assets/import", middleware.UploadRateLimit(), controller.ImportPlaygroundAsset)
 			playgroundDataRoute.POST("/assets/:id/publish", controller.PublishPlaygroundAsset)
 			playgroundDataRoute.POST("/assets/:id/unpublish", controller.UnpublishPlaygroundAsset)
+			playgroundDataRoute.PATCH("/assets/:id", controller.UpdatePlaygroundAsset)
 			playgroundDataRoute.DELETE("/assets/:id", controller.DeletePlaygroundAsset)
 			playgroundDataRoute.POST("/assets/:id/parse", controller.StartPlaygroundAssetParse)
 			playgroundDataRoute.GET("/assets/:id/parse", controller.GetPlaygroundAssetParse)
@@ -653,7 +655,11 @@ func SetApiRouter(router *gin.Engine) {
 			playgroundDataRoute.DELETE("/canvas/projects/:id/share", controller.RevokePlaygroundCanvasShare)
 
 			playgroundDataRoute.GET("/tasks", controller.ListPlaygroundTasks)
+			playgroundDataRoute.GET("/runs", controller.ListPlaygroundRuns)
 			playgroundDataRoute.POST("/runs", controller.CreatePlaygroundRun)
+			playgroundDataRoute.PATCH("/runs/:id", controller.UpdatePlaygroundRun)
+			playgroundDataRoute.DELETE("/runs/:id", controller.DeletePlaygroundRun)
+			playgroundDataRoute.POST("/runs/batch-delete", controller.BatchDeletePlaygroundRuns)
 
 			playgroundDataRoute.GET("/voices", controller.ListPlaygroundVoices)
 			playgroundDataRoute.POST("/voices", middleware.UploadRateLimit(), controller.CreatePlaygroundVoice)

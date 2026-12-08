@@ -7,7 +7,9 @@ import {
   generateImages,
   generateSpeech,
   getVideoCapabilities,
+  remixVideo,
   submitVideo,
+  transcribeOpenAIAudio,
 } from '@/features/playground/api'
 import {
   ensureActiveStudioProjectId,
@@ -23,6 +25,10 @@ import {
 } from '@/features/playground/lib/download-generated-media'
 import type { StudioRunSummary } from '@/features/playground/lib/session/session-types'
 import { parseRequestErrorDetails } from '@/features/playground/lib/streaming/request-error-utils'
+import {
+  getAudioCapabilities,
+  inferFallbackAudioCapabilities,
+} from '@/features/playground/lib/studio/audio-capabilities'
 import { studioGenerationLimiters } from '@/features/playground/lib/studio/generation-limiter'
 import {
   createLocalRunId,
@@ -41,6 +47,7 @@ import {
   composeMusic,
   generateSoundEffect,
   isolateAudio,
+  synthesizeDialogue,
   synthesizeSpeech,
   transcribeAudio,
 } from '../lib/audio-api'
@@ -50,6 +57,93 @@ import {
   imageCapabilitiesQueryKey,
 } from '../lib/image-capabilities-api'
 import { encodeTranscript, transcriptFromElevenLabs } from '../lib/transcript'
+import { audioCapabilitiesQueryKey } from './use-audio-capabilities'
+
+function buildRunParamsJson(
+  generation: StudioGenerationInput,
+  snapshot: StudioSettings
+): string | undefined {
+  let payload: Record<string, unknown>
+  if (generation.modality === 'image') {
+    payload = {
+      size: snapshot.imageSize,
+      aspectRatio: snapshot.imageAspectRatio,
+      resolution: snapshot.imageResolution,
+      quality: snapshot.imageQuality,
+      background: snapshot.imageBackground,
+      outputFormat: snapshot.imageOutputFormat,
+      ...(snapshot.imageSeed !== null ? { seed: snapshot.imageSeed } : {}),
+      ...((snapshot.imageNegativePrompt ?? '').trim()
+        ? { negativePrompt: (snapshot.imageNegativePrompt ?? '').trim() }
+        : {}),
+    }
+  } else if (generation.modality === 'video') {
+    payload = {
+      aspectRatio: snapshot.videoAspectRatio,
+      resolution: snapshot.videoResolution,
+      duration: snapshot.videoDuration,
+      generateAudio: snapshot.videoGenerateAudio,
+      ...(snapshot.videoSeed !== null ? { seed: snapshot.videoSeed } : {}),
+      ...(snapshot.videoWatermark ? { watermark: true } : {}),
+      ...((snapshot.videoNegativePrompt ?? '').trim()
+        ? { negativePrompt: (snapshot.videoNegativePrompt ?? '').trim() }
+        : {}),
+      ...(snapshot.videoCameraControl
+        ? { cameraControl: snapshot.videoCameraControl }
+        : {}),
+    }
+  } else {
+    const tool = generation.audio?.tool ?? 'speech'
+    const isMiniMax = generation.model.toLowerCase().includes('speech-')
+    let voice: string = snapshot.voice
+    let speed = snapshot.speed
+    let format = snapshot.audioFormat
+    if (isMiniMax) {
+      voice = snapshot.minimaxVoiceId
+    } else if (generation.audio?.native) {
+      voice = snapshot.elevenVoiceId
+      speed = snapshot.elevenSpeed
+      format = snapshot.elevenOutputFormat
+    }
+    payload = {
+      audioTool: tool,
+      voice,
+      speed,
+      format,
+      ...(isMiniMax
+        ? {
+            emotion: snapshot.minimaxEmotion,
+            pitch: snapshot.minimaxPitch,
+            volume: snapshot.minimaxVolume,
+            languageBoost: snapshot.minimaxLanguageBoost,
+          }
+        : {}),
+      ...(generation.audio?.native && tool === 'speech'
+        ? {
+            stability: snapshot.elevenStability,
+            similarity: snapshot.elevenSimilarity,
+            style: snapshot.elevenStyle,
+            dialogueMode: snapshot.dialogueMode,
+          }
+        : {}),
+      ...(tool === 'sfx' ? { sfxDuration: snapshot.sfxDuration } : {}),
+      ...(tool === 'music'
+        ? {
+            musicLengthSeconds: snapshot.musicLengthSeconds,
+            musicInstrumental: snapshot.musicInstrumental,
+          }
+        : {}),
+      ...(tool === 'transcribe' && snapshot.sttLanguage
+        ? { sttLanguage: snapshot.sttLanguage }
+        : {}),
+    }
+  }
+  try {
+    return JSON.stringify(payload)
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * Batch generation engine for the studio modalities. A submit becomes a batch
@@ -135,6 +229,7 @@ export function useStudio() {
       taskId?: string
       fallbackUrl?: string
       projectId: number
+      paramsJson?: string
     }) => {
       const { generation } = input
       const cloudRun = await createPlaygroundRun({
@@ -145,6 +240,7 @@ export function useStudio() {
         task_id: input.taskId,
         batch_id: generation.batchId,
         project_id: input.projectId || undefined,
+        params_json: input.paramsJson,
         result_url: /^https?:\/\//i.test(input.fallbackUrl ?? '')
           ? input.fallbackUrl
           : undefined,
@@ -158,6 +254,7 @@ export function useStudio() {
             assetId: cloudRun.asset_id,
             taskId: cloudRun.task_id,
             batchId: generation.batchId,
+            paramsJson: cloudRun.params_json || input.paramsJson,
             createdAt: cloudRun.created_at
               ? cloudRun.created_at * 1000
               : Date.now(),
@@ -170,6 +267,7 @@ export function useStudio() {
             assetId: input.assetId,
             taskId: input.taskId,
             batchId: generation.batchId,
+            paramsJson: input.paramsJson,
             createdAt: Date.now(),
           }
       const previewUrl = run.resultUrl
@@ -221,6 +319,7 @@ export function useStudio() {
         throw new Error('The model returned no images.')
       }
       const projectId = await ensureActiveStudioProjectId(generation.sessionId)
+      const paramsJson = buildRunParamsJson(generation, snapshot)
       for (const [index, image] of generated.entries()) {
         // Providers return base64 or short-lived URLs; archiving the bytes as
         // a private asset keeps the result in history after a reload.
@@ -244,6 +343,7 @@ export function useStudio() {
           assetId,
           fallbackUrl: image.url,
           projectId,
+          paramsJson,
         })
       }
       await queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
@@ -293,7 +393,13 @@ export function useStudio() {
         throw new Error('The provider did not return a task id.')
       }
       const projectId = await ensureActiveStudioProjectId(generation.sessionId)
-      await finalizeRun({ generation, taskId: submission.taskId, projectId })
+      const paramsJson = buildRunParamsJson(generation, snapshot)
+      await finalizeRun({
+        generation,
+        taskId: submission.taskId,
+        projectId,
+        paramsJson,
+      })
       await queryClient.invalidateQueries({
         queryKey: ['playground', 'task-history'],
       })
@@ -312,14 +418,34 @@ export function useStudio() {
       const audio = generation.audio ?? { tool: 'speech', native: false }
       const call = { model: generation.model, group: generation.group }
       const inputUrl = generation.references[0]
+      const audioCaps = await queryClient
+        .fetchQuery({
+          queryKey: audioCapabilitiesQueryKey(
+            generation.group,
+            generation.model
+          ),
+          queryFn: () =>
+            getAudioCapabilities(generation.group, generation.model),
+          staleTime: 5 * 60_000,
+        })
+        .catch(() => inferFallbackAudioCapabilities(generation.model))
+      const paramsJson = buildRunParamsJson(generation, snapshot)
 
       if (audio.tool === 'transcribe' || audio.tool === 'align') {
         if (!inputUrl) throw new Error('Attach an audio or video file.')
         const file = await resolveAudioInput(inputUrl)
-        const response =
-          audio.tool === 'align'
-            ? await alignAudio({ ...call, file, text: generation.prompt })
-            : await transcribeAudio({ ...call, file, settings: snapshot })
+        let response
+        if (audio.tool === 'align') {
+          response = await alignAudio({ ...call, file, text: generation.prompt })
+        } else if (audio.native) {
+          response = await transcribeAudio({ ...call, file, settings: snapshot })
+        } else {
+          response = await transcribeOpenAIAudio({
+            ...call,
+            file,
+            language: snapshot.sttLanguage || undefined,
+          })
+        }
         const transcript = transcriptFromElevenLabs(response, file.name)
         if (transcript.segments.length === 0) {
           throw new Error('No speech was detected in this file.')
@@ -330,6 +456,7 @@ export function useStudio() {
         await finalizeRun({
           generation: { ...generation, prompt: encodeTranscript(transcript) },
           projectId,
+          paramsJson,
         })
         await queryClient.invalidateQueries({
           queryKey: ['playground', 'runs'],
@@ -338,11 +465,51 @@ export function useStudio() {
       }
 
       let blob: Blob
-      if (!audio.native) {
+      if (
+        audio.tool === 'speech' &&
+        generation.dialogueTurns &&
+        generation.dialogueTurns.length > 0
+      ) {
+        blob = await synthesizeDialogue({
+          ...call,
+          inputs: generation.dialogueTurns.map((turn) => ({
+            voice_id: turn.voiceId,
+            text: turn.text,
+          })),
+          settings: snapshot,
+        })
+      } else if (audioCaps?.family === 'minimax') {
         blob = await generateSpeech({
           ...call,
           text: generation.prompt,
           settings: snapshot,
+          voiceId: snapshot.minimaxVoiceId,
+          metadata: {
+            voice_setting: {
+              voice_id: snapshot.minimaxVoiceId,
+              speed: snapshot.speed,
+              vol: snapshot.minimaxVolume,
+              pitch: snapshot.minimaxPitch,
+              ...(snapshot.minimaxEmotion &&
+              snapshot.minimaxEmotion !== 'neutral'
+                ? { emotion: snapshot.minimaxEmotion }
+                : {}),
+            },
+            ...(snapshot.minimaxLanguageBoost &&
+            snapshot.minimaxLanguageBoost !== 'auto'
+              ? { language_boost: snapshot.minimaxLanguageBoost }
+              : {}),
+          },
+        })
+      } else if (!audio.native) {
+        blob = await generateSpeech({
+          ...call,
+          text: generation.prompt,
+          settings: snapshot,
+          ...(audioCaps?.supportsInstructions &&
+          (snapshot.speechInstructions ?? '').trim()
+            ? { instructions: (snapshot.speechInstructions ?? '').trim() }
+            : {}),
         })
       } else if (audio.tool === 'sfx') {
         blob = await generateSoundEffect({
@@ -394,6 +561,7 @@ export function useStudio() {
           assetId,
           fallbackUrl: unmountedRef.current ? undefined : resultUrl,
           projectId,
+          paramsJson,
         })
         await queryClient.invalidateQueries({
           queryKey: ['playground', 'runs'],
@@ -467,6 +635,7 @@ export function useStudio() {
           referenceVideos: request.referenceVideos,
           referenceAudios: request.referenceAudios,
           audio: request.audio,
+          dialogueTurns: request.dialogueTurns,
           mask: request.mask,
           batchId,
           prompt,
@@ -480,6 +649,46 @@ export function useStudio() {
       return batchId
     },
     [enqueueJob, updatePending]
+  )
+
+  const submitVideoRemix = useCallback(
+    async (input: {
+      videoId: string
+      prompt: string
+      model: string
+      group: string
+      sessionId: string
+    }) => {
+      const submission = await remixVideo({
+        videoId: input.videoId,
+        prompt: input.prompt,
+        group: input.group,
+      })
+      if (!submission.taskId) {
+        throw new Error('The provider did not return a task id.')
+      }
+      const projectId = await ensureActiveStudioProjectId(input.sessionId)
+      const generation: StudioGenerationInput = {
+        modality: 'video',
+        sessionId: input.sessionId,
+        batchId: nanoid(12),
+        prompt: input.prompt,
+        model: input.model,
+        group: input.group,
+        references: [],
+      }
+      await finalizeRun({
+        generation,
+        taskId: submission.taskId,
+        projectId,
+        paramsJson: JSON.stringify({ remixedFrom: input.videoId }),
+      })
+      await queryClient.invalidateQueries({
+        queryKey: ['playground', 'task-history'],
+      })
+      await queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
+    },
+    [finalizeRun, queryClient]
   )
 
   const retryRuns = useCallback(
@@ -539,6 +748,7 @@ export function useStudio() {
     setSettings,
     pendingRuns,
     startBatch,
+    submitVideoRemix,
     retryRuns,
     cancelQueued,
     dismissRuns,

@@ -1,9 +1,11 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path"
 	"strconv"
 	"strings"
@@ -27,10 +29,40 @@ func FinalizePlaygroundUpload(c *gin.Context) {
 		common.ApiErrorMsg(c, "invalid asset id")
 		return
 	}
-	asset, err := finalizePlaygroundUpload(c.Request.Context(), id, c.GetInt("id"))
+	var meta struct {
+		Width    *int     `json:"width"`
+		Height   *int     `json:"height"`
+		Duration *float64 `json:"duration"`
+	}
+	if c.Request != nil && c.Request.Body != nil {
+		if rawBody, readErr := io.ReadAll(io.LimitReader(c.Request.Body, 4096)); readErr == nil && len(bytes.TrimSpace(rawBody)) > 0 {
+			if unmarshalErr := common.Unmarshal(rawBody, &meta); unmarshalErr != nil {
+				common.ApiErrorMsg(c, "invalid asset metadata")
+				return
+			}
+		}
+	}
+	userID := c.GetInt("id")
+	asset, err := finalizePlaygroundUpload(c.Request.Context(), id, userID)
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if meta.Width != nil || meta.Height != nil || meta.Duration != nil {
+		if meta.Width != nil {
+			asset.Width = *meta.Width
+		}
+		if meta.Height != nil {
+			asset.Height = *meta.Height
+		}
+		if meta.Duration != nil {
+			asset.Duration = *meta.Duration
+		}
+		asset.Width, asset.Height, asset.Duration = clampAssetDimensions(asset.Width, asset.Height, asset.Duration)
+		if updateErr := model.UpdatePlaygroundAsset(asset); updateErr != nil {
+			common.ApiError(c, updateErr)
+			return
+		}
 	}
 	data := model.PublicPlaygroundAssetDTO(asset)
 	if store, storeErr := storage.ForBackend(asset.Backend); storeErr == nil {

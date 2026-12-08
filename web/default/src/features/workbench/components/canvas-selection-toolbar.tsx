@@ -10,6 +10,8 @@ import {
   ArrowDownFromLine,
   Columns3,
   Grid2X2,
+  Loader2,
+  Play,
   Rows3,
   Route,
 } from '@/components/icons'
@@ -17,7 +19,8 @@ import { Button } from '@/components/ui/button'
 
 import type { CanvasLayoutAction } from '../engine/canvas-layout'
 import { useCanvasTheme } from '../engine/canvas-theme'
-import { useCanvasStore } from '../store/canvas-store'
+import { useCanvasGeneration } from '../hooks/use-canvas-generation'
+import { isGenerationNode, useCanvasStore } from '../store/canvas-store'
 
 const ACTIONS: Array<{
   action: CanvasLayoutAction
@@ -57,8 +60,14 @@ const ACTIONS: Array<{
 export function CanvasSelectionToolbar() {
   const { t } = useTranslation()
   const theme = useCanvasTheme()
-  const count = useCanvasStore((state) => state.selectedNodeIds.length)
+  const generation = useCanvasGeneration()
+  const selectedNodeIds = useCanvasStore((state) => state.selectedNodeIds)
+  const nodes = useCanvasStore((state) => state.nodes)
+  const count = selectedNodeIds.length
   if (count < 2) return null
+  const hasRunnableSelected = nodes.some(
+    (node) => selectedNodeIds.includes(node.id) && isGenerationNode(node)
+  )
   return (
     <div
       role='toolbar'
@@ -74,6 +83,24 @@ export function CanvasSelectionToolbar() {
       <span className='text-muted-foreground text-2xs shrink-0 px-2 font-semibold tabular-nums'>
         {t('{{count}} selected', { count })}
       </span>
+      {hasRunnableSelected ? (
+        <Button
+          size='sm'
+          variant='ghost'
+          disabled={generation.isWorkflowRunning}
+          className='h-7 shrink-0 gap-1 rounded-full px-2.5 text-xs font-medium'
+          aria-label={t('Run selected')}
+          title={t('Run selected')}
+          onClick={() => void generation.runWorkflow(selectedNodeIds)}
+        >
+          {generation.isWorkflowRunning ? (
+            <Loader2 className='size-3.5 animate-spin' />
+          ) : (
+            <Play className='size-3.5' />
+          )}
+          {t('Run selected')}
+        </Button>
+      ) : null}
       {ACTIONS.map((item) => (
         <Button
           key={item.action}

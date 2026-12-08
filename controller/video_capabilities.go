@@ -38,6 +38,19 @@ func GetPlaygroundImageCapabilities(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": profile})
 }
 
+func GetPlaygroundAudioCapabilities(c *gin.Context) {
+	groups, modelName, ok := playgroundCapabilityScope(c)
+	if !ok {
+		return
+	}
+	profile, err := service.ResolveAudioCapabilities(groups, modelName)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": profile})
+}
+
 // playgroundCapabilityScope resolves the `model` query and the groups the
 // signed-in user may route through for the `group` query ("" = all usable
 // groups, "auto" = the auto group chain). It writes the error response itself.

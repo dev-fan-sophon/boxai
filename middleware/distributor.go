@@ -83,33 +83,34 @@ func Distribute() func(c *gin.Context) {
 				}
 			}
 
+			var selectGroup string
+			usingGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
+			// playground routes may specify group in body; the native
+			// ElevenLabs passthrough forwards bodies verbatim (often
+			// multipart audio), so it names the group in a header instead
+			// of being parsed a second time here.
+			if strings.HasPrefix(c.Request.URL.Path, "/pg/") {
+				playgroundRequest := &dto.PlayGroundRequest{}
+				if elevenlabs.IsPlaygroundProxyPath(c.Request.URL.Path) {
+					playgroundRequest.Group = strings.TrimSpace(c.GetHeader(elevenlabs.PlaygroundGroupHeader))
+				} else if err = common.UnmarshalBodyReusable(c, playgroundRequest); err != nil {
+					abortWithOpenAiMessage(c, http.StatusBadRequest, i18n.T(c, i18n.MsgDistributorInvalidPlayground, map[string]any{"Error": err.Error()}))
+					return
+				}
+				if playgroundRequest.Group != "" {
+					if !service.GroupInUserUsableGroups(usingGroup, playgroundRequest.Group) && playgroundRequest.Group != usingGroup {
+						abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorGroupAccessDenied))
+						return
+					}
+					usingGroup = playgroundRequest.Group
+					common.SetContextKey(c, constant.ContextKeyUsingGroup, usingGroup)
+				}
+			}
+
 			if shouldSelectChannel {
 				if modelRequest.Model == "" {
 					abortWithOpenAiMessage(c, http.StatusBadRequest, i18n.T(c, i18n.MsgDistributorModelNameRequired))
 					return
-				}
-				var selectGroup string
-				usingGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
-				// playground routes may specify group in body; the native
-				// ElevenLabs passthrough forwards bodies verbatim (often
-				// multipart audio), so it names the group in a header instead
-				// of being parsed a second time here.
-				if strings.HasPrefix(c.Request.URL.Path, "/pg/") {
-					playgroundRequest := &dto.PlayGroundRequest{}
-					if elevenlabs.IsPlaygroundProxyPath(c.Request.URL.Path) {
-						playgroundRequest.Group = strings.TrimSpace(c.GetHeader(elevenlabs.PlaygroundGroupHeader))
-					} else if err = common.UnmarshalBodyReusable(c, playgroundRequest); err != nil {
-						abortWithOpenAiMessage(c, http.StatusBadRequest, i18n.T(c, i18n.MsgDistributorInvalidPlayground, map[string]any{"Error": err.Error()}))
-						return
-					}
-					if playgroundRequest.Group != "" {
-						if !service.GroupInUserUsableGroups(usingGroup, playgroundRequest.Group) && playgroundRequest.Group != usingGroup {
-							abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorGroupAccessDenied))
-							return
-						}
-						usingGroup = playgroundRequest.Group
-						common.SetContextKey(c, constant.ContextKeyUsingGroup, usingGroup)
-					}
 				}
 
 				if preferredChannelID, found := service.GetPreferredChannelByAffinity(c, modelRequest.Model, usingGroup); found {
@@ -328,7 +329,7 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		}
 		c.Set("platform", string(constant.TaskPlatformSuno))
 		c.Set("relay_mode", relayMode)
-	} else if strings.Contains(c.Request.URL.Path, "/v1/videos/") && strings.HasSuffix(c.Request.URL.Path, "/remix") {
+	} else if (strings.Contains(c.Request.URL.Path, "/v1/videos/") || strings.Contains(c.Request.URL.Path, "/pg/videos/")) && strings.HasSuffix(c.Request.URL.Path, "/remix") {
 		relayMode := relayconstant.RelayModeVideoSubmit
 		c.Set("relay_mode", relayMode)
 		shouldSelectChannel = false
@@ -442,7 +443,7 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		c.Set("relay_mode", relayMode)
 	}
 	if strings.HasPrefix(c.Request.URL.Path, "/pg/") {
-		// playground relay: model + optional group from JSON body
+		// playground relay: model + optional group from JSON body or multipart form
 		req, err := getModelFromRequest(c)
 		if err != nil {
 			return nil, false, err
@@ -453,6 +454,10 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 		modelRequest.Group = req.Group
 		if modelRequest.Group != "" {
 			common.SetContextKey(c, constant.ContextKeyTokenGroup, modelRequest.Group)
+		}
+		if strings.HasPrefix(c.Request.URL.Path, "/pg/audio/transcriptions") {
+			modelRequest.Model = common.GetStringIfEmpty(modelRequest.Model, "whisper-1")
+			c.Set("relay_mode", relayconstant.RelayModeAudioTranscription)
 		}
 	}
 

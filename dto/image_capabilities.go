@@ -15,12 +15,14 @@ type ImageModelCapabilities struct {
 	AspectRatios  []string           `json:"aspectRatios"`
 	Resolutions   []string           `json:"resolutions"`
 	Qualities     []string           `json:"qualities"`
-	MaxN          int                `json:"maxN"`
-	SupportsMask  bool               `json:"supportsMask"`
-	Backgrounds   []string           `json:"backgrounds"`
-	OutputFormats []string           `json:"outputFormats"`
-	Moderation    []string           `json:"moderation"`
-	Defaults      ImageModelDefaults `json:"defaults"`
+	MaxN                   int                `json:"maxN"`
+	SupportsMask           bool               `json:"supportsMask"`
+	SupportsSeed           bool               `json:"supportsSeed,omitempty"`
+	SupportsNegativePrompt bool               `json:"supportsNegativePrompt,omitempty"`
+	Backgrounds            []string           `json:"backgrounds"`
+	OutputFormats          []string           `json:"outputFormats"`
+	Moderation             []string           `json:"moderation"`
+	Defaults               ImageModelDefaults `json:"defaults"`
 }
 
 type ImageModelDefaults struct {

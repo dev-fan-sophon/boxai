@@ -34,7 +34,66 @@ export type AudioStudioSettings = {
   sttTimestamps: 'word' | 'none'
   sttTagAudioEvents: boolean
   stsRemoveNoise: boolean
+  minimaxVoiceId: string
+  minimaxEmotion: string
+  minimaxPitch: number
+  minimaxVolume: number
+  minimaxLanguageBoost: string
+  speechInstructions: string
+  dialogueMode: boolean
 }
+
+export const MINIMAX_EMOTIONS = [
+  'neutral',
+  'happy',
+  'sad',
+  'angry',
+  'fearful',
+  'disgusted',
+  'surprised',
+  'calm',
+  'fluent',
+  'whisper',
+] as const
+
+export const MINIMAX_LANGUAGES = [
+  'auto',
+  'Vietnamese',
+  'English',
+  'Chinese',
+  'Japanese',
+  'Korean',
+  'French',
+  'Russian',
+  'Thai',
+  'Indonesian',
+  'Spanish',
+  'German',
+] as const
+
+export const MINIMAX_DEFAULT_VOICES = [
+  {
+    id: 'English_expressive_narrator',
+    name: 'Expressive Narrator',
+    language: 'en',
+  },
+  { id: 'English_CalmWoman', name: 'Calm Woman', language: 'en' },
+  { id: 'English_Gentle-voiced_man', name: 'Gentle Man', language: 'en' },
+  {
+    id: 'Vietnamese_kindhearted_girl',
+    name: 'Vietnamese Kindhearted Girl',
+    language: 'vi',
+  },
+  { id: 'Vietnamese_gentle_man', name: 'Vietnamese Gentle Man', language: 'vi' },
+  { id: 'female-shaonv', name: 'Youthful Female', language: 'zh' },
+  { id: 'male-qn-qingse', name: 'Fresh Male', language: 'zh' },
+  { id: 'female-yujie', name: 'Mature Female', language: 'zh' },
+  { id: 'male-qn-jingying', name: 'Executive Male', language: 'zh' },
+  { id: 'presenter_male', name: 'Male Presenter', language: 'zh' },
+  { id: 'presenter_female', name: 'Female Presenter', language: 'zh' },
+  { id: 'audiobook_male_1', name: 'Male Audiobooks', language: 'zh' },
+  { id: 'audiobook_female_1', name: 'Female Audiobooks', language: 'zh' },
+] as const
 
 export const AUDIO_TOOLS: AudioKind[] = [
   'speech',
@@ -141,6 +200,13 @@ export const DEFAULT_AUDIO_STUDIO_SETTINGS: AudioStudioSettings = {
   sttTimestamps: 'word',
   sttTagAudioEvents: true,
   stsRemoveNoise: false,
+  minimaxVoiceId: 'English_expressive_narrator',
+  minimaxEmotion: 'neutral',
+  minimaxPitch: 0,
+  minimaxVolume: 1,
+  minimaxLanguageBoost: 'auto',
+  speechInstructions: '',
+  dialogueMode: false,
 }
 
 function clamp(value: unknown, min: number, max: number, fallback: number) {
@@ -257,5 +323,28 @@ export function normalizeAudioStudioSettings(
         ? raw.sttTagAudioEvents
         : defaults.sttTagAudioEvents,
     stsRemoveNoise: raw.stsRemoveNoise === true,
+    minimaxVoiceId:
+      typeof raw.minimaxVoiceId === 'string' && raw.minimaxVoiceId.trim()
+        ? raw.minimaxVoiceId.trim().slice(0, 120)
+        : defaults.minimaxVoiceId,
+    minimaxEmotion: oneOf(
+      raw.minimaxEmotion,
+      MINIMAX_EMOTIONS,
+      defaults.minimaxEmotion as (typeof MINIMAX_EMOTIONS)[number]
+    ),
+    minimaxPitch: Math.round(
+      clamp(raw.minimaxPitch, -12, 12, defaults.minimaxPitch)
+    ),
+    minimaxVolume: clamp(raw.minimaxVolume, 0.1, 10, defaults.minimaxVolume),
+    minimaxLanguageBoost: oneOf(
+      raw.minimaxLanguageBoost,
+      MINIMAX_LANGUAGES,
+      defaults.minimaxLanguageBoost as (typeof MINIMAX_LANGUAGES)[number]
+    ),
+    speechInstructions:
+      typeof raw.speechInstructions === 'string'
+        ? raw.speechInstructions.slice(0, 1000)
+        : '',
+    dialogueMode: raw.dialogueMode === true,
   }
 }

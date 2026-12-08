@@ -30,13 +30,43 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 	return adaptor.ConvertClaudeRequest(c, info, req)
 }
 
+func mapMiniMaxVoiceID(voice string) string {
+	trimmed := strings.TrimSpace(voice)
+	if trimmed == "" {
+		return "English_expressive_narrator"
+	}
+	switch strings.ToLower(trimmed) {
+	case "alloy", "ash", "ballad", "sage", "verse":
+		return "English_expressive_narrator"
+	case "shimmer", "coral", "marin":
+		return "English_CalmWoman"
+	case "nova":
+		return "female-shaonv"
+	case "echo", "cedar":
+		return "male-qn-qingse"
+	case "onyx":
+		return "male-qn-jingying"
+	case "fable":
+		return "audiobook_male_1"
+	default:
+		return trimmed
+	}
+}
+
 func (a *Adaptor) ConvertAudioRequest(c *gin.Context, info *relaycommon.RelayInfo, request dto.AudioRequest) (io.Reader, error) {
 	if info.RelayMode != constant.RelayModeAudioSpeech {
 		return nil, errors.New("unsupported audio relay mode")
 	}
 
-	voiceID := request.Voice
+	voiceID := mapMiniMaxVoiceID(request.Voice)
 	speed := lo.FromPtrOr(request.Speed, 0.0)
+	if speed > 0 {
+		if speed < 0.5 {
+			speed = 0.5
+		} else if speed > 2.0 {
+			speed = 2.0
+		}
+	}
 	codec := strings.ToLower(strings.TrimSpace(request.ResponseFormat))
 	if codec == "" {
 		codec = "mp3"
@@ -58,6 +88,9 @@ func (a *Adaptor) ConvertAudioRequest(c *gin.Context, info *relaycommon.RelayInf
 	if len(request.Metadata) > 0 {
 		if err := common.Unmarshal(request.Metadata, &minimaxRequest); err != nil {
 			return nil, fmt.Errorf("error unmarshalling metadata to minimax request: %w", err)
+		}
+		if strings.TrimSpace(minimaxRequest.VoiceSetting.VoiceID) == "" {
+			minimaxRequest.VoiceSetting.VoiceID = voiceID
 		}
 	}
 

@@ -12,6 +12,7 @@ import {
   MAX_AUDIO_INPUT_BYTES,
   registerAudioInput,
 } from '../../lib/audio-inputs'
+import { probeMediaMetadata } from '../../lib/media'
 import { formatClock } from '../../lib/transcript'
 import type { MediaReference } from './media-reference-slot'
 
@@ -52,14 +53,20 @@ export function AudioInputDropzone(props: {
       return
     }
     setDuration(null)
-    props.onChange([
-      {
-        id: crypto.randomUUID(),
-        name: file.name,
-        dataUrl: registerAudioInput(file),
-        file,
-      },
-    ])
+    const id = crypto.randomUUID()
+    const nextRef: MediaReference = {
+      id,
+      name: file.name,
+      dataUrl: registerAudioInput(file),
+      file,
+      size: file.size,
+    }
+    props.onChange([nextRef])
+    void probeMediaMetadata(file, 'audio').then((meta) => {
+      if (meta.duration === undefined || meta.duration <= 0) return
+      setDuration(meta.duration)
+      props.onChange([{ ...nextRef, duration: meta.duration }])
+    })
   }
 
   const picker = (

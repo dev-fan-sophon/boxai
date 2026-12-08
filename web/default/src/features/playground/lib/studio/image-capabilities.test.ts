@@ -72,7 +72,10 @@ describe('parseImageCapabilities', () => {
   it('accepts the endpoint payload and rejects malformed data', () => {
     expect(parseImageCapabilities(gpt)?.family).toBe('gpt-image')
     expect(parseImageCapabilities(null)).toBeNull()
-    expect(parseImageCapabilities({ ...gpt, family: 'flux' })).toBeNull()
+    expect(parseImageCapabilities({ ...gpt, family: 'flux' })?.family).toBe(
+      'flux'
+    )
+    expect(parseImageCapabilities({ ...gpt, family: 'unknown-family' })).toBeNull()
     expect(parseImageCapabilities({ ...gpt, sizeMode: 'other' })).toBeNull()
   })
 
