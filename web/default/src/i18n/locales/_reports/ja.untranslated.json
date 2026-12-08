@@ -8,7 +8,6 @@
   "BoxAI &lt;noreply@example.com&gt;": "BoxAI &lt;noreply@example.com&gt;",
   "BoxAI Coding": "BoxAI Coding",
   "BoxAI Connect": "BoxAI Connect",
-  "BoxAI Connect is a desktop app that signs in to your BoxAI account and configures Claude Code, Codex CLI, Gemini CLI and other AI coding clients to use it.": "BoxAI Connect is a desktop app that signs in to your BoxAI account and configures Claude Code, Codex CLI, Gemini CLI and other AI coding clients to use it.",
   "BoxAI Connect is built on CC Switch and keeps its features. It adds BoxAI sign-in and the managed provider, and it stores its data separately, so it never touches an existing CC Switch installation.": "BoxAI Connect is built on CC Switch and keeps its features. It adds BoxAI sign-in and the managed provider, and it stores its data separately, so it never touches an existing CC Switch installation.",
   "BoxAI MCP": "BoxAI MCP",
   "Browser sign-in, no key handling": "Browser sign-in, no key handling",

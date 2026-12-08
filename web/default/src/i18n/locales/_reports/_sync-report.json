@@ -11,19 +11,19 @@
       "file": "fr.json",
       "missingCount": 0,
       "extrasCount": 0,
-      "untranslatedCount": 24
+      "untranslatedCount": 23
     },
     "ja": {
       "file": "ja.json",
       "missingCount": 0,
       "extrasCount": 0,
-      "untranslatedCount": 64
+      "untranslatedCount": 63
     },
     "ru": {
       "file": "ru.json",
       "missingCount": 0,
       "extrasCount": 0,
-      "untranslatedCount": 56
+      "untranslatedCount": 54
     },
     "vi": {
       "file": "vi.json",

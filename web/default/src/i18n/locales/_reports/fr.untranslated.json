@@ -1,7 +1,6 @@
 {
   "Approve the sign-in in your browser under the session you already have. The key is issued to the app and never shown, pasted, or typed.": "Approve the sign-in in your browser under the session you already have. The key is issued to the app and never shown, pasted, or typed.",
   "Backs up and restores": "Backs up and restores",
-  "BoxAI Connect is a desktop app that signs in to your BoxAI account and configures Claude Code, Codex CLI, Gemini CLI and other AI coding clients to use it.": "BoxAI Connect is a desktop app that signs in to your BoxAI account and configures Claude Code, Codex CLI, Gemini CLI and other AI coding clients to use it.",
   "BoxAI Connect is built on CC Switch and keeps its features. It adds BoxAI sign-in and the managed provider, and it stores its data separately, so it never touches an existing CC Switch installation.": "BoxAI Connect is built on CC Switch and keeps its features. It adds BoxAI sign-in and the managed provider, and it stores its data separately, so it never touches an existing CC Switch installation.",
   "Canvas instructions: Tab to nodes and connections, Enter or Space to select, arrow keys to move, and Delete to remove.": "Canvas instructions: Tab to nodes and connections, Enter or Space to select, arrow keys to move, and Delete to remove.",
   "Connect only touches the provider entry it owns. Everything else in your client configuration stays yours.": "Connect only touches the provider entry it owns. Everything else in your client configuration stays yours.",
