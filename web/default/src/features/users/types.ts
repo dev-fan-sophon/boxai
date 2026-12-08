@@ -589,13 +589,3 @@ export interface AdminUserHeldQuota {
   quota: number
   count: number
 }
-
-export interface AdminUserSession {
-  id: string
-  relay_token_id: number
-  client_name: string
-  created_at: number
-  last_refreshed_at: number
-  expires_at: number
-  revoked_at: number
-}

@@ -2,10 +2,14 @@ package service
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"net"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -221,4 +225,53 @@ func redeemOAuthCode(audience, clientID, code, verifier, redirect string, issue 
 		}
 		return issue(tx, user, &a)
 	})
+}
+
+func validPKCEValue(value string, minLength, maxLength int) bool {
+	if len(value) < minLength || len(value) > maxLength {
+		return false
+	}
+	for _, char := range value {
+		if (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') ||
+			(char >= '0' && char <= '9') || char == '-' || char == '.' || char == '_' || char == '~' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func opaque(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func secretHash(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return base64.RawURLEncoding.EncodeToString(h[:])
+}
+
+// validateConnectRedirect accepts only BoxAI Connect's loopback callback on an explicit
+// port, at either the RFC 8252 /callback path or the older /auth/callback.
+func validateConnectRedirect(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return errors.New("invalid redirect_uri")
+	}
+	validPath := u.Path == "/auth/callback" || u.Path == "/callback"
+	if u.Scheme != "http" || u.Hostname() != "127.0.0.1" || !validPath || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return errors.New("invalid redirect_uri")
+	}
+	_, p, err := net.SplitHostPort(u.Host)
+	if err != nil {
+		return errors.New("redirect_uri requires a port")
+	}
+	port, err := strconv.Atoi(p)
+	if err != nil || port < 1 || port > 65535 {
+		return errors.New("invalid redirect_uri port")
+	}
+	return nil
 }

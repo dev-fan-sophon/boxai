@@ -14,7 +14,6 @@ import type {
   AdminUserHeldQuota,
   AdminUserQueryRequest,
   AdminUserQueryResult,
-  AdminUserSession,
   AdminUserToken,
   BulkUserActionRequest,
   BulkUserActionResult,
@@ -515,22 +514,5 @@ export async function getAdminUserHeldQuota(
   userId: number
 ): Promise<ApiResponse<AdminUserHeldQuota>> {
   const res = await api.get(`/api/admin/users/${userId}/held-quota`)
-  return res.data
-}
-
-export async function getAdminUserSessions(
-  userId: number
-): Promise<ApiResponse<AdminUserSession[]>> {
-  const res = await api.get(`/api/admin/users/${userId}/sessions`)
-  return res.data
-}
-
-export async function revokeAdminUserSession(
-  userId: number,
-  sessionId: string
-): Promise<ApiResponse> {
-  const res = await api.delete(
-    `/api/admin/users/${userId}/sessions/${encodeURIComponent(sessionId)}`
-  )
   return res.data
 }

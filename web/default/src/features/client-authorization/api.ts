@@ -9,17 +9,13 @@ export type AuthorizationRequest = {
   expires_at: number
 }
 
-export type AuthorizationProduct = 'connect' | 'connector' | 'mcp' | 'admin-mcp'
+export type AuthorizationProduct = 'connect' | 'mcp' | 'admin-mcp'
 
 /** MCP clients authorize through the OAuth endpoints under /api/mcp/oauth. */
 function requestsPath(product: AuthorizationProduct) {
   if (product === 'mcp') return '/api/mcp/oauth/authorization-requests'
   if (product === 'admin-mcp') {
     return '/api/admin-mcp/oauth/authorization-requests'
-  }
-  // Earlier Connect releases sign in through the legacy /api/v1/connector flow.
-  if (product === 'connector') {
-    return '/api/v1/connector/authorization-requests'
   }
   return `/api/${product}/authorization-requests`
 }

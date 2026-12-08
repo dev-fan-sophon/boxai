@@ -2,12 +2,10 @@ package controller
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/i18n"
 	"github.com/dev-fan-sophon/boxai/model"
-	"github.com/dev-fan-sophon/boxai/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -174,37 +172,4 @@ func GetAdminUserHeldQuota(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, held)
-}
-
-func GetAdminUserSessions(c *gin.Context) {
-	target, ok := resolveManagedUser(c)
-	if !ok {
-		return
-	}
-	sessions, err := service.ListConnectorSessions(target.Id)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	common.ApiSuccess(c, sessions)
-}
-
-func RevokeAdminUserSession(c *gin.Context) {
-	target, ok := resolveManagedUser(c)
-	if !ok {
-		return
-	}
-	sessionID := strings.TrimSpace(c.Param("sessionId"))
-	if sessionID == "" {
-		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
-		return
-	}
-	if err := service.RevokeConnectorSession(target.Id, sessionID); err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	recordManageAuditFor(c, target.Id, "user.session.revoke", map[string]interface{}{
-		"session_id": sessionID,
-	})
-	common.ApiSuccess(c, nil)
 }

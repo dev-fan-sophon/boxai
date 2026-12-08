@@ -14,8 +14,6 @@ import {
 import {
   FileText,
   KeyRound,
-  Laptop,
-  LogOut,
   Power,
   PowerOff,
   ShieldCheck,
@@ -44,17 +42,11 @@ import {
   deleteAdminUserToken,
   getAdminUserHeldQuota,
   getAdminUserProfile,
-  getAdminUserSessions,
   getAdminUserTokens,
-  revokeAdminUserSession,
   updateAdminUserTokenStatus,
 } from '../../api'
 import { buildDaySeriesChart } from '../../lib/ops'
-import type {
-  AdminUserSession,
-  AdminUserToken,
-  UserProfileTopUp,
-} from '../../types'
+import type { AdminUserToken, UserProfileTopUp } from '../../types'
 import { UserBalanceSourcesSection } from './user-balance-sources'
 
 function KeyValueRow(props: { label: string; value: React.ReactNode }) {
@@ -103,8 +95,6 @@ export function UserProfileDrawer(props: {
   const userId = props.userId
   const [pendingDeleteToken, setPendingDeleteToken] =
     useState<AdminUserToken | null>(null)
-  const [pendingRevokeSession, setPendingRevokeSession] =
-    useState<AdminUserSession | null>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['user-ops', 'profile', userId],
@@ -123,13 +113,6 @@ export function UserProfileDrawer(props: {
   const tokensQuery = useQuery({
     queryKey: ['user-ops', 'tokens', userId],
     queryFn: () => getAdminUserTokens(userId as number),
-    select: (res) => (res.success ? (res.data ?? []) : []),
-    enabled: userId != null,
-  })
-
-  const sessionsQuery = useQuery({
-    queryKey: ['user-ops', 'sessions', userId],
-    queryFn: () => getAdminUserSessions(userId as number),
     select: (res) => (res.success ? (res.data ?? []) : []),
     enabled: userId != null,
   })
@@ -174,25 +157,6 @@ export function UserProfileDrawer(props: {
     },
   })
 
-  const revokeSessionMutation = useMutation({
-    mutationFn: (sessionId: string) =>
-      revokeAdminUserSession(userId as number, sessionId),
-    onSuccess: (res) => {
-      if (!res.success) {
-        toast.error(res.message || t('Revoke failed'))
-        return
-      }
-      toast.success(t('Session revoked'))
-      setPendingRevokeSession(null)
-      void queryClient.invalidateQueries({
-        queryKey: ['user-ops', 'sessions', userId],
-      })
-    },
-    onError: () => {
-      toast.error(t('Revoke failed'))
-    },
-  })
-
   const metrics = useMemo(() => data?.daily_metrics ?? [], [data])
   const usageChart = useMemo(
     () =>
@@ -219,7 +183,6 @@ export function UserProfileDrawer(props: {
   const user = data?.user
   const heldQuota = heldQuotaQuery.data
   const tokens = tokensQuery.data ?? []
-  const sessions = sessionsQuery.data ?? []
 
   return (
     <>
@@ -465,14 +428,9 @@ export function UserProfileDrawer(props: {
                 </SideDrawerSection>
 
                 <SideDrawerSection>
-                  <h3 className='text-sm font-medium'>
-                    {t('API Keys & Sessions')}
-                  </h3>
+                  <h3 className='text-sm font-medium'>{t('API keys')}</h3>
 
                   <div className='space-y-2'>
-                    <p className='text-muted-foreground text-xs font-medium'>
-                      {t('API keys')}
-                    </p>
                     {tokens.length === 0 ? (
                       <p className='text-muted-foreground text-xs'>
                         {t('No data available')}
@@ -555,56 +513,6 @@ export function UserProfileDrawer(props: {
                       </div>
                     )}
                   </div>
-
-                  <div className='space-y-2 pt-2'>
-                    <p className='text-muted-foreground text-xs font-medium'>
-                      {t('Client sessions')}
-                    </p>
-                    {sessions.length === 0 ? (
-                      <p className='text-muted-foreground text-xs'>
-                        {t('No active client sessions.')}
-                      </p>
-                    ) : (
-                      <div className='space-y-2'>
-                        {sessions.map((session) => (
-                          <div
-                            key={session.id}
-                            className='border-border/70 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs'
-                          >
-                            <div className='min-w-0 space-y-0.5'>
-                              <div className='flex items-center gap-1.5'>
-                                <Laptop className='text-muted-foreground size-3.5 shrink-0' />
-                                <span className='truncate font-medium'>
-                                  {session.client_name || session.id}
-                                </span>
-                              </div>
-                              <div className='text-muted-foreground text-2xs truncate'>
-                                {t('Active since {{time}}', {
-                                  time: formatTimestamp(session.created_at),
-                                })}
-                                {session.last_refreshed_at > 0 &&
-                                  ` · ${t('Refreshed {{time}}', {
-                                    time: formatTimestamp(
-                                      session.last_refreshed_at
-                                    ),
-                                  })}`}
-                              </div>
-                            </div>
-                            <Button
-                              variant='ghost'
-                              size='icon-xs'
-                              className='text-destructive hover:text-destructive shrink-0'
-                              aria-label={t('Revoke session')}
-                              title={t('Revoke session')}
-                              onClick={() => setPendingRevokeSession(session)}
-                            >
-                              <LogOut />
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
                 </SideDrawerSection>
               </>
             )}
@@ -632,30 +540,6 @@ export function UserProfileDrawer(props: {
         handleConfirm={() => {
           if (!pendingDeleteToken) return
           deleteTokenMutation.mutate(pendingDeleteToken.id)
-        }}
-      />
-
-      <ConfirmDialog
-        open={Boolean(pendingRevokeSession)}
-        onOpenChange={(open) => {
-          if (!open) setPendingRevokeSession(null)
-        }}
-        title={t('Revoke client session?')}
-        desc={t(
-          'This signs out "{{client}}" and invalidates its relay credentials.',
-          {
-            client:
-              pendingRevokeSession?.client_name ||
-              pendingRevokeSession?.id ||
-              '',
-          }
-        )}
-        confirmText={t('Revoke')}
-        destructive
-        isLoading={revokeSessionMutation.isPending}
-        handleConfirm={() => {
-          if (!pendingRevokeSession) return
-          revokeSessionMutation.mutate(pendingRevokeSession.id)
         }}
       />
     </>

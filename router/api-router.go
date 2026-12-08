@@ -505,8 +505,6 @@ func SetApiRouter(router *gin.Engine) {
 			userOpsRoute.POST("/:id/tokens/:tokenId/status", controller.UpdateAdminUserTokenStatus)
 			userOpsRoute.DELETE("/:id/tokens/:tokenId", controller.DeleteAdminUserToken)
 			userOpsRoute.GET("/:id/held-quota", controller.GetAdminUserHeldQuota)
-			userOpsRoute.GET("/:id/sessions", controller.GetAdminUserSessions)
-			userOpsRoute.DELETE("/:id/sessions/:sessionId", controller.RevokeAdminUserSession)
 			userOpsRoute.POST("/bulk", middleware.RequirePermission(authz.UserOperationsBulk), controller.BulkUserAction)
 			userOpsRoute.POST("/export", middleware.RequirePermission(authz.UserOperationsExport), controller.ExportAdminUsers)
 		}

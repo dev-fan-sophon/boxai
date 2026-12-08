@@ -24,7 +24,6 @@ func setupAdminUserOpsTestDB(t *testing.T) *gorm.DB {
 		&model.User{},
 		&model.Token{},
 		&model.Task{},
-		&model.ConnectorSession{},
 		&model.Log{},
 	))
 
@@ -209,7 +208,7 @@ func TestAdminUserOps_TokensOwnershipHierarchyAndSecretMasking(t *testing.T) {
 	})
 }
 
-func TestAdminUserOps_HeldQuotaAndConnectorSessions(t *testing.T) {
+func TestAdminUserOps_HeldQuota(t *testing.T) {
 	db := setupAdminUserOpsTestDB(t)
 
 	admin := model.User{Id: 1, Username: "admin", Role: common.RoleAdminUser, Status: common.UserStatusEnabled, Group: "default", AffCode: "a1"}
@@ -230,29 +229,6 @@ func TestAdminUserOps_HeldQuotaAndConnectorSessions(t *testing.T) {
 		BillingSettled: true,
 	}).Error)
 
-	require.NoError(t, db.Create(&model.Token{
-		Id:             20,
-		UserId:         member.Id,
-		Name:           "BoxAI Connect",
-		Key:            "connectrelaykey123456",
-		Status:         common.TokenStatusEnabled,
-		UnlimitedQuota: true,
-		ExpiredTime:    -1,
-	}).Error)
-	require.NoError(t, db.Create(&model.ConnectorSession{
-		ID:              "sess-1",
-		UserID:          member.Id,
-		RelayTokenID:    20,
-		ClientID:        "boxai-connect",
-		ClientName:      "BoxAI Connect (macOS)",
-		RefreshHash:     "hash-secret-refresh-1",
-		PreviousHash:    "hash-secret-prev-1",
-		CreatedAt:       time.Now().Unix(),
-		LastRefreshedAt: time.Now().Unix(),
-		ExpiresAt:       time.Now().Add(24 * time.Hour).Unix(),
-		RevokedAt:       0,
-	}).Error)
-
 	t.Run("GetAdminUserHeldQuota totals only unsettled quota", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -271,47 +247,5 @@ func TestAdminUserOps_HeldQuotaAndConnectorSessions(t *testing.T) {
 		require.True(t, resp.Success)
 		assert.Equal(t, int64(250000), resp.Data.Quota)
 		assert.Equal(t, int64(1), resp.Data.Count)
-	})
-
-	t.Run("GetAdminUserSessions hides hashes and RevokeAdminUserSession revokes cleanly", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodGet, "/api/admin/users/2/sessions", nil)
-		c.Params = gin.Params{{Key: "id", Value: "2"}}
-		c.Set("id", admin.Id)
-		c.Set("role", admin.Role)
-
-		GetAdminUserSessions(c)
-
-		assert.NotContains(t, rec.Body.String(), "hash-secret-refresh-1")
-		var listResp struct {
-			Success bool                     `json:"success"`
-			Data    []model.ConnectorSession `json:"data"`
-		}
-		require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &listResp))
-		require.True(t, listResp.Success)
-		require.Len(t, listResp.Data, 1)
-		assert.Equal(t, "sess-1", listResp.Data[0].ID)
-
-		revRec := httptest.NewRecorder()
-		revCtx, _ := gin.CreateTestContext(revRec)
-		revCtx.Request = httptest.NewRequest(http.MethodDelete, "/api/admin/users/2/sessions/sess-1", nil)
-		revCtx.Params = gin.Params{{Key: "id", Value: "2"}, {Key: "sessionId", Value: "sess-1"}}
-		revCtx.Set("id", admin.Id)
-		revCtx.Set("username", admin.Username)
-		revCtx.Set("role", admin.Role)
-
-		RevokeAdminUserSession(revCtx)
-
-		var revResp struct {
-			Success bool `json:"success"`
-		}
-		require.NoError(t, common.Unmarshal(revRec.Body.Bytes(), &revResp))
-		require.True(t, revResp.Success)
-
-		sessionsAfter, err := model.ConnectorSession{}, error(nil)
-		err = db.Where("id = ?", "sess-1").First(&sessionsAfter).Error
-		require.NoError(t, err)
-		assert.NotZero(t, sessionsAfter.RevokedAt)
 	})
 }

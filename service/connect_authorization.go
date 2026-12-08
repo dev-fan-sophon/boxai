@@ -15,7 +15,7 @@ import (
 const connectOAuthClientID = "boxai-connect"
 
 func CreateConnectAuthorization(redirect, challenge, method, state, name string) (*model.OAuthAuthorization, error) {
-	if len(challenge) != 43 || !validPKCEValue(state, 22, 128) || validateConnectorRedirect(redirect) != nil {
+	if len(challenge) != 43 || !validPKCEValue(state, 22, 128) || validateConnectRedirect(redirect) != nil {
 		return nil, ErrOAuthInvalidGrant
 	}
 	name = strings.TrimSpace(name)

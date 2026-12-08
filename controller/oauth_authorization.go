@@ -10,6 +10,18 @@ import (
 	"github.com/dev-fan-sophon/boxai/service"
 )
 
+// oauthNoStore keeps authorization responses, which carry one-time codes and
+// credentials, out of every cache.
+func oauthNoStore(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Header("Pragma", "no-cache")
+}
+
+func oauthError(c *gin.Context, status int, code, description string) {
+	oauthNoStore(c)
+	c.JSON(status, gin.H{"error": code, "error_description": description})
+}
+
 // The approval page of every authorization code audience (Connect, MCP,
 // Admin MCP) reads and decides its request through these two handlers; only
 // the audience, the client label and the issuer differ.
