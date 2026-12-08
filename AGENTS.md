@@ -50,12 +50,10 @@ pkg/           — Internal packages (cachex, ionet)
 web/             — Frontend container
  web/default/   — Default frontend (React 19, Rsbuild, Base UI, Tailwind)
   web/default/src/i18n/ — Frontend internationalization (i18next, zh/en/fr/ru/ja/vi)
-desktop/       — BoxAI Desktop (pi-desktop fork: Electron/React + Rust host, pnpm)
 connect/       — BoxAI Connect (Go/Wails app with an always-running local gateway)
 ```
 
-**Package managers remain intentional.** `web/` uses bun and
-`desktop/` uses pnpm and Cargo. Follow `connect/`'s Go/Wails build instructions;
+**Package managers remain intentional.** `web/` uses bun. Follow `connect/`'s Go/Wails build instructions;
 do not reintroduce the removed GPUI or Tauri Connect implementations.
 
 **Connect is being forked incrementally from Magpie.** Preserve the complete
@@ -64,7 +62,7 @@ The app has a website-authorization login gate, private local auth.json storage,
 no Providers tab, a final Account tab and server-reported BoxAI Usage.
 Do not reintroduce the custom Connect UI, five-agent limit, official-only library
 restrictions, Keychain storage or custom migration/update machinery.
-Leave Desktop authentication unchanged. Preserve the upstream MIT license and
+Preserve the upstream MIT license and
 do not add per-file license header blocks under `connect/`.
 
 ## Internationalization (i18n)

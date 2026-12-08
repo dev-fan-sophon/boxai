@@ -11,7 +11,7 @@ import { MarketingSection, SectionIntro } from '../marketing'
 /**
  * Marketing strip of coding agents that BoxAI Connect can point at the gateway.
  * List is sourced from CONNECT_CLIENTS so the site never advertises a client the
- * desktop app does not seed.
+ * Connect app does not seed.
  */
 export function SupportedApps() {
   const { t } = useTranslation()

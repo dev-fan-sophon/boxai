@@ -4,7 +4,7 @@ import { AnimateInView } from '@/components/animate-in-view'
 import { cn } from '@/lib/utils'
 
 /**
- * The public site's section kit. Every marketing page (home, about, Desktop,
+ * The public site's section kit. Every marketing page (home, about,
  * Connect) opens its sections with the same eyebrow → title → lede block and
  * the same vertical rhythm, so the pages read as one site rather than a set of
  * one-offs. Eyebrows are sentence case on purpose: Vietnamese capitals with

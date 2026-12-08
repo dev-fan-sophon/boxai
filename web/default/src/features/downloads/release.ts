@@ -1,18 +1,18 @@
 import { t } from 'i18next'
 
-import type { DesktopDownload, DesktopPlatform, DesktopRelease } from './types'
+import type { AppDownload, AppPlatform, AppRelease } from './types'
 
-export async function fetchDesktopRelease(
+export async function fetchAppRelease(
   manifestUrl: string
-): Promise<DesktopRelease> {
+): Promise<AppRelease> {
   const response = await fetch(manifestUrl, { cache: 'no-cache' })
   if (!response.ok) {
     throw new Error(`release manifest responded ${response.status}`)
   }
-  return (await response.json()) as DesktopRelease
+  return (await response.json()) as AppRelease
 }
 
-export function detectPlatform(): DesktopPlatform | null {
+export function detectPlatform(): AppPlatform | null {
   if (typeof navigator === 'undefined') return null
   const signature = `${navigator.platform} ${navigator.userAgent}`.toLowerCase()
   if (signature.includes('mac')) return 'macos'
@@ -28,9 +28,9 @@ export function detectPlatform(): DesktopPlatform | null {
  * first entry so the page always has something to hand out.
  */
 export function primaryDownload(
-  downloads: DesktopDownload[],
-  platform: DesktopPlatform | null
-): DesktopDownload | undefined {
+  downloads: AppDownload[],
+  platform: AppPlatform | null
+): AppDownload | undefined {
   const preferred = downloads.find(
     (download) => download.platform === platform && download.kind !== 'msi'
   )
@@ -42,7 +42,7 @@ export function primaryDownload(
  * variant comes from the manifest's own `arch`/`kind` rather than an assumption, so an
  * Intel or ARM Windows build describes itself correctly the day it ships.
  */
-export function downloadLabel(download: DesktopDownload): string {
+export function downloadLabel(download: AppDownload): string {
   const platform = download.platform === 'macos' ? t('macOS') : t('Windows')
   const arch = download.arch.toLowerCase()
 

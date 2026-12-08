@@ -395,23 +395,6 @@ POST /api/playground/assets/backfill-r2?dry_run=true   # report candidates only
 POST /api/playground/assets/backfill-r2?limit=100      # migrate a batch
 ```
 
-### BoxAI Desktop
-
-The current client in `desktop/` is based on pi-desktop (Electron/React and Rust),
-uses BoxAI account authorization and sends built-in model calls through BoxAI.
-Packaged users do not need provider keys or server environment files. Keep local
-authorization files private; never attach them to diagnostics or screenshots.
-See [desktop-integration.md](desktop-integration.md) and
-[desktop/README.md](../desktop/README.md) for ownership and development.
-
-`BOXAI_DESKTOP_DEV_ORIGIN` optionally selects an HTTP loopback backend for
-unpackaged development builds only. Packaged apps always use `https://you-box.com`;
-the override does not bypass authorization. See [desktop-account.md](desktop-account.md).
-
-Legacy connector OAuth services are not prerequisites for the current app.
-Removing their source does not retire deployed Workers, delete D1 data or revoke
-OAuth registrations. Those operations need a separate review and authorization.
-
 ---
 
 ## 5. Production host app env (`/opt/boxai/.env`)

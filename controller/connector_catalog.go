@@ -466,3 +466,44 @@ func AdminDeleteConnectorSkillRelease(c *gin.Context) {
 	}
 	common.ApiSuccess(c, nil)
 }
+
+// readConnectorCatalog serves Connect provisioning. It may not bypass the
+// publishing constraints when reading persisted data.
+func readConnectorCatalog(origin string) ([]connectorMCPServer, []connectorSkill, error) {
+	mcpRows, err := model.ListConnectorMCPServers(true)
+	if err != nil {
+		return nil, nil, err
+	}
+	skillRows, err := model.ListConnectorSkillReleases(true)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(mcpRows) > MaxConnectorCatalogEntries || len(skillRows) > MaxConnectorCatalogEntries {
+		return nil, nil, errors.New("connector catalog exceeds supported limit")
+	}
+	bearerOrigins := []string{origin}
+	mcpServers := make([]connectorMCPServer, 0, len(mcpRows))
+	for _, row := range mcpRows {
+		if validateConnectorMCPServer(&row, bearerOrigins) != "" {
+			return nil, nil, errors.New("connector MCP catalog contains an invalid descriptor")
+		}
+		mcpServers = append(mcpServers, connectorMCPServer{
+			ID: row.ID, Name: row.Name, URL: row.URL,
+			Authorization: row.Authorization, Description: row.Description,
+		})
+	}
+	skills := make([]connectorSkill, 0, len(skillRows))
+	for _, row := range skillRows {
+		if validateConnectorSkillRelease(&row, bearerOrigins) != "" {
+			return nil, nil, errors.New("connector Skill catalog contains an invalid descriptor")
+		}
+		skills = append(skills, connectorSkill{
+			ID: row.ID, Name: row.Name, Version: row.Version,
+			Archive: connectorSkillArchive{
+				URL: row.ArchiveURL, SHA256: row.ArchiveSHA256, SizeBytes: row.ArchiveSizeBytes,
+				Format: row.ArchiveFormat, Authorization: row.ArchiveAuthorization,
+			},
+		})
+	}
+	return mcpServers, skills, nil
+}

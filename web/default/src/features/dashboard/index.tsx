@@ -189,9 +189,6 @@ const SECTION_META: Record<DashboardSectionId, { titleKey: string }> = {
   connect: {
     titleKey: 'BoxAI Connect',
   },
-  desktop: {
-    titleKey: 'BoxAI Desktop',
-  },
 }
 
 function DashboardContent() {
@@ -250,8 +247,7 @@ function DashboardContent() {
   )
 
   const meta = SECTION_META[activeSection] ?? SECTION_META.overview
-  const isClientAppSection =
-    activeSection === 'connect' || activeSection === 'desktop'
+  const isClientAppSection = activeSection === 'connect'
   // Site-wide admin page exposes multi-user analytics; console stays personal.
   const visibleSections = useMemo(
     () =>
@@ -374,9 +370,7 @@ function DashboardContent() {
           {isClientAppSection && !isSiteWide && (
             <FadeIn>
               <Suspense fallback={<ClientAppConsoleFallback />}>
-                <LazyClientAppConsole
-                  app={activeSection === 'connect' ? 'connect' : 'desktop'}
-                />
+                <LazyClientAppConsole app='connect' />
               </Suspense>
             </FadeIn>
           )}

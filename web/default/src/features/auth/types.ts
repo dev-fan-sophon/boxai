@@ -74,9 +74,6 @@ export interface SystemStatus {
     version?: string
     system_name?: string
     logo?: string
-    desktop_release_manifest_url?: string
-    desktop_download_url?: string
-    desktop_min_version?: string
     connect_release_manifest_url?: string
     connect_download_url?: string
     connect_min_version?: string
@@ -130,9 +127,6 @@ export interface SystemStatus {
   version?: string
   system_name?: string
   logo?: string
-  desktop_release_manifest_url?: string
-  desktop_download_url?: string
-  desktop_min_version?: string
   connect_release_manifest_url?: string
   connect_download_url?: string
   connect_min_version?: string

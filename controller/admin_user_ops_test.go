@@ -24,7 +24,7 @@ func setupAdminUserOpsTestDB(t *testing.T) *gorm.DB {
 		&model.User{},
 		&model.Token{},
 		&model.Task{},
-		&model.DesktopSession{},
+		&model.ConnectorSession{},
 		&model.Log{},
 	))
 
@@ -209,7 +209,7 @@ func TestAdminUserOps_TokensOwnershipHierarchyAndSecretMasking(t *testing.T) {
 	})
 }
 
-func TestAdminUserOps_HeldQuotaAndDesktopSessions(t *testing.T) {
+func TestAdminUserOps_HeldQuotaAndConnectorSessions(t *testing.T) {
 	db := setupAdminUserOpsTestDB(t)
 
 	admin := model.User{Id: 1, Username: "admin", Role: common.RoleAdminUser, Status: common.UserStatusEnabled, Group: "default", AffCode: "a1"}
@@ -233,13 +233,13 @@ func TestAdminUserOps_HeldQuotaAndDesktopSessions(t *testing.T) {
 	require.NoError(t, db.Create(&model.Token{
 		Id:             20,
 		UserId:         member.Id,
-		Name:           "Connect Desktop",
+		Name:           "BoxAI Connect",
 		Key:            "connectrelaykey123456",
 		Status:         common.TokenStatusEnabled,
 		UnlimitedQuota: true,
 		ExpiredTime:    -1,
 	}).Error)
-	require.NoError(t, db.Create(&model.DesktopSession{
+	require.NoError(t, db.Create(&model.ConnectorSession{
 		ID:              "sess-1",
 		UserID:          member.Id,
 		RelayTokenID:    20,
@@ -285,8 +285,8 @@ func TestAdminUserOps_HeldQuotaAndDesktopSessions(t *testing.T) {
 
 		assert.NotContains(t, rec.Body.String(), "hash-secret-refresh-1")
 		var listResp struct {
-			Success bool                   `json:"success"`
-			Data    []model.DesktopSession `json:"data"`
+			Success bool                     `json:"success"`
+			Data    []model.ConnectorSession `json:"data"`
 		}
 		require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &listResp))
 		require.True(t, listResp.Success)
@@ -309,7 +309,7 @@ func TestAdminUserOps_HeldQuotaAndDesktopSessions(t *testing.T) {
 		require.NoError(t, common.Unmarshal(revRec.Body.Bytes(), &revResp))
 		require.True(t, revResp.Success)
 
-		sessionsAfter, err := model.DesktopSession{}, error(nil)
+		sessionsAfter, err := model.ConnectorSession{}, error(nil)
 		err = db.Where("id = ?", "sess-1").First(&sessionsAfter).Error
 		require.NoError(t, err)
 		assert.NotZero(t, sessionsAfter.RevokedAt)

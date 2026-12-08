@@ -249,10 +249,10 @@ type connectorProvisioning struct {
 
 // GetConnectorManifest is public discovery metadata for the shared neutral
 // connector schema. The two connector auth URLs adapt that schema onto BoxAI's
-// existing desktop authorization/session infrastructure.
+// connector authorization/session infrastructure.
 func GetConnectorManifest(c *gin.Context) {
 	origin := publicOrigin(c)
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": connectorManifest{
 		SchemaVersion: 2,
 		Platform:      connectorPlatform{ID: "boxai", Name: "BoxAI"},
@@ -278,8 +278,7 @@ func StartConnectorAuthorization(c *gin.Context) {
 	if strings.TrimSpace(clientName) == "" {
 		clientName = c.Query("device_name")
 	}
-	authorization, err := service.CreateDesktopAuthorization(
-		service.ConnectClientID,
+	authorization, err := service.CreateConnectorAuthorization(
 		c.Query("redirect_uri"),
 		c.Query("code_challenge"),
 		"S256",
@@ -287,17 +286,17 @@ func StartConnectorAuthorization(c *gin.Context) {
 		clientName,
 	)
 	if err != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_request", err.Error())
+		oauthError(c, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
-	desktopNoStore(c)
-	c.Redirect(http.StatusFound, "/desktop/authorize?request="+url.QueryEscape(authorization.ID))
+	oauthNoStore(c)
+	c.Redirect(http.StatusFound, "/connector/authorize?request="+url.QueryEscape(authorization.ID))
 }
 
 // ExchangeConnectorToken accepts the shared browser_pkce redemption shape and
 // hardcodes the neutral client identity. The durable sk- credential is returned
 // once by the existing transactional exchange and remains linked to the
-// revocable desktop session.
+// revocable connector session.
 func ExchangeConnectorToken(c *gin.Context) {
 	var request struct {
 		Code         string `json:"code"`
@@ -305,17 +304,17 @@ func ExchangeConnectorToken(c *gin.Context) {
 		RedirectURI  string `json:"redirect_uri"`
 	}
 	if c.ShouldBindJSON(&request) != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_request", "invalid JSON")
+		oauthError(c, http.StatusBadRequest, "invalid_request", "invalid JSON")
 		return
 	}
-	access, refresh, apiKey, expires, err := service.ExchangeDesktopCode(
-		request.Code, request.CodeVerifier, service.ConnectClientID, request.RedirectURI,
+	access, refresh, apiKey, expires, err := service.ExchangeConnectorCode(
+		request.Code, request.CodeVerifier, request.RedirectURI,
 	)
 	if err != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_grant", "code is invalid or expired")
+		oauthError(c, http.StatusBadRequest, "invalid_grant", "code is invalid or expired")
 		return
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(http.StatusOK, gin.H{
 		"access_token": apiKey, "token_type": "Bearer", "api_key": apiKey,
 		"session_access_token": access, "refresh_token": refresh, "session_expires_in": expires,
@@ -324,18 +323,18 @@ func ExchangeConnectorToken(c *gin.Context) {
 }
 
 // RevokeConnectorSession disables the durable relay key authenticating this
-// request and revokes its linked desktop session. TokenAuth supplies both IDs;
+// request and revokes its linked connector session. TokenAuth supplies both IDs;
 // no caller-controlled session or token identifier is accepted.
 func RevokeConnectorSession(c *gin.Context) {
-	if err := service.RevokeDesktopSessionByRelayToken(c.GetInt("id"), c.GetInt("token_id")); err != nil {
-		if errors.Is(err, service.ErrDesktopInvalidGrant) {
-			desktopOAuthError(c, http.StatusNotFound, "invalid_token", "connector session not found")
+	if err := service.RevokeConnectorSessionByRelayToken(c.GetInt("id"), c.GetInt("token_id")); err != nil {
+		if errors.Is(err, service.ErrConnectorInvalidGrant) {
+			oauthError(c, http.StatusNotFound, "invalid_token", "connector session not found")
 			return
 		}
-		desktopOAuthError(c, http.StatusInternalServerError, "server_error", "connector session could not be revoked")
+		oauthError(c, http.StatusInternalServerError, "server_error", "connector session could not be revoked")
 		return
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.AbortWithStatus(http.StatusNoContent)
 }
 
@@ -478,7 +477,7 @@ func GetConnectorProvisioning(c *gin.Context) {
 		chatNames = append(chatNames, entry.ID)
 	}
 	data.Agents = connectAgentPolicies(chatNames)
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": data})
 }
 

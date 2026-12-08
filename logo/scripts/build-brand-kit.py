@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate BoxAI brand exports + site/desktop/connect icons from mark-master.png.
+"""Regenerate BoxAI brand exports + site/connect icons from mark-master.png.
 
 Usage (from repo root):
   python3 logo/scripts/build-brand-kit.py
@@ -22,8 +22,6 @@ ROOT = Path(__file__).resolve().parents[2]
 LOGO = ROOT / "logo"
 EXPORTS = LOGO / "exports"
 PUB = ROOT / "web/default/public"
-DESKTOP_ICONS = ROOT / "desktop/surfaces/gui/src-tauri/icons"
-DESKTOP_ASSET = ROOT / "desktop/surfaces/gui/assets/icon.png"
 CONNECT_PACKAGING = ROOT / "connect/connector-app/packaging"
 
 BRAND_PRIMARY = "#E05A3A"  # UI (accessible) — web
@@ -31,22 +29,13 @@ MARK_MID = "#F08050"
 MARK_CENTER = "#FFF3E0"
 INK = "#0B0B0C"
 
-# Web + Desktop = coral as-is; Connect = same mark, saturation only.
+# Web = coral as-is; Connect = same mark, saturation only.
 PRODUCTS = {
     "web": {
         "mode": "as_is",
         "plate": None,
         "ui": "#E05A3A",
         "mark_mid": "#F08050",
-    },
-    "desktop": {
-        "mode": "as_is",
-        "plate": "#0B0B0C",
-        "ui": "#E05A3A",
-        "mark_mid": "#F08050",
-        "icons_dir": "desktop/surfaces/gui/src-tauri/icons",
-        "asset_icon": "desktop/surfaces/gui/assets/icon.png",
-        "tray": True,
     },
     "connect": {
         "mode": "desat",
@@ -382,7 +371,7 @@ def main() -> None:
         mono = re.sub(r'fill="#[^"]+"', 'fill="currentColor"', svg)
         (EXPORTS / "mark-mono.svg").write_text(mono)
 
-    print("== product siblings (desktop / connect) ==")
+    print("== product siblings (connect) ==")
     work = master.resize((1024, 1024), Image.Resampling.LANCZOS)
     for key, cfg in PRODUCTS.items():
         if key == "web":
@@ -391,7 +380,7 @@ def main() -> None:
         if cfg.get("mode") == "desat":
             mark = desaturate_mark(work, float(cfg.get("sat_mul", 0.78)))
         else:
-            mark = work  # as_is — Web / Desktop coral body
+            mark = work  # as_is — Web coral body
         plate = cfg["plate"] or INK
         icons = ROOT / cfg["icons_dir"]
 
@@ -405,29 +394,6 @@ def main() -> None:
             save_png(frame(1024), CONNECT_PACKAGING / "icon.png")
         else:
             save_png(frame(1024), icons / "icon.png")
-        if cfg.get("asset_icon"):
-            save_png(frame(512), ROOT / cfg["asset_icon"])
-        if key != "connect":
-            for s, name in [
-                (32, "32x32.png"),
-                (64, "64x64.png"),
-                (128, "128x128.png"),
-                (256, "128x128@2x.png"),
-            ]:
-                save_png(frame(s), icons / name)
-            for name, size in [
-                ("Square30x30Logo.png", 30),
-                ("Square44x44Logo.png", 44),
-                ("Square71x71Logo.png", 71),
-                ("Square89x89Logo.png", 89),
-                ("Square107x107Logo.png", 107),
-                ("Square142x142Logo.png", 142),
-                ("Square150x150Logo.png", 150),
-                ("Square284x284Logo.png", 284),
-                ("Square310x310Logo.png", 310),
-                ("StoreLogo.png", 50),
-            ]:
-                save_png(app_icon(mark, size, bg=plate, pad_ratio=0.16), icons / name)
 
         # ICO / ICNS from solid plates
         ico_frames = [frame(s) for s in (16, 32, 48, 64, 128, 256)]
@@ -471,14 +437,8 @@ def main() -> None:
             )
             (EXPORTS / f"mark-{key}.svg").write_text(tinted)
 
-        if cfg.get("tray"):
-            tray = app_icon(mark, 44, bg=plate, pad_ratio=0.12)
-            save_png(tray, icons / "tray.png")
-            (icons / "tray.rgba").write_bytes(np.array(tray.convert("RGBA")).tobytes())
-            print(f"  {(icons / 'tray.rgba').relative_to(ROOT)}")
-
     print("done. web UI primary:", BRAND_PRIMARY)
-    print("  desktop UI:", PRODUCTS["desktop"]["ui"], "| connect UI:", PRODUCTS["connect"]["ui"])
+    print("  connect UI:", PRODUCTS["connect"]["ui"])
 
 
 if __name__ == "__main__":

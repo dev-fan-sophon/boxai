@@ -97,7 +97,6 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/rewards': { section: 'personal', module: 'rewards' },
   '/apps': { section: 'console', module: 'detail' },
   '/apps/connect': { section: 'console', module: 'detail' },
-  '/apps/desktop': { section: 'console', module: 'detail' },
   '/apps/mcp': { section: 'console', module: 'detail' },
   '/profile': { section: 'personal', module: 'personal' },
   // Site analytics share the dashboard module toggle with the personal detail view.

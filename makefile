@@ -1,6 +1,5 @@
 WEB_DIR = ./web/default
 API_DIR = .
-DESKTOP_DIR = ./desktop
 CONNECT_DIR = ./connect
 DEV_WEB_DEFAULT_PORT ?= 5173
 DEV_COMPOSE_FILE = docker-compose.dev.yml
@@ -16,7 +15,6 @@ export REDIS_CONN_STRING ?= redis://127.0.0.1:6379/0
 .PHONY: all build-web start-api \
 	dev-infra dev-api dev-web dev-web-local dev \
 	reset-setup deploy deploy-bootstrap deploy-web \
-	desktop-build desktop-stage desktop-publish desktop-check \
 	connect-dev connect-check connect-build
 
 all: build-web start-api
@@ -69,20 +67,6 @@ deploy-bootstrap:
 # rebuild Go or restart the gateway. Requires WEB_DIST_DIR (set in unit).
 deploy-web:
 	@bash ./scripts/deploy-web.sh
-
-# Electron releases are built and installed on each native OS, never cross-built.
-desktop-build:
-	@cd $(DESKTOP_DIR) && pnpm dist
-
-desktop-stage:
-	@node scripts/client-release/desktop-native.mjs
-
-desktop-publish:
-	@python3 scripts/client-release/desktop_release.py --publish
-
-desktop-check:
-	@python3 -m unittest discover -s scripts/client-release -p 'desktop_release_test.py'
-	@cd $(DESKTOP_DIR) && node --test apps/desktop/test/update-preference.test.mjs apps/desktop/test/update-error-privacy.test.mjs
 
 # Connect starts from the complete upstream Magpie Go/Wails project.
 connect-dev:

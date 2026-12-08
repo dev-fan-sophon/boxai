@@ -10,7 +10,7 @@ status: published
 
 BoxAI Connect là ứng dụng đồng hành với các trợ lý lập trình (agent) mà bạn cài riêng. Ứng dụng cấu hình agent để gửi yêu cầu qua một cổng API cục bộ, rồi chuyển tiếp đến BoxAI bằng tài khoản bạn đã cấp quyền. Hãy giữ Connect chạy trong khi agent sử dụng kết nối này.
 
-Tài liệu này dành cho **BoxAI Connect 1.1.1**, dựa trên **Magpie v0.1.185**. Đây không phải [BoxAI Desktop](/docs/clients/desktop). Hướng dẫn thêm nhà cung cấp bên thứ ba của Magpie không áp dụng: phiên bản này chỉ dùng BoxAI và yêu cầu đăng nhập qua website.
+Tài liệu này dành cho **BoxAI Connect 1.1.1**, dựa trên **Magpie v0.1.185**. Hướng dẫn thêm nhà cung cấp bên thứ ba của Magpie không áp dụng: phiên bản này chỉ dùng BoxAI và yêu cầu đăng nhập qua website.
 
 ## Bắt đầu
 

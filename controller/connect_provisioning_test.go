@@ -158,7 +158,7 @@ func TestConnectorManifestMatchesNeutralPKCESchema(t *testing.T) {
 
 func TestConnectorAuthorizeAcceptsRFC8252CallbackAndDeviceNameAlias(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.DesktopAuthorization{}))
+	require.NoError(t, db.AutoMigrate(&model.ConnectorAuthorization{}))
 	query := url.Values{
 		"redirect_uri":   {"http://127.0.0.1:43123/callback"},
 		"code_challenge": {"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
@@ -172,8 +172,8 @@ func TestConnectorAuthorizeAcceptsRFC8252CallbackAndDeviceNameAlias(t *testing.T
 	StartConnectorAuthorization(ctx)
 
 	require.Equal(t, http.StatusFound, recorder.Code)
-	assert.Contains(t, recorder.Header().Get("Location"), "/desktop/authorize?request=")
-	var authorization model.DesktopAuthorization
+	assert.Contains(t, recorder.Header().Get("Location"), "/connector/authorize?request=")
+	var authorization model.ConnectorAuthorization
 	require.NoError(t, db.First(&authorization).Error)
 	assert.Equal(t, "http://127.0.0.1:43123/callback", authorization.RedirectURI)
 	assert.Equal(t, "Native Connector", authorization.ClientName)
@@ -181,7 +181,7 @@ func TestConnectorAuthorizeAcceptsRFC8252CallbackAndDeviceNameAlias(t *testing.T
 
 func TestConnectorAuthorizePrefersExistingClientName(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.DesktopAuthorization{}))
+	require.NoError(t, db.AutoMigrate(&model.ConnectorAuthorization{}))
 	query := url.Values{
 		"redirect_uri":   {"http://127.0.0.1:43124/auth/callback"},
 		"code_challenge": {"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
@@ -196,7 +196,7 @@ func TestConnectorAuthorizePrefersExistingClientName(t *testing.T) {
 	StartConnectorAuthorization(ctx)
 
 	require.Equal(t, http.StatusFound, recorder.Code)
-	var authorization model.DesktopAuthorization
+	var authorization model.ConnectorAuthorization
 	require.NoError(t, db.First(&authorization).Error)
 	assert.Equal(t, "Existing Name", authorization.ClientName)
 }
@@ -204,7 +204,7 @@ func TestConnectorAuthorizePrefersExistingClientName(t *testing.T) {
 func TestConnectorTokenReturnsDurableRelayCredentialAsBearerAccessToken(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.AutoMigrate(
-		&model.Token{}, &model.Option{}, &model.DesktopAuthorization{}, &model.DesktopSession{},
+		&model.Token{}, &model.Option{}, &model.ConnectorAuthorization{}, &model.ConnectorSession{},
 	))
 	user := model.User{Username: "connector-token-user", Status: common.UserStatusEnabled}
 	require.NoError(t, db.Create(&user).Error)
@@ -212,11 +212,11 @@ func TestConnectorTokenReturnsDurableRelayCredentialAsBearerAccessToken(t *testi
 	digest := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(digest[:])
 	redirect := "http://127.0.0.1:43125/callback"
-	authorization, err := service.CreateDesktopAuthorization(
-		service.ConnectClientID, redirect, challenge, "S256", "0123456789012345678901", "BoxAI Connect",
+	authorization, err := service.CreateConnectorAuthorization(
+		redirect, challenge, "S256", "0123456789012345678901", "BoxAI Connect",
 	)
 	require.NoError(t, err)
-	code, _, err := service.DecideDesktopAuthorization(authorization.ID, user.Id, true)
+	code, _, err := service.DecideConnectorAuthorization(authorization.ID, user.Id, true)
 	require.NoError(t, err)
 	body, err := common.Marshal(map[string]string{
 		"code": code, "code_verifier": verifier, "redirect_uri": redirect,
@@ -245,13 +245,13 @@ func TestConnectorTokenReturnsDurableRelayCredentialAsBearerAccessToken(t *testi
 
 func TestConnectorSelfRevokeUsesOnlyAuthenticatedContext(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.DesktopSession{}))
+	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.ConnectorSession{}))
 	token := model.Token{
 		UserId: 2301, Key: "connector-self-revoke", Name: "BoxAI Connector",
 		Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true,
 	}
 	require.NoError(t, db.Create(&token).Error)
-	session := model.DesktopSession{
+	session := model.ConnectorSession{
 		ID: "connector-self-revoke-session", UserID: token.UserId, RelayTokenID: token.Id,
 		ClientName: "BoxAI Connector", RefreshHash: "connector-self-revoke-refresh",
 		CreatedAt: 1, ExpiresAt: 4102444800,

@@ -2,7 +2,7 @@ import type { ElementType } from 'react'
 
 import type { ClientAppId } from '@/features/downloads/use-app-release'
 
-import { BoxAIConnectIcon, BoxAIDesktopIcon } from './icons'
+import { BoxAIConnectIcon } from './icons'
 import { CLIENT_APP_LOGO } from './logos'
 
 export type ClientAppMeta = {
@@ -16,17 +16,12 @@ export type ClientAppMeta = {
   /** Public path to the product icon (for <img> / open graph). */
   logoSrc: string
   /** Console section under /dashboard. */
-  section: 'connect' | 'desktop'
+  section: 'connect'
   /** Setup steps shown on the console page and in the marketing section. */
   stepKeys: readonly string[]
   /** What the app does, for the marketing card. */
   highlightKeys: readonly string[]
 }
-
-/**
- * Identifies legacy Connect sessions; current Connect uses ordinary API keys.
- */
-export const CONNECT_SESSION_PREFIX = 'BoxAI Connect'
 
 export const CLIENT_APPS: Record<ClientAppId, ClientAppMeta> = {
   connect: {
@@ -47,26 +42,6 @@ export const CLIENT_APPS: Record<ClientAppId, ClientAppMeta> = {
       'Choose BoxAI conversational models and manage routing rules.',
       'Manage MCP servers and Skills in the original library.',
       'Configure supported coding agents to use the local gateway.',
-    ],
-  },
-  desktop: {
-    id: 'desktop',
-    nameKey: 'BoxAI Desktop',
-    taglineKey: 'An AI agent workspace for your projects, on your own machine',
-    descriptionKey:
-      'BoxAI Desktop gives an AI agent a workspace of its own: open a project, describe the change, review the plan and the diff, and keep every model call on your BoxAI account.',
-    icon: BoxAIDesktopIcon,
-    logoSrc: CLIENT_APP_LOGO.desktop.src,
-    section: 'desktop',
-    stepKeys: [
-      'Download and install the app for your platform.',
-      'Sign in from the app; approve the request in this browser session.',
-      'Open a project folder, pick a model, and describe the task.',
-    ],
-    highlightKeys: [
-      'Agent and Plan modes that read, edit, run, and test in your project',
-      'Subagents and parallel sessions for bigger jobs',
-      'Every model in your BoxAI account, with one balance and one bill',
     ],
   },
 }

@@ -56,11 +56,6 @@
       "id": "start-getting-started",
       "ok": true,
       "out": "/home/user/workspace/repo/web/default/public/docs/screenshots/start/getting-started.en.webp"
-    },
-    {
-      "id": "clients-downloads",
-      "ok": true,
-      "out": "/home/user/workspace/repo/web/default/public/docs/screenshots/clients/downloads.en.webp"
     }
   ]
 }

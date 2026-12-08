@@ -86,9 +86,9 @@ export function About() {
     },
     {
       icon: <MonitorSmartphone aria-hidden='true' />,
-      title: t('Desktop apps'),
+      title: t('BoxAI Connect'),
       description: t(
-        'Connect coding clients and Desktop tools to the same BoxAI account.'
+        'Sign in with BoxAI, then keep Connect running while your agents use its local gateway.'
       ),
     },
     {

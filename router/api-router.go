@@ -112,20 +112,6 @@ func SetApiRouter(router *gin.Engine) {
 		// Universal secure verification routes
 		apiRouter.POST("/verify", middleware.UserAuth(), middleware.CriticalRateLimit(), controller.UniversalVerify)
 
-		desktopRoute := apiRouter.Group("/desktop")
-		{
-			desktopRoute.POST("/authorization-requests", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.CreateDesktopAuthorization)
-			desktopRoute.GET("/authorization-requests/:id", middleware.UserSessionAuth(), controller.GetDesktopAuthorization)
-			desktopRoute.POST("/authorization-requests/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideDesktopAuthorization)
-			desktopRoute.POST("/token", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ExchangeDesktopToken)
-			desktopRoute.POST("/refresh", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.RefreshDesktopToken)
-			desktopRoute.POST("/revoke", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.RevokeDesktopToken)
-			desktopRoute.GET("/session-status", controller.GetDesktopSessionStatus)
-			desktopRoute.GET("/catalog", controller.GetDesktopCatalog)
-			desktopRoute.GET("/sessions", middleware.UserSessionAuth(), controller.ListDesktopSessions)
-			desktopRoute.DELETE("/sessions/:id", middleware.UserSessionAuth(), controller.DeleteDesktopSession)
-		}
-
 		connectRoute := apiRouter.Group("/connect")
 		{
 			connectRoute.GET("/authorize", middleware.CriticalRateLimit(), controller.StartConnectAuthorization)
@@ -169,7 +155,7 @@ func SetApiRouter(router *gin.Engine) {
 		}
 
 		// TokenAuth, not UserSessionAuth: a BoxAI Connect install holds the sk-
-		// relay key its desktop authorization minted, never a portal session.
+		// relay key its authorization minted, never a portal session.
 		apiRouter.GET("/connect/provisioning", middleware.TokenAuthReadOnly(), controller.GetConnectProvisioning)
 
 		connectorRoute := apiRouter.Group("/v1/connector")
@@ -177,6 +163,8 @@ func SetApiRouter(router *gin.Engine) {
 			connectorRoute.GET("/manifest", controller.GetConnectorManifest)
 			connectorRoute.GET("/authorize", middleware.CriticalRateLimit(), controller.StartConnectorAuthorization)
 			connectorRoute.POST("/token", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ExchangeConnectorToken)
+			connectorRoute.GET("/authorization-requests/:id", middleware.UserSessionAuth(), controller.GetConnectorAuthorization)
+			connectorRoute.POST("/authorization-requests/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideConnectorAuthorization)
 			connectorRoute.GET("/provisioning", middleware.ConnectorAuth(), controller.GetConnectorProvisioning)
 			connectorRoute.POST("/revoke", middleware.ConnectorRevokeAuth(), controller.RevokeConnectorSession)
 		}

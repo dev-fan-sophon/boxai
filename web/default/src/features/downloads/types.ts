@@ -1,5 +1,5 @@
-/** One installer in the release manifest the desktop publish pipeline writes to R2. */
-export interface DesktopDownload {
+/** One installer in the release manifest the client publish pipeline writes to R2. */
+export interface AppDownload {
   platform: 'macos' | 'windows'
   arch: string
   kind: 'dmg' | 'exe' | 'msi'
@@ -12,11 +12,11 @@ export interface DesktopDownload {
   sha256: string
 }
 
-export interface DesktopRelease {
+export interface AppRelease {
   version: string
   published_at: string
   notes: string
-  downloads: DesktopDownload[]
+  downloads: AppDownload[]
 }
 
-export type DesktopPlatform = DesktopDownload['platform'] | 'linux'
+export type AppPlatform = AppDownload['platform'] | 'linux'

@@ -19,16 +19,16 @@ import {
   downloadLabel,
   formatSize,
 } from '@/features/downloads/release'
-import type { DesktopDownload } from '@/features/downloads/types'
+import type { AppDownload } from '@/features/downloads/types'
 import { cn } from '@/lib/utils'
 
 export function DownloadActions(props: {
-  downloads: DesktopDownload[]
-  primary?: DesktopDownload
+  downloads: AppDownload[]
+  primary?: AppDownload
   loading: boolean
   failed: boolean
   fallbackUrl: string
-  /** Product name for the fallback label, e.g. "BoxAI Desktop". */
+  /** Product name for the fallback label, e.g. "BoxAI Connect". */
   productName: string
   /**
    * Drop the label from the platform picker, keeping only its chevron. In a

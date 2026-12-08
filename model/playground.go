@@ -129,7 +129,7 @@ type PlaygroundConversation struct {
 	// MetaJson stores kind-specific config (e.g. duo answer/summary models).
 	MetaJson string `json:"meta_json" gorm:"type:text"`
 	Pinned   bool   `json:"pinned"`
-	// Source is the client that created the thread: "web" | "desktop".
+	// Source is the client that created the thread: "web".
 	// Empty on legacy rows (treated as web).
 	Source string `json:"source" gorm:"type:varchar(20)"`
 	// Summary is the rolling platform-generated recap of every turn up to and
@@ -177,7 +177,7 @@ type PlaygroundMessage struct {
 	ToolJson string `json:"tool_json" gorm:"type:text"`
 	// ClientKey is the frontend message key used for idempotent merge.
 	ClientKey string `json:"client_key" gorm:"type:varchar(64)"`
-	// Source is the client that wrote the turn: "web" | "desktop". Empty = web.
+	// Source is the client that wrote the turn: "web". Empty = web.
 	Source string `json:"source" gorm:"type:varchar(20)"`
 	// Status: complete | error | stopped. Empty on legacy rows means complete.
 	Status         string `json:"status" gorm:"type:varchar(20)"`

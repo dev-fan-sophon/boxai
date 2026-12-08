@@ -38,7 +38,7 @@ it('compiles formatted docs without losing metadata or custom blocks', () => {
   const firstPages = fs.readFileSync(pagesPath, 'utf8')
   const pages = JSON.parse(firstPages) as CompiledPages
   const firstRequest = pages.en?.['start/first-request']
-  const desktopVi = pages.vi?.['clients/desktop/install']
+  const gettingStartedVi = pages.vi?.['start/getting-started']
 
   expect(firstRequest?.checklist).toEqual([
     'Open Playground or prepare curl',
@@ -49,7 +49,7 @@ it('compiles formatted docs without losing metadata or custom blocks', () => {
   expect(firstRequest?.body).toContain('<figure class="doc-figure">')
   expect(firstRequest?.body).toContain('class="doc-steps"')
   expect(firstRequest?.body).not.toMatch(/:::steps|!\[/)
-  expect(desktopVi?.body.match(/class="doc-steps"/g)).toHaveLength(2)
+  expect(gettingStartedVi?.body.match(/class="doc-steps"/g)).toHaveLength(1)
   expect(fs.readFileSync(publicManifestPath, 'utf8')).toBe(firstManifest)
 
   buildDocs()

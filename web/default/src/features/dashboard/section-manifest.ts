@@ -11,7 +11,6 @@ export const DASHBOARD_SECTION_IDS = [
   'flow',
   'users',
   'connect',
-  'desktop',
 ] as const
 
 export type DashboardSectionId = (typeof DASHBOARD_SECTION_IDS)[number]

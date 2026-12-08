@@ -12,7 +12,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTheme } from '@/context/theme-provider'
 import { MOTION_TRANSITION } from '@/lib/motion'
 
-import { DesktopSessionsCard } from './components/desktop-sessions-card'
 import { LanguagePreferencesCard } from './components/language-preferences-card'
 import { PasskeyCard } from './components/passkey-card'
 import { ProfileAccountCard } from './components/profile-account-card'
@@ -220,9 +219,6 @@ export function Profile(props: { tab?: ProfileTab }) {
               </FadeIn>
               <FadeIn delay={0.08}>
                 <AppearancePreferencesCard />
-              </FadeIn>
-              <FadeIn delay={0.12}>
-                <DesktopSessionsCard />
               </FadeIn>
             </TabsContent>
 

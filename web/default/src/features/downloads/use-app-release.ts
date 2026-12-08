@@ -2,20 +2,17 @@ import { useQuery } from '@tanstack/react-query'
 
 import { useStatus } from '@/hooks/use-status'
 
-import { fetchDesktopRelease } from './release'
-import type { DesktopRelease } from './types'
+import { fetchAppRelease } from './release'
+import type { AppRelease } from './types'
 
-export type ClientAppId = 'connect' | 'desktop'
+export type ClientAppId = 'connect'
 
 /** Where releases live when the deployment has not overridden the manifest URL. */
 const DEFAULT_MANIFEST_URL: Record<ClientAppId, string> = {
   connect: 'https://dl.you-box.com/connect/releases.json',
-  desktop: 'https://dl.you-box.com/desktop/releases.json',
 }
 
-export function connectReleaseDownloads(
-  release: DesktopRelease
-): DesktopRelease {
+export function connectReleaseDownloads(release: AppRelease): AppRelease {
   const expectedFilenames = new Set([
     `BoxAI-Connect-${release.version}-macos-arm64.dmg`,
     `BoxAI-Connect-${release.version}-windows-x64-setup.exe`,
@@ -36,20 +33,14 @@ export function connectReleaseDownloads(
 export function useAppRelease(app: ClientAppId) {
   const { status } = useStatus()
   const manifestUrl =
-    (app === 'connect'
-      ? status?.connect_release_manifest_url?.trim()
-      : status?.desktop_release_manifest_url?.trim()) ||
-    DEFAULT_MANIFEST_URL[app]
-  const fallbackUrl =
-    (app === 'connect'
-      ? status?.connect_download_url?.trim()
-      : status?.desktop_download_url?.trim()) || ''
+    status?.connect_release_manifest_url?.trim() || DEFAULT_MANIFEST_URL[app]
+  const fallbackUrl = status?.connect_download_url?.trim() || ''
 
   const query = useQuery({
     queryKey: ['app-release', app, manifestUrl],
     queryFn: async () => {
-      const release = await fetchDesktopRelease(manifestUrl)
-      return app === 'connect' ? connectReleaseDownloads(release) : release
+      const release = await fetchAppRelease(manifestUrl)
+      return connectReleaseDownloads(release)
     },
     staleTime: 5 * 60 * 1000,
     retry: 1,

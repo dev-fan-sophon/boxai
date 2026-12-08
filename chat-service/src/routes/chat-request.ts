@@ -31,7 +31,7 @@ export const chatRequestSchema = z.object({
   toolMode: z
     .enum(['auto', 'image', 'video', 'search', 'document'])
     .optional(),
-  source: z.enum(['web', 'desktop']).optional(),
+  source: z.enum(['web']).optional(),
   trigger: z
     .enum(['submit-message', 'regenerate-message'])
     .default('submit-message'),

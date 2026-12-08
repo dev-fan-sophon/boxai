@@ -39,8 +39,8 @@ const RAILS = [
   {
     id: 'clients',
     titleKey: 'Install clients',
-    summaryKey: 'BoxAI Desktop, Connect, and third-party apps.',
-    href: 'clients/desktop',
+    summaryKey: 'BoxAI Connect and third-party apps.',
+    href: 'clients/connect',
   },
   {
     id: 'playground',

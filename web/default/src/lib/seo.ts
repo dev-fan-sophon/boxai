@@ -438,11 +438,6 @@ export function resolveRouteSeo(pathname: string, siteName: string): SeoInput {
       description:
         'Classify BoxAI gateway errors, retry transient failures safely, and respect rate limits on you-box.com.',
     },
-    '/docs/clients/desktop': {
-      title: 'BoxAI Desktop',
-      description:
-        'Install BoxAI Desktop on macOS or Windows and sign in with your BoxAI account.',
-    },
     '/docs/playground/overview': {
       title: 'Playground overview',
       description:

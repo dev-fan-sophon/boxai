@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 const iconBadgeVariants = cva(
-  // svg = Lucide marks; img = product brand marks (Desktop / Connect).
+  // svg = Lucide marks; img = product brand marks (Connect).
   'flex shrink-0 items-center justify-center [&>svg]:shrink-0 [&>img]:shrink-0',
   {
     variants: {

@@ -203,15 +203,6 @@ const SHOTS = [
     waitMs: 2500,
     waitFor: 'main, article, [data-docs-page]',
   },
-  {
-    id: 'clients-downloads',
-    area: 'clients',
-    name: 'downloads',
-    auth: 'public',
-    path: '/agents',
-    waitMs: 3000,
-    waitFor: 'main',
-  },
 ]
 
 async function ensureDir(dir) {
