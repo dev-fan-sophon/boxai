@@ -66,6 +66,12 @@ func loadSessionUser(c *gin.Context) (*model.User, bool) {
 }
 
 func authHelper(c *gin.Context, minRole int) {
+	// An Admin MCP catalog probe walks the chain only to reach the route's
+	// RequirePermission, which ends it before any handler runs.
+	if common.AdminMCPProbe(c.Request.Context()) != nil {
+		c.Next()
+		return
+	}
 	hasSession := sessions.Default(c).Get("id") != nil
 	var user *model.User
 	useAccessToken := false
@@ -274,6 +280,11 @@ func RootAuth() func(c *gin.Context) {
 
 func RequirePermission(permission authz.Permission) func(c *gin.Context) {
 	return func(c *gin.Context) {
+		if probe := common.AdminMCPProbe(c.Request.Context()); probe != nil {
+			probe.Resource, probe.Action, probe.Permission = permission.Resource, permission.Action, true
+			c.AbortWithStatus(http.StatusNoContent)
+			return
+		}
 		role := c.GetInt("role")
 		userID := c.GetInt("id")
 		if authz.Can(userID, role, permission) {

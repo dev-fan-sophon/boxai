@@ -4,9 +4,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/dev-fan-sophon/boxai/middleware"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/service/authz"
 	"github.com/gin-gonic/gin"
@@ -89,4 +91,51 @@ func TestGetAdminUserProfileAppliesTheTargetRoleRule(t *testing.T) {
 	peer := callAdminUserEndpoint(GetAdminUserProfile, 2, common.RoleAdminUser, http.MethodGet, "/api/admin/users/1/profile", "", gin.Params{{Key: "id", Value: "1"}})
 	assert.Contains(t, peer.Body.String(), `"success":false`)
 	assert.NotContains(t, peer.Body.String(), "root@example.com")
+}
+
+// Admin MCP lists and runs only the console operations the caller may use:
+// a route behind RequirePermission is hidden from an admin who lacks it.
+func TestAdminMCPCatalogHonoursRequirePermission(t *testing.T) {
+	setupUserOperationsAuthzTest(t)
+	engine := gin.New()
+	engine.Use(middleware.AdminMCPCatalogProbe())
+	ok := func(c *gin.Context) { c.Status(http.StatusOK) }
+	engine.POST("/api/admin/users/export", middleware.AdminAuth(), middleware.RequirePermission(authz.UserOperationsExport), ok)
+	engine.POST("/api/admin/users/query", middleware.AdminAuth(), ok)
+	previous := adminMCPEngine
+	SetAdminMCPEngine(engine)
+	adminMCPCatalogOnce = sync.Once{}
+	t.Cleanup(func() {
+		SetAdminMCPEngine(previous)
+		adminMCPCatalogOnce = sync.Once{}
+		adminMCPCatalog, adminMCPCatalogMap = nil, nil
+	})
+
+	call := func(actorID, actorRole int, params map[string]any) string {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Set("id", actorID)
+		c.Set("role", actorRole)
+		result := callAdminMCPTool(c, params)
+		encoded, err := common.Marshal(result)
+		require.NoError(t, err)
+		return string(encoded)
+	}
+	search := map[string]any{"name": "search", "arguments": map[string]any{"query": "admin users"}}
+
+	adminList := call(2, common.RoleAdminUser, search)
+	assert.Contains(t, adminList, "/api/admin/users/query")
+	assert.NotContains(t, adminList, "/api/admin/users/export")
+	rootList := call(1, common.RoleRootUser, search)
+	assert.Contains(t, rootList, "/api/admin/users/export")
+
+	_, byName := adminMCPOperations()
+	exportName := ""
+	for name, op := range byName {
+		if op.Path == "/api/admin/users/export" {
+			exportName = name
+		}
+	}
+	require.NotEmpty(t, exportName)
+	denied := call(2, common.RoleAdminUser, map[string]any{"name": "docs", "arguments": map[string]any{"name": exportName}})
+	assert.Contains(t, denied, "unknown operation")
 }
