@@ -1,7 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table'
-/* eslint-disable react-refresh/only-export-components */
-import { useState } from 'react'
 
+/* eslint-disable react-refresh/only-export-components */
 import { DataTableColumnHeader } from '@/components/data-table'
 import { Zap } from '@/components/icons'
 import { StatusBadge } from '@/components/status-badge'
@@ -12,11 +11,10 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { formatTimestampToDate, formatTokens } from '@/lib/format'
-import { tone, toneText } from '@/lib/tone'
+import { tone } from '@/lib/tone'
 import { cn } from '@/lib/utils'
 
 import { formatDuration } from '../../lib/format'
-import { FailReasonDialog } from '../dialogs/fail-reason-dialog'
 
 /**
  * Cache tooltip component for token display
@@ -168,58 +166,6 @@ export function createChannelColumn<T>(config: {
           showDot={false}
           className='font-mono'
         />
-      )
-    },
-    meta: { label: headerLabel },
-  }
-}
-
-/**
- * Create a fail reason column - text-xs truncate, hover underline, dialog
- */
-export function createFailReasonColumn<T>(config: {
-  accessorKey?: string
-  headerLabel: string
-  cellTitle: string
-}): ColumnDef<T> {
-  const { accessorKey = 'fail_reason', headerLabel, cellTitle } = config
-
-  return {
-    accessorKey,
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title={headerLabel} />
-    ),
-    cell: function FailReasonCell({ row }) {
-      const failReason = row.getValue(accessorKey) as string
-      const [dialogOpen, setDialogOpen] = useState(false)
-
-      if (!failReason) {
-        return <span className='text-muted-foreground text-xs'>-</span>
-      }
-
-      return (
-        <>
-          <button
-            type='button'
-            className='group flex max-w-[200px] items-center gap-1 text-left text-xs'
-            onClick={() => setDialogOpen(true)}
-            title={cellTitle}
-          >
-            <span
-              className={cn(
-                'truncate leading-snug group-hover:underline',
-                toneText('danger')
-              )}
-            >
-              {failReason}
-            </span>
-          </button>
-          <FailReasonDialog
-            failReason={failReason}
-            open={dialogOpen}
-            onOpenChange={setDialogOpen}
-          />
-        </>
       )
     },
     meta: { label: headerLabel },

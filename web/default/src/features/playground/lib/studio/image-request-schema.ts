@@ -205,8 +205,6 @@ function isKnownImageModelName(bare: string): boolean {
     bare.startsWith('imagen') ||
     bare.startsWith('recraft') ||
     bare.startsWith('ideogram') ||
-    bare.startsWith('midjourney') ||
-    bare.startsWith('mj-') ||
     bare.startsWith('sdxl') ||
     bare.startsWith('sd3') ||
     bare.startsWith('stable-diffusion') ||

@@ -1216,7 +1216,7 @@ func CreatePlaygroundRun(c *gin.Context) {
 			common.ApiErrorMsg(c, "task not found")
 			return
 		}
-		if task.Platform == "" || task.Platform == constant.TaskPlatformSuno || task.Platform == constant.TaskPlatformMidjourney {
+		if task.Platform == "" || task.Platform == constant.TaskPlatformSuno {
 			common.ApiErrorMsg(c, "task is not a video task")
 			return
 		}

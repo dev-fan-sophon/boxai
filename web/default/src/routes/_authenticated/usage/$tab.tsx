@@ -1,15 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import z from 'zod'
 
 import { UsageHub, type UsageHubTab } from '@/features/usage'
 
 import { usageLogsSearchSchema } from '../usage-logs/$section'
 
 const USAGE_HUB_TABS: readonly UsageHubTab[] = ['overview', 'logs', 'tasks']
-
-const usageHubSearchSchema = usageLogsSearchSchema.extend({
-  taskView: z.enum(['task', 'drawing']).optional(),
-})
 
 function isUsageHubTab(value: string): value is UsageHubTab {
   return (USAGE_HUB_TABS as readonly string[]).includes(value)
@@ -43,6 +38,6 @@ export const Route = createFileRoute('/_authenticated/usage/$tab')({
       })
     }
   },
-  validateSearch: usageHubSearchSchema,
+  validateSearch: usageLogsSearchSchema,
   component: UsageHubRoutePage,
 })

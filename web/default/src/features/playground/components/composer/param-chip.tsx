@@ -18,7 +18,7 @@ export type ChipOption = {
 }
 
 /**
- * One tap-to-open parameter chip (Midjourney-style imagine bar control).
+ * One tap-to-open parameter chip (compact prompt-bar control).
  * The current value is always visible; options open in a compact popover.
  * Shared by the playground composer and workbench canvas nodes.
  */

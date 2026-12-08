@@ -287,7 +287,6 @@ const PRIVATE_PREFIXES = [
   '/create',
   '/studio',
   '/dashboard',
-  '/mj',
   '/pg',
   '/_authenticated',
 ] as const

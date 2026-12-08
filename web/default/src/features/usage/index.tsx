@@ -3,9 +3,7 @@ import { Suspense, lazy, useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
-import type { NavGroup } from '@/components/layout/types'
 import { FadeIn } from '@/components/page-enter'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DashboardScopeProvider } from '@/features/dashboard/components/dashboard-scope'
@@ -24,15 +22,10 @@ import type {
 } from '@/features/dashboard/types'
 import { UsageLogsPanel } from '@/features/usage-logs'
 import type { UsageLogsSearch } from '@/features/usage-logs/components/usage-logs-provider'
-import {
-  useIsSidebarModuleVisible,
-  useSidebarConfig,
-} from '@/hooks/use-sidebar-config'
+import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 import { cn } from '@/lib/utils'
 
 export type UsageHubTab = 'overview' | 'logs' | 'tasks'
-
-type TaskLogView = 'task' | 'drawing'
 
 const LOG_STAT_CARD_FALLBACK_KEYS = [
   'count',
@@ -106,31 +99,7 @@ export function UsageHub(props: {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const showLogsTab = useIsSidebarModuleVisible('/usage/logs')
-
-  const taskNavGroups = useMemo<NavGroup[]>(
-    () => [
-      {
-        title: 'Task Logs',
-        items: [
-          { title: 'Task Logs', url: '/usage-logs/task' },
-          { title: 'Drawing Logs', url: '/usage-logs/drawing' },
-        ],
-      },
-    ],
-    []
-  )
-  const filteredTaskGroups = useSidebarConfig(taskNavGroups)
-  const visibleTaskViews = useMemo<TaskLogView[]>(
-    () =>
-      (filteredTaskGroups[0]?.items ?? [])
-        .map((item) => {
-          if (!('url' in item) || typeof item.url !== 'string') return null
-          const segment = item.url.split('/').pop()
-          return segment === 'task' || segment === 'drawing' ? segment : null
-        })
-        .filter((v): v is TaskLogView => v !== null),
-    [filteredTaskGroups]
-  )
+  const showTasksTab = useIsSidebarModuleVisible('/usage-logs/task')
 
   const [modelData, setModelData] = useState<QuotaDataItem[]>([])
   const [dataLoading, setDataLoading] = useState(false)
@@ -172,21 +141,11 @@ export function UsageHub(props: {
     if (showLogsTab || props.tab === 'logs') {
       items.push({ value: 'logs', label: t('Request Logs') })
     }
-    if (visibleTaskViews.length > 0 || props.tab === 'tasks') {
+    if (showTasksTab || props.tab === 'tasks') {
       items.push({ value: 'tasks', label: t('Async Tasks') })
     }
     return items
-  }, [props.tab, showLogsTab, t, visibleTaskViews.length])
-
-  let activeTaskView: TaskLogView = 'task'
-  if (
-    props.searchParams.taskView &&
-    visibleTaskViews.includes(props.searchParams.taskView)
-  ) {
-    activeTaskView = props.searchParams.taskView
-  } else if (visibleTaskViews.length > 0) {
-    activeTaskView = visibleTaskViews[0]
-  }
+  }, [props.tab, showLogsTab, showTasksTab, t])
 
   const handleTabChange = (nextTab: string) => {
     if (nextTab !== 'overview' && nextTab !== 'logs' && nextTab !== 'tasks') {
@@ -202,21 +161,7 @@ export function UsageHub(props: {
               ...props.searchParams,
               page: 1,
               type: nextTab === 'logs' ? props.searchParams.type : undefined,
-              taskView: nextTab === 'tasks' ? activeTaskView : undefined,
             },
-    })
-  }
-
-  const handleTaskViewChange = (nextView: TaskLogView) => {
-    void navigate({
-      to: '/usage/$tab',
-      params: { tab: 'tasks' },
-      search: {
-        ...props.searchParams,
-        taskView: nextView,
-        page: 1,
-        type: undefined,
-      },
     })
   }
 
@@ -258,19 +203,6 @@ export function UsageHub(props: {
                   onReset={handleResetFilters}
                 />
               </div>
-            )}
-
-            {props.tab === 'tasks' && visibleTaskViews.length > 1 && (
-              <SegmentedControl<TaskLogView>
-                size='sm'
-                aria-label={t('Task log type')}
-                value={activeTaskView}
-                onValueChange={handleTaskViewChange}
-                options={visibleTaskViews.map((view) => ({
-                  value: view,
-                  label: view === 'task' ? t('Task Logs') : t('Drawing Logs'),
-                }))}
-              />
             )}
           </div>
 
@@ -327,7 +259,7 @@ export function UsageHub(props: {
             <div className='flex min-h-0 flex-1 flex-col'>
               <UsageLogsPanel
                 mode='self'
-                section={activeTaskView}
+                section='task'
                 searchParams={props.searchParams}
               />
             </div>

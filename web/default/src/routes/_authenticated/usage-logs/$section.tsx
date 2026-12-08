@@ -32,11 +32,11 @@ export const usageLogsSearchSchema = z.object({
 
 export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
   beforeLoad: ({ params, search }) => {
-    if (params.section === 'task' || params.section === 'drawing') {
+    if (params.section === 'task') {
       throw redirect({
         to: '/usage/$tab',
         params: { tab: 'tasks' },
-        search: { ...search, type: undefined, taskView: params.section },
+        search: { ...search, type: undefined },
         replace: true,
       })
     }

@@ -260,9 +260,6 @@ func RunTaskPollingOnce(ctx context.Context, report func(processed, total int)) 
 		summary.PlatformsScanned++
 		nullTasks := make([]*model.Task, 0)
 		for _, task := range tasks {
-			if task.Platform == constant.TaskPlatformMidjourney {
-				continue
-			}
 			upstreamID := task.GetUpstreamTaskID()
 			if upstreamID == "" {
 				// 统计失败的未完成任务
@@ -786,7 +783,7 @@ func RunVideoOutputReconciliation(ctx context.Context) error {
 	var tasks []*model.Task
 	query := model.DB.WithContext(ctx).Where("status = ? AND output_asset_id = 0 AND output_next_at <= ? AND output_attempts < ?", model.TaskStatusSuccess, time.Now().Unix(), maxVideoOutputAttempts).
 		Where("finish_time >= ? OR created_at >= ?", int64(1790380800), int64(1790380800)). // 2026-09-26 UTC rollout.
-		Where("platform NOT IN ?", []constant.TaskPlatform{constant.TaskPlatformSuno, constant.TaskPlatformMidjourney})
+		Where("platform <> ?", constant.TaskPlatformSuno)
 	// Reserve one slot for the oldest due item, and the rest for fresh
 	// completions so historical retries cannot monopolize the rollout queue.
 	var oldest []*model.Task
