@@ -304,11 +304,17 @@ func (s *BillingSession) operationKey() string {
 }
 
 func (s *BillingSession) operationInput(kind, key string, delta, charged int) model.BillingOperationInput {
+	// The overage period comes from the wallet funding itself: the initial
+	// operation runs before syncRelayInfo copies it onto RelayInfo.
+	overageSubscriptionID, overageUsageGeneration := 0, int64(0)
+	if wallet, ok := s.funding.(*WalletFunding); ok {
+		overageSubscriptionID, overageUsageGeneration = wallet.overageSubscriptionId, wallet.overageUsageGeneration
+	}
 	return model.BillingOperationInput{IdempotencyKey: key, Kind: kind, UserID: s.relayInfo.UserId,
 		TokenID: s.relayInfo.TokenId, SubscriptionID: s.relayInfo.SubscriptionId,
 		SubscriptionUsageGeneration: s.relayInfo.SubscriptionUsageGeneration,
-		OverageSubscriptionID:       s.relayInfo.OverageSubscriptionId,
-		OverageUsageGeneration:      s.relayInfo.OverageSubscriptionUsageGeneration,
+		OverageSubscriptionID:       overageSubscriptionID,
+		OverageUsageGeneration:      overageUsageGeneration,
 		BillingSource:               s.funding.Source(), Delta: delta, ChargedQuota: charged, ReferenceKey: s.operationKey() + ":initial",
 		SetChargeToTarget: kind != model.BillingOperationInitial}
 }
