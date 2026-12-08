@@ -3,6 +3,7 @@ import type { SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -65,6 +66,8 @@ export function WaffoPancakeSettingsSection({
   const [phase, setPhase] = React.useState<'idle' | 'verifying'>('idle')
   const [catalog, setCatalog] = React.useState<CatalogStore[]>([])
   const [creatingPair, setCreatingPair] = React.useState(false)
+  const [confirmEmptyReturnOpen, setConfirmEmptyReturnOpen] =
+    React.useState(false)
   const chosenStoreID = selectedBinding.storeID
   const chosenProductID = selectedBinding.productID
   const storeID = savedBinding.storeID
@@ -251,26 +254,24 @@ export function WaffoPancakeSettingsSection({
 
   // The minted product's SuccessURL is pinned to the current Return URL
   // field, so we prompt before creating when that field is empty.
-  const handleCreatePair = async () => {
+  const handleCreatePair = () => {
     if (!credsReady) {
       toast.error(
         t('Fill in both Merchant ID and API Private Key before creating.')
       )
       return
     }
+    if (!removeTrailingSlash(returnURL.trim())) {
+      setConfirmEmptyReturnOpen(true)
+      return
+    }
+    void createPair()
+  }
+
+  const createPair = async () => {
+    setConfirmEmptyReturnOpen(false)
     const { merchantID, privateKey } = readCreds()
     const trimmedReturn = removeTrailingSlash(returnURL.trim())
-    if (!trimmedReturn) {
-      if (
-        !window.confirm(
-          t(
-            'Payment return URL is empty. Create the product without a SuccessURL redirect?'
-          )
-        )
-      ) {
-        return
-      }
-    }
     setCreatingPair(true)
     try {
       const body = await createWaffoPancakePair({
@@ -600,6 +601,16 @@ export function WaffoPancakeSettingsSection({
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmEmptyReturnOpen}
+        onOpenChange={setConfirmEmptyReturnOpen}
+        title={t('Are you sure?')}
+        desc={t(
+          'Payment return URL is empty. Create the product without a SuccessURL redirect?'
+        )}
+        confirmText={t('Create')}
+        handleConfirm={() => void createPair()}
+      />
     </div>
   )
 }

@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -281,7 +282,9 @@ export function StudioCanvasProjects() {
                     {project.title}
                   </p>
                   <p className='text-muted-foreground mt-1 text-xs'>
-                    {new Date(project.updated_at * 1000).toLocaleString()}
+                    {new Date(project.updated_at * 1000).toLocaleString(
+                      getCurrentIntlLocale()
+                    )}
                   </p>
                 </button>
                 <div className='flex shrink-0 items-center gap-0.5'>

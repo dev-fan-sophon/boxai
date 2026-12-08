@@ -71,5 +71,3 @@ export const i18nReady = i18n
       convertDetectedLanguage,
     },
   })
-
-export default i18n

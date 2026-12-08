@@ -5,6 +5,7 @@ import { Plus, Trash2, Users } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 import { usePlaygroundStore } from '@/stores/playground-store'
@@ -186,8 +187,8 @@ export function DialogueScriptEditor(props: {
         >
           <Users className='size-3' aria-hidden='true' />
           {props.charLimit === null
-            ? totalChars.toLocaleString()
-            : `${totalChars.toLocaleString()} / ${props.charLimit.toLocaleString()}`}
+            ? totalChars.toLocaleString(getCurrentIntlLocale())
+            : `${totalChars.toLocaleString(getCurrentIntlLocale())} / ${props.charLimit.toLocaleString(getCurrentIntlLocale())}`}
         </span>
       </div>
     </div>

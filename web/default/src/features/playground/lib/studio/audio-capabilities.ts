@@ -4,7 +4,7 @@ import { API_ENDPOINTS } from '../../constants'
 import { AUDIO_LANGUAGES, elevenTtsCharLimit } from './audio-settings'
 import type { AudioKind } from './model-modality'
 
-export type AudioVoiceOption = {
+type AudioVoiceOption = {
   id: string
   name: string
   language?: string
@@ -12,7 +12,7 @@ export type AudioVoiceOption = {
   style?: string
 }
 
-export type AudioRange = {
+type AudioRange = {
   min: number
   max: number
   step?: number

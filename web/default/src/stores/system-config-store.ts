@@ -1,5 +1,4 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
 
 import { DEFAULT_SYSTEM_NAME, DEFAULT_LOGO } from '@/lib/constants'
 
@@ -41,7 +40,7 @@ export interface SystemConfig {
   currency: CurrencyConfig
 }
 
-export const DEFAULT_BUSINESS_TIMEZONE = 'Asia/Ho_Chi_Minh'
+const DEFAULT_BUSINESS_TIMEZONE = 'Asia/Ho_Chi_Minh'
 
 export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
   quotaDisplayType: 'VND',
@@ -53,63 +52,114 @@ export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
 
 interface SystemConfigState {
   config: SystemConfig
-  loading: boolean
   loadedLogoUrl: string
   setConfig: (config: Partial<SystemConfig>) => void
   setLoadedLogoUrl: (url: string) => void
-  setLoading: (loading: boolean) => void
 }
 
 /**
- * System configuration store with automatic persistence
- * Manages system name, logo, footer HTML and loading states
+ * System configuration derived from `/api/status`. The status query
+ * (`statusQueryOptions`) is the only writer of server values and owns
+ * persistence; this store only holds the mapped view and local overrides.
  */
-export const useSystemConfigStore = create<SystemConfigState>()(
-  persist(
-    (set) => ({
+export const useSystemConfigStore = create<SystemConfigState>()((set) => ({
+  config: {
+    systemName: DEFAULT_SYSTEM_NAME,
+    logo: DEFAULT_LOGO,
+    faviconUrl: '',
+    primaryColor: '',
+    primaryColorDark: '',
+    businessTimezone: DEFAULT_BUSINESS_TIMEZONE,
+    currency: { ...DEFAULT_CURRENCY_CONFIG },
+  },
+  loadedLogoUrl: DEFAULT_LOGO,
+  setConfig: (newConfig) =>
+    set((state) => ({
       config: {
-        systemName: DEFAULT_SYSTEM_NAME,
-        logo: DEFAULT_LOGO,
-        faviconUrl: '',
-        primaryColor: '',
-        primaryColorDark: '',
-        businessTimezone: DEFAULT_BUSINESS_TIMEZONE,
-        currency: { ...DEFAULT_CURRENCY_CONFIG },
+        ...state.config,
+        ...newConfig,
+        currency: {
+          ...state.config.currency,
+          ...newConfig.currency,
+        },
       },
-      loading: true,
-      loadedLogoUrl: DEFAULT_LOGO,
-      setConfig: (newConfig) =>
-        set((state) => ({
-          config: {
-            ...state.config,
-            ...newConfig,
-            currency: {
-              ...state.config.currency,
-              ...newConfig.currency,
-            },
-          },
-        })),
-      setLoadedLogoUrl: (url) => set({ loadedLogoUrl: url }),
-      setLoading: (loading) => set({ loading }),
-    }),
-    {
-      name: 'system-config-storage',
-      partialize: (state) => ({
-        config: state.config,
-        loadedLogoUrl: state.loadedLogoUrl,
-      }),
-    }
-  )
-)
+    })),
+  setLoadedLogoUrl: (url) => set({ loadedLogoUrl: url }),
+}))
+
+interface StatusConfigData {
+  system_name?: string
+  logo?: string
+  favicon_url?: string
+  primary_color?: string
+  primary_color_dark?: string
+  primary_color_dark_custom?: boolean
+  footer_html?: string
+  demo_site_enabled?: boolean
+  display_token_stat_enabled?: boolean
+  quota_display_type?: string
+  quota_per_unit?: number
+  usd_exchange_rate?: number
+  custom_currency_symbol?: string
+  custom_currency_exchange_rate?: number
+  business_timezone?: string
+}
+
+function toNumber(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && !Number.isNaN(value)) return value
+  if (typeof value === 'string') {
+    const parsed = Number(value)
+    if (!Number.isNaN(parsed)) return parsed
+  }
+  return fallback
+}
+
+/**
+ * Map `/api/status` response data to the system config structure
+ */
+export function mapStatusDataToConfig(
+  data: StatusConfigData | undefined
+): Partial<SystemConfig> {
+  if (!data) return {}
+
+  const currency: CurrencyConfig = {
+    quotaDisplayType:
+      (data.quota_display_type as CurrencyDisplayType | undefined) ??
+      DEFAULT_CURRENCY_CONFIG.quotaDisplayType,
+    quotaPerUnit: toNumber(
+      data.quota_per_unit,
+      DEFAULT_CURRENCY_CONFIG.quotaPerUnit
+    ),
+    usdExchangeRate: toNumber(
+      data.usd_exchange_rate,
+      DEFAULT_CURRENCY_CONFIG.usdExchangeRate
+    ),
+    customCurrencySymbol:
+      data.custom_currency_symbol?.trim() ||
+      DEFAULT_CURRENCY_CONFIG.customCurrencySymbol,
+    customCurrencyExchangeRate: toNumber(
+      data.custom_currency_exchange_rate,
+      DEFAULT_CURRENCY_CONFIG.customCurrencyExchangeRate
+    ),
+  }
+
+  return {
+    systemName: data.system_name || DEFAULT_SYSTEM_NAME,
+    logo: data.logo || DEFAULT_LOGO,
+    faviconUrl: data.favicon_url || '',
+    primaryColor: data.primary_color || '',
+    primaryColorDark: data.primary_color_dark || '',
+    primaryColorDarkCustom: Boolean(data.primary_color_dark_custom),
+    footerHtml: data.footer_html,
+    demoSiteEnabled: data.demo_site_enabled,
+    displayTokenStatEnabled: data.display_token_stat_enabled,
+    businessTimezone:
+      data.business_timezone?.trim() || DEFAULT_BUSINESS_TIMEZONE,
+    currency,
+  }
+}
 
 // Selector helpers for convenience
-export const getSystemName = () =>
-  useSystemConfigStore.getState().config.systemName
-
-export const getLogo = () => useSystemConfigStore.getState().config.logo
-
-export const getFooterHtml = () =>
-  useSystemConfigStore.getState().config.footerHtml
 
 export const getBusinessTimezone = () =>
   useSystemConfigStore.getState().config.businessTimezone ||

@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
@@ -18,7 +19,7 @@ function formatMessageTime(timestamp?: number): string | undefined {
     return undefined
   }
 
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getCurrentIntlLocale(), {
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(timestamp))
@@ -129,8 +130,8 @@ export function MessageMetadata(props: MessageMetadataProps) {
                 className='font-mono'
                 title={t('Prompt / completion tokens')}
               >
-                ↑{usage.promptTokens.toLocaleString()} ↓
-                {usage.completionTokens.toLocaleString()}
+                ↑{usage.promptTokens.toLocaleString(getCurrentIntlLocale())} ↓
+                {usage.completionTokens.toLocaleString(getCurrentIntlLocale())}
               </span>
             </>
           ) : null}

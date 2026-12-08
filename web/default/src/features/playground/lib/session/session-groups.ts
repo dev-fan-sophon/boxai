@@ -1,9 +1,4 @@
-export type SessionRecencyGroupId =
-  | 'pinned'
-  | 'today'
-  | 'yesterday'
-  | 'week'
-  | 'older'
+type SessionRecencyGroupId = 'pinned' | 'today' | 'yesterday' | 'week' | 'older'
 
 export type SessionRecencyGroup<T> = {
   id: SessionRecencyGroupId

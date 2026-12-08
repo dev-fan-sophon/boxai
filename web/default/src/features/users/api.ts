@@ -3,9 +3,6 @@ import { api } from '@/lib/api'
 
 import type {
   User,
-  GetUsersParams,
-  GetUsersResponse,
-  SearchUsersParams,
   UserFormData,
   ManageUserAction,
   ManageUserQuotaPayload,
@@ -43,53 +40,6 @@ export interface AnalyticsTimeRange {
 // ============================================================================
 // User Management APIs
 // ============================================================================
-
-/**
- * Get paginated users list
- */
-export async function getUsers(
-  params: GetUsersParams = {}
-): Promise<GetUsersResponse> {
-  const { p = 1, page_size = 10, sort_by, sort_order } = params
-  const res = await api.get('/api/user/', {
-    params: {
-      p,
-      page_size,
-      sort_by,
-      sort_order,
-    },
-  })
-  return res.data
-}
-
-/**
- * Search users by keyword or group
- */
-export async function searchUsers(
-  params: SearchUsersParams
-): Promise<GetUsersResponse> {
-  const {
-    keyword = '',
-    group = '',
-    role = '',
-    status = '',
-    p = 1,
-    page_size = 10,
-    sort_by,
-    sort_order,
-  } = params
-  const queryParams = new URLSearchParams()
-  queryParams.set('keyword', keyword)
-  queryParams.set('group', group)
-  if (role) queryParams.set('role', role)
-  if (status) queryParams.set('status', status)
-  queryParams.set('p', String(p))
-  queryParams.set('page_size', String(page_size))
-  if (sort_by) queryParams.set('sort_by', sort_by)
-  if (sort_order) queryParams.set('sort_order', sort_order)
-  const res = await api.get(`/api/user/search?${queryParams.toString()}`)
-  return res.data
-}
 
 /**
  * Get single user by ID

@@ -10,6 +10,7 @@ import {
 } from '@/components/status-badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import { formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -191,17 +192,21 @@ function MobileTokensField({ log }: { log: UsageLog }) {
     <div className='bg-muted/20 min-w-0 rounded-md px-2 py-1.5'>
       <div className='flex flex-col gap-0.5'>
         <span className='text-xs font-medium tabular-nums'>
-          {promptTokens.toLocaleString()} / {completionTokens.toLocaleString()}
+          {promptTokens.toLocaleString(getCurrentIntlLocale())} /{' '}
+          {completionTokens.toLocaleString(getCurrentIntlLocale())}
         </span>
         {showCache ? (
           <div className='text-muted-foreground text-2xs flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-none'>
             {cacheReadTokens > 0 && (
               <span>
-                {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
+                {t('Cache')}↓{' '}
+                {cacheReadTokens.toLocaleString(getCurrentIntlLocale())}
               </span>
             )}
             {cacheWriteTokens > 0 && (
-              <span>↑ {cacheWriteTokens.toLocaleString()}</span>
+              <span>
+                ↑ {cacheWriteTokens.toLocaleString(getCurrentIntlLocale())}
+              </span>
             )}
           </div>
         ) : (

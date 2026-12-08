@@ -10,23 +10,18 @@
  *
  * Brand/provider logos are not icons: use `LobeIcon` or `react-icons/si`.
  */
-export type {
-  Icon as IconComponent,
-  IconProps,
-  IconWeight,
-} from '@phosphor-icons/react'
+export type { Icon as IconComponent, IconProps } from '@phosphor-icons/react'
 export { IconContext } from '@phosphor-icons/react'
 export { AlignCenterHorizontalSimpleIcon as AlignHorizontalDistributeCenter } from '@phosphor-icons/react'
 export { AlignCenterVerticalSimpleIcon as AlignVerticalDistributeCenter } from '@phosphor-icons/react'
 export { AppleLogoIcon as Apple } from '@phosphor-icons/react'
-export { ArchiveIcon as Archive } from '@phosphor-icons/react'
+
 export {
   ArrowClockwiseIcon as RefreshCw,
   ArrowClockwiseIcon as RotateCw,
 } from '@phosphor-icons/react'
 export {
   ArrowCounterClockwiseIcon as RefreshCcw,
-  ArrowCounterClockwiseIcon as RefreshCcwIcon,
   ArrowCounterClockwiseIcon as RotateCcw,
 } from '@phosphor-icons/react'
 export {
@@ -41,10 +36,7 @@ export {
 } from '@phosphor-icons/react'
 export { ArrowLineUpIcon as ArrowUpFromLine } from '@phosphor-icons/react'
 export { ArrowRightIcon as ArrowRight } from '@phosphor-icons/react'
-export {
-  ArrowSquareOutIcon as ExternalLink,
-  ArrowSquareOutIcon as ExternalLinkIcon,
-} from '@phosphor-icons/react'
+export { ArrowSquareOutIcon as ExternalLink } from '@phosphor-icons/react'
 export { ArrowUUpLeftIcon as Undo2 } from '@phosphor-icons/react'
 export { ArrowUUpRightIcon as Redo2 } from '@phosphor-icons/react'
 export { ArrowUpIcon as ArrowUp } from '@phosphor-icons/react'
@@ -55,7 +47,7 @@ export {
   ArrowsOutIcon as Expand,
   ArrowsOutIcon as Maximize,
 } from '@phosphor-icons/react'
-export { ArrowsOutCardinalIcon as Move } from '@phosphor-icons/react'
+
 export { ArrowsOutSimpleIcon as Maximize2 } from '@phosphor-icons/react'
 export { BankIcon as Landmark } from '@phosphor-icons/react'
 export { BellIcon as Bell } from '@phosphor-icons/react'
@@ -104,10 +96,7 @@ export {
   CheckSquareIcon as SquareCheck,
 } from '@phosphor-icons/react'
 export { CircleIcon as Circle } from '@phosphor-icons/react'
-export {
-  CircleNotchIcon as Loader2,
-  CircleNotchIcon as Loader2Icon,
-} from '@phosphor-icons/react'
+export { CircleNotchIcon as Loader2 } from '@phosphor-icons/react'
 export { CircuitryIcon as BrainCircuit } from '@phosphor-icons/react'
 export { ClipboardIcon as ClipboardPaste } from '@phosphor-icons/react'
 export { ClipboardTextIcon as ClipboardCopy } from '@phosphor-icons/react'
@@ -145,7 +134,7 @@ export { EyeIcon as Eye } from '@phosphor-icons/react'
 export { EyeSlashIcon as EyeOff } from '@phosphor-icons/react'
 export { FileArchiveIcon as FolderArchive } from '@phosphor-icons/react'
 export { FileArrowDownIcon as FileDown } from '@phosphor-icons/react'
-export { FileArrowUpIcon as FileOutput } from '@phosphor-icons/react'
+
 export { FileAudioIcon as FileAudio } from '@phosphor-icons/react'
 export { FileCodeIcon as FileCode2 } from '@phosphor-icons/react'
 export { FileCsvIcon as FileSpreadsheet } from '@phosphor-icons/react'
@@ -153,13 +142,13 @@ export { FileImageIcon as FileImage } from '@phosphor-icons/react'
 export { FileMagnifyingGlassIcon as FileQuestion } from '@phosphor-icons/react'
 export { FileTextIcon as FileText } from '@phosphor-icons/react'
 export { FileXIcon as FileWarning } from '@phosphor-icons/react'
-export { FilesIcon as Files } from '@phosphor-icons/react'
+
 export { FilmSlateIcon as Clapperboard } from '@phosphor-icons/react'
 export { FilmStripIcon as Film } from '@phosphor-icons/react'
 export { FireIcon as Flame } from '@phosphor-icons/react'
-export { FlaskIcon as FlaskConical } from '@phosphor-icons/react'
+
 export { FloppyDiskIcon as Save } from '@phosphor-icons/react'
-export { FolderLockIcon as FolderLock } from '@phosphor-icons/react'
+
 export { FolderOpenIcon as FolderOpen } from '@phosphor-icons/react'
 export {
   FolderSimpleIcon as FolderClock,
@@ -194,7 +183,7 @@ export { ImageIcon as Image, ImageIcon } from '@phosphor-icons/react'
 export { ImageBrokenIcon as ImageOff } from '@phosphor-icons/react'
 export { ImageSquareIcon as ImagePlus } from '@phosphor-icons/react'
 export { InfoIcon as Info } from '@phosphor-icons/react'
-export { IntersectIcon as Blend } from '@phosphor-icons/react'
+
 export { KeyIcon as Key } from '@phosphor-icons/react'
 export { LaptopIcon as Laptop } from '@phosphor-icons/react'
 export {
@@ -203,7 +192,7 @@ export {
 } from '@phosphor-icons/react'
 export { LightbulbIcon as Lightbulb } from '@phosphor-icons/react'
 export { LightningIcon as Zap } from '@phosphor-icons/react'
-export { LinkIcon as Link } from '@phosphor-icons/react'
+
 export { LinkBreakIcon as Unlink } from '@phosphor-icons/react'
 export { LinkSimpleIcon as Link2 } from '@phosphor-icons/react'
 export { ListIcon as List, ListIcon as Menu } from '@phosphor-icons/react'
@@ -213,10 +202,7 @@ export { ListPlusIcon as ListPlus } from '@phosphor-icons/react'
 export { LockIcon as Lock } from '@phosphor-icons/react'
 export { LockKeyIcon as LockKeyhole } from '@phosphor-icons/react'
 export { LockOpenIcon as Unlock } from '@phosphor-icons/react'
-export {
-  MagicWandIcon as Wand2,
-  MagicWandIcon as WandSparkles,
-} from '@phosphor-icons/react'
+export { MagicWandIcon as Wand2 } from '@phosphor-icons/react'
 export {
   MagnifyingGlassIcon as Search,
   MagnifyingGlassIcon as SearchIcon,
@@ -228,10 +214,7 @@ export {
 export { MagnifyingGlassPlusIcon as ZoomIn } from '@phosphor-icons/react'
 export { MaskHappyIcon as Theater } from '@phosphor-icons/react'
 export { MegaphoneIcon as Megaphone } from '@phosphor-icons/react'
-export {
-  MicrophoneIcon as Mic,
-  MicrophoneIcon as MicIcon,
-} from '@phosphor-icons/react'
+export { MicrophoneIcon as Mic } from '@phosphor-icons/react'
 export { MinusIcon as Minus } from '@phosphor-icons/react'
 export { MonitorIcon as Monitor } from '@phosphor-icons/react'
 export { MoonIcon as Moon } from '@phosphor-icons/react'
@@ -244,19 +227,13 @@ export {
   PackageIcon as Boxes,
   PackageIcon as Package,
 } from '@phosphor-icons/react'
-export {
-  PaintBrushIcon as Brush,
-  PaintBrushIcon as Paintbrush,
-} from '@phosphor-icons/react'
+export { PaintBrushIcon as Brush } from '@phosphor-icons/react'
 export { PaletteIcon as Palette } from '@phosphor-icons/react'
 export {
   PaperPlaneRightIcon as Send,
   PaperPlaneRightIcon as SendIcon,
 } from '@phosphor-icons/react'
-export {
-  PaperclipIcon as Paperclip,
-  PaperclipIcon,
-} from '@phosphor-icons/react'
+export { PaperclipIcon as Paperclip } from '@phosphor-icons/react'
 export { KeyIcon as KeyRound } from '@phosphor-icons/react'
 export { PathIcon as Route } from '@phosphor-icons/react'
 export { PauseIcon as Pause } from '@phosphor-icons/react'
@@ -266,7 +243,7 @@ export { PianoKeysIcon as Piano } from '@phosphor-icons/react'
 export { PlayIcon as Play } from '@phosphor-icons/react'
 export { PlugIcon as Plug } from '@phosphor-icons/react'
 export { PlugChargingIcon as PlugZap } from '@phosphor-icons/react'
-export { PlusIcon as Plus, PlusIcon } from '@phosphor-icons/react'
+export { PlusIcon as Plus } from '@phosphor-icons/react'
 export { PlusCircleIcon as PlusCircle } from '@phosphor-icons/react'
 export {
   PowerIcon as Power,
@@ -294,7 +271,7 @@ export { RobotIcon as Bot } from '@phosphor-icons/react'
 export { RowsIcon as Rows3 } from '@phosphor-icons/react'
 export { ScalesIcon as Scale } from '@phosphor-icons/react'
 export { ScanIcon as Scan } from '@phosphor-icons/react'
-export { ScissorsIcon as Scissors } from '@phosphor-icons/react'
+
 export { SealPercentIcon as BadgePercent } from '@phosphor-icons/react'
 export { SelectionIcon as SquareDashed } from '@phosphor-icons/react'
 export { ShareNetworkIcon as Share2 } from '@phosphor-icons/react'
@@ -310,7 +287,7 @@ export {
   SlidersHorizontalIcon as Settings2,
   SlidersHorizontalIcon as SlidersHorizontal,
 } from '@phosphor-icons/react'
-export { SortAscendingIcon as SortAsc } from '@phosphor-icons/react'
+
 export { SparkleIcon as Sparkles } from '@phosphor-icons/react'
 export { SpeakerHighIcon as Volume2 } from '@phosphor-icons/react'
 export { SpeakerXIcon as VolumeX } from '@phosphor-icons/react'
@@ -325,7 +302,7 @@ export { SunIcon as Sun } from '@phosphor-icons/react'
 export { TableIcon as Table, TableIcon as Table2 } from '@phosphor-icons/react'
 export { TagIcon as Tag, TagIcon as Tags } from '@phosphor-icons/react'
 export { TerminalIcon as Terminal } from '@phosphor-icons/react'
-export { TerminalWindowIcon as SquareTerminal } from '@phosphor-icons/react'
+
 export { TestTubeIcon as TestTube } from '@phosphor-icons/react'
 export { TextAlignCenterIcon as AlignCenter } from '@phosphor-icons/react'
 export { TextAlignLeftIcon as AlignLeft } from '@phosphor-icons/react'
@@ -366,7 +343,7 @@ export {
 export { WebhooksLogoIcon as Webhook } from '@phosphor-icons/react'
 export { WifiSlashIcon as WifiOff } from '@phosphor-icons/react'
 export { WrenchIcon as Wrench } from '@phosphor-icons/react'
-export { XIcon as X, XIcon } from '@phosphor-icons/react'
+export { XIcon as X } from '@phosphor-icons/react'
 export {
   XCircleIcon as CircleX,
   XCircleIcon as XCircle,

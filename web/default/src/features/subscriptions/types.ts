@@ -6,7 +6,7 @@ import type { BankQRPaymentData } from '@/features/billing/types'
 // Subscription Plan Schema & Types
 // ============================================================================
 
-export const subscriptionPlanSchema = z.object({
+const subscriptionPlanSchema = z.object({
   id: z.number(),
   title: z.string(),
   subtitle: z.string().optional(),
@@ -40,7 +40,7 @@ export interface PlanRecord {
 // User Subscription Schema & Types
 // ============================================================================
 
-export const userSubscriptionSchema = z.object({
+const userSubscriptionSchema = z.object({
   id: z.number(),
   user_id: z.number(),
   plan_id: z.number(),
@@ -56,7 +56,7 @@ export const userSubscriptionSchema = z.object({
   auto_renew: z.boolean().optional(),
 })
 
-export type UserSubscription = z.infer<typeof userSubscriptionSchema>
+type UserSubscription = z.infer<typeof userSubscriptionSchema>
 
 export interface UserSubscriptionRecord {
   subscription: UserSubscription

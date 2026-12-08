@@ -6,8 +6,6 @@ import { getSelf } from '@/lib/api'
 import { normalizeReturnTarget } from '@/lib/normalize-return-target'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { saveUserId } from '../lib/storage'
-
 function getSavedLanguage(user: User): string | undefined {
   const userData = user as Record<string, unknown>
   if (typeof userData.language === 'string') {
@@ -42,9 +40,10 @@ export function useAuthRedirect() {
     userData?: { id?: number } | null,
     redirectTo?: string
   ) => {
-    // Save user ID if available
+    // The login payload is the user; storing it lets the profile request send
+    // the New-Api-User header before the full profile replaces it.
     if (userData?.id) {
-      saveUserId(userData.id)
+      auth.setUser(userData as User)
     }
 
     // Fetch and set user data
@@ -53,11 +52,6 @@ export function useAuthRedirect() {
       if (self?.success && self.data) {
         const user = self.data as User
         auth.setUser(user)
-
-        // Update user ID if not already set
-        if (user.id) {
-          saveUserId(user.id)
-        }
 
         // Restore saved language preference
         const savedLang = getSavedLanguage(user)

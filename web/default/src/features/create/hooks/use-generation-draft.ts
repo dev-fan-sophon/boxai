@@ -36,7 +36,7 @@ import { useImageCapabilities } from './use-image-capabilities'
 /** Reference cap while the image capabilities are unknown (guest/loading). */
 const DEFAULT_IMAGE_REFERENCE_LIMIT = 4
 
-export type GenerationEstimateParams = {
+type GenerationEstimateParams = {
   modality: CreateTool
   n: number
   size?: string

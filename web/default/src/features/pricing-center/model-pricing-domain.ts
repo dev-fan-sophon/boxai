@@ -43,7 +43,7 @@ export type OfficialModelPricingReference = {
   cache_ratio?: number
 }
 
-export type OfficialPriceRate = {
+type OfficialPriceRate = {
   category: string
   unit: string
   price: number

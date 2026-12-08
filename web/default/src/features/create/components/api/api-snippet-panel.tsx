@@ -7,6 +7,7 @@ import { KeyRound } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import type { StudioSettings } from '@/features/playground/types'
+import { useStatus } from '@/hooks/use-status'
 
 import type { CreateTool } from '../../constants'
 import {
@@ -16,17 +17,6 @@ import {
 } from '../../lib/api-request'
 
 type SnippetLanguage = 'curl' | 'python' | 'node'
-
-function serverAddress(): string {
-  try {
-    const raw = localStorage.getItem('status')
-    const status = raw ? (JSON.parse(raw) as { server_address?: string }) : null
-    if (status?.server_address) return status.server_address.replace(/\/$/, '')
-  } catch {
-    // Fall back to the current origin.
-  }
-  return window.location.origin
-}
 
 /** Multipart upload snippet for the file-based audio tools. */
 function renderMultipartSnippet(
@@ -150,8 +140,13 @@ export function ApiSnippetPanel(props: {
 }) {
   const { t } = useTranslation()
   const [language, setLanguage] = useState<SnippetLanguage>('curl')
+  const { status } = useStatus()
   const request = buildApiRequest(props)
-  const url = `${serverAddress()}${request.path}`
+  const serverAddress =
+    typeof status?.server_address === 'string' && status.server_address
+      ? status.server_address.replace(/\/$/, '')
+      : window.location.origin
+  const url = `${serverAddress}${request.path}`
   const snippet = renderSnippet(language, url, request)
 
   return (

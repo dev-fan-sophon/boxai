@@ -19,7 +19,7 @@ export enum CanvasNodeType {
   Frame = 'frame',
 }
 
-export type CanvasNodeStatus = 'idle' | 'success' | 'loading' | 'error'
+type CanvasNodeStatus = 'idle' | 'success' | 'loading' | 'error'
 export type CanvasGenerationMode = 'text' | 'image' | 'video' | 'audio'
 export type StoryboardBatchItemStatus =
   | 'waiting'
@@ -57,7 +57,7 @@ export type StoryboardRow = {
   errorDetails?: string
 }
 
-export type StoryboardData = {
+type StoryboardData = {
   rows: StoryboardRow[]
   referenceNodeIds: string[]
   batch?: StoryboardBatch

@@ -1,4 +1,4 @@
-export type PolicyDecision = { action: string; reason: string; source: string }
+type PolicyDecision = { action: string; reason: string; source: string }
 
 // One routing decision recorded by the backend request policy state and
 // written to log admin_info.request_policy.

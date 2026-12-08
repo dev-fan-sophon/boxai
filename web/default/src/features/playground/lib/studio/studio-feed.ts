@@ -184,7 +184,7 @@ export type StudioGenerationInput = {
   mask?: string
 }
 
-export type StudioJobStatus = 'queued' | 'running' | 'error'
+type StudioJobStatus = 'queued' | 'running' | 'error'
 
 /** One job of a batch that has not produced its run yet. */
 export type PendingStudioRun = {

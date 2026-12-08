@@ -279,19 +279,6 @@ export function loadConfig(): Partial<PlaygroundConfig> {
 }
 
 /**
- * Save playground config to localStorage
- */
-export function saveConfig(config: Partial<PlaygroundConfig>): void {
-  try {
-    const parsed = playgroundConfigSchema.parse(config)
-    writeStoredValue(STORAGE_KEYS.CONFIG, parsed)
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to save config:', error)
-  }
-}
-
-/**
  * Load parameter enabled state from localStorage
  */
 export function loadParameterEnabled(): Partial<ParameterEnabled> {
@@ -305,21 +292,6 @@ export function loadParameterEnabled(): Partial<ParameterEnabled> {
     console.error('Failed to load parameter enabled:', error)
   }
   return {}
-}
-
-/**
- * Save parameter enabled state to localStorage
- */
-export function saveParameterEnabled(
-  parameterEnabled: Partial<ParameterEnabled>
-): void {
-  try {
-    const parsed = parameterEnabledSchema.parse(parameterEnabled)
-    writeStoredValue(STORAGE_KEYS.PARAMETER_ENABLED, parsed)
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to save parameter enabled:', error)
-  }
 }
 
 /**
@@ -391,7 +363,7 @@ export function loadMessages(): Message[] | null {
 /**
  * Save messages to localStorage
  */
-export function saveMessages(messages: Message[]): void {
+function saveMessages(messages: Message[]): void {
   try {
     const trimmed = trimMessages(messages)
     const parsed = messagesSchema.parse(trimmed) as Message[]
@@ -399,22 +371,5 @@ export function saveMessages(messages: Message[]): void {
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error('Failed to save messages:', error)
-  }
-}
-
-/**
- * Clear all playground data
- */
-export function clearPlaygroundData(): void {
-  try {
-    localStorage.removeItem(STORAGE_KEYS.CONFIG)
-    localStorage.removeItem(STORAGE_KEYS.PARAMETER_ENABLED)
-    localStorage.removeItem(STORAGE_KEYS.MESSAGES)
-    localStorage.removeItem(STORAGE_KEYS.STUDIO)
-    localStorage.removeItem(STORAGE_KEYS.WORKBENCH)
-    localStorage.removeItem(STORAGE_KEYS.STORE)
-  } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to clear playground data:', error)
   }
 }

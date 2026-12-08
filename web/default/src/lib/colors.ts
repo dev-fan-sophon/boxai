@@ -17,7 +17,7 @@ export type SemanticColor =
   | 'grey'
   | 'slate'
 
-export const colorToBgClass: Record<SemanticColor, string> = {
+const colorToBgClass: Record<SemanticColor, string> = {
   blue: 'bg-blue-500',
   green: 'bg-green-500',
   cyan: 'bg-cyan-500',
@@ -44,7 +44,7 @@ const BRAND_DARK_FOREGROUND = '#0b1633'
  * Fallback soft coral when dark-mode primary cannot be derived safely.
  * Must match common.DefaultBrandPrimaryDark / DeriveDarkBrandPrimary(#E05A3A).
  */
-export const DEFAULT_BRAND_PRIMARY_DARK = '#FF9072'
+const DEFAULT_BRAND_PRIMARY_DARK = '#FF9072'
 
 /** Substitute for vendor accents that vanish into one of the two canvases. */
 const NEUTRAL_BRAND_ACCENT = '#8a8f98'
@@ -213,30 +213,6 @@ export function effectiveDarkBrandPrimary(
   if (isAccessibleBrandPrimaryForDark(darkOverride)) return darkOverride
   if (HEX_RGB.test(light)) return deriveDarkBrandPrimary(light)
   return DEFAULT_BRAND_PRIMARY_DARK
-}
-
-export const avatarColorMap: Record<SemanticColor, string> = {
-  blue: 'bg-chart-1/10 text-chart-1',
-  green: 'bg-success/10 text-success',
-  cyan: 'bg-chart-2/10 text-chart-2',
-  purple: 'bg-chart-4/10 text-chart-4',
-  pink: 'bg-chart-5/10 text-chart-5',
-  red: 'bg-destructive/10 text-destructive',
-  orange: 'bg-warning/10 text-warning',
-  amber: 'bg-warning/10 text-warning',
-  yellow: 'bg-warning/10 text-warning',
-  lime: 'bg-chart-3/10 text-chart-3',
-  'light-green': 'bg-success/10 text-success',
-  teal: 'bg-chart-2/10 text-chart-2',
-  'light-blue': 'bg-info/10 text-info',
-  indigo: 'bg-chart-1/10 text-chart-1',
-  violet: 'bg-chart-4/10 text-chart-4',
-  grey: 'bg-muted text-muted-foreground',
-  slate: 'bg-muted text-muted-foreground',
-}
-
-export function getAvatarColorClass(name: string): string {
-  return avatarColorMap[stringToColor(name)]
 }
 
 export function getBgColorClass(color?: string): string {

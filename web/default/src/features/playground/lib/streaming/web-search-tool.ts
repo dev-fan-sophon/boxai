@@ -5,7 +5,7 @@ import type {
   ChatToolDefinition,
 } from '../../types'
 
-export const WEB_SEARCH_TOOL_NAME = 'web_search'
+const WEB_SEARCH_TOOL_NAME = 'web_search'
 
 export const MAX_WEB_SEARCH_QUERY_CHARS = 1500
 

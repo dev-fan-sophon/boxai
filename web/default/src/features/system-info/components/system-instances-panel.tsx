@@ -38,7 +38,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useSmDown } from '@/hooks'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatTimestampRelative, formatTimestampToDate } from '@/lib/format'
 import { tone, toneDot } from '@/lib/tone'
 import { cn } from '@/lib/utils'
@@ -96,7 +96,7 @@ function getNodeName(instance: SystemInstance) {
 
 function formatPercent(value?: number) {
   if (typeof value !== 'number' || Number.isNaN(value)) return '-'
-  return `${new Intl.NumberFormat(undefined, {
+  return `${new Intl.NumberFormat(getCurrentIntlLocale(), {
     maximumFractionDigits: 1,
   }).format(value)}%`
 }
@@ -112,7 +112,7 @@ function formatBytes(bytes?: number): string {
     units.length - 1
   )
   const value = bytes / 1024 ** index
-  return `${new Intl.NumberFormat(undefined, {
+  return `${new Intl.NumberFormat(getCurrentIntlLocale(), {
     maximumFractionDigits: index === 0 ? 0 : 1,
   }).format(value)} ${units[index]}`
 }
@@ -436,7 +436,7 @@ function InstanceResourceFields(props: { instance: SystemInstance }) {
 }
 
 function SystemInstancesMobileList(props: SystemInstancesTableProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
 
   return (
     <div className='divide-y overflow-hidden rounded-lg border'>
@@ -475,7 +475,7 @@ function SystemInstancesMobileList(props: SystemInstancesTableProps) {
                 {formatTimestampRelative(
                   instance.last_seen_at,
                   'seconds',
-                  toIntlLocale(i18n.language)
+                  getCurrentIntlLocale()
                 )}
               </div>
             </div>
@@ -498,7 +498,7 @@ function SystemInstancesMobileList(props: SystemInstancesTableProps) {
 }
 
 function SystemInstancesDesktopTable(props: SystemInstancesTableProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
 
   return (
     <div className='overflow-x-auto rounded-xl border'>
@@ -608,7 +608,7 @@ function SystemInstancesDesktopTable(props: SystemInstancesTableProps) {
                   {formatTimestampRelative(
                     instance.last_seen_at,
                     'seconds',
-                    toIntlLocale(i18n.language)
+                    getCurrentIntlLocale()
                   )}
                 </TableCell>
                 <TableCell className='py-2.5 pr-4 text-right align-middle'>

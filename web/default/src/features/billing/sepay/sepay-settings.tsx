@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { TitledCard } from '@/components/ui/titled-card'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -329,7 +330,11 @@ function SePaySettingsContent() {
               {reasons[event.reason] || t('Other outcome')}
               {!reasons[event.reason] && ` (${event.reason})`}
             </span>
-            <time>{new Date(event.received_at * 1000).toLocaleString()}</time>
+            <time>
+              {new Date(event.received_at * 1000).toLocaleString(
+                getCurrentIntlLocale()
+              )}
+            </time>
           </div>
         ))}
         <div className='flex items-center gap-2'>

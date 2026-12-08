@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { StatusBadge } from '@/components/status-badge'
 import { Progress } from '@/components/ui/progress'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatQuota } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -20,8 +20,8 @@ import { DataTableRowActions } from './data-table-row-actions'
  * card view and the mobile list so both read the same.
  */
 export function ApiKeyCard(props: { row: Row<ApiKey>; now: number }) {
-  const { t, i18n } = useTranslation()
-  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const { t } = useTranslation()
+  const locale = getCurrentIntlLocale()
   const apiKey = props.row.original
   const statusConfig = API_KEY_STATUSES[apiKey.status]
   const total = apiKey.used_quota + apiKey.remain_quota

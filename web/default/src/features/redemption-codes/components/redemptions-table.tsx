@@ -27,7 +27,6 @@ import { RedemptionsMobileList } from './redemptions-mobile-list'
 import { useRedemptions } from './redemptions-provider'
 
 // Table URL state lives on the Pricing Center tab route (commerce host).
-// Legacy /redemption-codes redirects here and must not keep its own search.
 const route = getRouteApi('/_authenticated/pricing-center/$tab')
 
 function isDisabledRedemptionRow(redemption: Redemption) {

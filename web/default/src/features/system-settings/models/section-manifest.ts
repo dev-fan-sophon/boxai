@@ -26,7 +26,7 @@ export type ModelSectionId = (typeof MODELS_SECTION_IDS)[number]
 
 export const MODELS_DEFAULT_SECTION: ModelSectionId = 'global'
 
-export const MODELS_NAV_ITEMS: readonly SectionNavMeta<ModelSectionId>[] = [
+const MODELS_NAV_ITEMS: readonly SectionNavMeta<ModelSectionId>[] = [
   { id: 'global', titleKey: 'Global Model Configuration' },
   { id: 'routing-reliability', titleKey: 'Routing Reliability' },
   { id: 'gemini', titleKey: 'Gemini' },

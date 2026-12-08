@@ -9,6 +9,7 @@
  */
 import { useMemo } from 'react'
 
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import {
   useSystemConfigStore,
   type CurrencyConfig,
@@ -107,5 +108,5 @@ export function localToUsdAmount(
 }
 
 export function formatLocalRate(currency: LocalPriceCurrency): string {
-  return `${currency.symbol}${currency.rate.toLocaleString()}`
+  return `${currency.symbol}${currency.rate.toLocaleString(getCurrentIntlLocale())}`
 }

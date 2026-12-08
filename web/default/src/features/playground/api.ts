@@ -873,7 +873,7 @@ export async function fetchPlaygroundAssetBlob(id: number): Promise<Blob> {
   return res.data as Blob
 }
 
-export type PlaygroundParseOCRContract = {
+type PlaygroundParseOCRContract = {
   model: string
   prompt: string
   page_count: number
@@ -1283,24 +1283,6 @@ export type PlaygroundRun = {
   created_at: number
 }
 
-export async function listPlaygroundTasks(params?: {
-  modality?: string
-  p?: number
-  page_size?: number
-}): Promise<{
-  tasks: unknown[]
-  runs: PlaygroundRun[]
-  runTotal: number
-}> {
-  const res = await api.get(API_ENDPOINTS.PLAYGROUND_TASKS, { params })
-  if (!res.data?.success) return { tasks: [], runs: [], runTotal: 0 }
-  return {
-    tasks: res.data.data?.tasks ?? [],
-    runs: (res.data.data?.runs ?? []) as PlaygroundRun[],
-    runTotal: Number(res.data.data?.run_total ?? 0),
-  }
-}
-
 export async function listPlaygroundRuns(params?: {
   modality?: string
   project_id?: number
@@ -1422,41 +1404,4 @@ export async function multiChat(input: {
 
 // ---- Skill ----
 
-export function skillDownloadUrl(): string {
-  return API_ENDPOINTS.SKILL_MD
-}
-
 // ---- Voices ----
-
-export type PlaygroundVoice = {
-  id: number
-  name: string
-  asset_id: number
-  status: string
-  provider_voice_id?: string
-  created_at: number
-}
-
-export async function listVoices(): Promise<PlaygroundVoice[]> {
-  const res = await api.get(API_ENDPOINTS.VOICES)
-  if (!res.data?.success) return []
-  return (res.data.data ?? []) as PlaygroundVoice[]
-}
-
-export async function createVoice(
-  file: File,
-  name: string
-): Promise<PlaygroundVoice> {
-  const form = new FormData()
-  form.append('file', file)
-  form.append('name', name)
-  const res = await api.post(API_ENDPOINTS.VOICES, form, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  })
-  if (!res.data?.success) throw new Error(res.data?.message || 'Create failed')
-  return (res.data.data?.voice ?? res.data.data) as PlaygroundVoice
-}
-
-export async function deleteVoice(id: number): Promise<void> {
-  await api.delete(`${API_ENDPOINTS.VOICES}/${id}`)
-}

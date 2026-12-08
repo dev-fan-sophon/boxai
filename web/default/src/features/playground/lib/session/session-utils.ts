@@ -1,5 +1,7 @@
 import { nanoid } from 'nanoid'
 
+import { getCurrentIntlLocale } from '@/i18n/languages'
+
 import type { Message } from '../../types'
 import {
   MAX_LOCAL_SESSIONS,
@@ -15,7 +17,7 @@ function now(): number {
   return Date.now()
 }
 
-export function createSessionId(): string {
+function createSessionId(): string {
   return `s_${nanoid(10)}`
 }
 
@@ -131,21 +133,11 @@ export function isStudioSession(
   )
 }
 
-export function titleFromFirstUserMessage(messages: Message[]): string | null {
-  for (const message of messages) {
-    if (message.from !== 'user') continue
-    const text = message.versions[0]?.content?.trim()
-    if (!text) continue
-    return text.length > 48 ? `${text.slice(0, 48)}…` : text
-  }
-  return null
-}
-
 export function touchSession<T extends PlaygroundSession>(session: T): T {
   return { ...session, updatedAt: now() }
 }
 
-export function sortSessionsByUpdatedAt(
+function sortSessionsByUpdatedAt(
   sessions: PlaygroundSession[]
 ): PlaygroundSession[] {
   return [...sessions].sort((a, b) => {
@@ -246,7 +238,7 @@ export function formatSessionTime(timestamp: number): string {
     const hours = Math.max(1, Math.round(diffMs / 3_600_000))
     return `${hours}h ago`
   }
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getCurrentIntlLocale(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

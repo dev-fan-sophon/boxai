@@ -1,13 +1,13 @@
 import { CanvasNodeType, type CanvasNodeData } from '../types'
 
-export const FRAME_HEADER_HEIGHT = 36
-export const FRAME_PADDING = 24
+const FRAME_HEADER_HEIGHT = 36
+const FRAME_PADDING = 24
 
 export function isFrameNode(node?: CanvasNodeData | null): boolean {
   return node?.type === CanvasNodeType.Frame
 }
 
-export function canFrameContain(node: CanvasNodeData) {
+function canFrameContain(node: CanvasNodeData) {
   return (
     node.type === CanvasNodeType.Image ||
     node.type === CanvasNodeType.Text ||
@@ -17,7 +17,7 @@ export function canFrameContain(node: CanvasNodeData) {
   )
 }
 
-export function getFrameChildren(frameId: string, nodes: CanvasNodeData[]) {
+function getFrameChildren(frameId: string, nodes: CanvasNodeData[]) {
   return nodes.filter((node) => node.parentId === frameId)
 }
 
@@ -25,7 +25,7 @@ export function getFrameChildIds(frameId: string, nodes: CanvasNodeData[]) {
   return new Set(getFrameChildren(frameId, nodes).map((node) => node.id))
 }
 
-export function getCollapsedParentFrame(
+function getCollapsedParentFrame(
   node: CanvasNodeData,
   nodes: CanvasNodeData[]
 ) {

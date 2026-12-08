@@ -149,12 +149,3 @@ export function generatePresetAmounts(minAmount: number): PresetAmount[] {
     value: minAmount * multiplier,
   }))
 }
-
-/** Convert a USD credit preset into the whole-dong amount the user pays. */
-export function usdCreditToVndAmount(
-  amountUsd: number,
-  exchangeRate: number
-): number {
-  if (!(amountUsd > 0) || !(exchangeRate > 0)) return 0
-  return Math.round(amountUsd * exchangeRate)
-}

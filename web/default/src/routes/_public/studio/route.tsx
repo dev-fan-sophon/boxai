@@ -2,11 +2,11 @@ import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 
 import { PublicLayout } from '@/components/layout'
 import { CreateLayout } from '@/features/create'
-import { getFreshModuleAccess } from '@/lib/nav-modules'
+import { getModuleAccess } from '@/lib/nav-modules'
 
 export const Route = createFileRoute('/_public/studio')({
-  beforeLoad: async () => {
-    const access = await getFreshModuleAccess('create')
+  beforeLoad: async ({ context }) => {
+    const access = await getModuleAccess(context.queryClient, 'create')
     if (!access.enabled) throw redirect({ to: '/' })
   },
   component: CreateRouteLayout,

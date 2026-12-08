@@ -11,7 +11,7 @@ import { getServerErrorMessage } from '@/lib/toast'
  * `UseQueryResult` satisfies it, and so does a hand-rolled object for data
  * that does not come from React Query.
  */
-export interface AsyncStateQuery<TData> {
+interface AsyncStateQuery<TData> {
   data: TData | undefined
   isPending: boolean
   isError: boolean

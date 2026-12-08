@@ -45,5 +45,3 @@ export function useAudioTool() {
     label: t(AUDIO_TOOL_LABEL_KEYS[tool]),
   }
 }
-
-export type AudioToolState = ReturnType<typeof useAudioTool>

@@ -23,7 +23,7 @@ import {
   TooltipTrigger,
   TooltipProvider,
 } from '@/components/ui/tooltip'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { refreshSelfSession } from '@/lib/api'
 import { formatQuotaWithCurrency } from '@/lib/currency'
 import { cn } from '@/lib/utils'
@@ -42,7 +42,7 @@ export function CheckinCalendarCard({
   turnstileEnabled,
   turnstileSiteKey,
 }: CheckinCalendarCardProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date()
@@ -208,7 +208,7 @@ export function CheckinCalendarCard({
     return days
   }, [currentMonth])
 
-  const intlLocale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const intlLocale = getCurrentIntlLocale()
   const monthHeading = useMemo(
     () =>
       new Intl.DateTimeFormat(intlLocale, {

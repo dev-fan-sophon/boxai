@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { CopyButton } from '@/components/copy-button'
 import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 
 import { OrderExpiry } from '../promotions/order-expiry'
 import { useOrderExpired } from '../promotions/use-order-expired'
@@ -112,7 +113,7 @@ export function SePayDialog(props: {
             {[
               [
                 t('Exact transfer amount'),
-                `${payment.amount.toLocaleString()} VND`,
+                `${payment.amount.toLocaleString(getCurrentIntlLocale())} VND`,
                 String(payment.amount),
               ],
               [t('Bank'), payment.bank_name],

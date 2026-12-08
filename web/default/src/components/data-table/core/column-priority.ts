@@ -8,9 +8,9 @@ import type { ColumnDef, VisibilityState } from '@tanstack/react-table'
  *   horizontal scrolling; users can enable via column view options
  * - `detail` — deep metadata; hidden by default; prefer row menus / sheets
  */
-export type DataTableColumnPriority = 'primary' | 'secondary' | 'detail'
+type DataTableColumnPriority = 'primary' | 'secondary' | 'detail'
 
-export type DataTableColumnMeta = {
+type DataTableColumnMeta = {
   priority?: DataTableColumnPriority
   /** Mobile card: use as the card title. */
   mobileTitle?: boolean

@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { COMMON_TIMEZONES } from '@/features/pricing/lib/billing-expr'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { DEFAULT_CURRENCY_CONFIG } from '@/stores/system-config-store'
 
 import { syncExchangeRate } from '../api'
@@ -97,7 +98,7 @@ type PricingSectionProps = {
 
 function formatUnixTime(value: number | undefined): string {
   if (!value) return ''
-  return new Date(value * 1000).toLocaleString()
+  return new Date(value * 1000).toLocaleString(getCurrentIntlLocale())
 }
 
 export function PricingSection({ defaultValues }: PricingSectionProps) {

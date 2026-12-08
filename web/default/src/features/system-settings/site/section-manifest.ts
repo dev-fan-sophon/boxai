@@ -23,7 +23,7 @@ export type SiteSectionId = (typeof SITE_SECTION_IDS)[number]
 
 export const SITE_DEFAULT_SECTION: SiteSectionId = 'system-info'
 
-export const SITE_NAV_ITEMS: readonly SectionNavMeta<SiteSectionId>[] = [
+const SITE_NAV_ITEMS: readonly SectionNavMeta<SiteSectionId>[] = [
   { id: 'system-info', titleKey: 'System Information' },
   { id: 'notice', titleKey: 'System Notice' },
   { id: 'header-navigation', titleKey: 'Header navigation' },

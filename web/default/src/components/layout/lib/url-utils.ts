@@ -137,9 +137,6 @@ const ADMIN_WORKSPACE_PREFIXES = [
   '/pricing-center',
   '/users',
   '/system-settings',
-  '/system-info',
-  '/redemption-codes',
-  '/topup-reviews',
 ] as const
 
 export function isAdminWorkspacePath(pathname: string): boolean {

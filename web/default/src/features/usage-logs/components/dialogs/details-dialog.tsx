@@ -25,6 +25,7 @@ import { Label } from '@/components/ui/label'
 import { DynamicPricingBreakdown } from '@/features/pricing/components/dynamic-pricing-breakdown'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { formatLogQuota, formatTokens, formatUseTime } from '@/lib/format'
 import { MULTI_GROUP_ENABLED } from '@/lib/multi-group'
@@ -420,51 +421,54 @@ function TokenBreakdown(props: { log: UsageLog; other: LogOtherData }) {
 
   const rows: Array<{ label: string; value: string }> = []
 
-  rows.push({ label: t('Input Tokens'), value: promptTokens.toLocaleString() })
+  rows.push({
+    label: t('Input Tokens'),
+    value: promptTokens.toLocaleString(getCurrentIntlLocale()),
+  })
   rows.push({
     label: t('Output Tokens'),
-    value: completionTokens.toLocaleString(),
+    value: completionTokens.toLocaleString(getCurrentIntlLocale()),
   })
 
   if (cacheRead > 0) {
     rows.push({
       label: t('Cache Read'),
-      value: cacheRead.toLocaleString(),
+      value: cacheRead.toLocaleString(getCurrentIntlLocale()),
     })
   }
 
   if (cacheWrite > 0 && cacheWrite5m === 0 && cacheWrite1h === 0) {
     rows.push({
       label: t('Cache Write'),
-      value: cacheWrite.toLocaleString(),
+      value: cacheWrite.toLocaleString(getCurrentIntlLocale()),
     })
   }
 
   if (cacheWrite5m > 0) {
     rows.push({
       label: t('Cache Write (5m)'),
-      value: cacheWrite5m.toLocaleString(),
+      value: cacheWrite5m.toLocaleString(getCurrentIntlLocale()),
     })
   }
 
   if (cacheWrite1h > 0) {
     rows.push({
       label: t('Cache Write (1h)'),
-      value: cacheWrite1h.toLocaleString(),
+      value: cacheWrite1h.toLocaleString(getCurrentIntlLocale()),
     })
   }
 
   if (cacheWrite12h > 0) {
     rows.push({
       label: t('Cache Write (12h)'),
-      value: cacheWrite12h.toLocaleString(),
+      value: cacheWrite12h.toLocaleString(getCurrentIntlLocale()),
     })
   }
 
   if (other.image && other.image_output) {
     rows.push({
       label: t('Image Tokens'),
-      value: other.image_output.toLocaleString(),
+      value: other.image_output.toLocaleString(getCurrentIntlLocale()),
     })
   }
 
@@ -972,7 +976,9 @@ export function DetailsDialog(props: DetailsDialogProps) {
                   {other.settlement.usage_tokens != null && (
                     <DetailRow
                       label={t('Usage tokens')}
-                      value={other.settlement.usage_tokens.toLocaleString()}
+                      value={other.settlement.usage_tokens.toLocaleString(
+                        getCurrentIntlLocale()
+                      )}
                       mono
                     />
                   )}

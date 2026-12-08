@@ -49,6 +49,7 @@ import {
   type StudioSelection,
 } from '@/features/playground/lib/studio/studio-selection'
 import type { TaskCharge } from '@/features/usage-logs/lib/task-charge'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 import { useCreateStore } from '@/stores/create-store'
 import { usePlaygroundStore } from '@/stores/playground-store'
@@ -144,7 +145,7 @@ function formatBatchTime(timestamp?: number): string {
   if (!timestamp || !Number.isFinite(timestamp)) return ''
   const date = new Date(timestamp)
   const sameDay = new Date().toDateString() === date.toDateString()
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getCurrentIntlLocale(), {
     ...(sameDay ? {} : { month: 'short', day: 'numeric' }),
     hour: '2-digit',
     minute: '2-digit',

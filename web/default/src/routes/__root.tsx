@@ -19,8 +19,8 @@ import { useSystemConfig } from '@/hooks/use-system-config'
 import { rewritePathlessBrowserPath } from '@/lib/normalize-return-target'
 
 function RootComponent() {
-  // Load system configuration (logo, system name, etc.) from backend
-  useSystemConfig({ autoLoad: true })
+  // Keep /api/status loaded and apply its branding (logo, favicon, colors)
+  useSystemConfig()
   // Keep <title>, meta description, canonical, and robots in sync with the route
   usePageSeo()
 

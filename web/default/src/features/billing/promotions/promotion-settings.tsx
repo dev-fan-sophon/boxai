@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { TitledCard } from '@/components/ui/titled-card'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { api } from '@/lib/api'
 import { handleServerError } from '@/lib/handle-server-error'
 
@@ -204,12 +204,12 @@ function PromotionForm(props: { promotion: Promotion }) {
 }
 
 function PromotionTiersEditor(props: { form: UseFormReturn<Promotion> }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [previewAmount, setPreviewAmount] = useState(500000)
   const tiers = useFieldArray({ control: props.form.control, name: 'tiers' })
   const values = props.form.watch('tiers') ?? []
   const errors = props.form.formState.errors.tiers
-  const money = new Intl.NumberFormat(toIntlLocale(i18n.language), {
+  const money = new Intl.NumberFormat(getCurrentIntlLocale(), {
     style: 'currency',
     currency: 'VND',
     maximumFractionDigits: 0,

@@ -15,7 +15,7 @@ interface StatusConfig {
 /**
  * Status badge configuration
  */
-export const STATUS_CONFIG: Record<TopupStatus, StatusConfig> = {
+const STATUS_CONFIG: Record<TopupStatus, StatusConfig> = {
   cancelled: { variant: 'neutral', label: 'Cancelled' },
   success: {
     variant: 'success',
@@ -41,7 +41,7 @@ export function getStatusConfig(status: TopupStatus): StatusConfig {
 /**
  * Payment method display names
  */
-export const PAYMENT_METHOD_NAMES: Record<string, string> = {
+const PAYMENT_METHOD_NAMES: Record<string, string> = {
   stripe: 'Stripe',
   sepay: 'SePay',
   alipay: 'Alipay',

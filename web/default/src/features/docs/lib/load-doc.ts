@@ -23,11 +23,6 @@ export function listManifestPages(language?: string): DocsManifestPage[] {
   })
 }
 
-export function getManifestPage(docPath: string): DocsManifestPage | undefined {
-  const path = normalizeDocsPath(docPath)
-  return docsManifest.pages.find((page) => page.path === path)
-}
-
 export function resolveDocsLocale(language: string | undefined): 'en' | 'vi' {
   const base = (language || 'en').toLowerCase().split('-')[0]
   return base === 'vi' ? 'vi' : 'en'

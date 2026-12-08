@@ -58,6 +58,5 @@ const contentRegistry = createSectionRegistry<
   urlStyle: 'path',
 })
 
-export const getContentSectionNavItems = contentRegistry.getSectionNavItems
 export const getContentSectionContent = contentRegistry.getSectionContent
 export const getContentSectionMeta = contentRegistry.getSectionMeta

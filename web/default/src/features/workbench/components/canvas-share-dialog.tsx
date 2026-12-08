@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/native-select'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 
 import {
   createCanvasShare,
@@ -92,7 +93,9 @@ export function CanvasShareDialog(props: {
         {status.data?.active && status.data.expires_at ? (
           <p className='text-muted-foreground text-sm'>
             {t('Expires {{date}}', {
-              date: new Date(status.data.expires_at * 1000).toLocaleString(),
+              date: new Date(status.data.expires_at * 1000).toLocaleString(
+                getCurrentIntlLocale()
+              ),
             })}
           </p>
         ) : null}

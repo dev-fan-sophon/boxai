@@ -11,8 +11,7 @@ import ReactDOM from 'react-dom/client'
 import { toast } from 'sonner'
 
 import { IconContext } from '@/components/icons'
-import { mapStatusDataToConfig } from '@/hooks/use-system-config'
-import { getStatus } from '@/lib/api'
+import { readCachedStatus } from '@/hooks/use-status'
 import { captureAttribution } from '@/lib/attribution'
 import { installBuildMetadata } from '@/lib/build-metadata'
 import { applyFaviconToDom, applyPrimaryColorToDom } from '@/lib/dom-utils'
@@ -20,7 +19,10 @@ import '@/lib/dayjs'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
 import { handleServerError } from '@/lib/handle-server-error'
 import { useAuthStore } from '@/stores/auth-store'
-import { useSystemConfigStore } from '@/stores/system-config-store'
+import {
+  mapStatusDataToConfig,
+  useSystemConfigStore,
+} from '@/stores/system-config-store'
 
 import { MotionPreferences } from './components/page-transition'
 import { RoutePending } from './components/route-pending'
@@ -110,52 +112,18 @@ declare module '@tanstack/react-router' {
 
 // Render the app
 const rootElement = document.querySelector<HTMLElement>('#root')
-// Hydrate branding (favicon/colors) from cached status, then refresh from network.
+// Paint cached branding before the first render; the root route refreshes it.
 // Document title is owned by usePageSeo after the router mounts.
-;(function initSystemBranding() {
-  try {
-    if (typeof window === 'undefined' || typeof document === 'undefined') return
-    // Cache-first
-    try {
-      const saved = localStorage.getItem('status')
-      if (saved) {
-        const s = JSON.parse(saved)
-        const config = mapStatusDataToConfig(s)
-        useSystemConfigStore.getState().setConfig(config)
-        const favicon = config.faviconUrl || config.logo
-        if (favicon) applyFaviconToDom(favicon)
-        applyPrimaryColorToDom(
-          config.primaryColor || '',
-          config.primaryColorDark || ''
-        )
-      }
-    } catch {
-      /* empty */
-    }
-    // Background refresh
-    getStatus()
-      .then((s) => {
-        const config = mapStatusDataToConfig(s || undefined)
-        useSystemConfigStore.getState().setConfig(config)
-        const favicon = config.faviconUrl || config.logo
-        if (favicon) applyFaviconToDom(favicon)
-        applyPrimaryColorToDom(
-          config.primaryColor || '',
-          config.primaryColorDark || ''
-        )
-        try {
-          localStorage.setItem('status', JSON.stringify(s))
-        } catch {
-          /* empty */
-        }
-      })
-      .catch(() => {
-        /* empty */
-      })
-  } catch {
-    /* empty */
-  }
-})()
+{
+  const config = mapStatusDataToConfig(readCachedStatus())
+  useSystemConfigStore.getState().setConfig(config)
+  const favicon = config.faviconUrl || config.logo
+  if (favicon) applyFaviconToDom(favicon)
+  applyPrimaryColorToDom(
+    config.primaryColor || '',
+    config.primaryColorDark || ''
+  )
+}
 /** One stroke weight for every glyph; individual icons may still override. */
 const ICON_DEFAULTS = { weight: 'bold', mirrored: false } as const
 

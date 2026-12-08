@@ -33,7 +33,7 @@ describe('initializeFrontendCache', () => {
 
   it('migrates legacy newapi cache version key without wiping UI cache', () => {
     const localStorage = createStorageMock({
-      'newapi:default:cache-version': 'default-v1',
+      'newapi:default:cache-version': 'default-v2',
       'dashboard:prefs': '{"mode":"compact"}',
     })
     vi.stubGlobal('window', { localStorage })
@@ -41,7 +41,7 @@ describe('initializeFrontendCache', () => {
     initializeFrontendCache()
 
     expect(localStorage.snapshot()).toEqual({
-      'boxai:default:cache-version': 'default-v1',
+      'boxai:default:cache-version': 'default-v2',
       'dashboard:prefs': '{"mode":"compact"}',
     })
   })
@@ -56,7 +56,7 @@ describe('initializeFrontendCache', () => {
     initializeFrontendCache()
 
     expect(localStorage.snapshot()).toEqual({
-      'boxai:default:cache-version': 'default-v1',
+      'boxai:default:cache-version': 'default-v2',
       user: '{"id":1}',
     })
   })

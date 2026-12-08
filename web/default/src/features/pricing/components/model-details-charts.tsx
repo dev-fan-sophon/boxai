@@ -1,10 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
-  LabelList,
   Line,
   LineChart,
   XAxis,
@@ -19,7 +16,7 @@ import {
   type ChartConfig,
 } from '@/components/ui/chart'
 import { getSuccessRateColor } from '@/features/performance-metrics/lib/format'
-import { useThemeRadiusPx } from '@/lib/theme-radius'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
 import type { LatencyTimePoint, UptimeDayPoint } from '../lib/mock-stats'
@@ -47,13 +44,13 @@ function formatHourLabel(iso: string): string {
 function formatDayLabel(date: string): string {
   const parsed = new Date(date)
   if (date.includes('T')) {
-    return parsed.toLocaleString(undefined, {
+    return parsed.toLocaleString(getCurrentIntlLocale(), {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
     })
   }
-  return parsed.toLocaleDateString(undefined, {
+  return parsed.toLocaleDateString(getCurrentIntlLocale(), {
     month: 'short',
     day: 'numeric',
   })
@@ -333,78 +330,3 @@ export function UptimeTrendChart(props: {
 // ---------------------------------------------------------------------------
 // Throughput by group (horizontal bar)
 // ---------------------------------------------------------------------------
-
-export function ThroughputBarChart(props: {
-  rows: { group: string; throughput_tps: number }[]
-  className?: string
-}) {
-  const { t } = useTranslation()
-  const barRadius = useThemeRadiusPx('--radius-sm')
-
-  const filtered = useMemo(
-    () => props.rows.filter((r) => r.throughput_tps > 0),
-    [props.rows]
-  )
-
-  const config = useMemo(
-    () =>
-      ({
-        throughput_tps: { label: t('Throughput'), color: 'var(--chart-1)' },
-      }) as ChartConfig,
-    [t]
-  )
-
-  if (filtered.length === 0) {
-    return null
-  }
-
-  return (
-    <div className={cn(CHART_FRAME_CLASS, props.className)}>
-      <ChartContainer
-        config={config}
-        className='aspect-auto h-48 w-full sm:h-56'
-      >
-        <BarChart
-          data={filtered}
-          layout='vertical'
-          margin={{ left: 4, right: 48, top: 4, bottom: 4 }}
-        >
-          <CartesianGrid horizontal={false} strokeDasharray='3 3' />
-          <YAxis
-            dataKey='group'
-            type='category'
-            tickLine={false}
-            axisLine={false}
-            width={96}
-          />
-          <XAxis type='number' tickLine={false} axisLine={false} />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                formatter={(value) => (
-                  <span className='text-foreground font-mono font-medium tabular-nums'>
-                    {`${(Number(value) || 0).toFixed(1)} t/s`}
-                  </span>
-                )}
-              />
-            }
-          />
-          <Bar
-            dataKey='throughput_tps'
-            name={t('Throughput')}
-            fill='#6366f1'
-            radius={barRadius ?? 3}
-            isAnimationActive
-          >
-            <LabelList
-              dataKey='throughput_tps'
-              position='right'
-              className='fill-muted-foreground text-2xs tabular-nums'
-              formatter={(value) => `${Number(value) || 0} t/s`}
-            />
-          </Bar>
-        </BarChart>
-      </ChartContainer>
-    </div>
-  )
-}

@@ -15,9 +15,6 @@ import { loadDocsPage, normalizeDocsPath } from './lib/load-doc'
 import { resolveDocsLegacyPath } from './lib/redirects'
 import { DocsProtocolPage } from './protocol-page'
 
-export { REPRESENTATIVE_MODEL } from './lib/load-doc'
-export { PROFILE_NOTES } from './profile-notes'
-
 export function DocsPage(props: { docPath?: string }) {
   const { t, i18n } = useTranslation()
   const raw = (props.docPath || '').trim()

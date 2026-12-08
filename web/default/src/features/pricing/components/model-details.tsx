@@ -38,6 +38,7 @@ import {
 } from '@/features/performance-metrics/lib/format'
 import { useSeo } from '@/hooks/use-page-seo'
 import { useStatus } from '@/hooks/use-status'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { LobeIcon } from '@/lib/lobe-icon'
 import { MULTI_GROUP_ENABLED } from '@/lib/multi-group'
 import { cn } from '@/lib/utils'
@@ -123,20 +124,19 @@ const MODALITY_LABEL_KEYS: Record<string, string> = {
   embedding: 'Embedding',
 }
 
-const TOKEN_FORMAT = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 1,
-})
 const MODEL_DETAILS_SKELETON_KEYS = ['first', 'second', 'third', 'fourth']
 
 function formatCatalogTokenCount(tokens: number): string {
   if (!Number.isFinite(tokens) || tokens <= 0) return ''
   if (tokens >= 1_000_000) {
-    return `${TOKEN_FORMAT.format(tokens / 1_000_000)}M`
+    return `${new Intl.NumberFormat(getCurrentIntlLocale(), { maximumFractionDigits: 1 }).format(tokens / 1_000_000)}M`
   }
   if (tokens >= 1_000) {
-    return `${TOKEN_FORMAT.format(tokens / 1_000)}K`
+    return `${new Intl.NumberFormat(getCurrentIntlLocale(), { maximumFractionDigits: 1 }).format(tokens / 1_000)}K`
   }
-  return TOKEN_FORMAT.format(tokens)
+  return new Intl.NumberFormat(getCurrentIntlLocale(), {
+    maximumFractionDigits: 1,
+  }).format(tokens)
 }
 
 function formatCatalogYearMonth(value?: string): string {
@@ -146,7 +146,10 @@ function formatCatalogYearMonth(value?: string): string {
   const month = Number(monthStr)
   if (!Number.isFinite(year) || !Number.isFinite(month)) return value
   const date = new Date(Date.UTC(year, month - 1, 1))
-  return date.toLocaleString(undefined, { year: 'numeric', month: 'short' })
+  return date.toLocaleString(getCurrentIntlLocale(), {
+    year: 'numeric',
+    month: 'short',
+  })
 }
 
 function normalizeCatalogItems(items?: readonly string[]): string[] {
@@ -1137,7 +1140,7 @@ const TAB_META: Record<
   integration: { icon: Code2, labelKey: 'Integration' },
 }
 
-export interface ModelDetailsContentProps {
+interface ModelDetailsContentProps {
   model: PricingModel
   groupRatio: Record<string, number>
   usableGroup: Record<string, string | { desc: string; ratio: number }>
@@ -1149,7 +1152,7 @@ export interface ModelDetailsContentProps {
   onTabChange?: (value: TabValue) => void
 }
 
-export function ModelDetailsContent(props: ModelDetailsContentProps) {
+function ModelDetailsContent(props: ModelDetailsContentProps) {
   const { t } = useTranslation()
   const [drawerTab, setDrawerTab] = useState<TabValue>('overview')
 

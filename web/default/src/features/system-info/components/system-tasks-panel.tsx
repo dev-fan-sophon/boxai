@@ -22,7 +22,7 @@ import type {
   SystemTaskStatus,
 } from '@/features/system-settings/types'
 import { useSmDown } from '@/hooks'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatTimestampRelative, formatTimestampToDate } from '@/lib/format'
 import { tone, toneDot } from '@/lib/tone'
 import { cn } from '@/lib/utils'
@@ -136,7 +136,7 @@ function TaskProgressCell(props: {
 }
 
 function SystemTasksMobileList(props: SystemTasksTableProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
 
   return (
     <div className='divide-y overflow-hidden rounded-lg border'>
@@ -186,7 +186,7 @@ function SystemTasksMobileList(props: SystemTasksTableProps) {
                   {formatTimestampRelative(
                     task.updated_at,
                     'seconds',
-                    toIntlLocale(i18n.language)
+                    getCurrentIntlLocale()
                   )}
                 </div>
               </div>
@@ -213,7 +213,7 @@ function SystemTasksMobileList(props: SystemTasksTableProps) {
 }
 
 function SystemTasksDesktopTable(props: SystemTasksTableProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
 
   return (
     <div className='overflow-x-auto rounded-md border'>
@@ -264,7 +264,7 @@ function SystemTasksDesktopTable(props: SystemTasksTableProps) {
                   {formatTimestampRelative(
                     task.updated_at,
                     'seconds',
-                    toIntlLocale(i18n.language)
+                    getCurrentIntlLocale()
                   )}
                 </TableCell>
                 <TableCell

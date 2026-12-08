@@ -6,7 +6,7 @@ import { CopyButton } from '@/components/copy-button'
 import { Dialog } from '@/components/dialog'
 import { AlertTriangle, Download, Landmark } from '@/components/icons'
 import { Button } from '@/components/ui/button'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 
 import {
   useBankQRStatus,
@@ -128,12 +128,12 @@ export function BankQRPaymentDetails(props: {
   payment: BankQRPaymentData
   confirmation: BankQRStatus
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const qrContainerRef = useRef<HTMLDivElement>(null)
   const payment = props.payment
   const expired = useOrderExpired(payment.expires_at)
 
-  const formattedAmount = new Intl.NumberFormat(toIntlLocale(i18n.language), {
+  const formattedAmount = new Intl.NumberFormat(getCurrentIntlLocale(), {
     style: 'currency',
     currency: 'VND',
     maximumFractionDigits: 0,

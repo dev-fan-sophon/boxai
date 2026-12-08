@@ -6,16 +6,11 @@ import type { AudioStudioSettings } from './lib/studio/audio-settings'
 export type PlaygroundReasoningLevel = ReasoningLevel | ReasoningEffort
 
 // Message types
-export type MessageRole = 'user' | 'assistant' | 'system'
+type MessageRole = 'user' | 'assistant' | 'system'
 
-export type MessageStatus =
-  | 'loading'
-  | 'streaming'
-  | 'complete'
-  | 'stopped'
-  | 'error'
+type MessageStatus = 'loading' | 'streaming' | 'complete' | 'stopped' | 'error'
 
-export type ManagedToolStatus =
+type ManagedToolStatus =
   | 'queued'
   | 'running'
   | 'submitted'
@@ -100,7 +95,7 @@ export type ChatImageAttachment = ChatAttachmentBase & {
   assetId?: number
 }
 
-export type ChatDocumentParseStatus = 'processing' | 'ocr' | 'done' | 'failed'
+type ChatDocumentParseStatus = 'processing' | 'ocr' | 'done' | 'failed'
 
 /**
  * Document attachment. Only extracted text ever reaches the model, so any

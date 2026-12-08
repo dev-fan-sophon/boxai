@@ -13,7 +13,7 @@ import { hasAttachmentPayload } from '../attachments/attachment-utils'
 /**
  * Create a new message version
  */
-export function createMessageVersion(content: string): MessageVersion {
+function createMessageVersion(content: string): MessageVersion {
   return {
     id: nanoid(),
     content,
@@ -75,51 +75,6 @@ export function updateCurrentVersionContent(
   const versions = [...message.versions]
   versions[index] = { ...versions[index], content }
   return { ...message, versions }
-}
-
-export const MAX_MESSAGE_VERSIONS = 8
-
-/**
- * Start a fresh regeneration on an assistant message: append an empty
- * version, make it active, and reset streaming state. Oldest versions are
- * dropped beyond MAX_MESSAGE_VERSIONS to bound storage.
- */
-export function addAssistantMessageVersion(
-  message: Message,
-  model?: string
-): Message {
-  const startedAt = Date.now()
-  const versions = [...message.versions, createMessageVersion('')]
-  while (versions.length > MAX_MESSAGE_VERSIONS) versions.shift()
-  return {
-    ...message,
-    versions,
-    activeVersion: versions.length - 1,
-    startedAt,
-    completedAt: undefined,
-    durationMs: undefined,
-    usage: undefined,
-    sources: undefined,
-    model: model || message.model,
-    reasoning: undefined,
-    isReasoningComplete: false,
-    isContentComplete: false,
-    isReasoningStreaming: false,
-    status: MESSAGE_STATUS.LOADING,
-  }
-}
-
-/**
- * Switch which stored version an assistant message displays.
- */
-export function setMessageActiveVersion(
-  message: Message,
-  index: number
-): Message {
-  if (index < 0 || index >= message.versions.length) {
-    return message
-  }
-  return { ...message, activeVersion: index }
 }
 
 /**
@@ -206,22 +161,6 @@ export function buildMessageContent(
   }
 
   return parts
-}
-
-/**
- * Extract text content from message content
- */
-export function getTextContent(content: string | ContentPart[]): string {
-  if (typeof content === 'string') {
-    return content
-  }
-
-  if (Array.isArray(content)) {
-    const textPart = content.find((part) => part.type === 'text')
-    return textPart?.text || ''
-  }
-
-  return ''
 }
 
 /**

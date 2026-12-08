@@ -47,7 +47,7 @@ import type {
   CreemProduct,
 } from './types'
 
-export type BillingTab = 'wallet' | 'subscription' | 'history'
+type BillingTab = 'wallet' | 'subscription' | 'history'
 
 interface BillingProps {
   tab?: BillingTab

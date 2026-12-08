@@ -8,7 +8,7 @@ export type WorkbenchChatTools = {
   visualOutput: boolean
 }
 
-export type DuoCollabState = {
+type DuoCollabState = {
   enabled: boolean
   answerModels: string[]
   summaryModel: string
@@ -44,7 +44,7 @@ export const DEFAULT_CHAT_TOOLS: WorkbenchChatTools = {
   visualOutput: true,
 }
 
-export const DEFAULT_DUO: DuoCollabState = {
+const DEFAULT_DUO: DuoCollabState = {
   enabled: false,
   answerModels: [],
   summaryModel: '',
@@ -56,7 +56,7 @@ export const DEFAULT_WORKBENCH_PREFS: WorkbenchPrefs = {
   duo: DEFAULT_DUO,
 }
 
-export const WORKBENCH_STORAGE_KEY = 'playground_workbench_prefs_v1'
+const WORKBENCH_STORAGE_KEY = 'playground_workbench_prefs_v1'
 export const MAX_PINNED_MODELS = 40
 export const MAX_SYSTEM_PROMPT_CHARS = 8000
 

@@ -135,6 +135,5 @@ const securityRegistry = createSectionRegistry<
   urlStyle: 'path',
 })
 
-export const getSecuritySectionNavItems = securityRegistry.getSectionNavItems
 export const getSecuritySectionContent = securityRegistry.getSectionContent
 export const getSecuritySectionMeta = securityRegistry.getSectionMeta

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CodeBlockEditor } from '@/components/ai-elements/code-block'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Check, Paperclip, RotateCcw, Send, X } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 
@@ -39,6 +40,7 @@ export function PlaygroundMessageEditor({
   const { t } = useTranslation()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
   const attachments = useChatAttachments(message.attachments)
   const originalAttachmentIds = (message.attachments ?? [])
     .map((attachment) => `${attachment.assetId ?? 0}:${attachment.id}`)
@@ -83,18 +85,18 @@ export function PlaygroundMessageEditor({
     attachments.reset()
   }
 
-  const handleCancel = () => {
-    if (
-      hasChanged &&
-      !window.confirm(
-        t('You have unsaved changes. Are you sure you want to leave?')
-      )
-    ) {
-      return
-    }
-
+  const discardEdit = () => {
+    setConfirmDiscardOpen(false)
     attachments.discardCreated()
     onCancelEdit?.(false)
+  }
+
+  const handleCancel = () => {
+    if (hasChanged) {
+      setConfirmDiscardOpen(true)
+      return
+    }
+    discardEdit()
   }
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -225,6 +227,15 @@ export function PlaygroundMessageEditor({
           </span>
         }
         value={editText}
+      />
+      <ConfirmDialog
+        open={confirmDiscardOpen}
+        onOpenChange={setConfirmDiscardOpen}
+        title={t('Unsaved changes')}
+        desc={t('You have unsaved changes. Are you sure you want to leave?')}
+        confirmText={t('Discard')}
+        destructive
+        handleConfirm={discardEdit}
       />
     </div>
   )

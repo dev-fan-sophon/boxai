@@ -12,6 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatNumber, formatQuota, formatTimestamp } from '@/lib/format'
 
 import {
@@ -129,7 +130,8 @@ export function useUsersColumns(): ColumnDef<AdminUserRow>[] {
             </TooltipTrigger>
             <TooltipContent>
               <p className='text-xs'>
-                {t('Requests:')} {requestCount.toLocaleString()}
+                {t('Requests:')}{' '}
+                {requestCount.toLocaleString(getCurrentIntlLocale())}
               </p>
             </TooltipContent>
           </Tooltip>

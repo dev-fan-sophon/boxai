@@ -1,4 +1,4 @@
-import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
+import { parseQuotaFromDollars } from '@/lib/format'
 
 import type { RewardCampaign, RewardCampaignStatus } from './types'
 
@@ -26,10 +26,6 @@ export function unixToDate(value: number | undefined): Date | undefined {
 export function dateToUnix(value: Date | undefined): number {
   if (!value) return 0
   return Math.floor(value.getTime() / 1000)
-}
-
-export function displayAmountFromQuota(quota: number): number {
-  return quotaUnitsToDollars(quota)
 }
 
 export function quotaFromDisplayAmount(amount: number): number {

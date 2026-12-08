@@ -98,7 +98,7 @@ function buildTimeRangeParams(searchParams: Record<string, unknown>): {
 /**
  * Build base parameters with time range (for task logs)
  */
-export function buildBaseParams(config: {
+function buildBaseParams(config: {
   page: number
   pageSize: number
   searchParams: Record<string, unknown>

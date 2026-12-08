@@ -1,6 +1,6 @@
 import type { Message } from '../../types'
 
-export function resolveMessageMarkdownText(message: Message): string {
+function resolveMessageMarkdownText(message: Message): string {
   const versions = message.versions ?? []
   const activeIdx =
     typeof message.activeVersion === 'number' &&

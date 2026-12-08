@@ -34,6 +34,7 @@ import {
 } from '@/features/playground/api'
 import { downloadGeneratedMedia } from '@/features/playground/lib/download-generated-media'
 import { useLgUp } from '@/hooks'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { MOTION_SPRING } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
@@ -60,7 +61,7 @@ export type InspectableRun = {
 
 function formatRunTimestamp(ms?: number): string {
   if (!ms) return ''
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getCurrentIntlLocale(), {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(ms))

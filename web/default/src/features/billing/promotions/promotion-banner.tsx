@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { X } from '@/components/icons'
 import { isAdminWorkspacePath } from '@/components/layout/lib/url-utils'
 import { Button } from '@/components/ui/button'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 
 import { getPromotion } from './api'
 import { eligiblePromotionTiers } from './tiers'
@@ -16,7 +16,7 @@ const DISMISSED_PROMO_PREFIX = 'boxai:promo-dismissed:'
 export function PromotionBanner(props: {
   position: 'console_top' | 'billing'
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const query = useQuery({
@@ -55,9 +55,7 @@ export function PromotionBanner(props: {
   const position = promotion.banner_position || 'console_top'
   if (position !== 'both' && position !== props.position) return null
 
-  const numberFmt = new Intl.NumberFormat(
-    toIntlLocale(i18n.resolvedLanguage || i18n.language)
-  )
+  const numberFmt = new Intl.NumberFormat(getCurrentIntlLocale())
   let text = promotion.banner_text
   if (!text && tiers.length > 1) {
     text = t('Top up from {{minimum}} VND and save up to {{percent}}%.', {

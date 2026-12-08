@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import type { PlaygroundRun } from '@/features/playground/api'
 import { downloadGeneratedMedia } from '@/features/playground/lib/download-generated-media'
 import { persistedStudioResultUrl } from '@/features/playground/lib/studio/studio-selection'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { MOTION_SPRING, MOTION_VARIANTS } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
@@ -25,7 +26,7 @@ import { TranscriptCard } from '../feed/transcript-card'
 
 function formatDate(seconds: number): string {
   if (!seconds) return ''
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getCurrentIntlLocale(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

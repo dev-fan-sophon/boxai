@@ -2,83 +2,15 @@ import type { ColumnDef } from '@tanstack/react-table'
 
 /* eslint-disable react-refresh/only-export-components */
 import { DataTableColumnHeader } from '@/components/data-table'
-import { Zap } from '@/components/icons'
 import { StatusBadge } from '@/components/status-badge'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
-import { formatTimestampToDate, formatTokens } from '@/lib/format'
 import { tone } from '@/lib/tone'
 import { cn } from '@/lib/utils'
 
 import { formatDuration } from '../../lib/format'
 
-/**
- * Cache tooltip component for token display
- */
-export function CacheTooltip({
-  tokens,
-  label,
-  color,
-}: {
-  tokens: number
-  label: string
-  color: string
-}) {
-  if (tokens <= 0) return null
-
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger
-          render={<Zap className={`size-3 flex-shrink-0 ${color}`} />}
-        />
-        <TooltipContent side='top'>
-          <p className='text-xs'>
-            {label}: {formatTokens(tokens)}
-          </p>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
-
 // ============================================================================
 // Column Definition Factories
 // ============================================================================
-
-/**
- * Create a timestamp column - compact mono style matching common logs
- */
-export function createTimestampColumn<T>(config: {
-  accessorKey: string
-  title: string
-  unit?: 'seconds' | 'milliseconds'
-}): ColumnDef<T> {
-  const { accessorKey, title, unit = 'milliseconds' } = config
-
-  return {
-    accessorKey,
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title={title} />
-    ),
-    cell: ({ row }) => {
-      const timestamp = row.getValue(accessorKey) as number
-      if (!timestamp) {
-        return <span className='text-muted-foreground text-xs'>-</span>
-      }
-      return (
-        <span className='text-xs tabular-nums'>
-          {formatTimestampToDate(timestamp, unit)}
-        </span>
-      )
-    },
-    meta: { label: title },
-  }
-}
 
 /**
  * Create a duration column - pill style matching common logs timing

@@ -18,7 +18,7 @@ import type { PricingModel } from '@/features/pricing/types'
 import { MOTION_SPRING, MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
-export type StudioLaunchTemplate = {
+type StudioLaunchTemplate = {
   id: string
   titleKey: string
   promptKey: string
