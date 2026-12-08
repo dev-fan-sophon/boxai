@@ -118,18 +118,10 @@ api.interceptors.response.use(
 // Common Headers Utility
 // ============================================================================
 
-/**
- * Get user ID from localStorage
- */
+/** Signed-in user id for the `New-Api-User` header; the auth store owns it. */
 function getUserId(): string | null {
-  try {
-    if (typeof window !== 'undefined') {
-      return window.localStorage.getItem('uid')
-    }
-  } catch {
-    /* empty */
-  }
-  return null
+  const id = useAuthStore.getState().auth.user?.id
+  return id == null ? null : String(id)
 }
 
 /**

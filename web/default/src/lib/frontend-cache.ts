@@ -5,15 +5,19 @@ const LEGACY_FRONTEND_CACHE_VERSION_KEY = 'newapi:default:cache-version'
 const PRESERVED_LOCAL_STORAGE_KEYS = new Set([
   FRONTEND_CACHE_VERSION_KEY,
   'user',
-  'uid',
   'aff',
   'oauth:binding:result',
 ])
+// Superseded copies: the user id lives in 'user' and branding in 'status'.
+const RETIRED_LOCAL_STORAGE_KEYS = ['uid', 'system-config-storage']
 
 export function initializeFrontendCache(): void {
   if (typeof window === 'undefined') return
 
   try {
+    RETIRED_LOCAL_STORAGE_KEYS.forEach((key) =>
+      window.localStorage.removeItem(key)
+    )
     const currentVersion = window.localStorage.getItem(
       FRONTEND_CACHE_VERSION_KEY
     )

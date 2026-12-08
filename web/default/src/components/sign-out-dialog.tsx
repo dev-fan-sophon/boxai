@@ -24,13 +24,6 @@ export function SignOutDialog(props: SignOutDialogProps) {
       /* empty */
     }
     resetAuth()
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.removeItem('uid')
-      }
-    } catch {
-      /* empty */
-    }
     toast.success(t('Signed out'))
     // Refresh the page to clear all state and update UI
     if (typeof window !== 'undefined') {
