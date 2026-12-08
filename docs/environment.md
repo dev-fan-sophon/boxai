@@ -558,7 +558,7 @@ cutover when it is absent or empty.
 | `INTERNAL_SERVICE_SECRET` | Shared secret with the gateway (same value must be set in `/opt/boxai/.env`); authenticates every internal gateway call |
 | `TAVILY_API_KEY` | Tavily key for the chat service's low-latency web search tool |
 | `DATABASE_URL` | Same PostgreSQL database as `SQL_DSN` (URL form; OVH managed Postgres in production) |
-| `GATEWAY_BASE_URL` | Default `http://127.0.0.1:3000` |
+| `GATEWAY_BASE_URL` | Production `http://127.0.0.1:8008`, nginx's fixed local address of the live gateway slot; never a slot port, which stops one deploy later. Code default `http://127.0.0.1:3000` is for local development |
 | `CHAT_SERVICE_PORT` / `CHAT_SERVICE_HOST` | Default `3100` / `127.0.0.1` |
 | `PLAYGROUND_MEMORY_ENABLED` / `_BASE_URL` / `_API_KEY` / `_MODEL` | Memory/summary pipeline endpoint (mirrors the gateway's former `playground_memory` admin setting) |
 | `PLAYGROUND_MEMORY_SUMMARY_ENABLED`, `_EXTRACT_EVERY`, `_MAX`, `_SUMMARY_TRIGGER`, `_SUMMARY_KEEP`, `_TIMEOUT` | Optional tuning; same defaults/clamps as the Go implementation |

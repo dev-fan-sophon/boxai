@@ -144,6 +144,13 @@ is stopped and nginx keeps pointing at the old one. The first rolling deploy
 migrates the old fixed `127.0.0.1:3000/3100` `proxy_pass` lines to the named
 upstreams; nginx backups go to `/opt/boxai/nginx-backups/`.
 
+Services on the host never call a slot port. The managed upstream file also
+makes nginx listen on `127.0.0.1:8008` (an SELinux `http_port_t` port) and
+proxy it to the live gateway, so `/opt/boxai/chat.env` sets
+`GATEWAY_BASE_URL` and `PLAYGROUND_MEMORY_BASE_URL` to `127.0.0.1:8008`. The
+deploy adds that listener and rewrites any `127.0.0.1:3000`/`3001` in
+`chat.env` before it starts the new slot (backup `chat.env.bak.<time>`).
+
 During the switch both slots run as master for a few seconds, so master-only
 background work must tolerate a second instance: database leases or
 conditional claims (system tasks, media transfers, email campaign recipients,

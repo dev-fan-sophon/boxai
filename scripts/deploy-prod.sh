@@ -325,6 +325,67 @@ if [[ -z "$LIVE_GATEWAY" || -z "$LIVE_CHAT" ]]; then
   exit 1
 fi
 if [[ "$LIVE_GATEWAY" == 3000 ]]; then NEW_GATEWAY=3001; NEW_CHAT=3101; else NEW_GATEWAY=3000; NEW_CHAT=3100; fi
+# Sibling services on this host (boxai-chat's GATEWAY_BASE_URL and
+# PLAYGROUND_MEMORY_BASE_URL) must not name a slot port: the slot they name is
+# stopped one deploy later. nginx gives them a fixed loopback address that
+# always proxies to the live gateway. 8008 is in SELinux's http_port_t, so
+# nginx may bind it.
+INTERNAL_GATEWAY_PORT=8008
+write_upstream_conf() {
+  cat >"${UPSTREAM_CONF}.next" <<CONF
+# Managed by scripts/deploy-prod.sh: the live BoxAI slot. Do not edit by hand.
+upstream boxai_gateway { server 127.0.0.1:$1; }
+upstream boxai_chat { server 127.0.0.1:$2; }
+# Fixed local address of the live gateway for services on this host.
+server {
+    listen 127.0.0.1:${INTERNAL_GATEWAY_PORT};
+    client_max_body_size 0;
+    location / {
+        proxy_pass http://boxai_gateway;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$http_host;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+CONF
+  mv -f "${UPSTREAM_CONF}.next" "$UPSTREAM_CONF"
+}
+if ! grep -q "listen 127.0.0.1:${INTERNAL_GATEWAY_PORT};" "$UPSTREAM_CONF" 2>/dev/null; then
+  mkdir -p "$NGINX_BACKUPS"
+  internal_backup="${NGINX_BACKUPS}/00-boxai-upstream.conf.internal.$(date +%Y%m%d%H%M%S)"
+  [[ -f "$UPSTREAM_CONF" ]] && cp -f "$UPSTREAM_CONF" "$internal_backup"
+  write_upstream_conf "$LIVE_GATEWAY" "$LIVE_CHAT"
+  restorecon "$UPSTREAM_CONF" 2>/dev/null || true
+  if ! nginx -t 2>&1; then
+    if [[ -f "$internal_backup" ]]; then cp -f "$internal_backup" "$UPSTREAM_CONF"; else rm -f "$UPSTREAM_CONF"; fi
+    echo "INTERNAL_GATEWAY_FAIL nginx rejected the ${INTERNAL_GATEWAY_PORT} listener" >&2
+    exit 1
+  fi
+  systemctl reload nginx
+fi
+internal_ready=0
+for _ in $(seq 1 15); do
+  internal_body="$(curl -fsS "http://127.0.0.1:${INTERNAL_GATEWAY_PORT}/api/status" 2>/dev/null || true)"
+  if grep -q '"success":true' <<<"$internal_body"; then
+    internal_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$internal_ready" -ne 1 ]]; then
+  echo "INTERNAL_GATEWAY_FAIL 127.0.0.1:${INTERNAL_GATEWAY_PORT} does not reach the live gateway" >&2
+  exit 1
+fi
+echo "INTERNAL_GATEWAY_OK ${INTERNAL_GATEWAY_PORT}"
+if grep -qE '127\.0\.0\.1:300[01]\b' "${APP_ROOT}/chat.env"; then
+  cp -p "${APP_ROOT}/chat.env" "${APP_ROOT}/chat.env.bak.$(date +%Y%m%d%H%M%S)"
+  sed -i -E "s#127\.0\.0\.1:300[01]\b#127.0.0.1:${INTERNAL_GATEWAY_PORT}#g" "${APP_ROOT}/chat.env"
+  echo "CHAT_ENV_MIGRATED gateway → 127.0.0.1:${INTERNAL_GATEWAY_PORT}"
+fi
 systemctl daemon-reload
 echo "==> live slot gateway=${LIVE_GATEWAY} chat=${LIVE_CHAT}; new slot gateway=${NEW_GATEWAY} chat=${NEW_CHAT}"
 # Build and stage web + go binary without touching the live slot
@@ -398,12 +459,7 @@ restore_nginx() {
   fi
   cp -f "${NGINX_BACKUPS}/boxai.conf.${backup_stamp}" "$SITE_CONF"
 }
-cat >"${UPSTREAM_CONF}.next" <<CONF
-# Managed by scripts/deploy-prod.sh: the live BoxAI slot. Do not edit by hand.
-upstream boxai_gateway { server 127.0.0.1:${NEW_GATEWAY}; }
-upstream boxai_chat { server 127.0.0.1:${NEW_CHAT}; }
-CONF
-mv -f "${UPSTREAM_CONF}.next" "$UPSTREAM_CONF"
+write_upstream_conf "$NEW_GATEWAY" "$NEW_CHAT"
 sed -i \
   -e 's#proxy_pass http://127\.0\.0\.1:3000;#proxy_pass http://boxai_gateway;#' \
   -e 's#proxy_pass http://127\.0\.0\.1:3100/;#proxy_pass http://boxai_chat/;#' \

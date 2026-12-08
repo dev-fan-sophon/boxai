@@ -1,4 +1,4 @@
-import type { TopNavLink } from '../types'
+import type { TopNavLink } from "../types";
 
 /**
  * Default public navigation links.
@@ -7,12 +7,12 @@ import type { TopNavLink } from '../types'
  * these defaults. Keep titles as English i18n source keys.
  */
 export const defaultTopNavLinks: TopNavLink[] = [
-  { title: 'Home', href: '/' },
-  { title: 'Chat', href: '/playground' },
-  { title: 'Studio', href: '/studio' },
-  { title: 'MCP', href: '/mcp-server' },
-  { title: 'Connect', href: '/connect' },
-  { title: 'Model Hub', href: '/pricing' },
-  { title: 'Docs', href: '/docs/start/getting-started' },
-  { title: 'Rankings', href: '/rankings' },
-]
+  { title: "Home", href: "/" },
+  { title: "Chat", href: "/playground" },
+  { title: "Studio", href: "/studio", external: true },
+  { title: "MCP", href: "/mcp-server" },
+  { title: "Connect", href: "/connect" },
+  { title: "Model Hub", href: "/pricing" },
+  { title: "Docs", href: "/docs/start/getting-started" },
+  { title: "Rankings", href: "/rankings" },
+];

@@ -209,7 +209,7 @@ for the user's explicit go-live confirmation before running deployment scripts.
 
 **Canonical name:** `boxai` only (repo `dev-fan-sophon/boxai`, units `boxai@<port>` / `boxai-chat@<port>`, root `/opt/boxai`). Do not use `boxai2` for new work.
 
-**Ops paths on the server:** `/opt/boxai/` (`bin/new-api-<port>`, `current` → `releases/<id>`, `.env`, `docker-compose.infra.yml`, `logs/`, `data/`). Live slot: `/etc/nginx/conf.d/00-boxai-upstream.conf`. Health: `curl -fsS http://127.0.0.1:<port>/api/status` and `systemctl list-units 'boxai@*'`.
+**Ops paths on the server:** `/opt/boxai/` (`bin/new-api-<port>`, `current` → `releases/<id>`, `.env`, `docker-compose.infra.yml`, `logs/`, `data/`). Live slot: `/etc/nginx/conf.d/00-boxai-upstream.conf`. Host-local callers (such as `chat.env`) use `127.0.0.1:8008`, nginx's fixed address of the live gateway, never a slot port. Health: `curl -fsS http://127.0.0.1:<port>/api/status` and `systemctl list-units 'boxai@*'`.
 
 ### Environment files (agents & Amp orb)
 
