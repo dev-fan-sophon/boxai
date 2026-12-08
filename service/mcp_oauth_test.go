@@ -17,7 +17,7 @@ func setupMCPOAuthTest(t *testing.T) *model.User {
 	t.Setenv("CRYPTO_SECRET", "mcp-oauth-test-secret")
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.MCPAuthorization{}))
+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.OAuthAuthorization{}))
 	old := model.DB
 	model.DB = db
 	t.Cleanup(func() { model.DB = old })
@@ -46,16 +46,16 @@ func TestMCPOAuthFlowMintsOneKeyPerApproval(t *testing.T) {
 	_, err = CreateMCPAuthorization(clientID+"x", redirect, challenge, "S256", "st")
 	require.ErrorIs(t, err, ErrMCPInvalidClient)
 
-	code, _, err := DecideMCPAuthorization(a.ID, user.Id, true)
+	code, _, err := DecideOAuthAuthorization(OAuthAudienceMCP, a.ID, user.Id, true)
 	require.NoError(t, err)
 
 	_, err = ExchangeMCPCode(clientID, code, strings.Repeat("a", 43), redirect)
-	require.ErrorIs(t, err, ErrMCPInvalidGrant, "a wrong verifier must not redeem the code")
+	require.ErrorIs(t, err, ErrOAuthInvalidGrant, "a wrong verifier must not redeem the code")
 	key, err := ExchangeMCPCode(clientID, code, verifier, redirect)
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(key, "sk-"))
 	_, err = ExchangeMCPCode(clientID, code, verifier, redirect)
-	require.ErrorIs(t, err, ErrMCPInvalidGrant, "a code is single-use")
+	require.ErrorIs(t, err, ErrOAuthInvalidGrant, "a code is single-use")
 
 	var tokens []model.Token
 	require.NoError(t, model.DB.Find(&tokens).Error)
@@ -71,12 +71,12 @@ func TestMCPOAuthDeniedCodeCannotBeRedeemed(t *testing.T) {
 	require.NoError(t, err)
 	a, err := CreateMCPAuthorization(clientID, "cursor://anysphere.cursor-retrieval/oauth/callback", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "S256", "")
 	require.NoError(t, err)
-	code, decided, err := DecideMCPAuthorization(a.ID, user.Id, false)
+	code, decided, err := DecideOAuthAuthorization(OAuthAudienceMCP, a.ID, user.Id, false)
 	require.NoError(t, err)
 	assert.Empty(t, code)
 	assert.Equal(t, "denied", decided.Status)
-	_, _, err = DecideMCPAuthorization(a.ID, user.Id, true)
-	require.ErrorIs(t, err, ErrMCPInvalidGrant, "a decided request cannot be approved later")
+	_, _, err = DecideOAuthAuthorization(OAuthAudienceMCP, a.ID, user.Id, true)
+	require.ErrorIs(t, err, ErrOAuthInvalidGrant, "a decided request cannot be approved later")
 }
 
 func TestMCPOAuthRegistrationRejectsUnsafeRedirects(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
+	"github.com/dev-fan-sophon/boxai/service"
 	"github.com/dev-fan-sophon/boxai/service/authz"
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-contrib/sessions/cookie"
@@ -451,4 +452,43 @@ func TestTokenOrUserAuthRejectsSessionOfUserBannedAfterLogin(t *testing.T) {
 	banned := request()
 	assert.False(t, handlerCalled)
 	assert.Contains(t, banned.Body.String(), `"success":false`)
+}
+
+// Admin MCP and user MCP credentials never cross: an admin grant token is not
+// a relay key for /mcp, and a relay key is not accepted at /admin-mcp.
+func TestAdminMCPAndUserMCPCredentialsAreNotInterchangeable(t *testing.T) {
+	t.Setenv("CRYPTO_SECRET", "admin-mcp-middleware-test")
+	db := setupTokenAuthTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.OAuthAuthorization{}, &model.AdminMCPGrant{}))
+	admin := model.User{Id: 5, Username: "admin", AffCode: "a5", Role: common.RoleAdminUser, Status: common.UserStatusEnabled, Group: "default"}
+	require.NoError(t, db.Create(&admin).Error)
+	require.NoError(t, db.Create(&model.Token{UserId: admin.Id, Name: "MCP · x", Key: "relaykey0123456789abcdefghijklmn", Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true}).Error)
+
+	const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	const redirect = "http://localhost:51000/callback"
+	clientID, _, err := service.RegisterAdminMCPClient("Claude Code", []string{redirect})
+	require.NoError(t, err)
+	a, err := service.CreateAdminMCPAuthorization(clientID, redirect, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "S256", "")
+	require.NoError(t, err)
+	code, _, err := service.DecideOAuthAuthorization(service.OAuthAudienceAdminMCP, a.ID, admin.Id, true)
+	require.NoError(t, err)
+	adminToken, err := service.ExchangeAdminMCPCode(clientID, code, verifier, redirect)
+	require.NoError(t, err)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST("/mcp", TokenAuth(), func(c *gin.Context) { c.Status(http.StatusOK) })
+	router.POST("/admin-mcp", AdminMCPAuth(func(*gin.Context) string { return "meta" }), func(c *gin.Context) { c.Status(http.StatusOK) })
+	call := func(path, bearer string) int {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodPost, path, nil)
+		request.Header.Set("Authorization", "Bearer "+bearer)
+		router.ServeHTTP(recorder, request)
+		return recorder.Code
+	}
+
+	assert.Equal(t, http.StatusOK, call("/admin-mcp", adminToken))
+	assert.Equal(t, http.StatusUnauthorized, call("/mcp", adminToken))
+	assert.Equal(t, http.StatusOK, call("/mcp", "sk-relaykey0123456789abcdefghijklmn"))
+	assert.Equal(t, http.StatusUnauthorized, call("/admin-mcp", "sk-relaykey0123456789abcdefghijklmn"))
 }
