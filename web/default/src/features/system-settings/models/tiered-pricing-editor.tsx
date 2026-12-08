@@ -82,6 +82,7 @@ import {
   normalizeVisualTier,
   tryParseVisualConfig,
 } from '@/features/pricing/lib/tier-expr'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 import { getBusinessTimezone } from '@/stores/system-config-store'
 
@@ -309,9 +310,12 @@ function formatTokenHint(n: number | string | null | undefined): string {
   if (n == null || n === '' || Number.isNaN(Number(n))) return ''
   const v = Number(n)
   if (v === 0) return '= 0'
-  if (v >= 1_000_000) return `= ${(v / 1_000_000).toLocaleString()}M tokens`
-  if (v >= 1_000) return `= ${(v / 1_000).toLocaleString()}K tokens`
-  return `= ${v.toLocaleString()} tokens`
+  const locale = getCurrentIntlLocale()
+  if (v >= 1_000_000) {
+    return `= ${(v / 1_000_000).toLocaleString(locale)}M tokens`
+  }
+  if (v >= 1_000) return `= ${(v / 1_000).toLocaleString(locale)}K tokens`
+  return `= ${v.toLocaleString(locale)} tokens`
 }
 
 function formatNumberDraft(value: number | string): string {
@@ -1475,7 +1479,8 @@ function CostEstimator({ effectiveExpr }: EstimatorProps) {
         ) : (
           <div className='flex items-center gap-2'>
             <span className='font-medium'>
-              {t('Estimated quota cost')}: {result.cost.toLocaleString()}
+              {t('Estimated quota cost')}:{' '}
+              {result.cost.toLocaleString(getCurrentIntlLocale())}
             </span>
             {result.matchedTier && (
               <Badge variant='outline' className='text-xs'>

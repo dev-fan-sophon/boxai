@@ -35,6 +35,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
 import {
@@ -273,10 +274,12 @@ export function PricingToolbar(props: PricingToolbarProps) {
           )}
           <span className='text-muted-foreground ml-auto text-xs'>
             <span className='text-foreground font-semibold tabular-nums'>
-              {props.filteredCount.toLocaleString()}
+              {props.filteredCount.toLocaleString(getCurrentIntlLocale())}
             </span>
             {' / '}
-            {(props.totalCount ?? props.filteredCount).toLocaleString()}{' '}
+            {(props.totalCount ?? props.filteredCount).toLocaleString(
+              getCurrentIntlLocale()
+            )}{' '}
             {props.filteredCount === 1 ? t('model') : t('models')}
           </span>
         </div>

@@ -32,7 +32,7 @@ import type {
   PlanRecord,
   UserSubscriptionRecord,
 } from '@/features/subscriptions/types'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatQuota } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -63,7 +63,7 @@ function getEpayMethods(payMethods: PaymentMethod[] = []): PaymentMethod[] {
 }
 
 export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
 
   const plans = props.data.plans
   const activeSubscriptions = props.data.activeSubscriptions
@@ -440,7 +440,7 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
                     subscription?.status === 'active' && !isExpired
                   const nextResetTime = subscription?.next_reset_time ?? 0
                   const dateFmt = new Intl.DateTimeFormat(
-                    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+                    getCurrentIntlLocale(),
                     { dateStyle: 'medium', timeStyle: 'short' }
                   )
                   let statusBadge = (

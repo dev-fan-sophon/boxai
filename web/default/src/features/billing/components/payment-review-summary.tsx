@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
 import { Skeleton } from '@/components/ui/skeleton'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import {
   formatLocalCurrencyAmount,
   formatUSDAmount,
@@ -27,7 +27,7 @@ interface PaymentReviewSummaryProps {
  * server-calculated amount due for the selected payment method.
  */
 export function PaymentReviewSummary(props: PaymentReviewSummaryProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const paymentMethod = props.paymentMethod
   const topupAmount = props.topupAmount
   const paymentAmount = props.paymentAmount
@@ -38,7 +38,7 @@ export function PaymentReviewSummary(props: PaymentReviewSummaryProps) {
     meta.kind === 'currency' ? topupAmount / meta.exchangeRate : topupAmount
   const formatPaymentAmount = (amount: number) =>
     isBankQR || isSePay
-      ? new Intl.NumberFormat(toIntlLocale(i18n.language), {
+      ? new Intl.NumberFormat(getCurrentIntlLocale(), {
           style: 'currency',
           currency: 'VND',
           maximumFractionDigits: 0,

@@ -1,3 +1,5 @@
+import { getCurrentIntlLocale } from '@/i18n/languages'
+
 // ----------------------------------------------------------------------------
 // Rankings formatting helpers
 // ----------------------------------------------------------------------------
@@ -21,7 +23,7 @@ export function createTokenAxisFormatter(
   const unit = TOKEN_AXIS_UNITS.find((entry) => maxValue >= entry.divisor)
   return (value: number) => {
     if (!Number.isFinite(value) || value <= 0) return '0'
-    if (!unit) return Math.round(value).toLocaleString()
+    if (!unit) return Math.round(value).toLocaleString(getCurrentIntlLocale())
     const scaled = value / unit.divisor
     return `${scaled.toFixed(scaled < 10 ? 1 : 0)}${unit.suffix}`
   }
@@ -42,7 +44,7 @@ export function formatTokens(value: number): string {
   if (value >= 1_000) {
     return `${(value / 1_000).toFixed(value >= 10_000 ? 0 : 1)}K`
   }
-  return value.toLocaleString()
+  return value.toLocaleString(getCurrentIntlLocale())
 }
 
 /** Format a 0..1 share as a percentage with two decimals. */
@@ -56,7 +58,7 @@ export function formatShare(share: number): string {
 export function formatReleaseDate(iso: string): string {
   const ts = Date.parse(iso)
   if (!Number.isFinite(ts)) return iso
-  return new Date(ts).toLocaleDateString(undefined, {
+  return new Date(ts).toLocaleDateString(getCurrentIntlLocale(), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

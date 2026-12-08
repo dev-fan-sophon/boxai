@@ -19,7 +19,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import {
   convertUsdToLocalAmount,
   getCurrencyDisplay,
@@ -166,7 +166,7 @@ function parseCustomDraft(value: string, unit: CustomAmountUnit): number {
  * the payment calls; this component only swaps the dialog content.
  */
 export function AddCreditsDialog(props: AddCreditsDialogProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const confirmation = useBankQRStatus(
     props.bankQRPayment?.trade_no,
     props.open && props.step === 'bank-qr',
@@ -195,7 +195,7 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
       ? eligiblePromotionTiers(promotionQuery.data, Date.now() / 1000)
       : []
   const nextTier = nextPromotionTier(promotionTiers, props.topupAmount)
-  const vnd = new Intl.NumberFormat(toIntlLocale(i18n.language), {
+  const vnd = new Intl.NumberFormat(getCurrentIntlLocale(), {
     style: 'currency',
     currency: 'VND',
     maximumFractionDigits: 0,
@@ -260,7 +260,7 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
       (isBankQRPayment(props.selectedPaymentMethod.type) ||
         props.selectedPaymentMethod.type === 'sepay')
     ) {
-      return new Intl.NumberFormat(toIntlLocale(i18n.language), {
+      return new Intl.NumberFormat(getCurrentIntlLocale(), {
         style: 'currency',
         currency: 'VND',
         maximumFractionDigits: 0,

@@ -19,6 +19,7 @@ import {
   type ChartConfig,
 } from '@/components/ui/chart'
 import { getSuccessRateColor } from '@/features/performance-metrics/lib/format'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { useThemeRadiusPx } from '@/lib/theme-radius'
 import { cn } from '@/lib/utils'
 
@@ -47,13 +48,13 @@ function formatHourLabel(iso: string): string {
 function formatDayLabel(date: string): string {
   const parsed = new Date(date)
   if (date.includes('T')) {
-    return parsed.toLocaleString(undefined, {
+    return parsed.toLocaleString(getCurrentIntlLocale(), {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
     })
   }
-  return parsed.toLocaleDateString(undefined, {
+  return parsed.toLocaleDateString(getCurrentIntlLocale(), {
     month: 'short',
     day: 'numeric',
   })

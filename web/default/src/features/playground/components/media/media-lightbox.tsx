@@ -15,6 +15,7 @@ import {
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
 import {
@@ -51,7 +52,7 @@ function DownloadIcon(props: { downloading: boolean; done: boolean }) {
 function formatMetaTimestamp(timestamp?: number): string | null {
   if (!timestamp || !Number.isFinite(timestamp) || timestamp <= 0) return null
   const ms = timestamp < 1e12 ? timestamp * 1000 : timestamp
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getCurrentIntlLocale(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

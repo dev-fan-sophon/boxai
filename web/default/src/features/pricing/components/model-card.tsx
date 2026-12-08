@@ -13,6 +13,7 @@ import {
 } from '@/components/icons'
 import { ModelBrandIcon } from '@/features/playground/components/catalog/model-brand-icon'
 import { getModelModality } from '@/features/playground/lib/studio/model-modality'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { MULTI_GROUP_ENABLED } from '@/lib/multi-group'
 import { cn } from '@/lib/utils'
 
@@ -56,19 +57,17 @@ function formatDiscountPercent(value: number): string {
   return value.toFixed(2)
 }
 
-const COMPACT_TOKEN_FORMAT = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 1,
-})
-
 function formatCompactTokenCount(tokens?: number): string {
   if (!tokens || !Number.isFinite(tokens) || tokens <= 0) return ''
   if (tokens >= 1_000_000) {
-    return `${COMPACT_TOKEN_FORMAT.format(tokens / 1_000_000)}M`
+    return `${new Intl.NumberFormat(getCurrentIntlLocale(), { maximumFractionDigits: 1 }).format(tokens / 1_000_000)}M`
   }
   if (tokens >= 1_000) {
-    return `${COMPACT_TOKEN_FORMAT.format(tokens / 1_000)}K`
+    return `${new Intl.NumberFormat(getCurrentIntlLocale(), { maximumFractionDigits: 1 }).format(tokens / 1_000)}K`
   }
-  return COMPACT_TOKEN_FORMAT.format(tokens)
+  return new Intl.NumberFormat(getCurrentIntlLocale(), {
+    maximumFractionDigits: 1,
+  }).format(tokens)
 }
 
 type MetaChip = {

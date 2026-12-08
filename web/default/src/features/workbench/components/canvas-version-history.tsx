@@ -17,7 +17,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Spinner } from '@/components/ui/spinner'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 
 import { getCanvasVersion, listCanvasVersions } from '../api'
 import { useCanvasStore } from '../store/canvas-store'
@@ -30,7 +30,7 @@ type CanvasVersionHistoryProps = {
 }
 
 export function CanvasVersionHistory(props: CanvasVersionHistoryProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [restoringId, setRestoringId] = useState<number | null>(null)
 
   const versions = useQuery({
@@ -101,7 +101,7 @@ export function CanvasVersionHistory(props: CanvasVersionHistoryProps) {
                 </p>
                 <p className='text-muted-foreground mt-1 text-xs'>
                   {new Date(version.created_at * 1000).toLocaleString(
-                    toIntlLocale(i18n.language)
+                    getCurrentIntlLocale()
                   )}
                 </p>
               </div>

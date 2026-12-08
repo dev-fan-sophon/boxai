@@ -35,7 +35,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { TitledCard } from '@/components/ui/titled-card'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatCurrencyFromUSD } from '@/lib/currency'
 
 import { useBillingHistory } from '../hooks/use-billing-history'
@@ -68,7 +68,7 @@ interface TransactionRowProps {
 }
 
 function TransactionRow(props: TransactionRowProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const record = props.record
   const expired = useOrderExpired(record.expires_at)
   const statusConfig = getStatusConfig(record.status)
@@ -78,7 +78,7 @@ function TransactionRow(props: TransactionRowProps) {
     record.payment_method === 'sepay' || record.payment_provider === 'sepay'
   const formattedPaidAmount =
     isBankQR || isSePay
-      ? new Intl.NumberFormat(toIntlLocale(i18n.language), {
+      ? new Intl.NumberFormat(getCurrentIntlLocale(), {
           style: 'currency',
           currency: 'VND',
           maximumFractionDigits: 0,

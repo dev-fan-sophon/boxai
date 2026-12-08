@@ -17,6 +17,7 @@ import {
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 import {
   selectActiveSession,
@@ -53,7 +54,7 @@ function formatRelativeTime(
     const hours = Math.max(1, Math.round(diffMs / 3_600_000))
     return t('{{count}}h ago', { count: hours })
   }
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getCurrentIntlLocale(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

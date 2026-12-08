@@ -17,6 +17,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { getUserAvatarFallback, getUserAvatarStyle } from '@/lib/avatar'
 import { formatBillingCurrencyFromUSD } from '@/lib/currency'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
@@ -684,19 +685,20 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
         return (
           <div className='flex flex-col gap-0.5'>
             <span className='text-xs font-medium tabular-nums'>
-              {promptTokens.toLocaleString()} /{' '}
-              {completionTokens.toLocaleString()}
+              {promptTokens.toLocaleString(getCurrentIntlLocale())} /{' '}
+              {completionTokens.toLocaleString(getCurrentIntlLocale())}
             </span>
             {(cacheReadTokens > 0 || cacheWriteTokens > 0) && (
               <div className='text-2xs flex items-center gap-1'>
                 {cacheReadTokens > 0 && (
                   <span className='text-muted-foreground'>
-                    {t('Cache')}↓ {cacheReadTokens.toLocaleString()}
+                    {t('Cache')}↓{' '}
+                    {cacheReadTokens.toLocaleString(getCurrentIntlLocale())}
                   </span>
                 )}
                 {cacheWriteTokens > 0 && (
                   <span className='text-muted-foreground'>
-                    ↑ {cacheWriteTokens.toLocaleString()}
+                    ↑ {cacheWriteTokens.toLocaleString(getCurrentIntlLocale())}
                   </span>
                 )}
               </div>

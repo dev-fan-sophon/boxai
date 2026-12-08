@@ -20,7 +20,7 @@ import { CheckinCalendarCard } from '@/features/profile/components/checkin-calen
 import { ReferralRewardsCard } from '@/features/profile/components/referral-rewards-card'
 import { useProfile } from '@/features/profile/hooks'
 import { useStatus } from '@/hooks/use-status'
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { refreshSelfSession } from '@/lib/api'
 import { getCurrencyLabel } from '@/lib/currency'
 import {
@@ -54,7 +54,7 @@ function formatLedgerEntryType(type: string, t: TFunction): string {
 }
 
 export function RewardsPage(props: { tab?: RewardsTab }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const currencyLabel = getCurrencyLabel()
@@ -261,10 +261,10 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
                   {t('Balance')}: {formatQuota(entry.balance_after)}
                 </span>
                 <span>
-                  {new Intl.DateTimeFormat(
-                    toIntlLocale(i18n.resolvedLanguage || i18n.language),
-                    { dateStyle: 'medium', timeStyle: 'short' }
-                  ).format(new Date(entry.created_time * 1000))}
+                  {new Intl.DateTimeFormat(getCurrentIntlLocale(), {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  }).format(new Date(entry.created_time * 1000))}
                 </span>
               </div>
             </li>
@@ -306,10 +306,10 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
                   {formatQuota(entry.balance_after)}
                 </td>
                 <td className='px-3 py-2.5'>
-                  {new Intl.DateTimeFormat(
-                    toIntlLocale(i18n.resolvedLanguage || i18n.language),
-                    { dateStyle: 'medium', timeStyle: 'short' }
-                  ).format(new Date(entry.created_time * 1000))}
+                  {new Intl.DateTimeFormat(getCurrentIntlLocale(), {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  }).format(new Date(entry.created_time * 1000))}
                 </td>
               </tr>
             ))}

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { TitledCard } from '@/components/ui/titled-card'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { api } from '@/lib/api'
 import { handleServerError } from '@/lib/handle-server-error'
 
@@ -101,7 +102,7 @@ export function CouponSettings() {
             <div className='min-w-0 text-sm'>
               <code className='font-semibold break-all'>{coupon.code}</code>
               <p>
-                {coupon.discount_value.toLocaleString()}
+                {coupon.discount_value.toLocaleString(getCurrentIntlLocale())}
                 {coupon.discount_type === 'percent' ? '%' : ' VND'} ·{' '}
                 {coupon.enabled ? t('Enabled') : t('Disabled')}
               </p>

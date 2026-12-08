@@ -1,5 +1,7 @@
 import { nanoid } from 'nanoid'
 
+import { getCurrentIntlLocale } from '@/i18n/languages'
+
 import type { Message } from '../../types'
 import {
   MAX_LOCAL_SESSIONS,
@@ -246,7 +248,7 @@ export function formatSessionTime(timestamp: number): string {
     const hours = Math.max(1, Math.round(diffMs / 3_600_000))
     return `${hours}h ago`
   }
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(getCurrentIntlLocale(), {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

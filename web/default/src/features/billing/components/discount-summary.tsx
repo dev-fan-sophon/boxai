@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-import { toIntlLocale } from '@/i18n/languages'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 
 import type { TopUpDiscountSnapshot } from '../types'
 
@@ -8,9 +8,9 @@ export function DiscountSummary(props: {
   snapshot: TopUpDiscountSnapshot
   paid: number
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const snapshot = props.snapshot
-  const money = new Intl.NumberFormat(toIntlLocale(i18n.language), {
+  const money = new Intl.NumberFormat(getCurrentIntlLocale(), {
     style: 'currency',
     currency: 'VND',
     maximumFractionDigits: 0,
@@ -51,7 +51,7 @@ export function DiscountSummary(props: {
         <div className='flex justify-between gap-3'>
           <dt>{t('Balance credited (USD)')}</dt>
           <dd>
-            {new Intl.NumberFormat(toIntlLocale(i18n.language), {
+            {new Intl.NumberFormat(getCurrentIntlLocale(), {
               style: 'currency',
               currency: 'USD',
             }).format(snapshot.credit_usd)}

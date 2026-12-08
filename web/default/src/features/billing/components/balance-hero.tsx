@@ -11,6 +11,7 @@ import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AnimatedQuota } from '@/features/dashboard/components/ui/animated-quota'
 import { getHeldTaskQuota } from '@/features/usage-logs/api'
+import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatNumber, formatQuota } from '@/lib/format'
 
 import type { ActiveSubscriptionSummary } from '../lib/subscription-summary'
@@ -129,7 +130,9 @@ function SubscriptionPanel(props: BalanceHeroProps) {
         {summary.nextResetTime > 0 && (
           <span>
             {t('Next reset')}:{' '}
-            {new Date(summary.nextResetTime * 1000).toLocaleDateString()}
+            {new Date(summary.nextResetTime * 1000).toLocaleDateString(
+              getCurrentIntlLocale()
+            )}
           </span>
         )}
         <button
