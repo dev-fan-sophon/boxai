@@ -115,7 +115,7 @@ rollback target.
 - Go **prefers disk** when `WEB_DIST_DIR` points at a dir/symlink containing `index.html`; otherwise serves the **embedded** build from the binary.
 - `deploy-web` builds locally, uploads to `web-releases/<id>`, then `mv`-replaces the `web` symlink. The running process re-reads the symlink per request — no restart.
 - Full `make deploy` still builds web + Go and also publishes the disk SPA so API and UI stay aligned on mixed releases.
-- **Pre-prod browser E2E / staging environment:** not set up yet for the main web app (see below). Desktop GUI has Playwright e2e only.
+- **Pre-prod browser E2E / staging environment:** not set up yet for the main web app (see below).
 
 **boxai-chat** owns the playground agent loop (`/chat-api/v1/chat`) and the
 migrated playground product routes. It runs from the release checkout
@@ -287,7 +287,6 @@ make deploy-bootstrap
 | Staging / preview environment (`staging.you-box.com`) | **no** |
 | Production cutover (API) | single host blue-green: start idle slot → chat `readyz` + gateway version gate → nginx upstream switch + reload → old slot drains; keep previous `releases/` |
 | Production cutover (web) | atomic symlink `/opt/boxai/web` → `web-releases/<id>` (no API restart) |
-| Desktop GUI e2e | yes (`desktop/surfaces/gui` Playwright) — separate product |
 
 There is **no** staging or automated “run E2E then promote the same artifact”
 pipeline today. Human approval precedes host access; after approval the host

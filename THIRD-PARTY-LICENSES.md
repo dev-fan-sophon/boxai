@@ -1,10 +1,10 @@
 # Third-Party Licenses
 
 This file summarizes direct third-party dependencies used by distributed builds of this project.
-It is an engineering compliance artifact and should be kept with Docker images, standalone binaries, frontend bundles, and desktop installers.
+It is an engineering compliance artifact and should be kept with Docker images, standalone binaries, frontend bundles, and Connect installers.
 
 Scope: direct dependencies from `go.mod` and `web/default/package.json`.
-The newly imported desktop manifests under `desktop/` and all transitive dependencies should be audited before a final external release.
+Transitive dependencies should be audited before a final external release.
 
 ## Dependency Inventory
 
@@ -149,25 +149,6 @@ part of this baseline.
 | web/default | development | npm       | `shadcn`                                              | `3.8.5`                              | MIT                                                |
 | web/default | development | npm       | `typescript`                                          | `5.9.3`                              | Apache-2.0                                         |
 | web/default | development | npm       | `typescript-eslint`                                   | `8.58.1`                             | MIT                                                |
-| desktop/gui | production  | npm       | `i18next`                                             | `26.3.6`                             | MIT                                                |
-| desktop/gui | production  | npm       | `i18next-browser-languagedetector`                    | `8.2.1`                              | MIT                                                |
-| desktop/gui | production  | npm       | `react-i18next`                                       | `17.0.11`                            | MIT                                                |
-
-## Bundled Skill Content (desktop)
-
-The desktop app ships SKILL.md instruction packs under `desktop/coworker/skills/builtin/`.
-Vendored packs keep their upstream `LICENSE.txt` inside the skill folder; pins and the
-license allow-list live in `desktop/packaging/vendor_skills.py` (`--check` verifies them).
-
-| Skill            | Origin                                     | License    |
-|------------------|--------------------------------------------|------------|
-| `internal-comms` | `anthropics/skills`                        | Apache-2.0 |
-| `theme-factory`  | `anthropics/skills`                        | Apache-2.0 |
-| `skill-creator`  | `anthropics/skills`                        | Apache-2.0 |
-| `docx-report`, `xlsx-workbook`, `pptx-deck`, `pdf-deliverable`, `meeting-notes`, `weekly-report` | written for this project | same as this project |
-
-Anthropic's `docx` / `pdf` / `pptx` / `xlsx` document skills are NOT redistributable and are
-never bundled; users may install them themselves through the in-app skill marketplace.
 
 ## License Texts
 

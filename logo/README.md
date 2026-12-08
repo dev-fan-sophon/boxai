@@ -28,7 +28,6 @@ UI theme default (`web/default/src/styles/theme.css`) and admin “BoxAI recomme
 | Product | Treatment | Mark | Plate | UI accent |
 |---------|-----------|------|-------|-----------|
 | **Web** | Coral logo | `#F08050` | transparent | `#E05A3A` |
-| **Desktop** | **Same coral logo as-is** | original | `#0B0B0C` | `#E05A3A` |
 | **Connect** | Same logo, **saturation ×0.78 only** | slightly softer coral | `#0B0B0C` | `#D4785C` |
 
 No hue swap / flat recolor. Dock distinction is subtle by design.
@@ -63,10 +62,6 @@ Code touchpoints:
 - `web/default/index.html` — static favicon + OG before JS
 - `common/seo.go` / `router/web-router.go` — server HTML SEO inject
 - `web/default/src/lib/seo.ts` — client SEO + JSON-LD Organization.logo
-
-### Desktop (`desktop/surfaces/gui/`) — same coral as web
-
-- Icons + tray under `src-tauri/icons/`; UI accent `#e05a3a`
 
 ### Connect (`connect/`) — slightly less saturated coral
 

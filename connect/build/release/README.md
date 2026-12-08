@@ -116,9 +116,8 @@ aws s3api put-object --endpoint-url "$R2_ENDPOINT" --bucket boxai-desktop \
 
 Export AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY from the R2 variables and
 AWS_DEFAULT_REGION=auto privately before invoking it. Do not use unconditional
-`aws s3 sync`, the old `scripts/client-release/full-release.sh`, old Connect
-packaging paths, or Desktop's publisher. They can overwrite unrelated feeds or
-publish Desktop/catalog content.
+`aws s3 sync` or old Connect packaging paths. They can overwrite unrelated
+feeds or publish catalog content.
 
 The new updater feed is `connect/magpie-latest.json`, with upstream schema
 `{version, notes, url, assets: {filename: {url, size, sha256}}}`. It advertises only

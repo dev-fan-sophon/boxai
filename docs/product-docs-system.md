@@ -16,25 +16,6 @@ This document is the single source of truth for the public docs redesign.
 Engineering notes in this repo’s top-level `docs/` stay internal; only content
 under the product docs pipeline is public.
 
-## Desktop documentation maintenance (2026-10-02)
-
-The current Desktop is based on pi-desktop, replacing the former client. Its
-English/Vietnamese entry page `/docs/clients/desktop` links to eight task guides:
-`install`, `sign-in`, `models-and-billing`, `projects-and-sessions`,
-`tool-approvals`, `extensions`, `updates` and `troubleshooting`. All nine paths
-are required bilingual core pages in the builder and IA metadata, with SEO and
-sitemap entries in `common/seo.go`. Navigation, search, manifest and llms assets
-are generated from Markdown; do not edit generated outputs.
-
-The download entry is `/agents`. Maintainer instructions live in
-`desktop/README.md`; the upstream standalone docs site is removed. See
-`docs/desktop-integration.md` for actual-source release checks and stable
-`desktop-screenshots/docs/*.webp` capture names. Do not reuse retired-client
-screenshots. Six real macOS captures are embedded in both guide locales, with
-localized alt text/captions. The entry page links to `/agents#desktop-tour` for
-the real Getting started video; the update screenshot explicitly shows an
-unavailable update feed, not update success.
-
 ## Connect documentation maintenance (2026-09-27)
 
 Connect's public documentation now lives at `/docs/clients/connect`, with five
@@ -133,7 +114,7 @@ Windows installers are unsigned. Usage is account-wide, not per-agent cost.
 | Protocol docs | Dynamic from `IntegrationProfile` + `sample-builder` | Good pattern — keep |
 | Render | Custom React sections + `CodeBlock` | No shared MD pipeline for guides |
 | Markdown stack | `components/ui/markdown.tsx` (marked + DOMPurify) | Reuse for guide bodies |
-| Screenshots | `public/desktop-screenshots/*` (marketing) | No console/docs screenshot system |
+| Screenshots | none | No console/docs screenshot system |
 | SEO | `common/seo.go` + `lib/seo.ts` list 4 doc paths; generic fallback for other `/docs/*` | Must track real IA |
 | i18n | Every string via `t('English key')` | Fine for chrome; wrong for long guides |
 | OpenAPI | `docs/openapi/*.json` | Not surfaced in product docs |
@@ -160,7 +141,6 @@ Windows installers are unsigned. Usage is account-wide, not per-agent cost.
 /docs/api/errors
 /docs/api/auth
 /docs/api/{profile.docs_slug}       Dynamic protocol pages (unchanged source)
-/docs/clients/desktop
 /docs/clients/connect
 /docs/clients/third-party
 /docs/playground/overview
@@ -181,7 +161,7 @@ Admin-only material (channel config, ratio, system settings):
 |------|---------------|---------|
 | Use the website | `start/*`, `console/*` | VN end user |
 | Integrate the API | `api/*`, `start/first-request` | Developer |
-| Install clients | `clients/*` | Desktop / IDE users |
+| Install clients | `clients/*` | Connect / IDE users |
 | Playground | `playground/*` | Power users in-browser |
 
 ### 3.3 Content vs engineering docs
@@ -379,7 +359,7 @@ web/default/
           errors.md
           auth.md
         clients/
-          desktop.md
+          connect.md
           ...
         playground/
           ...
@@ -535,7 +515,6 @@ locale**, same as the rest of the SPA).
 - All of `start/*`  
 - `console/api-keys`, `console/model-hub`, `console/billing-topup`, `console/usage-logs`  
 - `api/overview`, `api/streaming`, `api/errors`, `api/auth`  
-- `clients/desktop`  
 
 Other locales (zh, ja, fr, ru): P2 opportunistic; do not block P0.
 
@@ -549,7 +528,7 @@ Other locales (zh, ja, fr, ru): P2 opportunistic; do not block P0.
 |------|------|
 | Viewport | 1440×900 desktop; capture **content region** when possible |
 | Theme | Light default; dark optional `*.dark.webp` |
-| Format | WebP; widths 480 / 960 / 1536 (match desktop marketing set) |
+| Format | WebP; widths 480 / 960 / 1536 |
 | Naming | `{area}/{action}.{locale}.webp` and `{action}.{locale}-{width}.webp` |
 | PII | Fake email, fake balance, keys like `sk-boxai-••••••••` only |
 | Text in image | Prefer English UI for shared assets; VI docs still describe in Vietnamese |
@@ -567,7 +546,7 @@ web/default/public/doc-assets/screenshots/
   playground/
 ```
 
-Git LFS only if sizes become painful; current desktop webps are small enough for
+Git LFS only if sizes become painful; current webps are small enough for
 normal git.
 
 ### 8.3 Automation (P1)
@@ -581,7 +560,6 @@ web/default/scripts/doc-assets/screenshots/
     console-model-hub.ts
     console-billing.ts
     start-first-request-playground.ts
-    clients-desktop-marketing-reuse.ts
   README.md
 ```
 
@@ -605,7 +583,6 @@ or auto-commit policy (team choice — default **manual commit after review**).
 5. Playground simple chat success  
 6. Top-up / Waffo entry (no real payment data)  
 7. Usage logs table with sample rows  
-8. Desktop install / session (reuse `desktop-screenshots` where possible)  
 
 ---
 
@@ -727,7 +704,6 @@ only if recall is poor.
 
 - [ ] en+vi core path set  
 - [ ] Glossary alignment pass (`docs/translation-glossary.md`)  
-- [ ] Desktop page reuses marketing screenshots  
 - [ ] Third-party clients page (Cherry Studio etc. may reuse `docs/images`)  
 
 ### 12.4 Tooling / CI
@@ -842,7 +818,6 @@ Then expand console/api-keys and first-request before bulk migration.
 | `/docs/api/streaming` | migrate | yes | — |
 | `/docs/api/errors` | migrate | yes | — |
 | `/docs/api/{profile}` | dynamic | via i18n keys | code only |
-| `/docs/clients/desktop` | new | yes | reuse desktop webps |
 
 ## 20. Appendix B — Terminology (public)
 
@@ -856,7 +831,6 @@ Then expand console/api-keys and first-request before bulk migration.
 | API key | Bearer (or profile-specific) credential |
 | Quota | Remaining usage budget |
 | Playground | In-browser chat / tools UI |
-| Desktop | BoxAI Desktop client |
 | Connect | BoxAI Connect configurator |
 
 ## 21. Appendix C — Explicit non-publish list
@@ -865,7 +839,6 @@ Do not add to public nav without a dedicated user-facing rewrite:
 
 - `docs/document-artifacts.md`  
 - `docs/environment.md`  
-- `docs/desktop-integration.md` (internal integration; user install is separate)  
 - `docs/playground-p1-p3.md`  
 - `deploy/README.md`  
 - `.agents/**`  

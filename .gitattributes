@@ -41,10 +41,9 @@
 # ============================================
 web/** linguist-vendored
 
-# connect/ is a fork of Magpie (MIT); desktop/ is a fork of pi-desktop; keep
-# vendored/large third-party bases from skewing repository language statistics.
+# connect/ is a fork of Magpie (MIT); keep vendored/large third-party bases
+# from skewing repository language statistics.
 connect/** linguist-vendored
-desktop/** linguist-vendored
 
 # Un-vendor core frontend source to keep TypeScript/React visible in language stats
 web/default/src/** linguist-vendored=false
