@@ -6,7 +6,6 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/dto"
-	"github.com/dev-fan-sophon/boxai/model"
 )
 
 var (
@@ -93,13 +92,9 @@ var (
 // enabled routing candidates. Falls back to DefaultAudioCapabilities for known unmapped
 // audio models when channels match, ensuring immediate compatibility for new models.
 func ResolveAudioCapabilities(groups []string, publicModel string) (*dto.AudioModelCapabilities, error) {
-	var candidates []model.Channel
-	for _, group := range groups {
-		channels, err := model.GetEnabledChannelsForGroupModel(group, publicModel)
-		if err != nil {
-			return nil, err
-		}
-		candidates = append(candidates, model.PrimaryChannels(channels)...)
+	candidates, err := routableChannels(groups, publicModel)
+	if err != nil {
+		return nil, err
 	}
 
 	var result *dto.AudioModelCapabilities

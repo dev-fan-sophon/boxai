@@ -102,13 +102,11 @@ func TestCacheGetRandomSatisfiedChannelUsesTokenAutoGroupsWhenGlobalAutoIsEmpty(
 	common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
 	common.SetContextKey(ctx, constant.ContextKeyTokenCrossGroupRetry, true)
 
-	retry := 0
 	param := &RetryParam{
 		Ctx:         ctx,
 		TokenGroup:  "auto",
 		ModelName:   modelName,
 		RequestPath: "/v1/chat/completions",
-		Retry:       &retry,
 	}
 
 	first, selectedGroup, err := CacheGetRandomSatisfiedChannel(param)
@@ -118,8 +116,8 @@ func TestCacheGetRandomSatisfiedChannelUsesTokenAutoGroupsWhenGlobalAutoIsEmpty(
 	assert.Equal(t, "vip", selectedGroup)
 	assert.Equal(t, "vip", common.GetContextKeyString(ctx, constant.ContextKeyAutoGroup))
 	assert.Empty(t, setting.GetAutoGroups(), "selection must not depend on the global Auto list")
+	ctx.Set("use_channel", []string{"2101"})
 
-	param.IncreaseRetry()
 	second, selectedGroup, err := CacheGetRandomSatisfiedChannel(param)
 	require.NoError(t, err)
 	require.NotNil(t, second)

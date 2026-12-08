@@ -48,12 +48,18 @@ export type RouteMemberPreview = {
   key_indexes?: number[]
   exists: boolean
   enabled: boolean
+  /** Routing may send the model's requests to this member at all. */
+  routable: boolean
   rest_until?: number
+  /** Traffic share (0-1) once this member's tier serves traffic. */
+  share: number
   keys: { alive: number; total: number }
 }
 
 export type RouteTierPreview = {
   tier: number
+  /** The tier that serves traffic now. */
+  active: boolean
   members: RouteMemberPreview[]
 }
 

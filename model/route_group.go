@@ -373,8 +373,9 @@ func LiveModelChannels() (map[string][]*Channel, error) {
 }
 
 // DefaultModelRoute turns channel priorities into a route for one model: each
-// priority level, highest first, becomes a tier, weighted like priority
-// routing weights channels (weight + 10).
+// priority level, highest first, becomes a tier, and each member keeps its
+// channel weight, which every selection path reads the same way (see
+// PickWeighted).
 func DefaultModelRoute(modelName string, channels []*Channel) *RouteGroup {
 	sorted := slices.Clone(channels)
 	slices.SortStableFunc(sorted, func(a, b *Channel) int {
@@ -389,7 +390,7 @@ func DefaultModelRoute(modelName string, channels []*Channel) *RouteGroup {
 			route.Tiers = append(route.Tiers, RouteTier{})
 		}
 		tier := &route.Tiers[len(route.Tiers)-1]
-		tier.Members = append(tier.Members, RouteMember{ChannelID: channel.Id, Weight: min(channel.GetWeight()+10, routeGroupMaxWeight)})
+		tier.Members = append(tier.Members, RouteMember{ChannelID: channel.Id, Weight: min(channel.GetWeight(), routeGroupMaxWeight)})
 	}
 	return route
 }
@@ -466,7 +467,7 @@ func AddChannelToModelRoutes(channelID int, models []string, position string, us
 				continue
 			}
 			tiers := slices.Clone(route.Tiers)
-			member := RouteMember{ChannelID: channelID, Weight: min(channel.GetWeight()+10, routeGroupMaxWeight)}
+			member := RouteMember{ChannelID: channelID, Weight: min(channel.GetWeight(), routeGroupMaxWeight)}
 			switch {
 			case position == RoutePositionParallel && len(tiers) > 0:
 				tiers[0].Members = append(tiers[0].Members, member)

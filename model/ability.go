@@ -7,8 +7,6 @@ import (
 	"sync"
 
 	"github.com/dev-fan-sophon/boxai/common"
-	"github.com/dev-fan-sophon/boxai/constant"
-	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 
 	"github.com/samber/lo"
@@ -48,7 +46,6 @@ func GetGroupEnabledModels(group string) []string {
 	return models
 }
 
-// GetEnabledChannelsForGroupModel returns only routable candidates and omits keys.
 // IsModelConfiguredForGroups checks enabled and disabled channel abilities for
 // the requested model and its routing name.
 func IsModelConfiguredForGroups(groups []string, modelName string) (bool, error) {
@@ -61,196 +58,11 @@ func IsModelConfiguredForGroups(groups []string, modelName string) (bool, error)
 	return result.RowsAffected > 0, result.Error
 }
 
-func GetEnabledChannelsForGroupModel(group, modelName string) ([]Channel, error) {
-	var channels []Channel
-	err := DB.Model(&Channel{}).
-		Select("channels.id, channels.type, channels.status, channels.priority, channels.model_mapping, channels.setting").
-		Joins("JOIN abilities ON abilities.channel_id = channels.id").
-		Where(clause.Eq{Column: clause.Column{Table: "abilities", Name: "group"}, Value: group}).
-		Where("abilities.model = ? AND abilities.enabled = ? AND channels.status = ?", modelName, true, common.ChannelStatusEnabled).
-		Group("channels.id, channels.type, channels.status, channels.priority, channels.model_mapping, channels.setting").
-		Order("channels.id ASC").Find(&channels).Error
-	return channels, err
-}
-
-// PrimaryChannels keeps the channels routing tries first for one group/model:
-// the highest priority tier. Lower-priority channels only serve as fallbacks,
-// so their narrower contract must not narrow what the studio advertises.
-func PrimaryChannels(channels []Channel) []Channel {
-	if len(channels) < 2 {
-		return channels
-	}
-	maxPriority := channels[0].GetPriority()
-	for _, channel := range channels[1:] {
-		if channel.GetPriority() > maxPriority {
-			maxPriority = channel.GetPriority()
-		}
-	}
-	primary := make([]Channel, 0, len(channels))
-	for _, channel := range channels {
-		if channel.GetPriority() == maxPriority {
-			primary = append(primary, channel)
-		}
-	}
-	return primary
-}
-
 func GetEnabledModels() []string {
 	var models []string
 	// Find distinct models
 	DB.Table("abilities").Where("enabled = ?", true).Distinct("model").Pluck("model", &models)
 	return models
-}
-
-func getPriority(group string, model string, retry int) (int, error) {
-
-	var priorities []int
-	err := DB.Model(&Ability{}).
-		Select("DISTINCT(priority)").
-		Where(commonGroupCol+" = ? and model = ? and enabled = ?", group, model, true).
-		Order("priority DESC").              // 按优先级降序排序
-		Pluck("priority", &priorities).Error // Pluck用于将查询的结果直接扫描到一个切片中
-
-	if err != nil {
-		// 处理错误
-		return 0, err
-	}
-
-	if len(priorities) == 0 {
-		// 如果没有查询到优先级，则返回错误
-		return 0, errors.New("数据库一致性被破坏")
-	}
-
-	// 确定要使用的优先级
-	var priorityToUse int
-	if retry >= len(priorities) {
-		// 如果重试次数大于优先级数，则使用最小的优先级
-		priorityToUse = priorities[len(priorities)-1]
-	} else {
-		priorityToUse = priorities[retry]
-	}
-	return priorityToUse, nil
-}
-
-func getChannelQuery(group string, model string, retry int) (*gorm.DB, error) {
-	maxPrioritySubQuery := DB.Model(&Ability{}).Select("MAX(priority)").Where(commonGroupCol+" = ? and model = ? and enabled = ?", group, model, true)
-	channelQuery := DB.Where(commonGroupCol+" = ? and model = ? and enabled = ? and priority = (?)", group, model, true, maxPrioritySubQuery)
-	if retry != 0 {
-		priority, err := getPriority(group, model, retry)
-		if err != nil {
-			return nil, err
-		} else {
-			channelQuery = DB.Where(commonGroupCol+" = ? and model = ? and enabled = ? and priority = ?", group, model, true, priority)
-		}
-	}
-
-	return channelQuery, nil
-}
-
-// GetChannel is the database (non-memory-cache) counterpart of
-// GetRandomSatisfiedChannel. When excludedChannelIds is non-empty, those
-// channels are removed before the priority level is chosen and the highest
-// remaining priority level is used regardless of retry.
-func GetChannel(group string, model string, retry int, requestPath string, excludedChannelIds ...int) (*Channel, error) {
-	var abilities []Ability
-
-	var err error = nil
-	if len(excludedChannelIds) > 0 {
-		err = DB.Where(commonGroupCol+" = ? and model = ? and enabled = ? and channel_id NOT IN ?", group, model, true, excludedChannelIds).
-			Order("weight DESC").Find(&abilities).Error
-		if err != nil {
-			return nil, err
-		}
-		// Path filtering happens before choosing the priority level, matching the memory cache path.
-		abilities = filterAbilitiesByRequestPathAndModel(abilities, requestPath, model)
-		if len(abilities) > 0 {
-			topPriority := lo.MaxBy(abilities, func(a Ability, b Ability) bool {
-				return lo.FromPtr(a.Priority) > lo.FromPtr(b.Priority)
-			}).Priority
-			abilities = lo.Filter(abilities, func(ability Ability, _ int) bool {
-				return lo.FromPtr(ability.Priority) == lo.FromPtr(topPriority)
-			})
-		}
-	} else {
-		channelQuery, err := getChannelQuery(group, model, retry)
-		if err != nil {
-			return nil, err
-		}
-		err = channelQuery.Order("weight DESC").Find(&abilities).Error
-		if err != nil {
-			return nil, err
-		}
-		abilities = filterAbilitiesByRequestPathAndModel(abilities, requestPath, model)
-	}
-	channel := Channel{}
-	if len(abilities) > 0 {
-		// Randomly choose one
-		weightSum := uint(0)
-		for _, ability_ := range abilities {
-			weightSum += ability_.Weight + 10
-		}
-		// Randomly choose one
-		weight := common.GetRandomInt(int(weightSum))
-		for _, ability_ := range abilities {
-			weight -= int(ability_.Weight) + 10
-			//log.Printf("weight: %d, ability weight: %d", weight, *ability_.Weight)
-			if weight <= 0 {
-				channel.Id = ability_.ChannelId
-				break
-			}
-		}
-	} else {
-		return nil, nil
-	}
-	err = DB.First(&channel, "id = ?", channel.Id).Error
-	return &channel, err
-}
-
-// filterAbilitiesByRequestPathAndModel restricts candidates by request path and
-// model for the DB (non-memory-cache) selection path. Only Advanced Custom
-// (type 58) channels are path-checked: kept only when one of their routes matches
-// requestPath and model; all other channel types always pass. When requestPath is
-// empty, filtering is skipped.
-func filterAbilitiesByRequestPathAndModel(abilities []Ability, requestPath string, model string) []Ability {
-	if requestPath == "" || len(abilities) == 0 {
-		return abilities
-	}
-
-	channelIds := make([]int, 0, len(abilities))
-	seen := make(map[int]struct{}, len(abilities))
-	for _, ability := range abilities {
-		if _, ok := seen[ability.ChannelId]; ok {
-			continue
-		}
-		seen[ability.ChannelId] = struct{}{}
-		channelIds = append(channelIds, ability.ChannelId)
-	}
-
-	var channels []*Channel
-	if err := DB.Where("id IN ?", channelIds).Find(&channels).Error; err != nil {
-		// On error, fall back to unfiltered candidates to avoid blocking selection
-		return abilities
-	}
-
-	advancedConfigs := make(map[int]*dto.AdvancedCustomConfig)
-	for _, channel := range channels {
-		if channel.Type == constant.ChannelTypeAdvancedCustom {
-			advancedConfigs[channel.Id] = channel.GetOtherSettings().AdvancedCustom
-		}
-	}
-
-	filtered := make([]Ability, 0, len(abilities))
-	for _, ability := range abilities {
-		config, isAdvancedCustom := advancedConfigs[ability.ChannelId]
-		if !isAdvancedCustom {
-			filtered = append(filtered, ability)
-			continue
-		}
-		if config != nil && config.SupportsPathForModel(requestPath, model) {
-			filtered = append(filtered, ability)
-		}
-	}
-	return filtered
 }
 
 func (channel *Channel) AddAbilities(tx *gorm.DB) error {

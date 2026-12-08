@@ -352,15 +352,11 @@ func (s *responsesWSSession) connect(c *gin.Context, request *dto.OpenAIResponse
 		TokenGroup:  common.GetContextKeyString(c, constant.ContextKeyUsingGroup),
 		ModelName:   modelName,
 		RequestPath: ResponsesWSRequestPath,
-		Retry:       common.GetPointer(0),
 		ChannelFilter: func(channel *model.Channel) bool {
 			return responsesWebSocketChannelSupports(channel, modelName)
 		},
 	}
 	for attempt := 0; attempt <= common.RetryTimes; attempt++ {
-		if attempt > 0 {
-			retry.IncreaseRetry()
-		}
 		var channel *model.Channel
 		channel, apiErr = selectResponsesWSChannel(c, retry, attempt)
 		if apiErr != nil {
@@ -401,6 +397,8 @@ func (s *responsesWSSession) connect(c *gin.Context, request *dto.OpenAIResponse
 			info.LastError = apiErr
 			retryable := s.ctx.Err() == nil && s.policy.ShouldRetry != nil && s.policy.ShouldRetry(c, apiErr, common.RetryTimes-attempt)
 			c.Set("relay_retry_attempt", retryable)
+			// The same key health hook as the HTTP relay rests the failed key.
+			service.RecordKeyFailure(c, channel, apiErr)
 			if s.policy.OnChannelError != nil {
 				s.policy.OnChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), apiErr)
 			}
@@ -417,6 +415,7 @@ func (s *responsesWSSession) connect(c *gin.Context, request *dto.OpenAIResponse
 			return info, types.NewError(errors.New("responses websocket upstream connection closed"), types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 		}
 		s.lockConnection(c, channel, info, modelName)
+		service.RecordKeySuccess(c)
 		s.registerChannelClose(channel.Id)
 		s.startTargetReader(target)
 		info.LastError = nil
@@ -1121,22 +1120,14 @@ func preferredResponsesWSAffinityChannel(c *gin.Context, modelName string, using
 	if !found {
 		return nil
 	}
-	preferred, err := model.CacheGetChannel(preferredChannelID)
-	if err == nil && preferred != nil && preferred.Status == common.ChannelStatusEnabled && responsesWebSocketChannelSupports(preferred, modelName) {
-		if usingGroup != "auto" {
-			if model.IsChannelEnabledForGroupModel(usingGroup, modelName, preferred.Id) {
-				service.MarkChannelAffinityUsed(c, usingGroup, preferred.Id)
-				return preferred
+	if preferred, err := model.CacheGetChannel(preferredChannelID); err == nil {
+		supported := func(channel *model.Channel) bool { return responsesWebSocketChannelSupports(channel, modelName) }
+		if group, ok := service.AffinityChannelGroup(c, preferred, modelName, usingGroup, ResponsesWSRequestPath, supported); ok {
+			if usingGroup == "auto" {
+				common.SetContextKey(c, constant.ContextKeyAutoGroup, group)
 			}
-		} else {
-			userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
-			for _, group := range service.GetRequestAutoGroups(c, userGroup) {
-				if model.IsChannelEnabledForGroupModel(group, modelName, preferred.Id) {
-					common.SetContextKey(c, constant.ContextKeyAutoGroup, group)
-					service.MarkChannelAffinityUsed(c, group, preferred.Id)
-					return preferred
-				}
-			}
+			service.MarkChannelAffinityUsed(c, group, preferred.Id)
+			return preferred
 		}
 	}
 	if !service.ShouldKeepChannelAffinityOnChannelDisabled() {

@@ -15,6 +15,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/i18n"
 	"github.com/dev-fan-sophon/boxai/model"
+	"github.com/dev-fan-sophon/boxai/pkg/keyhealth"
 	"github.com/dev-fan-sophon/boxai/service"
 	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
@@ -456,6 +457,9 @@ func TestResponsesWebSocketRejectedUpstreamHandshake(t *testing.T) {
 
 	t.Run("a failed handshake fails over before any create is sent", func(t *testing.T) {
 		fixture := setupResponsesWSFixture(t)
+		previousTracker := keyhealth.Default
+		keyhealth.Default = keyhealth.New(time.Now)
+		t.Cleanup(func() { keyhealth.Default = previousTracker })
 		common.RetryTimes = 1
 		operation_setting.AutomaticRetryStatusCodeRanges = []operation_setting.StatusCodeRange{{Start: 500, End: 599}}
 		failing := newResponsesWSUpstream(t, http.StatusServiceUnavailable, nil)
@@ -473,6 +477,11 @@ func TestResponsesWebSocketRejectedUpstreamHandshake(t *testing.T) {
 		logs := fixture.consumeLogs()
 		require.Len(t, logs, 1)
 		assert.Equal(t, 2, logs[0].ChannelId)
+		_, class, resting := keyhealth.Default.RestUntil(1, 0, responsesWSTestModel)
+		assert.True(t, resting, "the failed handshake rests its key like an HTTP relay failure")
+		assert.Equal(t, keyhealth.ClassServer, class)
+		_, _, resting = keyhealth.Default.RestUntil(2, 0, responsesWSTestModel)
+		assert.False(t, resting)
 	})
 }
 

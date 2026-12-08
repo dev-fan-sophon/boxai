@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/dev-fan-sophon/boxai/dto"
-	"github.com/dev-fan-sophon/boxai/model"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 )
 
@@ -13,13 +12,9 @@ import (
 // channel serves the model, a channel maps it to an unmodeled model, or the
 // channels disagree on the model family.
 func ResolveImageCapabilities(groups []string, publicModel string) (*dto.ImageModelCapabilities, error) {
-	var candidates []model.Channel
-	for _, group := range groups {
-		channels, err := model.GetEnabledChannelsForGroupModel(group, publicModel)
-		if err != nil {
-			return nil, err
-		}
-		candidates = append(candidates, model.PrimaryChannels(channels)...)
+	candidates, err := routableChannels(groups, publicModel)
+	if err != nil {
+		return nil, err
 	}
 
 	var result *dto.ImageModelCapabilities
