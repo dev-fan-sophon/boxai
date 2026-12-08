@@ -25,7 +25,7 @@ func TestTopUpSubmissionOwnershipRetryAndBalanceIdempotency(t *testing.T) {
 	setupTopUpSubmissionTestDB(t)
 	require.NoError(t, DB.Create(&User{Id: 1, Username: "owner", AffCode: "owner-aff"}).Error)
 	require.NoError(t, DB.Create(&User{Id: 2, Username: "other", AffCode: "other-aff"}).Error)
-	require.NoError(t, DB.Create(&TopUp{UserId: 1, TradeNo: "BAL1", Amount: 10, PaymentMethod: PaymentMethodBankQR, PaymentProvider: PaymentProviderBankQR, Status: common.TopUpStatusPending}).Error)
+	require.NoError(t, DB.Create(&TopUp{UserId: 1, TradeNo: "BAL1", Amount: 1000, AmountUnit: TopUpAmountUnitUSDCent, PaymentMethod: PaymentMethodBankQR, PaymentProvider: PaymentProviderBankQR, Status: common.TopUpStatusPending}).Error)
 
 	err := CreateTopUpSubmission(&TopUpSubmission{UserId: 2, TradeNo: "BAL1", BankTransactionNo: "wrong"})
 	require.ErrorContains(t, err, "does not belong")
@@ -34,11 +34,11 @@ func TestTopUpSubmissionOwnershipRetryAndBalanceIdempotency(t *testing.T) {
 	require.ErrorContains(t, CreateTopUpSubmission(&TopUpSubmission{UserId: 1, TradeNo: "BAL1", BankTransactionNo: "duplicate"}), "active")
 	_, err = ReviewTopUpSubmission(first.Id, 99, false, "unreadable")
 	require.NoError(t, err)
-	require.NoError(t, DB.Create(&TopUp{UserId: 1, TradeNo: "BAL-RETRY", Amount: 10, PaymentMethod: PaymentMethodBankQR, PaymentProvider: PaymentProviderBankQR, Status: common.TopUpStatusPending}).Error)
+	require.NoError(t, DB.Create(&TopUp{UserId: 1, TradeNo: "BAL-RETRY", Amount: 1000, AmountUnit: TopUpAmountUnitUSDCent, PaymentMethod: PaymentMethodBankQR, PaymentProvider: PaymentProviderBankQR, Status: common.TopUpStatusPending}).Error)
 	require.NoError(t, CreateTopUpSubmission(&TopUpSubmission{UserId: 1, TradeNo: "BAL-RETRY", BankTransactionNo: "BANK-1"}))
 	second := &TopUpSubmission{UserId: 1, TradeNo: "BAL1", BankTransactionNo: "bank-2"}
 	require.NoError(t, CreateTopUpSubmission(second))
-	require.NoError(t, DB.Create(&TopUp{UserId: 1, TradeNo: "BAL2", Amount: 10, PaymentMethod: PaymentMethodBankQR, PaymentProvider: PaymentProviderBankQR, Status: common.TopUpStatusPending}).Error)
+	require.NoError(t, DB.Create(&TopUp{UserId: 1, TradeNo: "BAL2", Amount: 1000, AmountUnit: TopUpAmountUnitUSDCent, PaymentMethod: PaymentMethodBankQR, PaymentProvider: PaymentProviderBankQR, Status: common.TopUpStatusPending}).Error)
 	require.ErrorContains(t, CreateTopUpSubmission(&TopUpSubmission{UserId: 1, TradeNo: "BAL2", BankTransactionNo: "bank-2"}), "already been submitted")
 	_, err = ReviewTopUpSubmission(second.Id, 99, true, "")
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestTopUpSubmissionSubscriptionApprovalIsIdempotent(t *testing.T) {
 func TestTopUpSubmissionApprovalRejectsCumulativeQuotaOverflow(t *testing.T) {
 	setupTopUpSubmissionTestDB(t)
 	require.NoError(t, DB.Create(&User{Id: 1, Username: "owner", AffCode: "owner-aff", Quota: common.MaxWalletQuota - 999}).Error)
-	require.NoError(t, DB.Create(&TopUp{UserId: 1, TradeNo: "OVERFLOW", Amount: 10, PaymentMethod: PaymentMethodBankQR, PaymentProvider: PaymentProviderBankQR, Status: common.TopUpStatusPending}).Error)
+	require.NoError(t, DB.Create(&TopUp{UserId: 1, TradeNo: "OVERFLOW", Amount: 1000, AmountUnit: TopUpAmountUnitUSDCent, PaymentMethod: PaymentMethodBankQR, PaymentProvider: PaymentProviderBankQR, Status: common.TopUpStatusPending}).Error)
 	submission := &TopUpSubmission{UserId: 1, TradeNo: "OVERFLOW", BankTransactionNo: "overflow-bank"}
 	require.NoError(t, CreateTopUpSubmission(submission))
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/logger"
@@ -106,10 +107,16 @@ func TopUpQuota(topUp *TopUp) (int, error) {
 	case TopUpAmountUnitQuota:
 		quotaDecimal = decimal.NewFromInt(topUp.Amount)
 	case "":
-		switch topUp.PaymentProvider {
-		case PaymentProviderCreem:
+		// Orders created before amount units were recorded. A Creem order's
+		// Amount is the product's configured quota, never money. Any other
+		// legacy amount is money and is credited only when the order recorded
+		// USD; VND or an unknown currency is never read as dollars.
+		switch {
+		case topUp.PaymentProvider == PaymentProviderCreem:
 			quotaDecimal = decimal.NewFromInt(topUp.Amount)
-		case PaymentProviderStripe:
+		case !strings.EqualFold(topUp.FaceCurrency, "USD"):
+			return 0, errors.New("top-up order has no recorded USD amount")
+		case topUp.PaymentProvider == PaymentProviderStripe:
 			quotaDecimal = decimal.NewFromFloat(topUp.Money).Mul(decimal.NewFromFloat(quotaPerUnit))
 		default:
 			if topUp.Amount <= 0 {
@@ -242,61 +249,92 @@ func creditTopUpQuota(tx *gorm.DB, userId int, creditedQuota int, updates map[st
 	return ErrTopUpCreditExceedsMaximum
 }
 
+// creditTopUpOrderTx is the one credit-wallet step for every paid top-up
+// order. It converts the order with TopUpQuota (WalletQuotaFromDecimalStrict),
+// bounds it with ValidateWalletQuota, marks the locked pending order successful
+// and credits the wallet under the MaxWalletQuota ceiling in the caller's
+// transaction, so an order credits at most once.
+func creditTopUpOrderTx(tx *gorm.DB, order *TopUp, userUpdates map[string]interface{}) (int, error) {
+	if order.Status != common.TopUpStatusPending {
+		return 0, ErrTopUpStatusInvalid
+	}
+	quota, err := TopUpQuota(order)
+	if err == nil {
+		err = common.ValidateWalletQuota(quota)
+	}
+	if err != nil {
+		return 0, errors.Join(ErrInvalidTopUpQuota, err)
+	}
+	order.Status = common.TopUpStatusSuccess
+	order.CompleteTime = common.GetTimestamp()
+	if err := tx.Save(order).Error; err != nil {
+		return 0, err
+	}
+	return quota, creditTopUpQuota(tx, order.UserId, quota, userUpdates)
+}
+
+// completeTopUpOrder locks a provider's order by trade number and credits it
+// through creditTopUpOrderTx. A completed order is reported as alreadyDone.
+// An empty provider accepts any provider; prepare may adjust the order and
+// return extra user columns to write with the credit.
+func completeTopUpOrder(tradeNo string, provider string, prepare func(tx *gorm.DB, order *TopUp) (map[string]interface{}, error)) (order *TopUp, quota int, alreadyDone bool, err error) {
+	if tradeNo == "" {
+		return nil, 0, false, errors.New("未提供支付单号")
+	}
+	refCol := "`trade_no`"
+	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
+		refCol = `"trade_no"`
+	}
+	order = &TopUp{}
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(order).Error; err != nil {
+			return ErrTopUpNotFound
+		}
+		if provider != "" && order.PaymentProvider != provider {
+			return ErrPaymentMethodMismatch
+		}
+		if order.Status == common.TopUpStatusSuccess {
+			alreadyDone = true
+			return nil
+		}
+		var userUpdates map[string]interface{}
+		if prepare != nil {
+			var prepareErr error
+			if userUpdates, prepareErr = prepare(tx, order); prepareErr != nil {
+				return prepareErr
+			}
+		}
+		var creditErr error
+		quota, creditErr = creditTopUpOrderTx(tx, order, userUpdates)
+		return creditErr
+	})
+	if err != nil {
+		return order, 0, false, err
+	}
+	if !alreadyDone {
+		if cacheErr := invalidateUserCache(order.UserId); cacheErr != nil {
+			common.SysLog("failed to invalidate user cache after topup: " + cacheErr.Error())
+		}
+	}
+	return order, quota, alreadyDone, nil
+}
+
 // RechargeEpay atomically completes an Epay order and credits its user. The
 // order and user rows are locked in one transaction so concurrent callbacks,
 // including callbacks handled by different app instances, can credit at most
 // once. alreadyDone reports an idempotent callback for a completed order.
 func RechargeEpay(tradeNo string, actualPaymentMethod string, callerIp string) (alreadyDone bool, err error) {
-	if tradeNo == "" {
-		return false, errors.New("未提供支付单号")
-	}
-
-	refCol := "`trade_no`"
-	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
-		refCol = `"trade_no"`
-	}
-
-	var quotaToAdd int
-	topUp := &TopUp{}
-	err = DB.Transaction(func(tx *gorm.DB) error {
-		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(topUp).Error; err != nil {
-			return ErrTopUpNotFound
-		}
-		if topUp.PaymentProvider != PaymentProviderEpay {
-			return ErrPaymentMethodMismatch
-		}
-		if topUp.Status == common.TopUpStatusSuccess {
-			alreadyDone = true
-			return nil
-		}
-		if topUp.Status != common.TopUpStatusPending {
-			return ErrTopUpStatusInvalid
-		}
-
-		var quotaErr error
-		quotaToAdd, quotaErr = TopUpQuota(topUp)
-		if quotaErr != nil || quotaToAdd <= 0 {
-			return ErrInvalidTopUpQuota
-		}
-
+	topUp, quotaToAdd, alreadyDone, err := completeTopUpOrder(tradeNo, PaymentProviderEpay, func(_ *gorm.DB, order *TopUp) (map[string]interface{}, error) {
 		if actualPaymentMethod != "" {
-			topUp.PaymentMethod = actualPaymentMethod
+			order.PaymentMethod = actualPaymentMethod
 		}
-		topUp.CompleteTime = common.GetTimestamp()
-		topUp.Status = common.TopUpStatusSuccess
-		if err := tx.Save(topUp).Error; err != nil {
-			return err
-		}
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
+		return nil, nil
 	})
 	if err != nil {
 		if !errors.Is(err, ErrTopUpNotFound) && !errors.Is(err, ErrPaymentMethodMismatch) && !errors.Is(err, ErrTopUpStatusInvalid) {
 			common.SysError("epay topup failed: " + err.Error())
 		}
 		return false, err
-	}
-	if cacheErr := invalidateUserCache(topUp.UserId); cacheErr != nil {
-		common.SysLog("failed to invalidate user cache after epay topup: " + cacheErr.Error())
 	}
 	if alreadyDone {
 		return true, nil
@@ -308,69 +346,17 @@ func RechargeEpay(tradeNo string, actualPaymentMethod string, callerIp string) (
 }
 
 func Recharge(referenceId string, customerId string, callerIp string) (err error) {
-	if referenceId == "" {
-		return errors.New("未提供支付单号")
-	}
-
-	var quota int
-	var completed bool
-	topUp := &TopUp{}
-
-	refCol := "`trade_no`"
-	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
-		refCol = `"trade_no"`
-	}
-
-	err = DB.Transaction(func(tx *gorm.DB) error {
-		err := lockForUpdate(tx).Where(refCol+" = ?", referenceId).First(topUp).Error
-		if err != nil {
-			return errors.New("充值订单不存在")
-		}
-
-		if topUp.PaymentProvider != PaymentProviderStripe {
-			return ErrPaymentMethodMismatch
-		}
-
-		if topUp.Status == common.TopUpStatusSuccess {
-			return nil
-		}
-		if topUp.Status != common.TopUpStatusPending {
-			return errors.New("充值订单状态错误")
-		}
-
-		quota, err = TopUpQuota(topUp)
-		if err != nil || quota <= 0 {
-			return ErrInvalidTopUpQuota
-		}
-
-		topUp.CompleteTime = common.GetTimestamp()
-		topUp.Status = common.TopUpStatusSuccess
-		if err = tx.Save(topUp).Error; err != nil {
-			return err
-		}
-
-		if err = creditTopUpQuota(tx, topUp.UserId, quota, map[string]interface{}{
-			"stripe_customer": customerId,
-		}); err != nil {
-			return err
-		}
-		completed = true
-		return nil
+	topUp, quota, alreadyDone, err := completeTopUpOrder(referenceId, PaymentProviderStripe, func(_ *gorm.DB, _ *TopUp) (map[string]interface{}, error) {
+		return map[string]interface{}{"stripe_customer": customerId}, nil
 	})
-
 	if err != nil {
 		common.SysError("topup failed: " + err.Error())
 		return errors.New("充值失败，请稍后重试")
 	}
-	if !completed {
+	if alreadyDone {
 		return nil
 	}
-	if cacheErr := invalidateUserCache(topUp.UserId); cacheErr != nil {
-		common.SysLog("failed to invalidate user cache after Stripe topup: " + cacheErr.Error())
-	}
-
 	RecordTopupLog(topUp.UserId, fmt.Sprintf("使用在线充值成功，充值金额: %v，支付金额：%d", logger.FormatQuota(quota), topUp.Amount), callerIp, topUp.PaymentMethod, PaymentMethodStripe)
-
 	return nil
 }
 
@@ -533,271 +519,62 @@ func SearchAllTopUps(keyword string, pageInfo *common.PageInfo) (topups []*TopUp
 
 // ManualCompleteTopUp 管理员手动完成订单并给用户充值
 func ManualCompleteTopUp(tradeNo string, callerIp string) error {
-	if tradeNo == "" {
-		return errors.New("未提供订单号")
-	}
-
-	refCol := "`trade_no`"
-	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
-		refCol = `"trade_no"`
-	}
-
-	var userId int
-	var quotaToAdd int
-	var payMoney float64
-	var paymentMethod string
-	var completed bool
-
-	err := DB.Transaction(func(tx *gorm.DB) error {
-		topUp := &TopUp{}
-		// 行级锁，避免并发补单
-		if err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(topUp).Error; err != nil {
-			return errors.New("充值订单不存在")
+	topUp, quotaToAdd, alreadyDone, err := completeTopUpOrder(tradeNo, "", func(_ *gorm.DB, order *TopUp) (map[string]interface{}, error) {
+		if order.PaymentProvider == PaymentProviderBankQR || order.PaymentProvider == PaymentProviderSePay {
+			return nil, ErrBankQRProofReviewRequired
 		}
-
-		// 幂等处理：已成功直接返回
-		if topUp.Status == common.TopUpStatusSuccess {
-			return nil
-		}
-
-		if topUp.Status != common.TopUpStatusPending {
-			return errors.New("订单状态不是待支付，无法补单")
-		}
-		if topUp.PaymentProvider == PaymentProviderBankQR || topUp.PaymentProvider == PaymentProviderSePay {
-			return ErrBankQRProofReviewRequired
-		}
-
-		var quotaErr error
-		quotaToAdd, quotaErr = TopUpQuota(topUp)
-		if quotaErr != nil || quotaToAdd <= 0 {
-			return ErrInvalidTopUpQuota
-		}
-
-		// 标记完成
-		topUp.CompleteTime = common.GetTimestamp()
-		topUp.Status = common.TopUpStatusSuccess
-		if err := tx.Save(topUp).Error; err != nil {
-			return err
-		}
-
-		// 增加用户额度（立即写库，保持一致性）
-		if err := creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil); err != nil {
-			return err
-		}
-
-		userId = topUp.UserId
-		payMoney = topUp.Money
-		paymentMethod = topUp.PaymentMethod
-		completed = true
-		return nil
+		return nil, nil
 	})
-
-	if err != nil {
+	if err != nil || alreadyDone {
 		return err
 	}
-	if !completed {
-		return nil
-	}
-	if cacheErr := invalidateUserCache(userId); cacheErr != nil {
-		common.SysLog("failed to invalidate user cache after manual topup: " + cacheErr.Error())
-	}
-
-	// 事务外记录日志，避免阻塞
-	RecordTopupLog(userId, fmt.Sprintf("管理员补单成功，充值金额: %v，支付金额：%f", logger.FormatQuota(quotaToAdd), payMoney), callerIp, paymentMethod, "admin")
+	RecordTopupLog(topUp.UserId, fmt.Sprintf("管理员补单成功，充值金额: %v，支付金额：%f", logger.FormatQuota(quotaToAdd), topUp.Money), callerIp, topUp.PaymentMethod, "admin")
 	return nil
 }
+
 func RechargeCreem(referenceId string, customerEmail string, customerName string, callerIp string) (err error) {
-	if referenceId == "" {
-		return errors.New("未提供支付单号")
-	}
-
-	var quota int
-	var completed bool
-	topUp := &TopUp{}
-
-	refCol := "`trade_no`"
-	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
-		refCol = `"trade_no"`
-	}
-
-	err = DB.Transaction(func(tx *gorm.DB) error {
-		err := lockForUpdate(tx).Where(refCol+" = ?", referenceId).First(topUp).Error
-		if err != nil {
-			return errors.New("充值订单不存在")
-		}
-
-		if topUp.PaymentProvider != PaymentProviderCreem {
-			return ErrPaymentMethodMismatch
-		}
-
-		if topUp.Status == common.TopUpStatusSuccess {
-			return nil
-		}
-		if topUp.Status != common.TopUpStatusPending {
-			return errors.New("充值订单状态错误")
-		}
-
-		quota, err = TopUpQuota(topUp)
-		if err != nil || quota <= 0 {
-			return ErrInvalidTopUpQuota
-		}
+	topUp, quota, alreadyDone, err := completeTopUpOrder(referenceId, PaymentProviderCreem, func(tx *gorm.DB, order *TopUp) (map[string]interface{}, error) {
 		var user User
-		if err = tx.Select("id", "email").First(&user, topUp.UserId).Error; err != nil {
-			return err
+		if err := tx.Select("id", "email").First(&user, order.UserId).Error; err != nil {
+			return nil, err
 		}
-
-		topUp.CompleteTime = common.GetTimestamp()
-		topUp.Status = common.TopUpStatusSuccess
-		if err = tx.Save(topUp).Error; err != nil {
-			return err
-		}
-
-		updateFields := map[string]interface{}{}
-
 		// 如果有客户邮箱，尝试更新用户邮箱（仅当用户邮箱为空时）
 		if customerEmail != "" && user.Email == "" {
-			updateFields["email"] = customerEmail
+			return map[string]interface{}{"email": customerEmail}, nil
 		}
-
-		if err = creditTopUpQuota(tx, topUp.UserId, quota, updateFields); err != nil {
-			return err
-		}
-		completed = true
-		return nil
+		return nil, nil
 	})
-
 	if err != nil {
 		common.SysError("creem topup failed: " + err.Error())
 		return errors.New("充值失败，请稍后重试")
 	}
-	if !completed {
+	if alreadyDone {
 		return nil
 	}
-	if cacheErr := invalidateUserCache(topUp.UserId); cacheErr != nil {
-		common.SysLog("failed to invalidate user cache after Creem topup: " + cacheErr.Error())
-	}
-
-	RecordTopupLog(topUp.UserId, fmt.Sprintf("使用Creem充值成功，充值额度: %v，支付金额：%.2f", quota, topUp.Money), callerIp, topUp.PaymentMethod, PaymentMethodCreem)
-
+	RecordTopupLog(topUp.UserId, fmt.Sprintf("使用Creem充值成功，充值额度: %v，支付金额：%.2f %s", quota, topUp.Money, topUp.FaceCurrency), callerIp, topUp.PaymentMethod, PaymentMethodCreem)
 	return nil
 }
 
 func RechargeWaffo(tradeNo string, callerIp string) (err error) {
-	if tradeNo == "" {
-		return errors.New("未提供支付单号")
-	}
-
-	var quotaToAdd int
-	topUp := &TopUp{}
-
-	refCol := "`trade_no`"
-	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
-		refCol = `"trade_no"`
-	}
-
-	err = DB.Transaction(func(tx *gorm.DB) error {
-		err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(topUp).Error
-		if err != nil {
-			return errors.New("充值订单不存在")
-		}
-
-		if topUp.PaymentProvider != PaymentProviderWaffo {
-			return ErrPaymentMethodMismatch
-		}
-
-		if topUp.Status == common.TopUpStatusSuccess {
-			return nil // 幂等：已成功直接返回
-		}
-
-		if topUp.Status != common.TopUpStatusPending {
-			return errors.New("充值订单状态错误")
-		}
-
-		quotaToAdd, err = TopUpQuota(topUp)
-		if err != nil || quotaToAdd <= 0 {
-			return ErrInvalidTopUpQuota
-		}
-
-		topUp.CompleteTime = common.GetTimestamp()
-		topUp.Status = common.TopUpStatusSuccess
-		if err := tx.Save(topUp).Error; err != nil {
-			return err
-		}
-
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
-	})
-
+	topUp, quotaToAdd, alreadyDone, err := completeTopUpOrder(tradeNo, PaymentProviderWaffo, nil)
 	if err != nil {
 		common.SysError("waffo topup failed: " + err.Error())
 		return errors.New("充值失败，请稍后重试")
 	}
-
-	if quotaToAdd > 0 {
-		if cacheErr := invalidateUserCache(topUp.UserId); cacheErr != nil {
-			common.SysLog("failed to invalidate user cache after Waffo topup: " + cacheErr.Error())
-		}
+	if !alreadyDone {
 		RecordTopupLog(topUp.UserId, fmt.Sprintf("Waffo充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money), callerIp, topUp.PaymentMethod, PaymentMethodWaffo)
 	}
-
 	return nil
 }
 
 func RechargeWaffoPancake(tradeNo string) (err error) {
-	if tradeNo == "" {
-		return errors.New("未提供支付单号")
-	}
-
-	var quotaToAdd int
-	topUp := &TopUp{}
-
-	refCol := "`trade_no`"
-	if common.UsingMainDatabase(common.DatabaseTypePostgreSQL) {
-		refCol = `"trade_no"`
-	}
-
-	err = DB.Transaction(func(tx *gorm.DB) error {
-		err := lockForUpdate(tx).Where(refCol+" = ?", tradeNo).First(topUp).Error
-		if err != nil {
-			return errors.New("充值订单不存在")
-		}
-
-		if topUp.PaymentProvider != PaymentProviderWaffoPancake {
-			return ErrPaymentMethodMismatch
-		}
-
-		if topUp.Status == common.TopUpStatusSuccess {
-			return nil
-		}
-
-		if topUp.Status != common.TopUpStatusPending {
-			return errors.New("充值订单状态错误")
-		}
-
-		quotaToAdd, err = TopUpQuota(topUp)
-		if err != nil || quotaToAdd <= 0 {
-			return ErrInvalidTopUpQuota
-		}
-
-		topUp.CompleteTime = common.GetTimestamp()
-		topUp.Status = common.TopUpStatusSuccess
-		if err := tx.Save(topUp).Error; err != nil {
-			return err
-		}
-
-		return creditTopUpQuota(tx, topUp.UserId, quotaToAdd, nil)
-	})
-
+	topUp, quotaToAdd, alreadyDone, err := completeTopUpOrder(tradeNo, PaymentProviderWaffoPancake, nil)
 	if err != nil {
 		common.SysError("waffo pancake topup failed: " + err.Error())
 		return errors.New("充值失败，请稍后重试")
 	}
-
-	if quotaToAdd > 0 {
-		if cacheErr := invalidateUserCache(topUp.UserId); cacheErr != nil {
-			common.SysLog("failed to invalidate user cache after Waffo Pancake topup: " + cacheErr.Error())
-		}
+	if !alreadyDone {
 		RecordLog(topUp.UserId, LogTypeTopup, fmt.Sprintf("Waffo Pancake充值成功，充值额度: %v，支付金额: %.2f", logger.FormatQuota(quotaToAdd), topUp.Money))
 	}
-
 	return nil
 }

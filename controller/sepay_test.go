@@ -68,7 +68,7 @@ func TestSePaySignedSettlementAndStatusOwnership(t *testing.T) {
 	model.DB, common.QuotaPerUnit = db, 100
 	t.Cleanup(func() { model.DB, common.QuotaPerUnit = oldDB, oldQuota })
 	require.NoError(t, db.Create(&model.User{Id: 1, Username: "sepay", AffCode: "sepay"}).Error)
-	order := model.TopUp{UserId: 1, TradeNo: "BOXABC123", Amount: 10, Status: common.TopUpStatusPending, PaymentProvider: model.PaymentProviderBankQR, PaymentMethod: model.PaymentMethodBankQR,
+	order := model.TopUp{UserId: 1, TradeNo: "BOXABC123", Amount: 1000, AmountUnit: model.TopUpAmountUnitUSDCent, Status: common.TopUpStatusPending, PaymentProvider: model.PaymentProviderBankQR, PaymentMethod: model.PaymentMethodBankQR,
 		SePaySnapshot:         model.SePaySnapshot{AutomaticConfirmation: true, SePayGateway: "MBBank", SePayAccount: "12345"},
 		TopUpDiscountSnapshot: model.TopUpDiscountSnapshot{PaidAmount: 90000, FaceAmount: 100000, ExpiresAt: common.GetTimestamp() + 3600}}
 	require.NoError(t, db.Create(&order).Error)

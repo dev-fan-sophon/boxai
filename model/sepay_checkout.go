@@ -187,15 +187,8 @@ func fulfillSePayOrderTx(tx *gorm.DB, topups []TopUp, orders []SubscriptionOrder
 		if err := lockForUpdate(tx).First(&user, o.UserId).Error; err != nil {
 			return 0, "", err
 		}
-		quota, err := TopUpQuota(&o)
-		if err != nil {
-			return 0, "", err
-		}
-		if err = creditTopUpQuota(tx, user.Id, quota, nil); err != nil {
-			return 0, "", err
-		}
-		o.Status, o.CompleteTime = common.TopUpStatusSuccess, common.GetTimestamp()
-		return quota, "", tx.Save(&o).Error
+		quota, err := creditTopUpOrderTx(tx, &o, nil)
+		return quota, "", err
 	}
 	o := orders[0]
 	var payload SePaySubscriptionPayload

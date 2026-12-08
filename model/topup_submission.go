@@ -350,19 +350,12 @@ func reviewTopUpSubmissionTx(tx *gorm.DB, id, reviewer int, approve bool, reason
 			if order.UserId != result.UserId || order.Status != common.TopUpStatusPending || order.PaymentProvider != PaymentProviderBankQR || order.PaymentMethod != PaymentMethodBankQR {
 				return ErrTopUpStatusInvalid
 			}
-			quota, err := TopUpQuota(&order)
+			order.SubmissionStatus = TopUpSubmissionApproved
+			quota, err := creditTopUpOrderTx(tx, &order, nil)
 			if err != nil {
 				return err
 			}
-			if err := creditTopUpQuota(tx, order.UserId, quota, nil); err != nil {
-				return err
-			}
 			creditedQuota = quota
-			order.Status, order.CompleteTime = common.TopUpStatusSuccess, now
-			order.SubmissionStatus = TopUpSubmissionApproved
-			if err := tx.Save(&order).Error; err != nil {
-				return err
-			}
 		} else {
 			var order SubscriptionOrder
 			if err := lockForUpdate(tx).Where("trade_no = ?", result.TradeNo).First(&order).Error; err != nil {

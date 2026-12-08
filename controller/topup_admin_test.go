@@ -79,6 +79,7 @@ func TestAdminCompleteTopUp_LocalizedErrorsAndAuditTrail(t *testing.T) {
 		UserId:          member.Id,
 		Amount:          10,
 		Money:           10,
+		FaceCurrency:    "USD",
 		TradeNo:         "STRIPE-ORD-11",
 		PaymentMethod:   model.PaymentMethodStripe,
 		PaymentProvider: model.PaymentProviderStripe,
