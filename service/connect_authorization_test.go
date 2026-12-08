@@ -17,7 +17,7 @@ func setupConnectAuthorizationTest(t *testing.T) *model.User {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
-	// Deliberately no Desktop tables or signing configuration.
+	// Deliberately no connector tables or signing configuration.
 	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.ConnectAuthorization{}))
 	old := model.DB
 	model.DB = db
@@ -32,7 +32,7 @@ func TestConnectGrantExchange(t *testing.T) {
 	const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 	const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 	const redirect = "http://127.0.0.1:49152/callback"
-	a, err := CreateConnectAuthorization(redirect, challenge, "S256", desktopTestState, "Laptop")
+	a, err := CreateConnectAuthorization(redirect, challenge, "S256", connectorTestState, "Laptop")
 	require.NoError(t, err)
 	_, _, err = DecideConnectAuthorization(a.ID, 0, true)
 	require.ErrorIs(t, err, ErrConnectInvalidGrant)
@@ -71,7 +71,7 @@ func TestConnectGrantRejectsExpiredDeniedAndDisabledUsers(t *testing.T) {
 			user := setupConnectAuthorizationTest(t)
 			verifier := strings.Repeat("a", 43)
 			redirect := "http://127.0.0.1:4321/auth/callback"
-			a, err := CreateConnectAuthorization(redirect, pkce(verifier), "S256", desktopTestState, "")
+			a, err := CreateConnectAuthorization(redirect, pkce(verifier), "S256", connectorTestState, "")
 			require.NoError(t, err)
 			code, _, err := DecideConnectAuthorization(a.ID, user.Id, scenario != "denied")
 			require.NoError(t, err)
@@ -95,9 +95,9 @@ func TestConnectGrantRejectsExpiredDeniedAndDisabledUsers(t *testing.T) {
 func TestConnectAuthorizationValidation(t *testing.T) {
 	setupConnectAuthorizationTest(t)
 	for _, input := range []struct{ redirect, challenge, method, state string }{
-		{"https://evil.example/callback", pkce(strings.Repeat("a", 43)), "S256", desktopTestState},
-		{"http://127.0.0.1:4321/callback", "bad", "S256", desktopTestState},
-		{"http://127.0.0.1:4321/callback", pkce(strings.Repeat("a", 43)), "plain", desktopTestState},
+		{"https://evil.example/callback", pkce(strings.Repeat("a", 43)), "S256", connectorTestState},
+		{"http://127.0.0.1:4321/callback", "bad", "S256", connectorTestState},
+		{"http://127.0.0.1:4321/callback", pkce(strings.Repeat("a", 43)), "plain", connectorTestState},
 		{"http://127.0.0.1:4321/callback", pkce(strings.Repeat("a", 43)), "S256", "short"},
 	} {
 		_, err := CreateConnectAuthorization(input.redirect, input.challenge, input.method, input.state, "")

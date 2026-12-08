@@ -13,20 +13,20 @@ func StartConnectAuthorization(c *gin.Context) {
 	method := c.DefaultQuery("code_challenge_method", "S256")
 	a, err := service.CreateConnectAuthorization(c.Query("redirect_uri"), c.Query("code_challenge"), method, c.Query("state"), c.Query("client_name"))
 	if err != nil {
-		desktopOAuthError(c, 400, "invalid_request", "invalid authorization request")
+		oauthError(c, 400, "invalid_request", "invalid authorization request")
 		return
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.Redirect(http.StatusFound, "/connect/authorize?request="+url.QueryEscape(a.ID))
 }
 
 func GetConnectAuthorization(c *gin.Context) {
 	a, err := service.GetConnectAuthorization(c.Param("id"))
 	if err != nil {
-		desktopOAuthError(c, 404, "invalid_request", "authorization request not found")
+		oauthError(c, 404, "invalid_request", "authorization request not found")
 		return
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(200, gin.H{"id": a.ID, "client_id": "boxai-connect", "client_name": a.ClientName, "redirect_uri": a.RedirectURI, "status": a.Status, "expires_at": a.ExpiresAt})
 }
 
@@ -35,12 +35,12 @@ func DecideConnectAuthorization(c *gin.Context) {
 		Approve *bool `json:"approve"`
 	}
 	if c.ShouldBindJSON(&request) != nil || request.Approve == nil {
-		desktopOAuthError(c, 400, "invalid_request", "approve is required")
+		oauthError(c, 400, "invalid_request", "approve is required")
 		return
 	}
 	code, a, err := service.DecideConnectAuthorization(c.Param("id"), c.GetInt("id"), *request.Approve)
 	if err != nil {
-		desktopOAuthError(c, 409, "invalid_request", "request already decided or expired")
+		oauthError(c, 409, "invalid_request", "request already decided or expired")
 		return
 	}
 	u, _ := url.Parse(a.RedirectURI)
@@ -52,7 +52,7 @@ func DecideConnectAuthorization(c *gin.Context) {
 		q.Set("error", "access_denied")
 	}
 	u.RawQuery = q.Encode()
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(200, gin.H{"status": a.Status, "redirect_uri": u.String()})
 }
 
@@ -63,21 +63,21 @@ func ExchangeConnectToken(c *gin.Context) {
 		RedirectURI  string `json:"redirect_uri"`
 	}
 	if c.ShouldBindJSON(&request) != nil {
-		desktopOAuthError(c, 400, "invalid_request", "invalid JSON")
+		oauthError(c, 400, "invalid_request", "invalid JSON")
 		return
 	}
 	key, err := service.ExchangeConnectCode(request.Code, request.CodeVerifier, request.RedirectURI)
 	if err != nil {
-		desktopOAuthError(c, 400, "invalid_grant", "code is invalid or expired")
+		oauthError(c, 400, "invalid_grant", "code is invalid or expired")
 		return
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(200, gin.H{"access_token": key, "token_type": "Bearer", "base_url": publicOrigin(c) + "/v1"})
 }
 
 // GetAccountUsage is available to ordinary API keys, without a device session.
 func GetAccountUsage(c *gin.Context) {
-	desktopNoStore(c)
+	oauthNoStore(c)
 	user, rows, err := model.GetProvisioningAccountSnapshot(c.GetInt("id"))
 	if err != nil {
 		c.JSON(500, gin.H{"success": false, "message": "get account failed"})

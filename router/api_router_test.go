@@ -142,7 +142,7 @@ func TestConnectorProvisioningRouteRejectsNonConnectorCredentialsIdentically(t *
 	t.Cleanup(func() { common.RedisEnabled = oldRedisEnabled })
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.DesktopSession{}))
+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.ConnectorSession{}))
 	oldDB := model.DB
 	model.DB = db
 	t.Cleanup(func() { model.DB = oldDB })
@@ -154,7 +154,7 @@ func TestConnectorProvisioningRouteRejectsNonConnectorCredentialsIdentically(t *
 		name        string
 		header      string
 		token       model.Token
-		session     *model.DesktopSession
+		session     *model.ConnectorSession
 		disableUser bool
 		softDelete  bool
 	}
@@ -165,17 +165,17 @@ func TestConnectorProvisioningRouteRejectsNonConnectorCredentialsIdentically(t *
 		{name: "missing"},
 		{name: "malformed", header: "bearer sk-nope"},
 		{name: "ordinary sk", header: "Bearer sk-ordinary", token: validToken("ordinary")},
-		{name: "desktop source", header: "Bearer sk-desktop", token: validToken("desktop"), session: &model.DesktopSession{ClientID: service.DesktopClientID, ExpiresAt: now + 60}},
-		{name: "obsolete connector source", header: "Bearer sk-connect", token: validToken("connect"), session: &model.DesktopSession{ClientID: "boxai-connector", ExpiresAt: now + 60}},
-		{name: "legacy blank source", header: "Bearer sk-legacy", token: validToken("legacy"), session: &model.DesktopSession{ExpiresAt: now + 60}},
-		{name: "owner mismatch", header: "Bearer sk-mismatch", token: validToken("mismatch"), session: &model.DesktopSession{ClientID: service.ConnectClientID, UserID: user.Id + 1, ExpiresAt: now + 60}},
-		{name: "revoked", header: "Bearer sk-revoked", token: validToken("revoked"), session: &model.DesktopSession{ClientID: service.ConnectClientID, RevokedAt: now, ExpiresAt: now + 60}},
-		{name: "session expired", header: "Bearer sk-expired-session", token: validToken("expired-session"), session: &model.DesktopSession{ClientID: service.ConnectClientID, ExpiresAt: now - 1}},
-		{name: "token expired", header: "Bearer sk-expired-token", token: func() model.Token { v := validToken("expired-token"); v.ExpiredTime = now - 1; return v }(), session: &model.DesktopSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}},
-		{name: "disabled token", header: "Bearer sk-disabled-token", token: func() model.Token { v := validToken("disabled-token"); v.Status = common.TokenStatusDisabled; return v }(), session: &model.DesktopSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}},
-		{name: "disabled user", header: "Bearer sk-disabled-user", token: validToken("disabled-user"), session: &model.DesktopSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}, disableUser: true},
-		{name: "non durable", header: "Bearer sk-nondurable", token: func() model.Token { v := validToken("nondurable"); v.UnlimitedQuota = false; return v }(), session: &model.DesktopSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}},
-		{name: "soft deleted", header: "Bearer sk-deleted", token: validToken("deleted"), session: &model.DesktopSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}, softDelete: true},
+		{name: "retired desktop source", header: "Bearer sk-desktop", token: validToken("desktop"), session: &model.ConnectorSession{ClientID: "boxai-desktop", ExpiresAt: now + 60}},
+		{name: "obsolete connector source", header: "Bearer sk-connect", token: validToken("connect"), session: &model.ConnectorSession{ClientID: "boxai-connector", ExpiresAt: now + 60}},
+		{name: "legacy blank source", header: "Bearer sk-legacy", token: validToken("legacy"), session: &model.ConnectorSession{ExpiresAt: now + 60}},
+		{name: "owner mismatch", header: "Bearer sk-mismatch", token: validToken("mismatch"), session: &model.ConnectorSession{ClientID: service.ConnectClientID, UserID: user.Id + 1, ExpiresAt: now + 60}},
+		{name: "revoked", header: "Bearer sk-revoked", token: validToken("revoked"), session: &model.ConnectorSession{ClientID: service.ConnectClientID, RevokedAt: now, ExpiresAt: now + 60}},
+		{name: "session expired", header: "Bearer sk-expired-session", token: validToken("expired-session"), session: &model.ConnectorSession{ClientID: service.ConnectClientID, ExpiresAt: now - 1}},
+		{name: "token expired", header: "Bearer sk-expired-token", token: func() model.Token { v := validToken("expired-token"); v.ExpiredTime = now - 1; return v }(), session: &model.ConnectorSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}},
+		{name: "disabled token", header: "Bearer sk-disabled-token", token: func() model.Token { v := validToken("disabled-token"); v.Status = common.TokenStatusDisabled; return v }(), session: &model.ConnectorSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}},
+		{name: "disabled user", header: "Bearer sk-disabled-user", token: validToken("disabled-user"), session: &model.ConnectorSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}, disableUser: true},
+		{name: "non durable", header: "Bearer sk-nondurable", token: func() model.Token { v := validToken("nondurable"); v.UnlimitedQuota = false; return v }(), session: &model.ConnectorSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}},
+		{name: "soft deleted", header: "Bearer sk-deleted", token: validToken("deleted"), session: &model.ConnectorSession{ClientID: service.ConnectClientID, ExpiresAt: now + 60}, softDelete: true},
 	}
 
 	gin.SetMode(gin.TestMode)
@@ -215,7 +215,7 @@ func TestConnectorProvisioningRouteRejectsNonConnectorCredentialsIdentically(t *
 
 	legacy := validToken("legacy-revoke")
 	require.NoError(t, db.Create(&legacy).Error)
-	legacySession := model.DesktopSession{
+	legacySession := model.ConnectorSession{
 		ID: "session-legacy-revoke", UserID: user.Id, RelayTokenID: legacy.Id,
 		RefreshHash: "refresh-legacy-revoke", ExpiresAt: now + 60,
 	}
@@ -232,7 +232,7 @@ func TestConnectorProvisioningRouteRejectsNonConnectorCredentialsIdentically(t *
 
 	valid := validToken("valid-connector")
 	require.NoError(t, db.Create(&valid).Error)
-	require.NoError(t, db.Create(&model.DesktopSession{
+	require.NoError(t, db.Create(&model.ConnectorSession{
 		ID: "session-valid", UserID: user.Id, RelayTokenID: valid.Id, ClientID: service.ConnectClientID,
 		RefreshHash: "refresh-valid", ExpiresAt: now + 60,
 	}).Error)

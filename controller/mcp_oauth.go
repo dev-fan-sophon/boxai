@@ -62,7 +62,7 @@ func RegisterMCPOAuthClient(c *gin.Context) {
 		RedirectURIs []string `json:"redirect_uris"`
 	}
 	if c.ShouldBindJSON(&request) != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_client_metadata", "invalid JSON")
+		oauthError(c, http.StatusBadRequest, "invalid_client_metadata", "invalid JSON")
 		return
 	}
 	clientID, client, err := service.RegisterMCPClient(request.ClientName, request.RedirectURIs)
@@ -71,10 +71,10 @@ func RegisterMCPOAuthClient(c *gin.Context) {
 		if !errors.Is(err, service.ErrMCPInvalidClient) {
 			code = "server_error"
 		}
-		desktopOAuthError(c, http.StatusBadRequest, code, "redirect_uris must be https, loopback http, or an app scheme")
+		oauthError(c, http.StatusBadRequest, code, "redirect_uris must be https, loopback http, or an app scheme")
 		return
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(http.StatusCreated, gin.H{
 		"client_id":                  clientID,
 		"client_name":                client.Name,
@@ -91,19 +91,19 @@ func RegisterMCPOAuthClient(c *gin.Context) {
 // here; the rest go back to the client as OAuth errors.
 func StartMCPOAuthAuthorization(c *gin.Context) {
 	if c.Query("response_type") != "code" {
-		desktopOAuthError(c, http.StatusBadRequest, "unsupported_response_type", "response_type must be code")
+		oauthError(c, http.StatusBadRequest, "unsupported_response_type", "response_type must be code")
 		return
 	}
 	method := c.DefaultQuery("code_challenge_method", "S256")
 	a, err := service.CreateMCPAuthorization(c.Query("client_id"), c.Query("redirect_uri"), c.Query("code_challenge"), method, c.Query("state"))
 	if errors.Is(err, service.ErrMCPInvalidClient) {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_client", "unknown client or unregistered redirect_uri; register the client again")
+		oauthError(c, http.StatusBadRequest, "invalid_client", "unknown client or unregistered redirect_uri; register the client again")
 		return
 	}
 	if err != nil {
 		redirect, parseErr := url.Parse(c.Query("redirect_uri"))
 		if parseErr != nil {
-			desktopOAuthError(c, http.StatusBadRequest, "invalid_request", "invalid authorization request")
+			oauthError(c, http.StatusBadRequest, "invalid_request", "invalid authorization request")
 			return
 		}
 		q := redirect.Query()
@@ -116,21 +116,21 @@ func StartMCPOAuthAuthorization(c *gin.Context) {
 		c.Redirect(http.StatusFound, redirect.String())
 		return
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.Redirect(http.StatusFound, "/mcp/authorize?request="+url.QueryEscape(a.ID))
 }
 
 func GetMCPOAuthAuthorization(c *gin.Context) {
 	a, err := service.GetMCPAuthorization(c.Param("id"))
 	if err != nil {
-		desktopOAuthError(c, http.StatusNotFound, "invalid_request", "authorization request not found")
+		oauthError(c, http.StatusNotFound, "invalid_request", "authorization request not found")
 		return
 	}
 	redirectHost := a.RedirectURI
 	if u, err := url.Parse(a.RedirectURI); err == nil {
 		redirectHost = u.Scheme + "://" + u.Host
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(http.StatusOK, gin.H{"id": a.ID, "client_id": "boxai-mcp", "client_name": a.ClientName, "redirect_uri": redirectHost, "status": a.Status, "expires_at": a.ExpiresAt})
 }
 
@@ -139,17 +139,17 @@ func DecideMCPOAuthAuthorization(c *gin.Context) {
 		Approve *bool `json:"approve"`
 	}
 	if c.ShouldBindJSON(&request) != nil || request.Approve == nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_request", "approve is required")
+		oauthError(c, http.StatusBadRequest, "invalid_request", "approve is required")
 		return
 	}
 	code, a, err := service.DecideMCPAuthorization(c.Param("id"), c.GetInt("id"), *request.Approve)
 	if err != nil {
-		desktopOAuthError(c, http.StatusConflict, "invalid_request", "request already decided or expired")
+		oauthError(c, http.StatusConflict, "invalid_request", "request already decided or expired")
 		return
 	}
 	u, err := url.Parse(a.RedirectURI)
 	if err != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_request", "invalid redirect_uri")
+		oauthError(c, http.StatusBadRequest, "invalid_request", "invalid redirect_uri")
 		return
 	}
 	q := u.Query()
@@ -163,7 +163,7 @@ func DecideMCPOAuthAuthorization(c *gin.Context) {
 		q.Set("error", "access_denied")
 	}
 	u.RawQuery = q.Encode()
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(http.StatusOK, gin.H{"status": a.Status, "redirect_uri": u.String()})
 }
 
@@ -178,22 +178,22 @@ func ExchangeMCPOAuthToken(c *gin.Context) {
 		ClientID     string `form:"client_id" json:"client_id"`
 	}
 	if c.ShouldBind(&request) != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_request", "invalid token request")
+		oauthError(c, http.StatusBadRequest, "invalid_request", "invalid token request")
 		return
 	}
 	if request.GrantType != "authorization_code" {
-		desktopOAuthError(c, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code")
+		oauthError(c, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code")
 		return
 	}
 	if strings.TrimSpace(request.ClientID) == "" {
-		desktopOAuthError(c, http.StatusUnauthorized, "invalid_client", "client_id is required")
+		oauthError(c, http.StatusUnauthorized, "invalid_client", "client_id is required")
 		return
 	}
 	key, err := service.ExchangeMCPCode(request.ClientID, request.Code, request.CodeVerifier, request.RedirectURI)
 	if err != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_grant", "code is invalid or expired")
+		oauthError(c, http.StatusBadRequest, "invalid_grant", "code is invalid or expired")
 		return
 	}
-	desktopNoStore(c)
+	oauthNoStore(c)
 	c.JSON(http.StatusOK, gin.H{"access_token": key, "token_type": "Bearer", "scope": mcpOAuthScope})
 }

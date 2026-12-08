@@ -16,10 +16,6 @@ type ConnectAgentPolicy struct {
 // ConnectSettings controls BoxAI Connect, the desktop app that points AI coding
 // clients (Claude Code, Codex CLI, Gemini CLI, Grok Build, OpenCode, WorkBuddy,
 // OpenClaw, Hermes) at this deployment.
-//
-// Token issuance policy — access token lifetime, refresh lifetime, broker
-// audience — is deliberately not duplicated here. Both desktop products share
-// one JWT audience and one signing key, so those stay in DesktopSettings.
 type ConnectSettings struct {
 	Enabled bool `json:"enabled"`
 	// ReleaseManifestURL points at the releases.json the Connect publish

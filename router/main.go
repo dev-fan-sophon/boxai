@@ -14,9 +14,9 @@ import (
 )
 
 func SetRouter(router *gin.Engine, assets WebAssets) {
-	// Published at the well-known path so the desktop connector broker can
-	// discover the desktop token signing key without extra configuration.
-	router.GET("/.well-known/jwks.json", middleware.RouteTag("api"), controller.GetDesktopJWKS)
+	// Published at the well-known path so connector session access tokens can
+	// be verified without extra configuration.
+	router.GET("/.well-known/jwks.json", middleware.RouteTag("api"), controller.GetConnectorJWKS)
 	// MCP authorization discovery (RFC 9728, RFC 8414). Browser-based MCP
 	// clients read these cross-origin.
 	mcpDiscovery := router.Group("/.well-known", middleware.RouteTag("api"), middleware.CORS())

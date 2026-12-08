@@ -151,7 +151,7 @@ function normalizeMetaJson(value: unknown): {
 
 function normalizeSource(value: unknown): string {
   const source = typeof value === 'string' ? value.trim() : ''
-  return source === 'web' || source === 'desktop' ? source : ''
+  return source === 'web' ? source : ''
 }
 
 type MessageInsert = {

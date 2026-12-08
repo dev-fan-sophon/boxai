@@ -183,7 +183,7 @@ func GetAdminUserSessions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	sessions, err := service.ListDesktopSessions(target.Id)
+	sessions, err := service.ListConnectorSessions(target.Id)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -201,7 +201,7 @@ func RevokeAdminUserSession(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
-	if err := service.RevokeDesktopSession(target.Id, sessionID); err != nil {
+	if err := service.RevokeConnectorSession(target.Id, sessionID); err != nil {
 		common.ApiError(c, err)
 		return
 	}
