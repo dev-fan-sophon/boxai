@@ -3,14 +3,14 @@ import z from 'zod'
 
 import { PublicLayout } from '@/components/layout'
 import { Playground } from '@/features/playground'
-import { getFreshModuleAccess } from '@/lib/nav-modules'
+import { getModuleAccess } from '@/lib/nav-modules'
 
 export const Route = createFileRoute('/_public/playground/')({
   validateSearch: z.object({
     model: z.string().trim().min(1).max(128).optional(),
   }),
-  beforeLoad: async () => {
-    const access = await getFreshModuleAccess('playground')
+  beforeLoad: async ({ context }) => {
+    const access = await getModuleAccess(context.queryClient, 'playground')
     if (!access.enabled) throw redirect({ to: '/' })
   },
   component: PlaygroundPage,

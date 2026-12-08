@@ -109,11 +109,6 @@ export function useUpdateOption() {
       // If updating frontend-display-related config, also refresh status
       if (shouldRefreshStatus) {
         queryClient.invalidateQueries({ queryKey: ['status'] })
-        try {
-          window.localStorage.removeItem('status')
-        } catch {
-          /* empty */
-        }
       }
 
       if (result.success) {
