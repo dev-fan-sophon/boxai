@@ -57,7 +57,6 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/uptime/status", controller.GetUptimeKumaStatus)
 		apiRouter.GET("/models", middleware.UserAuth(), controller.DashboardListModels)
 		apiRouter.GET("/status/test", middleware.AdminAuth(), controller.TestStatus)
-		apiRouter.GET("/notice", controller.GetNotice)
 		apiRouter.GET("/notices", controller.GetNotices)
 		apiRouter.GET("/user-agreement", controller.GetUserAgreement)
 		apiRouter.GET("/privacy-policy", controller.GetPrivacyPolicy)
@@ -74,12 +73,7 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/playground/audio-capabilities", middleware.UserAuth(), controller.GetPlaygroundAudioCapabilities)
 		apiRouter.GET("/share/canvas/:token", controller.GetPublicPlaygroundCanvas)
 		apiRouter.GET("/share/canvas/:token/assets/:assetId", controller.GetPublicPlaygroundCanvasAsset)
-		perfMetricsRoute := apiRouter.Group("/perf-metrics")
-		perfMetricsRoute.Use(middleware.HeaderNavModulePublicOrUserAuth("pricing"))
-		{
-			perfMetricsRoute.GET("/summary", controller.GetPerfMetricsSummary)
-			perfMetricsRoute.GET("", controller.GetPerfMetrics)
-		}
+		apiRouter.GET("/model-health", middleware.HeaderNavModulePublicOrUserAuth("pricing"), controller.GetModelHealth)
 		apiRouter.GET("/rankings", middleware.HeaderNavModuleAuth("rankings"), controller.GetRankings)
 		apiRouter.POST("/docs/feedback", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.SubmitDocsFeedback)
 		apiRouter.GET("/verification", middleware.EmailVerificationRateLimit(), middleware.TurnstileCheck(), middleware.EmailRiskLimit(), controller.SendEmailVerification)

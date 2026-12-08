@@ -283,7 +283,6 @@ func migrateDB() error {
 		&SubscriptionPreConsumeRecord{},
 		&CustomOAuthProvider{},
 		&UserOAuthBinding{},
-		&PerfMetric{},
 		&RelayAttempt{},
 		&RelayHealthMinute{},
 		&MonitorIncident{},
@@ -333,8 +332,11 @@ func migrateDB() error {
 			return err
 		}
 	}
-	if err := seedSystemNoticesFromOption(); err != nil {
-		common.SysLog("seed system notices failed: " + err.Error())
+	if err := migrateLegacyAnnouncements(); err != nil {
+		common.SysLog("migrate legacy announcements failed: " + err.Error())
+	}
+	if err := migrateQuotaDisplayType(); err != nil {
+		common.SysLog("migrate quota display type failed: " + err.Error())
 	}
 	common.SysLog("database migrated")
 	return nil

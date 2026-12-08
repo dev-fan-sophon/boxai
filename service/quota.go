@@ -11,7 +11,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/pkg/billingexpr"
-	perfmetrics "github.com/dev-fan-sophon/boxai/pkg/perf_metrics"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 	"github.com/dev-fan-sophon/boxai/types"
@@ -278,12 +277,6 @@ func postAudioUsage(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, usage *d
 		IsStream:         relayInfo.IsStream,
 		Group:            relayInfo.UsingGroup,
 		Other:            other,
-	})
-	if realtime {
-		return
-	}
-	gopool.Go(func() {
-		perfmetrics.RecordRelaySample(relayInfo, true, int64(usage.CompletionTokens))
 	})
 }
 

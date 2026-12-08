@@ -1,14 +1,12 @@
 package service
 
 import (
-	"math"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/model"
-	perfmetrics "github.com/dev-fan-sophon/boxai/pkg/perf_metrics"
 )
 
 const (
@@ -17,18 +15,20 @@ const (
 )
 
 type HomeStats struct {
-	PeriodDays      int               `json:"period_days"`
-	AvailableModels int               `json:"available_models"`
-	ActiveVendors   int               `json:"active_vendors"`
-	EndpointTypes   int               `json:"endpoint_types"`
-	RequestCount    *int64            `json:"request_count"`
-	TotalTokens     int64             `json:"total_tokens"`
-	SuccessRate     *float64          `json:"success_rate"`
-	AvgLatencyMs    *int64            `json:"avg_latency_ms"`
-	Vendors         []HomeStatsVendor `json:"vendors"`
-	TopModels       []HomeStatsModel  `json:"top_models"`
-	Trend           []HomeStatsPoint  `json:"trend"`
-	UpdatedAt       int64             `json:"updated_at"`
+	PeriodDays      int   `json:"period_days"`
+	AvailableModels int   `json:"available_models"`
+	ActiveVendors   int   `json:"active_vendors"`
+	EndpointTypes   int   `json:"endpoint_types"`
+	TotalTokens     int64 `json:"total_tokens"`
+	// Request count, availability and p95 latency over the period come from
+	// the relay monitor and match its 30-day overview.
+	RequestCount *int64            `json:"request_count"`
+	Availability *float64          `json:"availability"`
+	LatencyP95Ms *int64            `json:"latency_p95_ms"`
+	Vendors      []HomeStatsVendor `json:"vendors"`
+	TopModels    []HomeStatsModel  `json:"top_models"`
+	Trend        []HomeStatsPoint  `json:"trend"`
+	UpdatedAt    int64             `json:"updated_at"`
 }
 
 type HomeStatsVendor struct {
@@ -77,12 +77,12 @@ func GetHomeStats() (*HomeStats, error) {
 		return nil, err
 	}
 
-	metrics, err := perfmetrics.QuerySummaryAll(24*homeStatsPeriodDays, nil)
+	health, err := GetModelHealthSummary(nil, ParseMonitorWindow("30d"), now)
 	if err != nil {
 		return nil, err
 	}
 
-	data := aggregateHomeStats(model.GetPricing(), model.GetVendors(), totals, buckets, metrics.Models, now)
+	data := aggregateHomeStats(model.GetPricing(), model.GetVendors(), totals, buckets, health.Global, now)
 	homeStatsCache.data = data
 	homeStatsCache.expiresAt = now.Add(homeStatsCacheTTL)
 	return data, nil
@@ -93,7 +93,7 @@ type homeStatsVendorMeta struct {
 	icon string
 }
 
-func aggregateHomeStats(pricing []model.Pricing, vendors []model.PricingVendor, totals []model.RankingQuotaTotal, buckets []model.RankingQuotaBucket, summaries []perfmetrics.ModelSummary, now time.Time) *HomeStats {
+func aggregateHomeStats(pricing []model.Pricing, vendors []model.PricingVendor, totals []model.RankingQuotaTotal, buckets []model.RankingQuotaBucket, health ModelHealth, now time.Time) *HomeStats {
 	vendorByID := make(map[int]homeStatsVendorMeta, len(vendors))
 	for _, vendor := range vendors {
 		vendorByID[vendor.ID] = homeStatsVendorMeta{name: vendor.Name, icon: vendor.Icon}
@@ -159,22 +159,12 @@ func aggregateHomeStats(pricing []model.Pricing, vendors []model.PricingVendor, 
 		result.Trend = append(result.Trend, HomeStatsPoint{Ts: bucket, Label: time.Unix(bucket, 0).UTC().Format("Jan 2"), Tokens: tokensByBucket[bucket]})
 	}
 
-	var requestCount int64
-	var weightedSuccess, weightedLatency float64
-	for _, summary := range summaries {
-		if summary.RequestCount <= 0 {
-			continue
+	if health.Requests > 0 {
+		result.RequestCount = &health.Requests
+		result.Availability = health.Availability
+		if health.LatencyP95Ms > 0 {
+			result.LatencyP95Ms = &health.LatencyP95Ms
 		}
-		requestCount += summary.RequestCount
-		weightedSuccess += summary.SuccessRate * float64(summary.RequestCount)
-		weightedLatency += float64(summary.AvgLatencyMs) * float64(summary.RequestCount)
-	}
-	if requestCount > 0 {
-		result.RequestCount = &requestCount
-		successRate := weightedSuccess / float64(requestCount)
-		avgLatency := int64(math.Round(weightedLatency / float64(requestCount)))
-		result.SuccessRate = &successRate
-		result.AvgLatencyMs = &avgLatency
 	}
 	return result
 }

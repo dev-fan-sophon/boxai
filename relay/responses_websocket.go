@@ -24,7 +24,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/middleware"
 	"github.com/dev-fan-sophon/boxai/model"
-	perfmetrics "github.com/dev-fan-sophon/boxai/pkg/perf_metrics"
 	"github.com/dev-fan-sophon/boxai/pkg/wsmanager"
 	relaychannel "github.com/dev-fan-sophon/boxai/relay/channel"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
@@ -34,7 +33,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 	"github.com/dev-fan-sophon/boxai/types"
 
-	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/samber/lo"
@@ -292,8 +290,6 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			info.Billing.Refund(c)
 		}
 		service.ChargeViolationFeeIfNeeded(c, info, apiErr)
-		failed := info
-		gopool.Go(func() { perfmetrics.RecordRelaySample(failed, false, 0) })
 	}()
 
 	request, err := helper.GetAndValidateResponsesRequest(c)

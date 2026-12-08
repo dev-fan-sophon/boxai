@@ -93,17 +93,15 @@ func GetStatus(c *gin.Context) {
 		// When set: admin override if present, else auto-derived soft fill.
 		"primary_color_dark": effectiveBrandPrimaryDark(brandingSetting),
 		// True when admin set an explicit dark override (not auto-derived).
-		"primary_color_dark_custom": strings.TrimSpace(brandingSetting.PrimaryColorDark) != "",
-		"footer_html":               common.Footer,
-		"wechat_qrcode":             common.WeChatAccountQRCodeImageURL,
-		"wechat_login":              common.WeChatAuthEnabled,
-		"server_address":            system_setting.ServerAddress,
-		"turnstile_check":           common.TurnstileCheckEnabled,
-		"turnstile_site_key":        common.TurnstileSiteKey,
-		"docs_link":                 operation_setting.GetGeneralSetting().DocsLink,
-		"quota_per_unit":            common.QuotaPerUnit,
-		// 兼容旧前端：保留 display_in_currency，同时提供新的 quota_display_type
-		"display_in_currency":           operation_setting.IsCurrencyDisplay(),
+		"primary_color_dark_custom":     strings.TrimSpace(brandingSetting.PrimaryColorDark) != "",
+		"footer_html":                   common.Footer,
+		"wechat_qrcode":                 common.WeChatAccountQRCodeImageURL,
+		"wechat_login":                  common.WeChatAuthEnabled,
+		"server_address":                system_setting.ServerAddress,
+		"turnstile_check":               common.TurnstileCheckEnabled,
+		"turnstile_site_key":            common.TurnstileSiteKey,
+		"docs_link":                     operation_setting.GetGeneralSetting().DocsLink,
+		"quota_per_unit":                common.QuotaPerUnit,
 		"quota_display_type":            operation_setting.GetQuotaDisplayType(),
 		"custom_currency_symbol":        operation_setting.GetGeneralSetting().CustomCurrencySymbol,
 		"custom_currency_exchange_rate": operation_setting.GetGeneralSetting().CustomCurrencyExchangeRate,
@@ -134,10 +132,9 @@ func GetStatus(c *gin.Context) {
 		"stripe_unit_price":            setting.StripeUnitPrice,
 
 		// 面板启用开关
-		"api_info_enabled":      cs.ApiInfoEnabled,
-		"uptime_kuma_enabled":   cs.UptimeKumaEnabled,
-		"announcements_enabled": cs.AnnouncementsEnabled,
-		"faq_enabled":           cs.FAQEnabled,
+		"api_info_enabled":    cs.ApiInfoEnabled,
+		"uptime_kuma_enabled": cs.UptimeKumaEnabled,
+		"faq_enabled":         cs.FAQEnabled,
 
 		// 模块管理配置
 		"HeaderNavModules":    common.OptionMap["HeaderNavModules"],
@@ -164,9 +161,6 @@ func GetStatus(c *gin.Context) {
 	// 根据启用状态注入可选内容
 	if cs.ApiInfoEnabled {
 		data["api_info"] = console_setting.GetApiInfo()
-	}
-	if cs.AnnouncementsEnabled {
-		data["announcements"] = console_setting.GetAnnouncements()
 	}
 	if cs.FAQEnabled {
 		data["faq"] = console_setting.GetFAQ()
@@ -204,17 +198,6 @@ func GetStatus(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data":    data,
-	})
-	return
-}
-
-func GetNotice(c *gin.Context) {
-	common.OptionMapRWMutex.RLock()
-	defer common.OptionMapRWMutex.RUnlock()
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data":    common.OptionMap["Notice"],
 	})
 	return
 }

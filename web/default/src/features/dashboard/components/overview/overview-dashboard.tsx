@@ -30,16 +30,13 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
-  useAnnouncements,
   useApiInfo,
   useDashboardContentVisibility,
 } from '../../hooks/use-status-data'
-import { AnnouncementsPanel } from './announcements-panel'
 import { ApiInfoPanel } from './api-info-panel'
 import { SummaryCards } from './summary-cards'
 
 type DashboardActionPath = '/keys' | '/billing' | '/playground'
-type OverviewPanelKey = 'announcements' | 'api-info'
 
 interface OverviewSignal {
   label: string
@@ -216,9 +213,7 @@ export function OverviewDashboard() {
   const user = useAuthStore((state) => state.auth.user)
   const { status, loading: statusLoading } = useStatus()
   const { items: apiInfoItems, loading: apiInfoLoading } = useApiInfo()
-  const { items: announcementItems } = useAnnouncements()
-  const { apiInfo: showApiInfoPanel, announcements: showAnnouncementsPanel } =
-    useDashboardContentVisibility()
+  const { apiInfo: showApiInfoPanel } = useDashboardContentVisibility()
 
   const apiKeysQuery = useQuery({
     queryKey: ['dashboard', 'overview', 'api-keys'],
@@ -306,14 +301,7 @@ export function OverviewDashboard() {
       : []
   const showGettingStarted = gettingStartedSteps.some((step) => !step.done)
 
-  const panelKeys: OverviewPanelKey[] = []
-  if (showAnnouncementsPanel && announcementItems.length > 0) {
-    panelKeys.push('announcements')
-  }
-  if (showApiInfoPanel && apiInfoItems.length > 0) {
-    panelKeys.push('api-info')
-  }
-  const visiblePanels = panelKeys.slice(0, 2)
+  const showApiInfo = showApiInfoPanel && apiInfoItems.length > 0
   const isAdmin = Boolean(user && user.role >= ROLE.ADMIN)
 
   return (
@@ -346,27 +334,11 @@ export function OverviewDashboard() {
 
       <SummaryCards />
 
-      {visiblePanels.length > 0 && (
-        <CardStaggerContainer
-          className={cn(
-            'grid grid-cols-1 gap-3 sm:gap-4',
-            visiblePanels.length > 1 && 'lg:grid-cols-2'
-          )}
-        >
-          {visiblePanels.map((panel) => {
-            if (panel === 'announcements') {
-              return (
-                <CardStaggerItem key={panel} className='min-w-0'>
-                  <AnnouncementsPanel />
-                </CardStaggerItem>
-              )
-            }
-            return (
-              <CardStaggerItem key={panel} className='min-w-0'>
-                <ApiInfoPanel />
-              </CardStaggerItem>
-            )
-          })}
+      {showApiInfo && (
+        <CardStaggerContainer className='grid grid-cols-1 gap-3 sm:gap-4'>
+          <CardStaggerItem className='min-w-0'>
+            <ApiInfoPanel />
+          </CardStaggerItem>
         </CardStaggerContainer>
       )}
     </div>

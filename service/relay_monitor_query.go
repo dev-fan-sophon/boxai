@@ -760,3 +760,149 @@ func GetSLAReport(month time.Time) (*SLAReport, error) {
 	sort.Slice(report.Rows, func(i, j int) bool { return report.Rows[i].ModelName < report.Rows[j].ModelName })
 	return report, nil
 }
+
+// ModelHealth is the public view of a model's monitor health: the request
+// availability, latency and status the monitor shows, without channels.
+type ModelHealth struct {
+	ModelName    string               `json:"model_name"`
+	Requests     int64                `json:"requests"`
+	Availability *float64             `json:"availability"`
+	LatencyP50Ms int64                `json:"latency_p50_ms"`
+	LatencyP95Ms int64                `json:"latency_p95_ms"`
+	TtftP95Ms    int64                `json:"ttft_p95_ms"`
+	Status       string               `json:"status"`
+	Series       []MonitorSeriesPoint `json:"series"`
+}
+
+func newModelHealth(name string, stats HealthStats, series []MonitorSeriesPoint) ModelHealth {
+	return ModelHealth{
+		ModelName: name, Requests: stats.Requests, Availability: stats.Availability,
+		LatencyP50Ms: stats.LatencyP50Ms, LatencyP95Ms: stats.LatencyP95Ms, TtftP95Ms: stats.TtftP95Ms,
+		Status: stats.Status, Series: series,
+	}
+}
+
+// ModelHealthSummary is the monitor health of a set of models over a window.
+// Global covers exactly the listed models.
+type ModelHealthSummary struct {
+	Window MonitorWindow `json:"window"`
+	Global ModelHealth   `json:"global"`
+	Models []ModelHealth `json:"models"`
+}
+
+// GetModelHealthSummary reports the monitor health of the given models, or of
+// every model with traffic when models is nil, busiest first. Models without
+// traffic in the window are omitted. The numbers are the ones the monitor
+// overview shows for the same window.
+func GetModelHealthSummary(models []string, window MonitorWindow, now time.Time) (*ModelHealthSummary, error) {
+	to := now.Unix() + 1
+	from := to - window.Seconds
+	globalTargets := operation_setting.GetSLOTargets("")
+	summary := &ModelHealthSummary{Window: window, Models: []ModelHealth{}}
+	if models != nil && len(models) == 0 {
+		summary.Global = newModelHealth("", SummarizeHealth(model.RelayHealthCounters{}, globalTargets), buildMonitorSeries(nil, from, to, window.BucketSeconds, globalTargets, false))
+		return summary, nil
+	}
+	rows, err := model.AggregateRelayHealth(model.RelayHealthFilter{From: from, To: to, Models: models}, []string{"model_name"}, window.BucketSeconds)
+	if err != nil {
+		return nil, err
+	}
+	var global model.RelayHealthCounters
+	globalBuckets := map[int64]model.RelayHealthCounters{}
+	totals := map[string]model.RelayHealthCounters{}
+	buckets := map[string]map[int64]model.RelayHealthCounters{}
+	for _, row := range rows {
+		global.Add(row.RelayHealthCounters)
+		addBucket(globalBuckets, row.Bucket, row.RelayHealthCounters)
+		total := totals[row.ModelName]
+		total.Add(row.RelayHealthCounters)
+		totals[row.ModelName] = total
+		if buckets[row.ModelName] == nil {
+			buckets[row.ModelName] = map[int64]model.RelayHealthCounters{}
+		}
+		addBucket(buckets[row.ModelName], row.Bucket, row.RelayHealthCounters)
+	}
+	summary.Global = newModelHealth("", SummarizeHealth(global, globalTargets), buildMonitorSeries(globalBuckets, from, to, window.BucketSeconds, globalTargets, false))
+	for name, total := range totals {
+		if total.Requests == 0 {
+			continue
+		}
+		targets := operation_setting.GetSLOTargets(name)
+		summary.Models = append(summary.Models, newModelHealth(name, SummarizeHealth(total, targets), buildMonitorSeries(buckets[name], from, to, window.BucketSeconds, targets, false)))
+	}
+	sort.Slice(summary.Models, func(i, j int) bool {
+		if summary.Models[i].Requests != summary.Models[j].Requests {
+			return summary.Models[i].Requests > summary.Models[j].Requests
+		}
+		return summary.Models[i].ModelName < summary.Models[j].ModelName
+	})
+	return summary, nil
+}
+
+// GroupModelHealth is the monitor health of the models a user group can
+// call. The monitor does not split traffic by group, so a model shared by
+// several groups reports the same numbers in each.
+type GroupModelHealth struct {
+	Group    string        `json:"group"`
+	Status   string        `json:"status"`
+	Requests int64         `json:"requests"`
+	Models   []ModelHealth `json:"models"`
+}
+
+// monitorStatusSeverity orders statuses worst first.
+var monitorStatusSeverity = map[string]int{
+	MonitorStatusDown: 0, MonitorStatusDegraded: 1, MonitorStatusHealthy: 2, MonitorStatusNoTraffic: 3,
+}
+
+// GetGroupModelHealth reports, per group, the monitor health of the group's
+// enabled models that had traffic in the window, worst status first.
+func GetGroupModelHealth(groups []string, window MonitorWindow, now time.Time) ([]GroupModelHealth, error) {
+	groupModels := make(map[string][]string, len(groups))
+	all := []string{}
+	for _, group := range groups {
+		groupModels[group] = model.GetGroupEnabledModels(group)
+		all = append(all, groupModels[group]...)
+	}
+	slices.Sort(all)
+	summary, err := GetModelHealthSummary(slices.Compact(all), window, now)
+	if err != nil {
+		return nil, err
+	}
+	byName := make(map[string]ModelHealth, len(summary.Models))
+	for _, health := range summary.Models {
+		byName[health.ModelName] = health
+	}
+	result := make([]GroupModelHealth, 0, len(groups))
+	for _, group := range groups {
+		entry := GroupModelHealth{Group: group, Status: MonitorStatusNoTraffic, Models: []ModelHealth{}}
+		for _, name := range groupModels[group] {
+			health, ok := byName[name]
+			if !ok {
+				continue
+			}
+			entry.Models = append(entry.Models, health)
+			entry.Requests += health.Requests
+			if monitorStatusSeverity[health.Status] < monitorStatusSeverity[entry.Status] {
+				entry.Status = health.Status
+			}
+		}
+		sort.Slice(entry.Models, func(i, j int) bool {
+			a, b := entry.Models[i], entry.Models[j]
+			if monitorStatusSeverity[a.Status] != monitorStatusSeverity[b.Status] {
+				return monitorStatusSeverity[a.Status] < monitorStatusSeverity[b.Status]
+			}
+			if a.Requests != b.Requests {
+				return a.Requests > b.Requests
+			}
+			return a.ModelName < b.ModelName
+		})
+		result = append(result, entry)
+	}
+	sort.SliceStable(result, func(i, j int) bool {
+		if monitorStatusSeverity[result[i].Status] != monitorStatusSeverity[result[j].Status] {
+			return monitorStatusSeverity[result[i].Status] < monitorStatusSeverity[result[j].Status]
+		}
+		return result[i].Group < result[j].Group
+	})
+	return result, nil
+}

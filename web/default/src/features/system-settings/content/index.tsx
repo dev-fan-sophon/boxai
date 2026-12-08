@@ -8,9 +8,7 @@ import {
 
 const defaultContentSettings: ContentSettings = {
   'console_setting.api_info': '[]',
-  'console_setting.announcements': '[]',
   'console_setting.api_info_enabled': true,
-  'console_setting.announcements_enabled': true,
   DataExportEnabled: false,
   DataExportDefaultTime: 'hour',
   DataExportInterval: 5,
@@ -26,7 +24,6 @@ function resolveContentSettings(
   const next = { ...settings }
 
   const legacyMap = [
-    { current: 'console_setting.announcements', legacy: 'Announcements' },
     { current: 'console_setting.api_info', legacy: 'ApiInfo' },
   ] as const
 

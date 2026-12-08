@@ -10,7 +10,6 @@ import { resolveCustomAmountMinProps } from './custom-amount'
 const BASE_TEST_CURRENCY = {
   ...DEFAULT_CURRENCY_CONFIG,
   quotaPerUnit: 500000,
-  displayInCurrency: true,
   quotaDisplayType: 'USD' as const,
   usdExchangeRate: 1,
   customCurrencySymbol: '¤',

@@ -319,3 +319,45 @@ func TestMonitorQueriesAggregateStoredHealth(t *testing.T) {
 	assert.False(t, report.Rows[0].Met)
 	assert.True(t, report.Rows[0].InsufficientData, "2 eligible requests are too few to judge a month")
 }
+
+// The model square, dashboard, home page and group status read model health
+// from the relay monitor, so they must report exactly the monitor's numbers:
+// client 4xx errors do not count as failures.
+func TestModelHealthReportsMonitorNumbers(t *testing.T) {
+	setupRelayMonitorDB(t)
+	now := time.Now()
+	created := now.Add(-10 * time.Minute).Unix()
+	requests := [][]model.RelayAttempt{
+		{{CreatedAt: created, RequestId: "ok", ModelName: "m", ChannelId: 1, Attempt: 1, IsFinal: true, Success: true, ElapsedMs: 800}},
+		{{CreatedAt: created, RequestId: "bad-request", ModelName: "m", ChannelId: 1, Attempt: 1, IsFinal: true, ErrorClass: model.RelayErrorClassClient, StatusCode: 400}},
+		{{CreatedAt: created, RequestId: "upstream", ModelName: "m", ChannelId: 1, Attempt: 1, IsFinal: true, ErrorClass: model.RelayErrorClass5xx, StatusCode: 502}},
+		{{CreatedAt: created, RequestId: "other", ModelName: "n", ChannelId: 1, Attempt: 1, IsFinal: true, Success: true, ElapsedMs: 300}},
+	}
+	for _, attempts := range requests {
+		health := map[relayHealthKey]*model.RelayHealthCounters{}
+		aggregateRelayAttempts(health, attempts)
+		flushRelayMonitor(attempts, health)
+	}
+
+	window := ParseMonitorWindow("24h")
+	overview, err := GetMonitorOverview(window, now)
+	require.NoError(t, err)
+	summary, err := GetModelHealthSummary(nil, window, now)
+	require.NoError(t, err)
+
+	assert.Equal(t, overview.Global.Requests, summary.Global.Requests)
+	assert.Equal(t, overview.Global.Availability, summary.Global.Availability)
+	assert.Equal(t, overview.Global.LatencyP95Ms, summary.Global.LatencyP95Ms)
+	assert.Equal(t, overview.Series, summary.Global.Series)
+
+	only, err := GetModelHealthSummary([]string{"m"}, window, now)
+	require.NoError(t, err)
+	require.Len(t, only.Models, 1)
+	health := only.Models[0]
+	assert.Equal(t, int64(3), health.Requests)
+	require.NotNil(t, health.Availability)
+	assert.InDelta(t, 50, *health.Availability, 1e-9, "one success and one upstream failure; the 400 is excluded")
+	assert.Equal(t, overview.Models[0].Stats.Availability, health.Availability)
+	assert.Equal(t, health.Requests, only.Global.Requests, "the global row covers only the listed models")
+	assert.Equal(t, health.Availability, only.Global.Availability)
+}

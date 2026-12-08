@@ -52,7 +52,6 @@ func InitOptionMap() {
 	common.OptionMap["AutomaticEnableChannelEnabled"] = strconv.FormatBool(common.AutomaticEnableChannelEnabled)
 	common.OptionMap["KeyHealthProbeEnabled"] = strconv.FormatBool(common.KeyHealthProbeEnabled)
 	common.OptionMap["LogConsumeEnabled"] = strconv.FormatBool(common.LogConsumeEnabled)
-	common.OptionMap["DisplayInCurrencyEnabled"] = strconv.FormatBool(common.DisplayInCurrencyEnabled)
 	common.OptionMap["DisplayTokenStatEnabled"] = strconv.FormatBool(common.DisplayTokenStatEnabled)
 	common.OptionMap["DrawingEnabled"] = strconv.FormatBool(common.DrawingEnabled)
 	common.OptionMap["TaskEnabled"] = strconv.FormatBool(common.TaskEnabled)
@@ -73,7 +72,6 @@ func InitOptionMap() {
 	common.OptionMap[operation_setting.TopUpReviewNotificationOptionKey] = `{"enabled":false,"recipients":[]}`
 	riskPolicy, _ := common.Marshal(operation_setting.GetRegistrationRiskPolicy())
 	common.OptionMap[operation_setting.RegistrationRiskOptionKey] = string(riskPolicy)
-	common.OptionMap["Notice"] = ""
 	common.OptionMap["About"] = ""
 	common.OptionMap["HomePageContent"] = ""
 	common.OptionMap["Footer"] = common.Footer
@@ -244,7 +242,52 @@ func SyncOptions(frequency int) {
 	}
 }
 
+// isRetiredOption reports options whose mechanism was removed. Their stored
+// rows are kept but no longer loaded, exposed or accepted:
+//   - DisplayInCurrencyEnabled: general_setting.quota_display_type
+//   - Notice, console_setting.announcements*: published system notices
+//   - perf_metrics_setting.*: the relay monitor
+func isRetiredOption(key string) bool {
+	switch key {
+	case "DisplayInCurrencyEnabled", "Notice", "console_setting.announcements", "console_setting.announcements_enabled":
+		return true
+	}
+	return strings.HasPrefix(key, "perf_metrics_setting.")
+}
+
+// migrateQuotaDisplayType carries the retired DisplayInCurrencyEnabled option
+// into general_setting.quota_display_type once, when the latter was never
+// saved: true showed USD and false showed token counts. The old row stays.
+func migrateQuotaDisplayType() error {
+	var options []Option
+	if err := DB.Where(commonKeyCol+" IN ?", []string{"DisplayInCurrencyEnabled", "general_setting.quota_display_type"}).Find(&options).Error; err != nil {
+		return err
+	}
+	legacy := ""
+	for _, option := range options {
+		if option.Key == "general_setting.quota_display_type" {
+			return nil
+		}
+		legacy = option.Value
+	}
+	if legacy == "" {
+		return nil
+	}
+	displayInCurrency, err := strconv.ParseBool(legacy)
+	if err != nil {
+		return nil
+	}
+	displayType := operation_setting.QuotaDisplayTypeUSD
+	if !displayInCurrency {
+		displayType = operation_setting.QuotaDisplayTypeTokens
+	}
+	return DB.Create(&Option{Key: "general_setting.quota_display_type", Value: displayType}).Error
+}
+
 func validateOptionValue(key string, value string) error {
+	if isRetiredOption(key) {
+		return fmt.Errorf("option %s has been removed", key)
+	}
 	if strings.HasPrefix(key, operation_setting.SePayOptionKey) {
 		return fmt.Errorf("SePay settings require the dedicated endpoint")
 	}
@@ -386,7 +429,7 @@ func UpdateOptionsBulk(values map[string]string) error {
 }
 
 func updateOptionMap(key string, value string) (err error) {
-	if strings.HasPrefix(key, operation_setting.SePayOptionKey) {
+	if strings.HasPrefix(key, operation_setting.SePayOptionKey) || isRetiredOption(key) {
 		return nil
 	}
 	common.OptionMapRWMutex.Lock()
@@ -450,16 +493,6 @@ func updateOptionMap(key string, value string) (err error) {
 			common.KeyHealthProbeEnabled = boolValue
 		case "LogConsumeEnabled":
 			common.LogConsumeEnabled = boolValue
-		case "DisplayInCurrencyEnabled":
-			// 兼容旧字段：同步到新配置 general_setting.quota_display_type（运行时生效）
-			// true -> USD, false -> TOKENS
-			newVal := "USD"
-			if !boolValue {
-				newVal = "TOKENS"
-			}
-			if cfg := config.GlobalConfig.Get("general_setting"); cfg != nil {
-				_ = config.UpdateConfigFromMap(cfg, map[string]string{"quota_display_type": newVal})
-			}
 		case "DisplayTokenStatEnabled":
 			common.DisplayTokenStatEnabled = boolValue
 		case "DrawingEnabled":

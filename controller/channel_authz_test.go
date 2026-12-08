@@ -86,12 +86,10 @@ func TestChannelHasSensitiveChanges(t *testing.T) {
 		updated := PatchChannel{Channel: *origin}
 		updated.Balance = 99
 		updated.UsedQuota = 100
-		updated.ResponseTime = 200
 
 		assert.False(t, channelHasSensitiveChanges(&updated, origin, map[string]any{
-			"balance":       updated.Balance,
-			"used_quota":    updated.UsedQuota,
-			"response_time": updated.ResponseTime,
+			"balance":    updated.Balance,
+			"used_quota": updated.UsedQuota,
 		}))
 	})
 }
@@ -100,7 +98,6 @@ func TestClearChannelReadOnlyFields(t *testing.T) {
 	channel := PatchChannel{Channel: model.Channel{
 		CreatedTime:        11,
 		TestTime:           22,
-		ResponseTime:       33,
 		Balance:            44.5,
 		BalanceUpdatedTime: 55,
 		UsedQuota:          66,
@@ -111,7 +108,6 @@ func TestClearChannelReadOnlyFields(t *testing.T) {
 	clearChannelReadOnlyFields(&channel, map[string]any{
 		"created_time":         channel.CreatedTime,
 		"test_time":            channel.TestTime,
-		"response_time":        channel.ResponseTime,
 		"balance":              channel.Balance,
 		"balance_updated_time": channel.BalanceUpdatedTime,
 		"used_quota":           channel.UsedQuota,
@@ -121,7 +117,6 @@ func TestClearChannelReadOnlyFields(t *testing.T) {
 
 	assert.Zero(t, channel.CreatedTime)
 	assert.Zero(t, channel.TestTime)
-	assert.Zero(t, channel.ResponseTime)
 	assert.Zero(t, channel.Balance)
 	assert.Zero(t, channel.BalanceUpdatedTime)
 	assert.Zero(t, channel.UsedQuota)

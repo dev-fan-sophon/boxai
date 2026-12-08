@@ -6,6 +6,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import type { MonitorSeriesPoint } from '@/features/monitor/types'
 import { toIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
@@ -14,7 +15,6 @@ import {
   seriesCellTone,
   type StatusTone,
 } from '../lib/status'
-import type { GroupStatusSeriesPoint } from '../types'
 
 const CELL_CLASS: Record<StatusTone | 'empty', string> = {
   healthy: 'bg-success/85 hover:bg-success',
@@ -25,7 +25,7 @@ const CELL_CLASS: Record<StatusTone | 'empty', string> = {
 }
 
 type StatusHeatmapProps = {
-  series: GroupStatusSeriesPoint[]
+  series: MonitorSeriesPoint[]
   bucketSeconds: number
 }
 
@@ -44,7 +44,7 @@ export function StatusHeatmap(props: StatusHeatmapProps) {
       <div className='space-y-1.5'>
         <div className='flex flex-wrap gap-0.5'>
           {props.series.map((point) => {
-            const tone = seriesCellTone(point.success_rate, point.request_count)
+            const tone = seriesCellTone(point)
             const range = formatBucketRange(
               point.ts,
               props.bucketSeconds,
@@ -57,8 +57,8 @@ export function StatusHeatmap(props: StatusHeatmapProps) {
               tip = t('{{range}}, success rate {{rate}}%', {
                 range,
                 rate:
-                  point.success_rate != null
-                    ? point.success_rate.toFixed(1)
+                  point.availability != null
+                    ? point.availability.toFixed(1)
                     : '—',
               })
             }

@@ -1557,7 +1557,6 @@ func CopyChannel(c *gin.Context) {
 	clone.CreatedTime = common.GetTimestamp()
 	clone.Name = origin.Name + suffix
 	clone.TestTime = 0
-	clone.ResponseTime = 0
 	if resetBalance {
 		clone.Balance = 0
 		clone.UsedQuota = 0

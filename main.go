@@ -23,12 +23,12 @@ import (
 	"github.com/dev-fan-sophon/boxai/middleware"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/oauth"
-	perfmetrics "github.com/dev-fan-sophon/boxai/pkg/perf_metrics"
 	"github.com/dev-fan-sophon/boxai/pkg/wsmanager"
 	"github.com/dev-fan-sophon/boxai/relay"
 	"github.com/dev-fan-sophon/boxai/router"
 	"github.com/dev-fan-sophon/boxai/service"
 	"github.com/dev-fan-sophon/boxai/service/authz"
+	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
 	_ "github.com/dev-fan-sophon/boxai/setting/performance_setting"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 
@@ -325,6 +325,8 @@ func InitResources() error {
 
 	// 加载环境变量
 	common.InitEnv()
+	// Environment only seeds defaults; saved options override them.
+	operation_setting.SeedMonitorSettingFromEnv()
 
 	logger.SetupLogger()
 
@@ -370,7 +372,6 @@ func InitResources() error {
 		return err
 	}
 
-	perfmetrics.Init()
 	service.StartRelayMonitor()
 
 	// 启动系统监控

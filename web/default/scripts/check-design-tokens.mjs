@@ -24,7 +24,7 @@ import process from 'node:process'
 
 import { globSync } from 'tinyglobby'
 
-const PALETTE_BUDGET = 31
+const PALETTE_BUDGET = 30
 const HEX_BUDGET = 69
 
 const EXEMPT = [

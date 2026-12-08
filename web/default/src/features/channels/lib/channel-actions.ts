@@ -41,11 +41,6 @@ export const channelsQueryKeys = {
 export function getChannelTestResponseTime(
   response: ChannelTestResponse
 ): number | undefined {
-  const responseTime = response.data?.response_time
-  if (typeof responseTime === 'number' && Number.isFinite(responseTime)) {
-    return responseTime
-  }
-
   if (
     typeof response.time === 'number' &&
     Number.isFinite(response.time) &&

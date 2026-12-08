@@ -16,7 +16,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/middleware"
 	"github.com/dev-fan-sophon/boxai/model"
-	perfmetrics "github.com/dev-fan-sophon/boxai/pkg/perf_metrics"
 	"github.com/dev-fan-sophon/boxai/relay"
 	relaychannel "github.com/dev-fan-sophon/boxai/relay/channel"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
@@ -340,11 +339,6 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		service.RecordRequestPolicyTermination(c, newAPIError)
 		c.Set("relay_retry_attempt", false)
 		processChannelError(c, *types.NewChannelError(c.GetInt("channel_id"), c.GetInt("channel_type"), c.GetString("channel_name"), common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey), common.GetContextKeyString(c, constant.ContextKeyChannelKey), c.GetBool("auto_ban")), newAPIError)
-		if !service.IsRelayRequestCancellation(newAPIError) {
-			gopool.Go(func() {
-				perfmetrics.RecordRelaySample(relayInfo, false, 0)
-			})
-		}
 	}
 }
 

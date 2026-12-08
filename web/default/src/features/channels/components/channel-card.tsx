@@ -45,7 +45,6 @@ function ChannelCardComponent({
 
   const fieldLabels: Record<string, string> = {
     balance: t('Used / Remaining'),
-    response_time: t('Response'),
     test_time: t('Last Tested'),
   }
 
@@ -60,7 +59,6 @@ function ChannelCardComponent({
   const priorityCell = renderCell('priority')
   const weightCell = renderCell('weight')
   const balanceCell = renderCell('balance')
-  const responseCell = renderCell('response_time')
   const testCell = renderCell('test_time')
   const healthCell = renderCell('health')
 
@@ -119,13 +117,7 @@ function ChannelCardComponent({
             <dt className={labelClass}>{t('Weight')}</dt>
             <dd>{weightCell}</dd>
           </div>
-          <div className='flex min-w-0 flex-col gap-1'>
-            <dt className={labelClass}>{fieldLabels.response_time}</dt>
-            <dd className='min-w-0 ps-1.5 text-sm'>
-              {responseCell ?? <span className='text-muted-foreground'>-</span>}
-            </dd>
-          </div>
-          <div className='flex min-w-0 flex-col gap-1'>
+          <div className='col-span-2 flex min-w-0 flex-col gap-1'>
             <dt className={labelClass}>{fieldLabels.test_time}</dt>
             <dd className='min-w-0 ps-1.5 text-sm'>
               {testCell ?? <span className='text-muted-foreground'>-</span>}

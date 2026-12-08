@@ -291,7 +291,6 @@ export const SORT_OPTIONS = [
   { value: 'id', label: 'ID' },
   { value: 'name', label: 'Name' },
   { value: 'balance', label: 'Balance' },
-  { value: 'response_time', label: 'Response Time' },
 ] as const
 
 // ============================================================================
@@ -302,25 +301,6 @@ export const BALANCE_THRESHOLDS = {
   LOW: 1,
   MEDIUM: 10,
   HIGH: 100,
-} as const
-
-// ============================================================================
-// Response Time Thresholds (in ms)
-// ============================================================================
-
-export const RESPONSE_TIME_THRESHOLDS = {
-  EXCELLENT: 500,
-  GOOD: 1000,
-  FAIR: 2000,
-  POOR: 5000,
-} as const
-
-export const RESPONSE_TIME_CONFIG = {
-  EXCELLENT: { variant: 'success' as const, label: 'Excellent' },
-  GOOD: { variant: 'success' as const, label: 'Good' },
-  FAIR: { variant: 'warning' as const, label: 'Fair' },
-  POOR: { variant: 'danger' as const, label: 'Poor' },
-  UNKNOWN: { variant: 'neutral' as const, label: 'Not tested' },
 } as const
 
 // ============================================================================

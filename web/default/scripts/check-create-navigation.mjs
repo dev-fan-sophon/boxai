@@ -59,10 +59,6 @@ try {
           })
           return
         }
-        if (pathname === '/api/notice') {
-          await route.fulfill({ json: { success: true, data: '' } })
-          return
-        }
         await route.fulfill({ json: { success: true, data: [] } })
       })
       await page.goto(`${baseURL}/create`)

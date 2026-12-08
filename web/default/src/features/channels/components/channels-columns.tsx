@@ -48,11 +48,9 @@ import { getCodexUsage } from '../api'
 import { CHANNEL_STATUS_CONFIG, MODEL_FETCHABLE_TYPES } from '../constants'
 import {
   formatRelativeTime,
-  formatResponseTime,
   getBalanceVariant,
   getChannelTypeIcon,
   getChannelTypeLabel,
-  getResponseTimeConfig,
   isMultiKeyChannel,
   parseModelsList,
   parseGroupsList,
@@ -1087,28 +1085,6 @@ export function useChannelsColumns(
           ),
         size: 170,
         enableSorting: false,
-      },
-
-      // Response Time column
-      {
-        accessorKey: 'response_time',
-        header: t('Response'),
-        meta: { priority: 'detail', mobileHidden: true },
-        cell: ({ row }) => {
-          const responseTime = row.getValue('response_time') as number
-          const config = getResponseTimeConfig(responseTime)
-
-          return (
-            <StatusBadge
-              label={formatResponseTime(responseTime, t)}
-              variant={config.variant}
-              size='sm'
-              copyable={false}
-              className='-ml-1.5'
-            />
-          )
-        },
-        size: 110,
       },
 
       // Test Time column
