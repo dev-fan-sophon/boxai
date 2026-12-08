@@ -27,11 +27,27 @@ func SetRelayRouter(router *gin.Engine) {
 	router.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	router.Use(middleware.StatsMiddleware())
 
-	// BoxAI Connect media MCP (Streamable HTTP). Same sk- key as /v1; tools wrap
-	// image/video generation so coding agents never put media models in chat config.
+	// BoxAI MCP (Streamable HTTP). Same sk- key as /v1; tools wrap image, video
+	// and audio generation so any agent gets media without media models in chat config.
 	mcpRouter := router.Group("/mcp")
 	mcpRouter.Use(middleware.RouteTag("mcp"))
+	// A browser opening the server URL lands on the install page instead of a 401.
+	mcpRouter.Use(func(c *gin.Context) {
+		if c.Request.Method == "GET" && strings.Contains(c.GetHeader("Accept"), "text/html") {
+			c.Redirect(302, "/mcp-server")
+			c.Abort()
+		}
+	})
+	mcpRouter.Use(middleware.SystemPerformanceCheck())
+	// An unauthenticated client is told where to sign in (MCP authorization,
+	// RFC 9728); the hint is dropped once the key is accepted.
+	mcpRouter.Use(func(c *gin.Context) {
+		c.Header("WWW-Authenticate", `Bearer resource_metadata="`+controller.MCPResourceMetadataURL(c)+`", scope="mcp"`)
+	})
 	mcpRouter.Use(middleware.TokenAuth())
+	mcpRouter.Use(func(c *gin.Context) { c.Writer.Header().Del("WWW-Authenticate") })
+	// Video tools wait up to ~100s; keep the edge connection alive meanwhile.
+	mcpRouter.Use(middleware.ResponseKeepalive(relayKeepaliveIdle, relayKeepaliveInterval))
 	{
 		mcpRouter.Any("", controller.HandleConnectMCP)
 		mcpRouter.Any("/", controller.HandleConnectMCP)

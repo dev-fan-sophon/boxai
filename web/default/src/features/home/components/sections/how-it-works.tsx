@@ -10,7 +10,6 @@ import {
   PlugZap,
   WalletCards,
 } from '@/components/icons'
-import { useStatus } from '@/hooks/use-status'
 import { cn } from '@/lib/utils'
 
 import { useHomeStats } from '../../hooks'
@@ -24,11 +23,8 @@ const STEP_ORDER: ConsoleStep[] = ['wallet', 'keys', 'models', 'integrate']
 
 export function HowItWorks() {
   const { t } = useTranslation()
-  const { status } = useStatus()
   const statsQuery = useHomeStats()
   const stats = statsQuery.data?.data
-  const docsUrl =
-    (status?.docs_link as string | undefined) || 'https://you-box.com'
   const [active, setActive] = useState<ConsoleStep>('wallet')
   // Once the visitor picks a step, the tour stops driving the preview out from
   // under them.
@@ -68,12 +64,12 @@ export function HowItWorks() {
     {
       id: 'integrate' as const,
       num: '04',
-      title: t('Integrate Apps'),
+      title: t('Connect your agents'),
       desc: t(
-        'Compatible SDKs typically require only the platform Base URL and API key.'
+        'Add BoxAI MCP for media tools in any agent, or install BoxAI Connect for models and media together.'
       ),
-      href: docsUrl,
-      external: docsUrl.startsWith('http'),
+      href: '/mcp-server',
+      external: false,
       icon: <PlugZap className='size-5' strokeWidth={1.5} />,
     },
   ]
@@ -101,9 +97,9 @@ export function HowItWorks() {
     >
       <SectionIntro
         eyebrow={t('Quick Start')}
-        title={t('One unified API for the models currently available')}
+        title={t('From an empty account to a connected agent')}
         description={t(
-          'Four screens in the console take you from an empty account to a working call.'
+          'Top up, create a key, pick models, then connect your agents with MCP or Connect.'
         )}
       />
 

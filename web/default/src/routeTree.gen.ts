@@ -50,6 +50,7 @@ import { Route as AuthenticatedDesktopAuthorizeRouteImport } from './routes/_aut
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedGroupStatusIndexRouteImport } from './routes/_authenticated/group-status/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
+import { Route as AuthenticatedMcpAuthorizeRouteImport } from './routes/_authenticated/mcp/authorize'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
 import { Route as AuthenticatedPricingCenterIndexRouteImport } from './routes/_authenticated/pricing-center/index'
@@ -71,6 +72,7 @@ import { Route as PublicCreateSplatRouteImport } from './routes/_public/create.$
 import { Route as PublicDocsIndexRouteImport } from './routes/_public/docs/index'
 import { Route as PublicDocsSplatRouteImport } from './routes/_public/docs/$'
 import { Route as PublicInspirationSplatRouteImport } from './routes/_public/inspiration.$'
+import { Route as PublicMcpServerIndexRouteImport } from './routes/_public/mcp-server/index'
 import { Route as PublicPlaygroundIndexRouteImport } from './routes/_public/playground/index'
 import { Route as PublicPricingIndexRouteImport } from './routes/_public/pricing/index'
 import { Route as PublicRSlugRouteImport } from './routes/_public/r/$slug'
@@ -315,6 +317,12 @@ const AuthenticatedKeysIndexRoute = AuthenticatedKeysIndexRouteImport.update({
   path: '/keys/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMcpAuthorizeRoute =
+  AuthenticatedMcpAuthorizeRouteImport.update({
+    id: '/mcp/authorize',
+    path: '/mcp/authorize',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedModelsIndexRoute =
   AuthenticatedModelsIndexRouteImport.update({
     id: '/models/',
@@ -433,6 +441,11 @@ const PublicInspirationSplatRoute = PublicInspirationSplatRouteImport.update({
   id: '/$',
   path: '/$',
   getParentRoute: () => PublicInspirationRoute,
+} as any)
+const PublicMcpServerIndexRoute = PublicMcpServerIndexRouteImport.update({
+  id: '/mcp-server/',
+  path: '/mcp-server/',
+  getParentRoute: () => PublicRouteRoute,
 } as any)
 const PublicPlaygroundIndexRoute = PublicPlaygroundIndexRouteImport.update({
   id: '/playground/',
@@ -646,6 +659,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/desktop/authorize': typeof AuthenticatedDesktopAuthorizeRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/pricing-center/$tab': typeof AuthenticatedPricingCenterTabRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -676,6 +690,7 @@ export interface FileRoutesByFullPath {
   '/about/': typeof PublicAboutIndexRoute
   '/connect/': typeof PublicConnectIndexRoute
   '/docs/': typeof PublicDocsIndexRoute
+  '/mcp-server/': typeof PublicMcpServerIndexRoute
   '/playground/': typeof PublicPlaygroundIndexRoute
   '/pricing/': typeof PublicPricingIndexRoute
   '/rankings/': typeof PublicRankingsIndexRoute
@@ -736,6 +751,7 @@ export interface FileRoutesByTo {
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/desktop/authorize': typeof AuthenticatedDesktopAuthorizeRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/pricing-center/$tab': typeof AuthenticatedPricingCenterTabRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -766,6 +782,7 @@ export interface FileRoutesByTo {
   '/about': typeof PublicAboutIndexRoute
   '/connect': typeof PublicConnectIndexRoute
   '/docs': typeof PublicDocsIndexRoute
+  '/mcp-server': typeof PublicMcpServerIndexRoute
   '/playground': typeof PublicPlaygroundIndexRoute
   '/pricing': typeof PublicPricingIndexRoute
   '/rankings': typeof PublicRankingsIndexRoute
@@ -832,6 +849,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/_authenticated/desktop/authorize': typeof AuthenticatedDesktopAuthorizeRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/_authenticated/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
   '/_authenticated/pricing-center/$tab': typeof AuthenticatedPricingCenterTabRoute
   '/_authenticated/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -862,6 +880,7 @@ export interface FileRoutesById {
   '/_public/about/': typeof PublicAboutIndexRoute
   '/_public/connect/': typeof PublicConnectIndexRoute
   '/_public/docs/': typeof PublicDocsIndexRoute
+  '/_public/mcp-server/': typeof PublicMcpServerIndexRoute
   '/_public/playground/': typeof PublicPlaygroundIndexRoute
   '/_public/pricing/': typeof PublicPricingIndexRoute
   '/_public/rankings/': typeof PublicRankingsIndexRoute
@@ -926,6 +945,7 @@ export interface FileRouteTypes {
     | '/dashboard/$section'
     | '/desktop/authorize'
     | '/errors/$error'
+    | '/mcp/authorize'
     | '/models/$section'
     | '/pricing-center/$tab'
     | '/usage-logs/$section'
@@ -956,6 +976,7 @@ export interface FileRouteTypes {
     | '/about/'
     | '/connect/'
     | '/docs/'
+    | '/mcp-server/'
     | '/playground/'
     | '/pricing/'
     | '/rankings/'
@@ -1016,6 +1037,7 @@ export interface FileRouteTypes {
     | '/dashboard/$section'
     | '/desktop/authorize'
     | '/errors/$error'
+    | '/mcp/authorize'
     | '/models/$section'
     | '/pricing-center/$tab'
     | '/usage-logs/$section'
@@ -1046,6 +1068,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/connect'
     | '/docs'
+    | '/mcp-server'
     | '/playground'
     | '/pricing'
     | '/rankings'
@@ -1111,6 +1134,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard/$section'
     | '/_authenticated/desktop/authorize'
     | '/_authenticated/errors/$error'
+    | '/_authenticated/mcp/authorize'
     | '/_authenticated/models/$section'
     | '/_authenticated/pricing-center/$tab'
     | '/_authenticated/usage-logs/$section'
@@ -1141,6 +1165,7 @@ export interface FileRouteTypes {
     | '/_public/about/'
     | '/_public/connect/'
     | '/_public/docs/'
+    | '/_public/mcp-server/'
     | '/_public/playground/'
     | '/_public/pricing/'
     | '/_public/rankings/'
@@ -1475,6 +1500,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedKeysIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/mcp/authorize': {
+      id: '/_authenticated/mcp/authorize'
+      path: '/mcp/authorize'
+      fullPath: '/mcp/authorize'
+      preLoaderRoute: typeof AuthenticatedMcpAuthorizeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/models/': {
       id: '/_authenticated/models/'
       path: '/models'
@@ -1621,6 +1653,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/inspiration/$'
       preLoaderRoute: typeof PublicInspirationSplatRouteImport
       parentRoute: typeof PublicInspirationRoute
+    }
+    '/_public/mcp-server/': {
+      id: '/_public/mcp-server/'
+      path: '/mcp-server'
+      fullPath: '/mcp-server/'
+      preLoaderRoute: typeof PublicMcpServerIndexRouteImport
+      parentRoute: typeof PublicRouteRoute
     }
     '/_public/playground/': {
       id: '/_public/playground/'
@@ -1934,6 +1973,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
   AuthenticatedDesktopAuthorizeRoute: typeof AuthenticatedDesktopAuthorizeRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
+  AuthenticatedMcpAuthorizeRoute: typeof AuthenticatedMcpAuthorizeRoute
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
   AuthenticatedPricingCenterTabRoute: typeof AuthenticatedPricingCenterTabRoute
   AuthenticatedUsageLogsSectionRoute: typeof AuthenticatedUsageLogsSectionRoute
@@ -1972,6 +2012,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,
   AuthenticatedDesktopAuthorizeRoute: AuthenticatedDesktopAuthorizeRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
+  AuthenticatedMcpAuthorizeRoute: AuthenticatedMcpAuthorizeRoute,
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,
   AuthenticatedPricingCenterTabRoute: AuthenticatedPricingCenterTabRoute,
   AuthenticatedUsageLogsSectionRoute: AuthenticatedUsageLogsSectionRoute,
@@ -2061,6 +2102,7 @@ interface PublicRouteRouteChildren {
   PublicAboutIndexRoute: typeof PublicAboutIndexRoute
   PublicConnectIndexRoute: typeof PublicConnectIndexRoute
   PublicDocsIndexRoute: typeof PublicDocsIndexRoute
+  PublicMcpServerIndexRoute: typeof PublicMcpServerIndexRoute
   PublicPlaygroundIndexRoute: typeof PublicPlaygroundIndexRoute
   PublicPricingIndexRoute: typeof PublicPricingIndexRoute
   PublicRankingsIndexRoute: typeof PublicRankingsIndexRoute
@@ -2081,6 +2123,7 @@ const PublicRouteRouteChildren: PublicRouteRouteChildren = {
   PublicAboutIndexRoute: PublicAboutIndexRoute,
   PublicConnectIndexRoute: PublicConnectIndexRoute,
   PublicDocsIndexRoute: PublicDocsIndexRoute,
+  PublicMcpServerIndexRoute: PublicMcpServerIndexRoute,
   PublicPlaygroundIndexRoute: PublicPlaygroundIndexRoute,
   PublicPricingIndexRoute: PublicPricingIndexRoute,
   PublicRankingsIndexRoute: PublicRankingsIndexRoute,

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:46:28.337Z",
+  "generatedAt": "2026-12-08T00:20:05.658Z",
   "version": 1,
   "pages": [
     {
@@ -1049,6 +1049,43 @@
         {
           "id": "ask-for-help-safely",
           "text": "Ask for help safely",
+          "level": 2
+        }
+      ],
+      "has_vi": true
+    },
+    {
+      "path": "clients/mcp",
+      "href": "/docs/clients/mcp",
+      "locale": "en",
+      "title": "BoxAI MCP",
+      "summary": "Give any MCP-capable agent BoxAI image, video, speech, music, sound-effect and transcription tools.",
+      "section": "clients",
+      "order": 25,
+      "audience": [
+        "user",
+        "developer"
+      ],
+      "updated": "2026-12-07",
+      "headings": [
+        {
+          "id": "quick-setup",
+          "text": "Quick setup",
+          "level": 2
+        },
+        {
+          "id": "tools",
+          "text": "Tools",
+          "level": 2
+        },
+        {
+          "id": "results",
+          "text": "Results",
+          "level": 2
+        },
+        {
+          "id": "billing",
+          "text": "Billing",
           "level": 2
         }
       ],

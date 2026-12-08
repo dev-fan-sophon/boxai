@@ -24,7 +24,7 @@ If no agents appear, confirm the agent is installed for the same operating-syste
 
 Connect fetches the BoxAI model list using your authorized key and exposes conversational models for coding and chat. Model access can differ by account and key restrictions; compare with the [website model catalog](/pricing), not an assumed fixed list.
 
-Vision **input** is allowed where the conversational model and agent support it. This does not mean the picker supports image, video, music, speech or other media **generation**. Embedding and reranking models are also outside this conversational picker. A missing media model is therefore expected, not a reason to paste its ID into configuration to bypass the filter.
+Vision **input** is allowed where the conversational model and agent support it. This does not mean the picker supports image, video, music, speech or other media **generation**. Embedding and reranking models are also outside this conversational picker. A missing media model is therefore expected, not a reason to paste its ID into configuration to bypass the filter. Media generation is available through the [BoxAI MCP](/docs/clients/mcp) tools.
 
 If an expected chat model is missing, check connectivity and key access, refresh the model lists using the toolbar refresh control, and reopen the picker. See [troubleshooting](/docs/clients/connect/account-and-troubleshooting) if it remains absent. For other API workflows, consult the [API overview](/docs/api/overview).
 

@@ -36,7 +36,7 @@ Không có thẻ Providers. Library giữ trải nghiệm tài nguyên gốc c�
 
 ## Những giới hạn cần biết
 
-- Bộ chọn mô hình dành cho hội thoại và lập trình. Mô hình hỗ trợ thị giác có thể nhận ảnh đầu vào, nhưng đây không phải bộ chọn mô hình tạo ảnh, video hoặc âm thanh.
+- Bộ chọn mô hình dành cho hội thoại và lập trình. Việc tạo ảnh, video và âm thanh đến với agent dưới dạng công cụ: Connect thêm máy chủ [BoxAI MCP](/docs/clients/mcp), nên agent có thể yêu cầu một bức ảnh hay một đoạn lồng tiếng mà không cần mô hình đa phương tiện trong cấu hình hội thoại.
 - Usage là mức sử dụng toàn tài khoản do máy chủ cung cấp theo đơn vị quota, không phải hóa đơn từng agent hay chi phí ước tính trên máy.
 - Cấp quyền qua trình duyệt tạo một khóa API thông thường trong [trang khóa API](/keys). Khóa thật được lưu trong tệp `auth.json` riêng tư trên máy, không phải Keychain hay cấu hình agent.
 - Đăng xuất trên máy không thu hồi khóa trên website. Xem [tài khoản và xử lý sự cố](/docs/clients/connect/account-and-troubleshooting).

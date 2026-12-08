@@ -48,7 +48,7 @@ Việc thu hồi có hiệu lực khi yêu cầu đến máy chủ; cửa sổ v
 
 ### Thiếu mô hình tạo ảnh, video hoặc âm thanh
 
-Điều này bình thường với mô hình tạo nội dung đa phương tiện: bộ chọn BoxAI trong Connect chỉ dành cho hội thoại. Mô hình trò chuyện nhận ảnh đầu vào vẫn có thể xuất hiện. Dùng [danh mục mô hình](/pricing) và [tài liệu API](/docs/api/overview) để chọn quy trình khác phù hợp. Nếu thiếu mô hình trò chuyện, kiểm tra quyền của khóa và làm mới danh sách thay vì bỏ qua bộ lọc.
+Điều này bình thường với mô hình tạo nội dung đa phương tiện: bộ chọn BoxAI trong Connect chỉ dành cho hội thoại. Mô hình trò chuyện nhận ảnh đầu vào vẫn có thể xuất hiện. Agent dùng các mô hình đa phương tiện qua công cụ [BoxAI MCP](/docs/clients/mcp); hãy kiểm tra máy chủ BoxAI MCP đã được bật trong Library. Nếu thiếu mô hình trò chuyện, kiểm tra quyền của khóa và làm mới danh sách thay vì bỏ qua bộ lọc.
 
 ### Agent không kết nối được
 

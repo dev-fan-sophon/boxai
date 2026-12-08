@@ -134,6 +134,19 @@ func SetApiRouter(router *gin.Engine) {
 			connectRoute.POST("/authorization-requests/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideConnectAuthorization)
 		}
 
+		// OAuth 2.1 for MCP clients: they register and exchange codes without a
+		// session; the user approves on /mcp/authorize while signed in.
+		mcpOAuthRoute := apiRouter.Group("/mcp/oauth")
+		{
+			mcpOAuthRoute.OPTIONS("/register", middleware.CORS())
+			mcpOAuthRoute.OPTIONS("/token", middleware.CORS())
+			mcpOAuthRoute.POST("/register", middleware.CORS(), middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.RegisterMCPOAuthClient)
+			mcpOAuthRoute.GET("/authorize", middleware.CriticalRateLimit(), controller.StartMCPOAuthAuthorization)
+			mcpOAuthRoute.POST("/token", middleware.CORS(), middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ExchangeMCPOAuthToken)
+			mcpOAuthRoute.GET("/authorization-requests/:id", middleware.UserSessionAuth(), controller.GetMCPOAuthAuthorization)
+			mcpOAuthRoute.POST("/authorization-requests/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideMCPOAuthAuthorization)
+		}
+
 		// TokenAuth, not UserSessionAuth: a BoxAI Connect install holds the sk-
 		// relay key its desktop authorization minted, never a portal session.
 		apiRouter.GET("/connect/provisioning", middleware.TokenAuthReadOnly(), controller.GetConnectProvisioning)

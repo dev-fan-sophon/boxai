@@ -6,7 +6,7 @@ import { AnimateInView } from '@/components/animate-in-view'
 import {
   ArrowRight,
   BarChart3,
-  Braces,
+  Bot,
   KeyRound,
   MessageSquare,
   Sparkles,
@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 import { useHomeStats } from '../../hooks'
 import type { HomeStatsPoint } from '../../types'
 import { MarketingSection, SectionIntro } from '../marketing'
-import { ChatPreview, GatewayPreview, StudioPreview } from '../surface-preview'
+import { AgentPreview, ChatPreview, StudioPreview } from '../surface-preview'
 
 /** Thirty daily points drawn into a 96×28 box, normalised to their own peak. */
 function TrendSparkline(props: { points: HomeStatsPoint[] }) {
@@ -67,8 +67,6 @@ export function Surfaces() {
   const { status } = useStatus()
   const statsQuery = useHomeStats()
   const stats = statsQuery.data?.data
-  const docsUrl =
-    (status?.docs_link as string | undefined) || 'https://you-box.com'
   const navModules = useMemo(
     () =>
       parseHeaderNavModulesFromStatus(status as Record<string, unknown> | null),
@@ -77,19 +75,21 @@ export function Surfaces() {
 
   const surfaces = [
     {
-      icon: <Braces className='size-5' strokeWidth={1.5} aria-hidden='true' />,
+      icon: <Bot className='size-5' strokeWidth={1.5} aria-hidden='true' />,
       accent: 'bg-chart-1/10 text-chart-1',
       rule: 'from-chart-1/60',
-      preview: <GatewayPreview />,
-      title: t('The gateway'),
-      tagline: t('One Base URL for every provider you already call'),
+      preview: <AgentPreview />,
+      title: t('Your agents'),
+      tagline: t(
+        'BoxAI MCP and Connect bring models and media into your agents'
+      ),
       lines: [
-        t('OpenAI, Claude, Gemini and Responses formats on one host'),
-        t('Any compatible SDK works after changing two settings'),
+        t('MCP: images, video, speech, and music in any MCP client'),
+        t('Connect: every chat model in Claude Code, Codex, and more'),
         t('Automatic failover across the channels behind a model'),
       ],
-      cta: t('Read the docs'),
-      href: docsUrl,
+      cta: t('Install MCP'),
+      to: '/mcp-server' as const,
     },
     {
       icon: (
@@ -270,17 +270,6 @@ export function Surfaces() {
                   </li>
                 ))}
               </ul>
-              {surface.href && (
-                <a
-                  href={surface.href}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                  className={ctaClass}
-                >
-                  {surface.cta}
-                  <ArrowRight className='duration-control size-3.5 transition-transform group-hover:translate-x-0.5' />
-                </a>
-              )}
               {surface.to && (
                 <Link to={surface.to} className={ctaClass}>
                   {surface.cta}

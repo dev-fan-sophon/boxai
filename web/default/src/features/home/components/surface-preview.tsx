@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * Live panels inside the "what you get" cards. They draw the three core
- * product pillars at a glance: the API gateway, multi-model Chat, and Studio.
+ * product pillars at a glance: agent integrations, multi-model Chat, and Studio.
  *
  * Everything here is decorative — screen readers get the card's own prose — so
  * each panel is `aria-hidden` and carries no interactive target.
@@ -20,12 +20,12 @@ import { cn } from '@/lib/utils'
 
 const ROUTE_CYCLE_MS = 2600
 
-/** The four request shapes the gateway accepts on one host. */
-const GATEWAY_ROUTES = [
-  { format: 'OpenAI', endpoint: '/v1/chat/completions' },
-  { format: 'Responses', endpoint: '/v1/responses' },
-  { format: 'Claude', endpoint: '/v1/messages' },
-  { format: 'Gemini', endpoint: '/v1beta/…:generateContent' },
+/** Tool calls an agent makes through BoxAI MCP. */
+const AGENT_CALLS = [
+  { tool: 'generate_image', result: 'cover.png' },
+  { tool: 'generate_video', result: 'teaser.mp4' },
+  { tool: 'generate_speech', result: 'voiceover.mp3' },
+  { tool: 'generate_music', result: 'theme.mp3' },
 ] as const
 
 function PreviewFrame(props: { children: ReactNode; className?: string }) {
@@ -62,45 +62,47 @@ function useAmbientCycle(length: number, intervalMs: number) {
   return index
 }
 
-export function GatewayPreview() {
+export function AgentPreview() {
   const { t } = useTranslation()
-  const active = useAmbientCycle(GATEWAY_ROUTES.length, ROUTE_CYCLE_MS)
-  const route = GATEWAY_ROUTES[active]
+  const active = useAmbientCycle(AGENT_CALLS.length, ROUTE_CYCLE_MS)
+  const call = AGENT_CALLS[active]
 
   return (
     <PreviewFrame className='flex flex-col justify-between'>
       <div className='flex flex-wrap gap-1'>
-        {GATEWAY_ROUTES.map((item, index) => (
+        {['Claude Code', 'Codex', 'Cursor'].map((agent, index) => (
           <span
-            key={item.format}
+            key={agent}
             className={cn(
               'transition-ui duration-page rounded-md px-1.5 py-0.5 font-mono text-3xs font-medium',
-              index === active
+              index === active % 3
                 ? 'bg-chart-1/15 text-chart-1'
                 : 'text-muted-foreground/60'
             )}
           >
-            {item.format}
+            {agent}
           </span>
         ))}
       </div>
 
       <div className='space-y-1.5'>
         <p className='text-muted-foreground/70 text-3xs font-mono tracking-wider uppercase'>
-          {t('Base URL')}
+          {t('Tool call')}
         </p>
         <p className='text-foreground/80 truncate font-mono text-xs'>
-          {typeof window === 'undefined' ? 'you-box.com' : window.location.host}
+          <span className='text-chart-1 font-semibold'>boxai</span> ·{' '}
+          {call.tool}
         </p>
         <p className='text-foreground/60 truncate font-mono text-xs'>
-          <span className='text-chart-1 font-semibold'>POST</span>{' '}
-          {route.endpoint}
+          → {call.result}
         </p>
       </div>
 
       <div className='flex items-center gap-1.5'>
         <span className='bg-success surface-pulse size-1.5 rounded-full' />
-        <span className='text-muted-foreground text-3xs font-mono'>200 OK</span>
+        <span className='text-muted-foreground text-3xs font-mono'>
+          {t('Saved to Library')}
+        </span>
       </div>
     </PreviewFrame>
   )

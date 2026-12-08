@@ -24,7 +24,7 @@ export type TopNavLink = {
  *   about: false
  * }
  *
- * Default strip: Home · Chat · Studio · Model Hub · Docs · Rankings.
+ * Default strip: Home · Chat · Studio · MCP · Connect · Model Hub · Docs · Rankings.
  * About stays in the footer only (not the header strip).
  * Console/Dashboard is a CTA in PublicHeader, not a strip text link.
  * Titles stay English i18n source keys; consumers translate them.
@@ -45,7 +45,7 @@ export function useTopNavLinks(): TopNavLink[] {
   const links: TopNavLink[] = []
 
   // Public navigation order:
-  // Home · Chat · Studio · Model Hub · Docs · Rankings.
+  // Home · Chat · Studio · MCP · Connect · Model Hub · Docs · Rankings.
   // About is footer-only. Dashboard is a primary CTA in PublicHeader.
 
   if (modules?.home !== false) {
@@ -59,6 +59,10 @@ export function useTopNavLinks(): TopNavLink[] {
   if (modules.create.enabled) {
     links.push({ title: 'Studio', href: '/studio' })
   }
+
+  // Agent integrations are product names and stay untranslated.
+  links.push({ title: 'MCP', href: '/mcp-server' })
+  links.push({ title: 'Connect', href: '/connect' })
 
   const pricing = modules?.pricing
   if (pricing && typeof pricing === 'object' && pricing.enabled) {

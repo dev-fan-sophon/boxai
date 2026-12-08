@@ -83,6 +83,7 @@ export const DOCS_CORE_PATHS = [
   'clients/desktop/extensions',
   'clients/desktop/updates',
   'clients/desktop/troubleshooting',
+  'clients/mcp',
   'clients/connect',
   'clients/connect/install',
   'clients/connect/sign-in',

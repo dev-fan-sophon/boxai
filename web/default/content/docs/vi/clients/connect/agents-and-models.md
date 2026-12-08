@@ -24,7 +24,7 @@ Nếu không thấy agent nào, xác nhận agent được cài cho cùng ngư�
 
 Connect lấy danh sách mô hình BoxAI bằng khóa đã cấp quyền và hiển thị các mô hình hội thoại cho lập trình, trò chuyện. Quyền truy cập có thể khác nhau theo tài khoản và giới hạn của khóa; hãy đối chiếu với [danh mục mô hình trên website](/pricing), không dựa vào một danh sách cố định.
 
-Ảnh **đầu vào** được phép nếu mô hình hội thoại và agent hỗ trợ. Điều này không có nghĩa bộ chọn hỗ trợ **tạo** ảnh, video, nhạc, giọng nói hay nội dung đa phương tiện khác. Mô hình embedding và reranking cũng không thuộc bộ chọn hội thoại này. Vì vậy, việc thiếu mô hình tạo nội dung đa phương tiện là bình thường, không phải lý do để dán ID vào cấu hình nhằm bỏ qua bộ lọc.
+Ảnh **đầu vào** được phép nếu mô hình hội thoại và agent hỗ trợ. Điều này không có nghĩa bộ chọn hỗ trợ **tạo** ảnh, video, nhạc, giọng nói hay nội dung đa phương tiện khác. Mô hình embedding và reranking cũng không thuộc bộ chọn hội thoại này. Vì vậy, việc thiếu mô hình tạo nội dung đa phương tiện là bình thường, không phải lý do để dán ID vào cấu hình nhằm bỏ qua bộ lọc. Việc tạo nội dung đa phương tiện có sẵn qua công cụ [BoxAI MCP](/docs/clients/mcp).
 
 Nếu thiếu mô hình trò chuyện mong đợi, kiểm tra mạng và quyền của khóa, dùng nút làm mới trên thanh công cụ để cập nhật danh sách rồi mở lại bộ chọn. Xem [xử lý sự cố](/docs/clients/connect/account-and-troubleshooting) nếu vẫn thiếu. Với quy trình API khác, đọc [tổng quan API](/docs/api/overview).
 

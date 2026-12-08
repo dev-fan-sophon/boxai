@@ -4,18 +4,18 @@ import { useTranslation } from 'react-i18next'
 
 import {
   ArrowRight,
-  Braces,
+  Bot,
   Clapperboard,
   Layers3,
   Sparkles,
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { McpConnectCards } from '@/features/mcp/product-cards'
 import { useStatus } from '@/hooks/use-status'
 import { LobeIcon } from '@/lib/lobe-icon'
 import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
 
 import { useHomeStats } from '../../hooks'
-import { HeroGateway } from '../hero-gateway'
 import { BrandGlow } from '../marketing'
 
 interface HeroProps {
@@ -51,22 +51,20 @@ export function Hero(props: HeroProps) {
             count: stats.active_vendors,
           }),
         },
-        { icon: Clapperboard, label: t('Text, image, and video') },
+        { icon: Bot, label: t('MCP and Connect for your agents') },
       ]
     : [
         { icon: Layers3, label: t('Unified Model Catalog') },
-        { icon: Braces, label: t('Unified API Access') },
+        { icon: Bot, label: t('MCP and Connect for your agents') },
         { icon: Clapperboard, label: t('Text, image, and video') },
       ]
 
-  const host =
-    typeof window === 'undefined' ? 'you-box.com' : window.location.host
   const vendors = stats?.vendors ?? []
 
   return (
     <section
       aria-label={t(
-        'Unified AI API gateway, multi-model Chat, and Creative Studio'
+        'BoxAI MCP and Connect for agents, multi-model Chat, and Creative Studio'
       )}
       className='relative isolate z-10 overflow-hidden px-4 pt-28 pb-16 sm:px-6 sm:pt-36 sm:pb-24'
     >
@@ -103,7 +101,7 @@ export function Hero(props: HeroProps) {
             style={{ animationDelay: '120ms' }}
           >
             {t(
-              'One unified API, multi-model Chat, and Creative Studio, all on you-box.com.'
+              'Bring every model and every media tool into your agents with BoxAI MCP or Connect, or create in Chat and Studio on you-box.com.'
             )}
           </p>
 
@@ -178,7 +176,7 @@ export function Hero(props: HeroProps) {
             aria-hidden='true'
             className='bg-brand-glow absolute inset-x-8 top-12 -bottom-8 -z-10 rounded-full blur-3xl'
           />
-          <HeroGateway models={stats?.top_models ?? []} host={host} />
+          <McpConnectCards />
         </div>
 
         {vendors.length > 0 && (

@@ -9,15 +9,24 @@ export type DesktopAuthorizationRequest = {
   expires_at: number
 }
 
+export type AuthorizationProduct = 'desktop' | 'connect' | 'mcp'
+
+/** MCP clients authorize through the OAuth endpoints under /api/mcp/oauth. */
+function requestsPath(product: AuthorizationProduct) {
+  return product === 'mcp'
+    ? '/api/mcp/oauth/authorization-requests'
+    : `/api/${product}/authorization-requests`
+}
+
 type ApiEnvelope<T> = { success?: boolean; message?: string; data?: T }
 
 export async function getDesktopAuthorizationRequest(
   requestId: string,
-  product: 'desktop' | 'connect' = 'desktop'
+  product: AuthorizationProduct = 'desktop'
 ): Promise<DesktopAuthorizationRequest> {
   const response = await api.get<
     DesktopAuthorizationRequest | ApiEnvelope<DesktopAuthorizationRequest>
-  >(`/api/${product}/authorization-requests/${encodeURIComponent(requestId)}`, {
+  >(`${requestsPath(product)}/${encodeURIComponent(requestId)}`, {
     skipBusinessError: true,
     skipErrorHandler: true,
   })
@@ -29,13 +38,13 @@ export async function getDesktopAuthorizationRequest(
 export async function decideDesktopAuthorization(
   requestId: string,
   approve: boolean,
-  product: 'desktop' | 'connect' = 'desktop'
+  product: AuthorizationProduct = 'desktop'
 ): Promise<{ status: string; redirect_uri: string }> {
   const response = await api.post<
     | { status: string; redirect_uri: string }
     | ApiEnvelope<{ status: string; redirect_uri: string }>
   >(
-    `/api/${product}/authorization-requests/${encodeURIComponent(requestId)}/decision`,
+    `${requestsPath(product)}/${encodeURIComponent(requestId)}/decision`,
     { approve },
     { skipBusinessError: true, skipErrorHandler: true }
   )

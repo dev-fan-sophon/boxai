@@ -48,7 +48,7 @@ Revocation is enforced when requests reach the server; an already open window is
 
 ### An image, video or audio model is missing
 
-This is expected for media-generation models: Connect's BoxAI picker is conversational-only. Vision-input chat models may still appear. Use the [model catalog](/pricing) and [API documentation](/docs/api/overview) to choose another suitable workflow. For a missing chat model, check key access and refresh the model list instead of bypassing the filter.
+This is expected for media-generation models: Connect's BoxAI picker is conversational-only. Vision-input chat models may still appear. Agents use media models through the [BoxAI MCP](/docs/clients/mcp) tools instead; check that the BoxAI MCP server is enabled in the Library. For a missing chat model, check key access and refresh the model list instead of bypassing the filter.
 
 ### An agent cannot connect
 

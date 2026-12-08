@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/appdir"
+	"github.com/yetone/magpie/internal/boxai"
 	"github.com/yetone/magpie/internal/iconproxy"
 )
 
@@ -91,6 +92,7 @@ func secretEnv(key, label, where string) Input {
 // featured are the servers magpie offers first. Every one was checked: its
 // package is published, its endpoint answers.
 var featured = []MarketServer{
+	boxaiServer(),
 	selfServer(),
 	remoteServer("context7", "Context7", "Upstash", gh("upstash"), "https://mcp.context7.com/mcp",
 		"Up-to-date documentation and code examples for any library, straight into the prompt.", false,
@@ -155,6 +157,18 @@ var featured = []MarketServer{
 		secretEnv("TAVILY_API_KEY", "API key", "app.tavily.com")),
 }
 
+// boxaiServerID is the BoxAI MCP server: image, video, speech, music,
+// sound-effect and transcription tools on the user's BoxAI account.
+const boxaiServerID = "boxai"
+
+// boxaiServer is BoxAI's own remote MCP server. It needs no input: when
+// Connect is signed in, its key is sent for the agent; otherwise the agent
+// signs in to BoxAI in the browser itself (MCP OAuth).
+func boxaiServer() MarketServer {
+	return remoteServer(boxaiServerID, "BoxAI Media", "BoxAI", boxai.Origin+"/logo.png", boxai.Origin+"/mcp",
+		"Generate images, video, speech, music and sound effects, and transcribe audio, billed to your BoxAI account. Results are saved in your BoxAI Studio library.", true)
+}
+
 // magpieCommand stands for this magpie's own binary in a featured server's
 // command, which InstallServer puts in when it is added, and in a library
 // carried to another computer, which reads it as its own (self_here.go).
@@ -207,6 +221,7 @@ var homepages = map[string]string{
 	"stripe":          "https://docs.stripe.com/mcp",
 	"vercel":          "https://vercel.com/docs/mcp/vercel-mcp",
 	"neon":            "https://neon.com/docs/ai/neon-mcp-server",
+	"boxai":           "https://you-box.com/mcp-server",
 	"cloudflare-docs": "https://github.com/cloudflare/mcp-server-cloudflare",
 	"microsoft-learn": "https://github.com/MicrosoftDocs/mcp",
 	"huggingface":     "https://huggingface.co/settings/mcp",
@@ -676,6 +691,11 @@ func InstallServer(id string, values map[string]string, agents []string) (*Resul
 	s.Args = slices.Clone(s.Args)
 	s.Env, s.Headers = maps.Clone(s.Env), maps.Clone(s.Headers)
 	selfCommand(&s)
+	if id == boxaiServerID {
+		if token := boxai.CachedToken(); token != "" {
+			s.Headers = map[string]string{"Authorization": "Bearer " + token}
+		}
+	}
 	for _, in := range m.Inputs {
 		v := strings.TrimSpace(values[in.Key])
 		if v == "" {
@@ -1244,4 +1264,38 @@ func loadLocked() (*Library, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	return load()
+}
+
+// EnsureBoxAIServer runs after a BoxAI sign-in: it gives every agent the
+// BoxAI MCP server the first time, and afterwards keeps the key it sends the
+// same as the one Connect holds, so the user never copies a key.
+func EnsureBoxAIServer() error {
+	token := boxai.CachedToken()
+	if token == "" {
+		return nil
+	}
+	header := "Bearer " + token
+	installed := false
+	if _, err := change(func(l *Library) error {
+		s := l.server(boxaiServerID)
+		if s == nil {
+			return nil
+		}
+		installed = true
+		if s.Headers["Authorization"] == header {
+			return nil
+		}
+		if s.Headers == nil {
+			s.Headers = map[string]string{}
+		}
+		s.Headers["Authorization"] = header
+		return nil
+	}); err != nil {
+		return err
+	}
+	if installed {
+		return nil
+	}
+	_, err := InstallServer(boxaiServerID, nil, nil)
+	return err
 }

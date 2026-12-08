@@ -54,8 +54,7 @@ export function SupportedApps() {
 
       <AnimateInView delay={140} className='mt-8 flex justify-center'>
         <Link
-          to='/dashboard/$section'
-          params={{ section: 'connect' }}
+          to='/connect'
           className='group text-foreground hover:text-primary transition-ui inline-flex items-center gap-1.5 text-sm font-medium'
         >
           {t('Get BoxAI Connect')}

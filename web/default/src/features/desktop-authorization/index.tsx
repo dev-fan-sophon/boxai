@@ -30,6 +30,7 @@ import { formatDateTimeObject } from '@/lib/time'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
+  type AuthorizationProduct,
   decideDesktopAuthorization,
   getDesktopAuthorizationRequest,
 } from './api'
@@ -43,7 +44,7 @@ export function DesktopAuthorizationPage() {
 
 export function AuthorizationPage(props: {
   requestId?: string
-  product: 'desktop' | 'connect'
+  product: AuthorizationProduct
 }) {
   const { t } = useTranslation()
   const requestId = props.requestId
@@ -73,6 +74,12 @@ export function AuthorizationPage(props: {
   let productName =
     props.product === 'connect' ? 'BoxAI Connect' : 'BoxAI Desktop'
   if (request?.client_id === 'boxai-connect') productName = 'BoxAI Connect'
+  // An MCP client names itself when it registers (Claude Code, Cursor, …).
+  if (props.product === 'mcp') {
+    productName = request?.client_name
+      ? `${request.client_name} · BoxAI MCP`
+      : 'BoxAI MCP'
+  }
 
   let stateMessage: string | null = null
   if (!requestId) stateMessage = t('The authorization request is missing')
@@ -84,13 +91,20 @@ export function AuthorizationPage(props: {
     stateMessage = t('This authorization request has already been decided')
   }
 
-  const permissions = [
-    ...(props.product === 'connect'
-      ? [t('Create an API key that you can manage in Keys')]
-      : []),
-    t('Read the models available to your account'),
-    t('Call BoxAI models on behalf of your account'),
-  ]
+  const permissions =
+    props.product === 'mcp'
+      ? [
+          t('Create an API key that you can manage in Keys'),
+          t('Generate images, video, and audio billed to your account'),
+          t('Read your balance and the media models you can use'),
+        ]
+      : [
+          ...(props.product === 'connect'
+            ? [t('Create an API key that you can manage in Keys')]
+            : []),
+          t('Read the models available to your account'),
+          t('Call BoxAI models on behalf of your account'),
+        ]
 
   return (
     <SectionPageLayout>
@@ -162,16 +176,18 @@ export function AuthorizationPage(props: {
                   })}
                 </CardTitle>
                 <CardDescription>
-                  {t(
-                    'Only approve if you started this request in the desktop app.'
-                  )}
+                  {props.product === 'mcp'
+                    ? t('Only approve if you just added BoxAI MCP to this app.')
+                    : t(
+                        'Only approve if you started this request in the desktop app.'
+                      )}
                 </CardDescription>
               </CardHeader>
               <CardContent className='space-y-5'>
                 <dl className='bg-surface-subtle ring-border/60 divide-border/60 divide-y rounded-xl text-sm ring-1'>
                   <div className='flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3'>
                     <dt className='text-muted-foreground'>
-                      {t('Device name')}
+                      {props.product === 'mcp' ? t('App') : t('Device name')}
                     </dt>
                     <dd className='min-w-0 font-medium break-words'>
                       {request.client_name}

@@ -182,7 +182,10 @@ export function Footer(props: FooterProps) {
       },
       {
         title: t('Apps'),
-        links: [{ text: t('BoxAI Connect'), href: '/connect' }],
+        links: [
+          { text: t('BoxAI Connect'), href: '/connect' },
+          { text: 'BoxAI MCP', href: '/mcp-server' },
+        ],
       },
       {
         title: t('Resources'),

@@ -29,6 +29,7 @@
 - [Add skills, plugins and MCP tools](https://you-box.com/docs/clients/desktop/extensions): Extend Desktop carefully, choose global or project scope and verify each capability before relying on it.
 - [Update BoxAI Desktop](https://you-box.com/docs/clients/desktop/updates): Check the current release, install an official update and preserve your projects and local data.
 - [Troubleshoot BoxAI Desktop](https://you-box.com/docs/clients/desktop/troubleshooting): Find safe fixes for startup, authorization, model access and tools, and prepare a useful support report.
+- [BoxAI MCP](https://you-box.com/docs/clients/mcp): Give any MCP-capable agent BoxAI image, video, speech, music, sound-effect and transcription tools.
 - [Codex desktop with a custom BoxAI API](https://you-box.com/docs/clients/codex-desktop): Configure the current Codex desktop client with config.toml and auth.json, use BoxAI Responses models, and verify which provider is billed.
 - [BoxAI Connect](https://you-box.com/docs/clients/connect): Connect your local coding agents to BoxAI through a desktop gateway.
 - [Install BoxAI Connect](https://you-box.com/docs/clients/connect/install): Install the macOS Apple silicon or Windows x64 release safely.

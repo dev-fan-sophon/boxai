@@ -17,7 +17,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/service/storage"
 )
 
-const mediaFetchGrantTTL = 15 * time.Minute
+const MediaFetchGrantTTL = 15 * time.Minute
 
 // mediaFetchSecret deliberately excludes common's random per-process defaults.
 func mediaFetchSecret() string {
@@ -40,7 +40,7 @@ func IssueMediaFetchGrant(userID, assetID int) (string, error) {
 	if _, err := GetMediaFetchAsset(userID, assetID); err != nil {
 		return "", err
 	}
-	payload := fmt.Sprintf("media-fetch-v1:%d:%d:%d", userID, assetID, time.Now().Add(mediaFetchGrantTTL).Unix())
+	payload := fmt.Sprintf("media-fetch-v1:%d:%d:%d", userID, assetID, time.Now().Add(MediaFetchGrantTTL).Unix())
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(payload))
 	token := base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))

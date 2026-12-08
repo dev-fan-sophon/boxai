@@ -24,7 +24,7 @@ const STEP_PATHS: Record<ConsoleStep, string> = {
   wallet: '/billing',
   keys: '/keys',
   models: '/pricing',
-  integrate: '/v1/chat/completions',
+  integrate: '/mcp-server',
 }
 
 const TOP_UP_AMOUNTS = [10, 20, 50, 100]
@@ -34,25 +34,32 @@ const API_KEY_ROWS = [
   { name: 'staging', suffix: '91c7' },
 ]
 
-const INTEGRATE_FORMATS = [
-  {
-    id: 'openai',
-    label: 'OpenAI',
-    path: '/v1/chat/completions',
-    header: 'Authorization: Bearer sk-••••',
-  },
+const INTEGRATE_CLIENTS = [
   {
     id: 'claude',
-    label: 'Claude',
-    path: '/v1/messages',
-    header: 'x-api-key: sk-••••',
+    label: 'Claude Code',
+    command: (host: string) =>
+      `claude mcp add --transport http boxai https://${host}/mcp`,
   },
   {
-    id: 'gemini',
-    label: 'Gemini',
-    path: '/v1beta/models/{model}:generateContent',
-    header: 'x-goog-api-key: sk-••••',
+    id: 'codex',
+    label: 'Codex',
+    command: (host: string) =>
+      `codex mcp add boxai --url https://${host}/mcp\ncodex mcp login boxai`,
   },
+  {
+    id: 'cursor',
+    label: 'Cursor',
+    command: (host: string) =>
+      `{ "mcpServers": { "boxai": { "url": "https://${host}/mcp" } } }`,
+  },
+] as const
+
+const INTEGRATE_TOOLS = [
+  'generate_image',
+  'generate_video',
+  'generate_speech',
+  'generate_music',
 ] as const
 
 function PaneHeading(props: { title: string; hint?: string }) {
@@ -227,17 +234,17 @@ function ModelsPane(props: {
 function IntegratePane(props: { host: string }) {
   const { t } = useTranslation()
   const [active, setActive] = useState(0)
-  const format = INTEGRATE_FORMATS[active]
+  const client = INTEGRATE_CLIENTS[active]
 
   return (
     <div>
       <PaneHeading
-        title={t('Unified API Example')}
-        hint={t('Same host, same key')}
+        title={t('Add BoxAI MCP to your agent')}
+        hint={t('Browser sign-in, no key to copy')}
       />
 
       <div className='mb-3 flex gap-1'>
-        {INTEGRATE_FORMATS.map((item, index) => (
+        {INTEGRATE_CLIENTS.map((item, index) => (
           <button
             key={item.id}
             type='button'
@@ -255,31 +262,23 @@ function IntegratePane(props: { host: string }) {
       </div>
 
       <pre className='border-border/50 bg-background/70 overflow-x-auto rounded-xl border p-4 font-mono text-xs leading-relaxed'>
-        <code>
-          <span className='text-success-subtle-foreground'>curl</span>{' '}
-          <span className='text-warning-subtle-foreground'>
-            &quot;https://{props.host}
-            {format.path}&quot;
-          </span>{' '}
-          <span className='text-foreground/50'>\</span>
-          {'\n  '}
-          <span className='text-info-subtle-foreground'>-H</span>{' '}
-          <span className='text-warning-subtle-foreground'>
-            &quot;{format.header}&quot;
-          </span>{' '}
-          <span className='text-foreground/50'>\</span>
-          {'\n  '}
-          <span className='text-info-subtle-foreground'>-d</span>{' '}
-          <span className='text-warning-subtle-foreground'>
-            &apos;{'{'} &quot;model&quot;: &quot;your-model&quot;, ... {'}'}
-            &apos;
-          </span>
-        </code>
+        <code>{client.command(props.host)}</code>
       </pre>
+
+      <div className='mt-4 flex flex-wrap gap-1.5'>
+        {INTEGRATE_TOOLS.map((tool) => (
+          <span
+            key={tool}
+            className='bg-muted text-muted-foreground text-2xs rounded-md px-2 py-0.5 font-mono'
+          >
+            {tool}
+          </span>
+        ))}
+      </div>
 
       <div className='text-muted-foreground mt-4 flex items-center gap-2 text-xs'>
         <Check className='text-success size-3.5 shrink-0' aria-hidden='true' />
-        {t('Only the Base URL and the key change in your existing SDK.')}
+        {t('Or install BoxAI Connect to add models and this MCP in one step.')}
       </div>
     </div>
   )

@@ -520,12 +520,6 @@ func GetConnectProvisioning(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "get user group failed"})
 		return
 	}
-	modelNames, _, err := accountModelNames(c)
-	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "get user group failed"})
-		return
-	}
-
 	// Metadata is keyed by the same account-scoped catalog, never by the full
 	// pricing table, so a model this token may not call stays invisible here as
 	// well as in chat_models.
@@ -553,7 +547,12 @@ func GetConnectProvisioning(c *gin.Context) {
 		modelMeta[pricing.ModelName] = meta
 	}
 
-	imageModels, videoModels := partitionMediaModels(modelNames)
+	mediaCatalog, err := connectMediaCatalog(c)
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "get user group failed"})
+		return
+	}
+	mediaDefaults := mediaCatalog.defaults()
 	connectSettings := system_setting.GetConnectSettings()
 	policies := system_setting.GetConnectAgentPolicies()
 	policyJSON, _ := common.Marshal(struct {
@@ -569,10 +568,10 @@ func GetConnectProvisioning(c *gin.Context) {
 		ChatModels:   chatModels,
 		DefaultModel: "",
 		ModelMeta:    modelMeta,
-		ImageModels:  imageModels,
-		VideoModels:  videoModels,
-		DefaultImage: selectToolModel(imageModels, service.PlaygroundToolImage),
-		DefaultVideo: selectToolModel(videoModels, service.PlaygroundToolVideo),
+		ImageModels:  mediaCatalog.Image,
+		VideoModels:  mediaCatalog.Video,
+		DefaultImage: mediaDefaults["image"],
+		DefaultVideo: mediaDefaults["video"],
 		// Absolute URL so Connect can seed clients without knowing the portal host
 		// shape. Path stays on the same origin as the sk- relay key.
 		MCPEndpoint:         publicOrigin(c) + "/mcp",
@@ -632,26 +631,6 @@ func availableModel(configured string, chatModels []string) string {
 		}
 	}
 	return ""
-}
-
-// partitionMediaModels splits an account's model list into image and video
-// catalogs for Connect MCP. A model may appear in both when it advertises both
-// endpoint types.
-func partitionMediaModels(modelNames []string) (imageModels, videoModels []string) {
-	imageModels = make([]string, 0)
-	videoModels = make([]string, 0)
-	for _, name := range modelNames {
-		endpoints := model.GetModelSupportEndpointTypes(name)
-		if hasEndpoint(endpoints, constant.EndpointTypeImageGeneration) {
-			imageModels = append(imageModels, name)
-		}
-		if hasEndpoint(endpoints, constant.EndpointTypeOpenAIVideo) {
-			videoModels = append(videoModels, name)
-		}
-	}
-	sort.Strings(imageModels)
-	sort.Strings(videoModels)
-	return imageModels, videoModels
 }
 
 func hasEndpoint(endpoints []constant.EndpointType, want constant.EndpointType) bool {

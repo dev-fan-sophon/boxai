@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"maps"
 	"mime"
 	"net/http"
@@ -891,7 +892,15 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		var onAuthorized func()
 		if w != nil {
 			openURL = func(url string) { _ = w.OpenURL(url) }
-			onAuthorized = func() { w.ShowMain("agents") }
+			onAuthorized = func() {
+				// Agents get BoxAI's media tools with the account just signed in.
+				go func() {
+					if err := library.EnsureBoxAIServer(); err != nil {
+						log.Printf("boxai: adding the BoxAI MCP server: %v", err)
+					}
+				}()
+				w.ShowMain("agents")
+			}
 		}
 		mux.Handle("/api/boxai/", boxai.Handler(openURL, onAuthorized))
 		mux.HandleFunc("GET /api/boxai/account", boxai.AccountHandler)

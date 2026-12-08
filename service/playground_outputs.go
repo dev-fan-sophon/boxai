@@ -46,7 +46,7 @@ func PersistPlaygroundOutput(ctx context.Context, userId int, modality, resultRe
 		if err != nil {
 			return nil, err
 		}
-		return persistPlaygroundOutputContent(ctx, userId, modality, content, declaredMime)
+		return PersistPlaygroundOutputContent(ctx, userId, modality, content, declaredMime)
 	case strings.HasPrefix(lower, "http://"), strings.HasPrefix(lower, "https://"):
 		return persistPlaygroundOutputHTTP(ctx, userId, modality, ref)
 	default:
@@ -69,7 +69,8 @@ func PersistPlaygroundOutputRequest(ctx context.Context, userId int, modality st
 	return persistPlaygroundOutputStream(ctx, userId, modality, resp.Body, resp.ContentLength, resp.Header.Get("Content-Type"))
 }
 
-func persistPlaygroundOutputContent(ctx context.Context, userId int, modality string, content []byte, declaredMime string) (*model.PlaygroundAsset, error) {
+// PersistPlaygroundOutputContent stores generated media bytes under the user's outputs.
+func PersistPlaygroundOutputContent(ctx context.Context, userId int, modality string, content []byte, declaredMime string) (*model.PlaygroundAsset, error) {
 	mimeType, kind, err := resolveOutputMime(content, declaredMime, modality)
 	if err != nil {
 		return nil, err

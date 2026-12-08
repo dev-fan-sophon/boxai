@@ -246,6 +246,7 @@ func migrateDB() error {
 		&DesktopAuthorization{},
 		&DesktopSession{},
 		&ConnectAuthorization{},
+		&MCPAuthorization{},
 		&ConnectorCatalogState{},
 		&ConnectorMCPServer{},
 		&ConnectorSkillRelease{},

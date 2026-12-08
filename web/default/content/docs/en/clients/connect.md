@@ -34,7 +34,7 @@ There is no Providers tab. Library retains the upstream resource experience; it 
 
 ## Know the boundaries
 
-- The model picker is for conversation and coding. Compatible vision-input models can accept images, but this is not a picker for image, video or audio generation.
+- The model picker is for conversation and coding. Image, video and audio generation reach your agents as tools instead: Connect adds the [BoxAI MCP](/docs/clients/mcp) server, so an agent can ask for an image or a voice-over without a media model in its chat configuration.
 - Usage is server-reported account usage in quota units, not a per-agent bill or a local cost estimate.
 - Browser authorization creates an ordinary entry in website [Keys](/keys). The cloud key stays in private local `auth.json`, not Keychain or agent configuration.
 - Signing out locally does not revoke that website key. See [account and troubleshooting](/docs/clients/connect/account-and-troubleshooting).

@@ -10,6 +10,8 @@ export const defaultTopNavLinks: TopNavLink[] = [
   { title: 'Home', href: '/' },
   { title: 'Chat', href: '/playground' },
   { title: 'Studio', href: '/studio' },
+  { title: 'MCP', href: '/mcp-server' },
+  { title: 'Connect', href: '/connect' },
   { title: 'Model Hub', href: '/pricing' },
   { title: 'Docs', href: '/docs/start/getting-started' },
   { title: 'Rankings', href: '/rankings' },

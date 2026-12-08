@@ -463,6 +463,11 @@ export function resolveRouteSeo(pathname: string, siteName: string): SeoInput {
       description:
         'Download BoxAI Connect for macOS or Windows. Sign in through your browser, choose BoxAI conversational models, and connect coding agents through a local gateway.',
     },
+    '/mcp-server': {
+      title: 'BoxAI MCP',
+      description:
+        'Add BoxAI MCP to Claude Code, Codex, Cursor, or any MCP client to generate images, video, speech, music, and sound effects.',
+    },
   }
 
   const hit = catalog[normalized]
