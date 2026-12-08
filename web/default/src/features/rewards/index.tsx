@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -11,8 +12,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TitledCard } from '@/components/ui/titled-card'
 import { AnimatedQuota } from '@/features/dashboard/components/ui/animated-quota'
+import { CheckinCalendarCard } from '@/features/profile/components/checkin-calendar-card'
+import { ReferralRewardsCard } from '@/features/profile/components/referral-rewards-card'
+import { useProfile } from '@/features/profile/hooks'
+import { useStatus } from '@/hooks/use-status'
 import { getSelf } from '@/lib/api'
 import { getCurrencyLabel } from '@/lib/currency'
 import {
@@ -25,15 +31,48 @@ import { cn } from '@/lib/utils'
 import { claimSelfReward, getSelfRewards, redeemSelfReward } from './api'
 import type { RewardLedgerEntry } from './types'
 
+export type RewardsTab = 'campaigns' | 'referral' | 'checkin'
+
 const LEDGER_SKELETON_KEYS = ['one', 'two', 'three', 'four', 'five']
 const EMPTY_LEDGER: RewardLedgerEntry[] = []
 
-export function RewardsPage() {
+export function RewardsPage(props: { tab?: RewardsTab }) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const currencyLabel = getCurrencyLabel()
+  const { status } = useStatus()
+  const { profile, loading: profileLoading, refreshProfile } = useProfile()
   const [slug, setSlug] = useState('')
   const [redeemAmount, setRedeemAmount] = useState('')
+
+  const checkinEnabled = status?.checkin_enabled === true
+  const turnstileEnabled = !!(
+    status?.turnstile_check && status?.turnstile_site_key
+  )
+  const turnstileSiteKey = status?.turnstile_site_key || ''
+
+  let activeTab: RewardsTab = 'campaigns'
+  if (props.tab === 'referral') {
+    activeTab = 'referral'
+  } else if (props.tab === 'checkin' && checkinEnabled) {
+    activeTab = 'checkin'
+  }
+
+  const handleTabChange = (nextTab: string) => {
+    if (
+      nextTab !== 'campaigns' &&
+      nextTab !== 'referral' &&
+      nextTab !== 'checkin'
+    ) {
+      return
+    }
+    void navigate({
+      to: '/rewards',
+      search: { tab: nextTab },
+      replace: true,
+    })
+  }
 
   const rewardsQuery = useQuery({
     queryKey: ['self-rewards'],
@@ -253,88 +292,124 @@ export function RewardsPage() {
       <SectionPageLayout.Title>{t('Rewards')}</SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='mx-auto flex w-full max-w-5xl flex-col gap-5'>
-          <div className='grid gap-4 md:grid-cols-2'>
-            <TitledCard
-              title={t('Pending rewards')}
-              description={t(
-                'Claimed quota waiting to be moved into your wallet'
+          <Tabs value={activeTab} onValueChange={handleTabChange}>
+            <TabsList className='w-max max-w-full justify-start overflow-x-auto'>
+              <TabsTrigger value='campaigns'>{t('Campaigns')}</TabsTrigger>
+              <TabsTrigger value='referral'>{t('Referral')}</TabsTrigger>
+              {checkinEnabled && (
+                <TabsTrigger value='checkin'>{t('Check-in')}</TabsTrigger>
               )}
-              icon={<Gift />}
-              iconTone='warning'
-            >
-              <div className='space-y-4'>
-                {pendingSummary}
-                <div className='space-y-2'>
-                  <Label htmlFor='reward-redeem-amount'>
-                    {t('Redeem amount ({{currency}})', {
-                      currency: currencyLabel,
-                    })}
-                  </Label>
-                  <div className='flex gap-2'>
+            </TabsList>
+
+            <TabsContent value='campaigns' className='mt-4 space-y-5'>
+              <div className='grid gap-4 md:grid-cols-2'>
+                <TitledCard
+                  title={t('Pending rewards')}
+                  description={t(
+                    'Claimed quota waiting to be moved into your wallet'
+                  )}
+                  icon={<Gift />}
+                  iconTone='warning'
+                >
+                  <div className='space-y-4'>
+                    {pendingSummary}
+                    <div className='space-y-2'>
+                      <Label htmlFor='reward-redeem-amount'>
+                        {t('Redeem amount ({{currency}})', {
+                          currency: currencyLabel,
+                        })}
+                      </Label>
+                      <div className='flex gap-2'>
+                        <Input
+                          id='reward-redeem-amount'
+                          type='number'
+                          min={0}
+                          value={redeemAmount}
+                          onChange={(event) =>
+                            setRedeemAmount(event.target.value)
+                          }
+                          placeholder={
+                            summary
+                              ? String(
+                                  quotaUnitsToDollars(summary.min_redeem_quota)
+                                )
+                              : ''
+                          }
+                        />
+                        <Button
+                          onClick={() => redeemMutation.mutate()}
+                          disabled={
+                            redeemMutation.isPending ||
+                            !summary?.enabled ||
+                            (summary?.reward_quota ?? 0) <= 0
+                          }
+                        >
+                          {t('Redeem')}
+                        </Button>
+                      </div>
+                      {summary ? (
+                        <p className='text-muted-foreground text-xs'>
+                          {t('Minimum: {{amount}}', {
+                            amount: formatQuota(summary.min_redeem_quota),
+                          })}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                </TitledCard>
+
+                <TitledCard
+                  title={t('Claim a reward')}
+                  description={t('Paste a campaign slug or open a reward link')}
+                  icon={<Sparkles />}
+                  iconTone='primary'
+                >
+                  <div className='space-y-3'>
+                    <Label htmlFor='reward-claim-slug'>
+                      {t('Campaign code')}
+                    </Label>
                     <Input
-                      id='reward-redeem-amount'
-                      type='number'
-                      min={0}
-                      value={redeemAmount}
-                      onChange={(event) => setRedeemAmount(event.target.value)}
-                      placeholder={
-                        summary
-                          ? String(
-                              quotaUnitsToDollars(summary.min_redeem_quota)
-                            )
-                          : ''
-                      }
+                      id='reward-claim-slug'
+                      value={slug}
+                      onChange={(event) => setSlug(event.target.value)}
+                      placeholder={t('e.g. welcome-2026')}
                     />
                     <Button
-                      onClick={() => redeemMutation.mutate()}
-                      disabled={
-                        redeemMutation.isPending ||
-                        !summary?.enabled ||
-                        (summary?.reward_quota ?? 0) <= 0
-                      }
+                      className='w-full'
+                      onClick={() => claimMutation.mutate()}
+                      disabled={claimMutation.isPending || !slug.trim()}
                     >
-                      {t('Redeem')}
+                      {t('Claim reward')}
                     </Button>
                   </div>
-                  {summary ? (
-                    <p className='text-muted-foreground text-xs'>
-                      {t('Minimum: {{amount}}', {
-                        amount: formatQuota(summary.min_redeem_quota),
-                      })}
-                    </p>
-                  ) : null}
+                </TitledCard>
+              </div>
+
+              <TitledCard title={t('Reward history')} disableHoverEffect>
+                {ledgerContent}
+              </TitledCard>
+            </TabsContent>
+
+            <TabsContent value='referral' className='mt-4'>
+              <ReferralRewardsCard
+                profile={profile}
+                loading={profileLoading}
+                onTransferred={refreshProfile}
+              />
+            </TabsContent>
+
+            {checkinEnabled && (
+              <TabsContent value='checkin' className='mt-4'>
+                <div className='max-w-md'>
+                  <CheckinCalendarCard
+                    checkinEnabled={checkinEnabled}
+                    turnstileEnabled={turnstileEnabled}
+                    turnstileSiteKey={turnstileSiteKey}
+                  />
                 </div>
-              </div>
-            </TitledCard>
-
-            <TitledCard
-              title={t('Claim a reward')}
-              description={t('Paste a campaign slug or open a reward link')}
-              icon={<Sparkles />}
-              iconTone='primary'
-            >
-              <div className='space-y-3'>
-                <Label htmlFor='reward-claim-slug'>{t('Campaign code')}</Label>
-                <Input
-                  id='reward-claim-slug'
-                  value={slug}
-                  onChange={(event) => setSlug(event.target.value)}
-                  placeholder={t('e.g. welcome-2026')}
-                />
-                <Button
-                  className='w-full'
-                  onClick={() => claimMutation.mutate()}
-                  disabled={claimMutation.isPending || !slug.trim()}
-                >
-                  {t('Claim reward')}
-                </Button>
-              </div>
-            </TitledCard>
-          </div>
-
-          <TitledCard title={t('Reward history')} disableHoverEffect>
-            {ledgerContent}
-          </TitledCard>
+              </TabsContent>
+            )}
+          </Tabs>
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>

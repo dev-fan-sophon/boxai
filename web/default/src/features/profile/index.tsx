@@ -1,25 +1,31 @@
+import { useNavigate } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ErrorState } from '@/components/error-state'
+import { Laptop, Moon, Sun } from '@/components/icons'
 import { SectionPageLayout } from '@/components/layout'
-import { useStatus } from '@/hooks/use-status'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useTheme } from '@/context/theme-provider'
 import { MOTION_TRANSITION } from '@/lib/motion'
-import { useAuthStore } from '@/stores/auth-store'
 
-import { CheckinCalendarCard } from './components/checkin-calendar-card'
 import { DesktopSessionsCard } from './components/desktop-sessions-card'
 import { LanguagePreferencesCard } from './components/language-preferences-card'
 import { PasskeyCard } from './components/passkey-card'
 import { ProfileHeader } from './components/profile-header'
 import { ProfileSecurityCard } from './components/profile-security-card'
 import { ProfileSettingsCard } from './components/profile-settings-card'
-import { ProfileSectionLabel } from './components/profile-surface'
-import { ReferralRewardsCard } from './components/referral-rewards-card'
-import { SidebarModulesCard } from './components/sidebar-modules-card'
+import {
+  ProfileSectionLabel,
+  ProfileSurface,
+} from './components/profile-surface'
 import { TwoFACard } from './components/two-fa-card'
 import { useProfile } from './hooks'
+
+export type ProfileTab = 'general' | 'security' | 'preferences'
+type ThemeMode = 'light' | 'dark' | 'system'
 
 function FadeIn(props: {
   children: ReactNode
@@ -38,18 +44,84 @@ function FadeIn(props: {
   )
 }
 
-export function Profile() {
+function AppearancePreferencesCard() {
   const { t } = useTranslation()
-  const { profile, loading, isError, refetch, refreshProfile } = useProfile()
-  const { status } = useStatus()
-  const permissions = useAuthStore((s) => s.auth.user?.permissions)
+  const { theme, setTheme } = useTheme()
 
-  const checkinEnabled = status?.checkin_enabled === true
-  const turnstileEnabled = !!(
-    status?.turnstile_check && status?.turnstile_site_key
+  return (
+    <section>
+      <ProfileSectionLabel
+        title={t('Appearance')}
+        description={t('Choose light, dark, or system theme')}
+      />
+      <ProfileSurface padded>
+        <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+          <div className='flex min-w-0 items-center gap-3'>
+            <span className='bg-muted/60 text-foreground inline-flex size-9 shrink-0 items-center justify-center rounded-xl'>
+              <Sun className='size-4 dark:hidden' aria-hidden='true' />
+              <Moon className='hidden size-4 dark:block' aria-hidden='true' />
+            </span>
+            <div className='min-w-0'>
+              <div className='text-sm font-medium'>{t('Color theme')}</div>
+              <p className='text-muted-foreground text-xs'>
+                {t('Switch interface brightness across the console.')}
+              </p>
+            </div>
+          </div>
+
+          <SegmentedControl<ThemeMode>
+            size='md'
+            aria-label={t('Color theme')}
+            value={theme}
+            onValueChange={setTheme}
+            options={[
+              {
+                value: 'light',
+                label: t('Light'),
+                icon: <Sun className='size-4' />,
+              },
+              {
+                value: 'dark',
+                label: t('Dark'),
+                icon: <Moon className='size-4' />,
+              },
+              {
+                value: 'system',
+                label: t('System'),
+                icon: <Laptop className='size-4' />,
+              },
+            ]}
+          />
+        </div>
+      </ProfileSurface>
+    </section>
   )
-  const turnstileSiteKey = status?.turnstile_site_key || ''
-  const canConfigureSidebar = permissions?.sidebar_settings !== false
+}
+
+export function Profile(props: { tab?: ProfileTab }) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const { profile, loading, isError, refetch, refreshProfile } = useProfile()
+
+  const activeTab: ProfileTab =
+    props.tab === 'security' || props.tab === 'preferences'
+      ? props.tab
+      : 'general'
+
+  const handleTabChange = (nextTab: string) => {
+    if (
+      nextTab !== 'general' &&
+      nextTab !== 'security' &&
+      nextTab !== 'preferences'
+    ) {
+      return
+    }
+    void navigate({
+      to: '/profile',
+      search: { tab: nextTab },
+      replace: true,
+    })
+  }
 
   if (isError && !profile) {
     return (
@@ -72,73 +144,64 @@ export function Profile() {
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Profile')}</SectionPageLayout.Title>
       <SectionPageLayout.Content>
-        <div className='mx-auto flex w-full max-w-6xl flex-col gap-8 sm:gap-10'>
+        <div className='mx-auto flex w-full max-w-6xl flex-col gap-6 sm:gap-8'>
           <FadeIn>
             <ProfileHeader profile={profile} loading={loading} />
           </FadeIn>
 
-          <div className='grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.42fr)] lg:items-start lg:gap-8 xl:gap-10'>
-            <div className='space-y-8 sm:space-y-10'>
-              <FadeIn delay={0.06}>
+          <Tabs value={activeTab} onValueChange={handleTabChange}>
+            <TabsList className='w-max max-w-full justify-start overflow-x-auto'>
+              <TabsTrigger value='general'>{t('General')}</TabsTrigger>
+              <TabsTrigger value='security'>{t('Security')}</TabsTrigger>
+              <TabsTrigger value='preferences'>{t('Preferences')}</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value='general' className='mt-5'>
+              <FadeIn>
                 <ProfileSettingsCard
                   profile={profile}
                   loading={loading}
                   onProfileUpdate={refreshProfile}
                 />
               </FadeIn>
+            </TabsContent>
 
-              <FadeIn delay={0.1}>
-                <ProfileSecurityCard profile={profile} loading={loading} />
-              </FadeIn>
+            <TabsContent value='security' className='mt-5'>
+              <div className='grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.42fr)] lg:items-start lg:gap-8'>
+                <FadeIn>
+                  <ProfileSecurityCard profile={profile} loading={loading} />
+                </FadeIn>
 
-              <FadeIn delay={0.14}>
+                <aside className='space-y-6'>
+                  <FadeIn delay={0.05}>
+                    <ProfileSectionLabel
+                      title={t('Protection')}
+                      description={t(
+                        'Sign-in methods and devices for this account'
+                      )}
+                    />
+                    <div className='space-y-3 sm:space-y-4'>
+                      <TwoFACard loading={loading} />
+                      <PasskeyCard loading={loading} />
+                      <DesktopSessionsCard />
+                    </div>
+                  </FadeIn>
+                </aside>
+              </div>
+            </TabsContent>
+
+            <TabsContent value='preferences' className='mt-5 space-y-6'>
+              <FadeIn>
                 <LanguagePreferencesCard
                   profile={profile}
                   onProfileUpdate={refreshProfile}
                 />
               </FadeIn>
-
-              <FadeIn delay={0.18}>
-                <ReferralRewardsCard
-                  profile={profile}
-                  loading={loading}
-                  onTransferred={refreshProfile}
-                />
+              <FadeIn delay={0.05}>
+                <AppearancePreferencesCard />
               </FadeIn>
-            </div>
-
-            <aside className='space-y-6 lg:sticky lg:top-6'>
-              <FadeIn delay={0.08}>
-                <ProfileSectionLabel
-                  title={t('Protection')}
-                  description={t(
-                    'Sign-in methods and devices for this account'
-                  )}
-                />
-                <div className='space-y-3 sm:space-y-4'>
-                  <TwoFACard loading={loading} />
-                  <PasskeyCard loading={loading} />
-                  <DesktopSessionsCard />
-                </div>
-              </FadeIn>
-
-              {checkinEnabled ? (
-                <FadeIn delay={0.12}>
-                  <CheckinCalendarCard
-                    checkinEnabled={checkinEnabled}
-                    turnstileEnabled={turnstileEnabled}
-                    turnstileSiteKey={turnstileSiteKey}
-                  />
-                </FadeIn>
-              ) : null}
-
-              {canConfigureSidebar ? (
-                <FadeIn delay={0.16}>
-                  <SidebarModulesCard />
-                </FadeIn>
-              ) : null}
-            </aside>
-          </div>
+            </TabsContent>
+          </Tabs>
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>

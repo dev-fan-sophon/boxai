@@ -163,7 +163,7 @@ export function Surfaces() {
     icon: ReactNode
     title: string
     description: string
-    to: '/billing' | '/keys' | '/usage-logs'
+    to: '/billing' | '/keys' | '/usage'
     cta: string
     aside?: ReactNode
   }[] = [
@@ -191,7 +191,7 @@ export function Surfaces() {
       description: t(
         'Every call lands in the same log with its model, tokens, and cost, wherever it came from.'
       ),
-      to: '/usage-logs',
+      to: '/usage',
       cta: t('View usage'),
       aside: stats?.trend?.length ? (
         <TrendSparkline points={stats.trend} />

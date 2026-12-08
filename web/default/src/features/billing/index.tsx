@@ -1,14 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import i18next from 'i18next'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { SectionPageLayout } from '@/components/layout'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getSelf } from '@/lib/api'
 
 import { BalanceHero } from './components/balance-hero'
-import { BillingNav } from './components/billing-nav'
 import {
   AddCreditsDialog,
   type TopUpStep,
@@ -46,20 +47,18 @@ import type {
   CreemProduct,
 } from './types'
 
+export type BillingTab = 'wallet' | 'subscription' | 'history'
+
 interface BillingProps {
+  tab?: BillingTab
   initialShowHistory?: boolean
   initialTopup?: boolean
   paymentResult?: 'success' | 'fail' | 'pending'
 }
 
-const SECTION_IDS = {
-  overview: 'billing-overview',
-  subscription: 'billing-subscription',
-  history: 'billing-history',
-} as const
-
 export function Billing(props: BillingProps) {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [topupAmount, setTopupAmount] = useState(0)
   const [couponCode, setCouponCode] = useState('')
@@ -77,7 +76,6 @@ export function Billing(props: BillingProps) {
   const [redemptionCode, setRedemptionCode] = useState('')
   const [selectedCreemProduct, setSelectedCreemProduct] =
     useState<CreemProduct | null>(null)
-  const [showSubscriptionSection, setShowSubscriptionSection] = useState(true)
   const [bankQRPayment, setBankQRPayment] = useState<BankQRPaymentData | null>(
     null
   )
@@ -145,7 +143,7 @@ export function Billing(props: BillingProps) {
   }
 
   // Gateways return to /billing?pay=..., and legacy links land with
-  // show_history=true; both are consumed once and cleared from the URL.
+  // show_history=true; both are consumed once while keeping any ?tab=.
   useEffect(() => {
     if (!props.paymentResult) return
     if (props.paymentResult === 'success') {
@@ -155,16 +153,33 @@ export function Billing(props: BillingProps) {
     } else {
       toast.info(t('Payment is being processed'))
     }
-    window.history.replaceState({}, '', window.location.pathname)
-  }, [props.paymentResult, t])
+    void navigate({
+      to: '/billing',
+      search: {
+        tab: props.tab,
+        topup: props.initialTopup,
+      },
+      replace: true,
+    })
+  }, [navigate, props.initialTopup, props.paymentResult, props.tab, t])
 
   useEffect(() => {
     if (!props.initialShowHistory) return
-    document
-      .querySelector(`#${SECTION_IDS.history}`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    window.history.replaceState({}, '', window.location.pathname)
-  }, [props.initialShowHistory])
+    void navigate({
+      to: '/billing',
+      search: {
+        tab: 'history',
+        pay: props.paymentResult,
+        topup: props.initialTopup,
+      },
+      replace: true,
+    })
+  }, [
+    navigate,
+    props.initialShowHistory,
+    props.initialTopup,
+    props.paymentResult,
+  ])
 
   // Initialize topup amount when topup info is loaded
   const amountInitialized = useRef(false)
@@ -319,17 +334,6 @@ export function Billing(props: BillingProps) {
     }
   }
 
-  const handleSubscriptionAvailabilityChange = useCallback(
-    (available: boolean) => setShowSubscriptionSection(available),
-    []
-  )
-
-  const scrollToSection = (id: string) => {
-    document
-      .querySelector(`#${id}`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-
   const subscriptionSummary = useMemo(
     () =>
       summarizeActiveSubscriptions(
@@ -339,13 +343,42 @@ export function Billing(props: BillingProps) {
     [subscriptionCenter.data.activeSubscriptions, subscriptionCenter.data.plans]
   )
 
-  const navItems = [
-    { id: SECTION_IDS.overview, label: t('Overview') },
-    ...(showSubscriptionSection
-      ? [{ id: SECTION_IDS.subscription, label: t('Subscription') }]
-      : []),
-    { id: SECTION_IDS.history, label: t('Billing History') },
-  ]
+  const hasPendingSubPayments =
+    subscriptionCenter.data.pendingBankQROrders.length > 0 ||
+    subscriptionCenter.data.pendingSePayOrders.length > 0
+  const showSubscriptionTab =
+    subscriptionCenter.loading ||
+    subscriptionCenter.isError ||
+    subscriptionCenter.data.plans.length > 0 ||
+    subscriptionCenter.data.allSubscriptions.length > 0 ||
+    hasPendingSubPayments
+
+  let activeTab: BillingTab = 'wallet'
+  if (props.initialShowHistory || props.tab === 'history') {
+    activeTab = 'history'
+  } else if (props.tab === 'subscription' && showSubscriptionTab) {
+    activeTab = 'subscription'
+  }
+
+  const handleTabChange = useCallback(
+    (nextTab: string) => {
+      if (
+        nextTab !== 'wallet' &&
+        nextTab !== 'subscription' &&
+        nextTab !== 'history'
+      ) {
+        return
+      }
+      void navigate({
+        to: '/billing',
+        search: {
+          tab: nextTab,
+        },
+        replace: true,
+      })
+    },
+    [navigate]
+  )
 
   return (
     <>
@@ -353,49 +386,59 @@ export function Billing(props: BillingProps) {
         <SectionPageLayout.Title>{t('Billing')}</SectionPageLayout.Title>
         <SectionPageLayout.Content>
           <div className='mx-auto flex w-full max-w-6xl flex-col gap-5'>
-            <BillingNav items={navItems} />
-            <PromotionBanner position='billing' />
+            <Tabs value={activeTab} onValueChange={handleTabChange}>
+              <TabsList className='w-max max-w-full justify-start overflow-x-auto'>
+                <TabsTrigger value='wallet'>{t('Wallet')}</TabsTrigger>
+                {showSubscriptionTab && (
+                  <TabsTrigger value='subscription'>
+                    {t('Subscription')}
+                  </TabsTrigger>
+                )}
+                <TabsTrigger value='history'>
+                  {t('Billing History')}
+                </TabsTrigger>
+              </TabsList>
 
-            <section id={SECTION_IDS.overview} className='scroll-mt-16'>
-              <BalanceHero
-                user={user}
-                loading={walletQuery.isPending}
-                isError={walletQuery.isError}
-                onRetry={() => void walletQuery.refetch()}
-                subscription={subscriptionSummary}
-                subscriptionLoading={subscriptionCenter.loading}
-                subscriptionError={subscriptionCenter.isError}
-                onRetrySubscription={() => void subscriptionCenter.refetch()}
-                redemptionEnabled={topupInfo?.enable_redemption !== false}
-                onAddCredits={openAddCredits}
-                onRedeem={() => setRedeemDialogOpen(true)}
-                onManageSubscription={() =>
-                  scrollToSection(SECTION_IDS.subscription)
-                }
-              />
-            </section>
+              <TabsContent value='wallet' className='mt-4 space-y-5'>
+                <PromotionBanner position='billing' />
+                <BalanceHero
+                  user={user}
+                  loading={walletQuery.isPending}
+                  isError={walletQuery.isError}
+                  onRetry={() => void walletQuery.refetch()}
+                  subscription={subscriptionSummary}
+                  subscriptionLoading={subscriptionCenter.loading}
+                  subscriptionError={subscriptionCenter.isError}
+                  onRetrySubscription={() => void subscriptionCenter.refetch()}
+                  redemptionEnabled={topupInfo?.enable_redemption !== false}
+                  onAddCredits={openAddCredits}
+                  onRedeem={() => setRedeemDialogOpen(true)}
+                  onManageSubscription={() => handleTabChange('subscription')}
+                />
+                <ZaloCommunityCard />
+              </TabsContent>
 
-            <ZaloCommunityCard />
+              {showSubscriptionTab && (
+                <TabsContent value='subscription' className='mt-4'>
+                  <SubscriptionPlansCard
+                    topupInfo={topupInfo}
+                    data={subscriptionCenter.data}
+                    loading={subscriptionCenter.loading}
+                    isError={subscriptionCenter.isError}
+                    onRetry={() => void subscriptionCenter.refetch()}
+                    refreshing={subscriptionCenter.refreshing}
+                    onRefresh={subscriptionCenter.refresh}
+                    onOverageChange={subscriptionCenter.applyOverageSettings}
+                    userQuota={user?.quota}
+                    onPurchaseSuccess={refreshAfterPayment}
+                  />
+                </TabsContent>
+              )}
 
-            <section id={SECTION_IDS.subscription} className='scroll-mt-16'>
-              <SubscriptionPlansCard
-                topupInfo={topupInfo}
-                data={subscriptionCenter.data}
-                loading={subscriptionCenter.loading}
-                isError={subscriptionCenter.isError}
-                onRetry={() => void subscriptionCenter.refetch()}
-                refreshing={subscriptionCenter.refreshing}
-                onRefresh={subscriptionCenter.refresh}
-                onOverageChange={subscriptionCenter.applyOverageSettings}
-                onAvailabilityChange={handleSubscriptionAvailabilityChange}
-                userQuota={user?.quota}
-                onPurchaseSuccess={refreshAfterPayment}
-              />
-            </section>
-
-            <section id={SECTION_IDS.history} className='scroll-mt-16'>
-              <TransactionsSection />
-            </section>
+              <TabsContent value='history' className='mt-4'>
+                <TransactionsSection />
+              </TabsContent>
+            </Tabs>
           </div>
         </SectionPageLayout.Content>
       </SectionPageLayout>

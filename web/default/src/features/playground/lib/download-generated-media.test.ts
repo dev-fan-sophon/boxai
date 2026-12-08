@@ -10,6 +10,7 @@ import {
 
 vi.mock('@/lib/api', () => ({
   getCommonHeaders: () => ({
+    'BoxAI-User': '42',
     'New-Api-User': '42',
     'Content-Type': 'application/json',
   }),
@@ -68,7 +69,7 @@ describe('media downloads', () => {
       '/api/playground/assets/12/content?download=1',
       {
         credentials: 'same-origin',
-        headers: { 'New-Api-User': '42' },
+        headers: { 'BoxAI-User': '42', 'New-Api-User': '42' },
         redirect: 'error',
       }
     )

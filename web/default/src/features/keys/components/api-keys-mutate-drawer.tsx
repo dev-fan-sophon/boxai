@@ -15,12 +15,7 @@ import {
   sideDrawerHeaderClassName,
   sideDrawerSwitchItemClassName,
 } from '@/components/drawer-layout'
-import {
-  ChevronDown,
-  KeyRound,
-  Settings2,
-  WalletCards,
-} from '@/components/icons'
+import { ChevronDown, KeyRound, Settings2 } from '@/components/icons'
 import { MultiSelect } from '@/components/multi-select'
 import { Button } from '@/components/ui/button'
 import {
@@ -71,13 +66,9 @@ type ApiKeyMutateDrawerProps = {
   currentRow?: ApiKey
 }
 
-export function ApiKeysMutateDrawer({
-  open,
-  onOpenChange,
-  currentRow,
-}: ApiKeyMutateDrawerProps) {
+export function ApiKeysMutateDrawer(props: ApiKeyMutateDrawerProps) {
   const { t } = useTranslation()
-  const isUpdate = !!currentRow
+  const isUpdate = !!props.currentRow
   const { triggerRefresh } = useApiKeys()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -86,7 +77,7 @@ export function ApiKeysMutateDrawer({
   const { data: modelsData } = useQuery({
     queryKey: ['user-models'],
     queryFn: getUserModels,
-    enabled: open,
+    enabled: props.open,
     staleTime: 0,
   })
 
@@ -98,32 +89,40 @@ export function ApiKeysMutateDrawer({
     defaultValues: getApiKeyFormDefaultValues(),
   })
 
-  // Load existing data when updating
+  // Load existing data when updating and auto-open Advanced when custom rules exist.
   useEffect(() => {
-    if (open && isUpdate && currentRow) {
-      void getApiKey(currentRow.id).then((result) => {
+    if (props.open && isUpdate && props.currentRow) {
+      void getApiKey(props.currentRow.id).then((result) => {
         if (result.success && result.data) {
-          form.reset(transformApiKeyToFormDefaults(result.data))
+          const defaults = transformApiKeyToFormDefaults(result.data)
+          form.reset(defaults)
+          const hasCustomConfig =
+            !defaults.unlimited_quota ||
+            Boolean(defaults.expired_time) ||
+            defaults.model_limits.length > 0 ||
+            Boolean(defaults.allow_ips?.trim())
+          setAdvancedOpen(hasCustomConfig)
         }
       })
-    } else if (open && !isUpdate) {
+    } else if (props.open && !isUpdate) {
       form.reset(getApiKeyFormDefaultValues())
+      setAdvancedOpen(false)
     }
-  }, [open, isUpdate, currentRow, form])
+  }, [props.open, isUpdate, props.currentRow, form])
 
   const onSubmit = async (data: ApiKeyFormValues) => {
     setIsSubmitting(true)
     try {
       const basePayload = transformFormDataToPayload(data)
 
-      if (isUpdate && currentRow) {
+      if (isUpdate && props.currentRow) {
         const result = await updateApiKey({
           ...basePayload,
-          id: currentRow.id,
+          id: props.currentRow.id,
         })
         if (result.success) {
           toast.success(t(SUCCESS_MESSAGES.API_KEY_UPDATED))
-          onOpenChange(false)
+          props.onOpenChange(false)
           triggerRefresh()
         } else {
           toast.error(result.message || t(ERROR_MESSAGES.UPDATE_FAILED))
@@ -155,7 +154,7 @@ export function ApiKeysMutateDrawer({
               count: successCount,
             })
           )
-          onOpenChange(false)
+          props.onOpenChange(false)
           triggerRefresh()
         }
       }
@@ -166,7 +165,16 @@ export function ApiKeysMutateDrawer({
     }
   }
 
-  const onInvalid: SubmitErrorHandler<ApiKeyFormValues> = () => {
+  const onInvalid: SubmitErrorHandler<ApiKeyFormValues> = (errors) => {
+    if (
+      errors.remain_quota_dollars ||
+      errors.expired_time ||
+      errors.tokenCount ||
+      errors.model_limits ||
+      errors.allow_ips
+    ) {
+      setAdvancedOpen(true)
+    }
     toast.error(t('Please fix the highlighted fields before saving'))
   }
 
@@ -191,23 +199,37 @@ export function ApiKeysMutateDrawer({
   const quotaPlaceholder = tokensOnly
     ? t('Enter quota in tokens')
     : t('Enter quota in {{currency}}', { currency: currencyLabel })
-  const unlimitedQuota = useWatch({
-    control: form.control,
-    name: 'unlimited_quota',
-  })
+  const [unlimitedQuota, expiredTime, modelLimits, allowIps, tokenCount] =
+    useWatch({
+      control: form.control,
+      name: [
+        'unlimited_quota',
+        'expired_time',
+        'model_limits',
+        'allow_ips',
+        'tokenCount',
+      ],
+    })
+
+  const usingDefaultRestrictions =
+    unlimitedQuota &&
+    !expiredTime &&
+    (!modelLimits || modelLimits.length === 0) &&
+    !allowIps?.trim() &&
+    (isUpdate || (tokenCount ?? 1) === 1)
 
   return (
     <Sheet
-      open={open}
+      open={props.open}
       onOpenChange={(v) => {
-        onOpenChange(v)
+        props.onOpenChange(v)
         if (!v) {
           form.reset()
         }
       }}
     >
       <SheetContent
-        className={sideDrawerContentClassName('max-w-none sm:!max-w-[620px]')}
+        className={sideDrawerContentClassName('max-w-none sm:!max-w-[580px]')}
       >
         <SheetHeader className={sideDrawerHeaderClassName()}>
           <SheetTitle>
@@ -215,20 +237,26 @@ export function ApiKeysMutateDrawer({
           </SheetTitle>
           <SheetDescription>
             {isUpdate
-              ? t('Update the API key by providing necessary info.')
-              : t('Add a new API key by providing necessary info.')}
+              ? t('Update the API key name or adjust access restrictions.')
+              : t(
+                  'Create a key right away with default limits, or customize restrictions below.'
+                )}
           </SheetDescription>
         </SheetHeader>
         <Form {...form}>
           <form
             id='api-key-form'
             onSubmit={form.handleSubmit(onSubmit, onInvalid)}
-            className={sideDrawerFormClassName('gap-5')}
+            className={sideDrawerFormClassName('gap-4')}
           >
             <SideDrawerSection>
               <SideDrawerSectionHeader
                 title={t('Basic Information')}
-                description={t('Set API key basic information')}
+                description={
+                  usingDefaultRestrictions
+                    ? t('Unlimited quota · Never expires · All models')
+                    : t('Custom quota, expiry, or access limits applied')
+                }
                 icon={<KeyRound className='size-4' />}
                 iconTone='info'
               />
@@ -242,156 +270,6 @@ export function ApiKeysMutateDrawer({
                       <Input {...field} placeholder={t('Enter a name')} />
                     </FormControl>
                     <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name='expired_time'
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{t('Expiration Time')}</FormLabel>
-                    <div className='grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center'>
-                      <FormControl>
-                        <DateTimePicker
-                          value={field.value}
-                          onChange={field.onChange}
-                          placeholder={t('Never expires')}
-                          className='min-w-0 [&_input[type=time]]:w-32'
-                        />
-                      </FormControl>
-                      <div className='flex flex-wrap gap-1.5'>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() => handleSetExpiry(0, 0, 0)}
-                        >
-                          {t('Never')}
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() => handleSetExpiry(1, 0, 0)}
-                        >
-                          {t('1 Month')}
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() => handleSetExpiry(0, 1, 0)}
-                        >
-                          {t('1 Day')}
-                        </Button>
-                        <Button
-                          type='button'
-                          variant='outline'
-                          size='sm'
-                          onClick={() => handleSetExpiry(0, 0, 1)}
-                        >
-                          {t('1 Hour')}
-                        </Button>
-                      </div>
-                    </div>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {!isUpdate && (
-                <FormField
-                  control={form.control}
-                  name='tokenCount'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Quantity')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type='number'
-                          min='1'
-                          placeholder={t('Number of keys to create')}
-                          onChange={(e) =>
-                            field.onChange(
-                              Number.parseInt(e.target.value, 10) || 1
-                            )
-                          }
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {t(
-                          'Create multiple API keys at once (random suffix will be added to names)'
-                        )}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
-            </SideDrawerSection>
-
-            <SideDrawerSection>
-              <SideDrawerSectionHeader
-                title={t('Quota Settings')}
-                description={t('Set quota amount and limits')}
-                icon={<WalletCards className='size-4' />}
-                iconTone='success'
-              />
-              {!unlimitedQuota && (
-                <FormField
-                  control={form.control}
-                  name='remain_quota_dollars'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{quotaLabel}</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type='number'
-                          step={tokensOnly ? 1 : 0.01}
-                          placeholder={quotaPlaceholder}
-                          onChange={(e) =>
-                            field.onChange(
-                              Number.parseFloat(e.target.value) || 0
-                            )
-                          }
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {tokensOnly
-                          ? t('Enter the quota amount in tokens')
-                          : t('Enter the quota amount in {{currency}}', {
-                              currency: currencyLabel,
-                            })}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
-
-              <FormField
-                control={form.control}
-                name='unlimited_quota'
-                render={({ field }) => (
-                  <FormItem className={sideDrawerSwitchItemClassName()}>
-                    <div className='flex flex-col gap-0.5'>
-                      <FormLabel className='text-sm'>
-                        {t('Unlimited Quota')}
-                      </FormLabel>
-                      <FormDescription className='text-xs'>
-                        {t('Enable unlimited quota for this API key')}
-                      </FormDescription>
-                    </div>
-                    <FormControl>
-                      <Switch
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
                   </FormItem>
                 )}
               />
@@ -410,7 +288,9 @@ export function ApiKeysMutateDrawer({
                   <SideDrawerSectionHeader
                     className='flex-1'
                     title={t('Advanced Settings')}
-                    description={t('Set API key access restrictions')}
+                    description={t(
+                      'Quota limit, expiration, quantity, model restrictions, and IP whitelist'
+                    )}
                     icon={<Settings2 className='size-4' />}
                   />
                   <ChevronDown
@@ -422,6 +302,148 @@ export function ApiKeysMutateDrawer({
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                   <div className='flex flex-col gap-4 pt-2'>
+                    <FormField
+                      control={form.control}
+                      name='unlimited_quota'
+                      render={({ field }) => (
+                        <FormItem className={sideDrawerSwitchItemClassName()}>
+                          <div className='flex flex-col gap-0.5'>
+                            <FormLabel className='text-sm'>
+                              {t('Unlimited Quota')}
+                            </FormLabel>
+                            <FormDescription className='text-xs'>
+                              {t('Enable unlimited quota for this API key')}
+                            </FormDescription>
+                          </div>
+                          <FormControl>
+                            <Switch
+                              checked={field.value}
+                              onCheckedChange={field.onChange}
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+
+                    {!unlimitedQuota && (
+                      <FormField
+                        control={form.control}
+                        name='remain_quota_dollars'
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{quotaLabel}</FormLabel>
+                            <FormControl>
+                              <Input
+                                {...field}
+                                type='number'
+                                step={tokensOnly ? 1 : 0.01}
+                                placeholder={quotaPlaceholder}
+                                onChange={(e) =>
+                                  field.onChange(
+                                    Number.parseFloat(e.target.value) || 0
+                                  )
+                                }
+                              />
+                            </FormControl>
+                            <FormDescription>
+                              {tokensOnly
+                                ? t('Enter the quota amount in tokens')
+                                : t('Enter the quota amount in {{currency}}', {
+                                    currency: currencyLabel,
+                                  })}
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+
+                    <FormField
+                      control={form.control}
+                      name='expired_time'
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('Expiration Time')}</FormLabel>
+                          <div className='grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center'>
+                            <FormControl>
+                              <DateTimePicker
+                                value={field.value}
+                                onChange={field.onChange}
+                                placeholder={t('Never expires')}
+                                className='min-w-0 [&_input[type=time]]:w-32'
+                              />
+                            </FormControl>
+                            <div className='flex flex-wrap gap-1.5'>
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='sm'
+                                onClick={() => handleSetExpiry(0, 0, 0)}
+                              >
+                                {t('Never')}
+                              </Button>
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='sm'
+                                onClick={() => handleSetExpiry(1, 0, 0)}
+                              >
+                                {t('1 Month')}
+                              </Button>
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='sm'
+                                onClick={() => handleSetExpiry(0, 1, 0)}
+                              >
+                                {t('1 Day')}
+                              </Button>
+                              <Button
+                                type='button'
+                                variant='outline'
+                                size='sm'
+                                onClick={() => handleSetExpiry(0, 0, 1)}
+                              >
+                                {t('1 Hour')}
+                              </Button>
+                            </div>
+                          </div>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    {!isUpdate && (
+                      <FormField
+                        control={form.control}
+                        name='tokenCount'
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{t('Quantity')}</FormLabel>
+                            <FormControl>
+                              <Input
+                                {...field}
+                                type='number'
+                                min='1'
+                                placeholder={t('Number of keys to create')}
+                                onChange={(e) =>
+                                  field.onChange(
+                                    Number.parseInt(e.target.value, 10) || 1
+                                  )
+                                }
+                              />
+                            </FormControl>
+                            <FormDescription>
+                              {t(
+                                'Create multiple API keys at once (random suffix will be added to names)'
+                              )}
+                            </FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
+
                     <FormField
                       control={form.control}
                       name='model_limits'

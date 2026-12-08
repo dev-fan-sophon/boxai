@@ -1,12 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
-import { UsageLogs } from '@/features/usage-logs'
-import {
-  isUsageLogsSectionId,
-  USAGE_LOGS_DEFAULT_SECTION,
-} from '@/features/usage-logs/section-manifest'
-
 const logTypeValues = ['0', '1', '2', '3', '4', '5', '6', '7'] as const
 const logTypeSearchSchema = z
   .preprocess((value) => {
@@ -36,33 +30,22 @@ export const usageLogsSearchSchema = z.object({
   endTime: z.number().optional(),
 })
 
-function PersonalUsageLogsPage() {
-  const { section } = Route.useParams()
-  const searchParams = Route.useSearch()
-  return <UsageLogs mode='self' section={section} searchParams={searchParams} />
-}
-
 export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
   beforeLoad: ({ params, search }) => {
-    if (!isUsageLogsSectionId(params.section)) {
+    if (params.section === 'task' || params.section === 'drawing') {
       throw redirect({
-        to: '/usage-logs/$section',
-        params: { section: USAGE_LOGS_DEFAULT_SECTION },
-      })
-    }
-    // type 仅 common 使用，非 common 时清掉 URL 里的 type
-    const hasTypeSearch = Array.isArray(search?.type)
-      ? search.type.length > 0
-      : search?.type != null && search.type !== ''
-    if (params.section !== 'common' && hasTypeSearch) {
-      throw redirect({
-        to: '/usage-logs/$section',
-        params: { section: params.section },
-        search: { ...search, type: undefined },
+        to: '/usage/$tab',
+        params: { tab: 'tasks' },
+        search: { ...search, type: undefined, taskView: params.section },
         replace: true,
       })
     }
+    throw redirect({
+      to: '/usage/$tab',
+      params: { tab: 'logs' },
+      search,
+      replace: true,
+    })
   },
   validateSearch: usageLogsSearchSchema,
-  component: PersonalUsageLogsPage,
 })

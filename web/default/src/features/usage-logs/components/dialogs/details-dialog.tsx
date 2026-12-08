@@ -94,14 +94,25 @@ function TaskLogLink(props: { taskId: string }) {
   return (
     <span className='flex min-w-0 flex-wrap items-center gap-x-2'>
       <span className='break-all'>{props.taskId}</span>
-      <Link
-        to={isAdminView ? '/admin/usage-logs/$section' : '/usage-logs/$section'}
-        params={{ section: 'task' }}
-        search={{ filter: props.taskId }}
-        className='text-primary font-sans hover:underline'
-      >
-        {t('View task')}
-      </Link>
+      {isAdminView ? (
+        <Link
+          to='/admin/usage-logs/$section'
+          params={{ section: 'task' }}
+          search={{ filter: props.taskId }}
+          className='text-primary font-sans hover:underline'
+        >
+          {t('View task')}
+        </Link>
+      ) : (
+        <Link
+          to='/usage/$tab'
+          params={{ tab: 'tasks' }}
+          search={{ filter: props.taskId, taskView: 'task' }}
+          className='text-primary font-sans hover:underline'
+        >
+          {t('View task')}
+        </Link>
+      )}
     </span>
   )
 }

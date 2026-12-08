@@ -1,5 +1,6 @@
 const FRONTEND_CACHE_VERSION = 'default-v1'
-const FRONTEND_CACHE_VERSION_KEY = 'newapi:default:cache-version'
+const FRONTEND_CACHE_VERSION_KEY = 'boxai:default:cache-version'
+const LEGACY_FRONTEND_CACHE_VERSION_KEY = 'newapi:default:cache-version'
 const PRESERVED_LOCAL_STORAGE_KEYS = new Set([
   FRONTEND_CACHE_VERSION_KEY,
   'user',
@@ -16,6 +17,18 @@ export function initializeFrontendCache(): void {
       FRONTEND_CACHE_VERSION_KEY
     )
     if (currentVersion === FRONTEND_CACHE_VERSION) return
+
+    const legacyVersion = window.localStorage.getItem(
+      LEGACY_FRONTEND_CACHE_VERSION_KEY
+    )
+    if (legacyVersion === FRONTEND_CACHE_VERSION) {
+      window.localStorage.removeItem(LEGACY_FRONTEND_CACHE_VERSION_KEY)
+      window.localStorage.setItem(
+        FRONTEND_CACHE_VERSION_KEY,
+        FRONTEND_CACHE_VERSION
+      )
+      return
+    }
 
     clearLocalUiCache()
     window.localStorage.setItem(

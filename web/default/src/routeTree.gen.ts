@@ -39,6 +39,8 @@ import { Route as ConsoleTopupRouteImport } from './routes/console/topup'
 import { Route as OauthProviderRouteImport } from './routes/oauth/$provider'
 import { Route as SetupIndexRouteImport } from './routes/setup/index'
 import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
+import { Route as AuthenticatedAppsIndexRouteImport } from './routes/_authenticated/apps/index'
+import { Route as AuthenticatedAppsAppRouteImport } from './routes/_authenticated/apps/$app'
 import { Route as AuthenticatedBillingIndexRouteImport } from './routes/_authenticated/billing/index'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
 import { Route as AuthenticatedChannelsModelRoutingRouteImport } from './routes/_authenticated/channels/model-routing'
@@ -64,6 +66,8 @@ import { Route as AuthenticatedSystemSettingsIndexRouteImport } from './routes/_
 import { Route as AuthenticatedTopupReviewsIndexRouteImport } from './routes/_authenticated/topup-reviews/index'
 import { Route as AuthenticatedUsageLogsIndexRouteImport } from './routes/_authenticated/usage-logs/index'
 import { Route as AuthenticatedUsageLogsSectionRouteImport } from './routes/_authenticated/usage-logs/$section'
+import { Route as AuthenticatedUsageIndexRouteImport } from './routes/_authenticated/usage/index'
+import { Route as AuthenticatedUsageTabRouteImport } from './routes/_authenticated/usage/$tab'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedUsersSectionRouteImport } from './routes/_authenticated/users/$section'
 import { Route as PublicAboutIndexRouteImport } from './routes/_public/about/index'
@@ -253,6 +257,16 @@ const authUserResetRoute = authUserResetRouteImport.update({
   path: '/user/reset',
   getParentRoute: () => authRouteRoute,
 } as any)
+const AuthenticatedAppsIndexRoute = AuthenticatedAppsIndexRouteImport.update({
+  id: '/apps/',
+  path: '/apps/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedAppsAppRoute = AuthenticatedAppsAppRouteImport.update({
+  id: '/apps/$app',
+  path: '/apps/$app',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedBillingIndexRoute =
   AuthenticatedBillingIndexRouteImport.update({
     id: '/billing/',
@@ -401,6 +415,16 @@ const AuthenticatedUsageLogsSectionRoute =
     path: '/usage-logs/$section',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedUsageIndexRoute = AuthenticatedUsageIndexRouteImport.update({
+  id: '/usage/',
+  path: '/usage/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedUsageTabRoute = AuthenticatedUsageTabRouteImport.update({
+  id: '/usage/$tab',
+  path: '/usage/$tab',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedUsersIndexRoute = AuthenticatedUsersIndexRouteImport.update({
   id: '/users/',
   path: '/users/',
@@ -653,6 +677,7 @@ export interface FileRoutesByFullPath {
   '/oauth/$provider': typeof OauthProviderRoute
   '/setup/': typeof SetupIndexRoute
   '/user/reset': typeof authUserResetRoute
+  '/apps/$app': typeof AuthenticatedAppsAppRoute
   '/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
@@ -663,6 +688,7 @@ export interface FileRoutesByFullPath {
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/pricing-center/$tab': typeof AuthenticatedPricingCenterTabRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
+  '/usage/$tab': typeof AuthenticatedUsageTabRoute
   '/users/$section': typeof AuthenticatedUsersSectionRoute
   '/create/$': typeof PublicCreateSplatRoute
   '/docs/$': typeof PublicDocsSplatRoute
@@ -671,6 +697,7 @@ export interface FileRoutesByFullPath {
   '/studio/$tool': typeof PublicStudioToolRoute
   '/studio/library': typeof PublicStudioLibraryRoute
   '/share/canvas/$token': typeof ShareCanvasTokenRoute
+  '/apps/': typeof AuthenticatedAppsIndexRoute
   '/billing/': typeof AuthenticatedBillingIndexRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
@@ -686,6 +713,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
   '/topup-reviews/': typeof AuthenticatedTopupReviewsIndexRoute
   '/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
+  '/usage/': typeof AuthenticatedUsageIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/about/': typeof PublicAboutIndexRoute
   '/connect/': typeof PublicConnectIndexRoute
@@ -745,6 +773,7 @@ export interface FileRoutesByTo {
   '/oauth/$provider': typeof OauthProviderRoute
   '/setup': typeof SetupIndexRoute
   '/user/reset': typeof authUserResetRoute
+  '/apps/$app': typeof AuthenticatedAppsAppRoute
   '/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
@@ -755,6 +784,7 @@ export interface FileRoutesByTo {
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/pricing-center/$tab': typeof AuthenticatedPricingCenterTabRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
+  '/usage/$tab': typeof AuthenticatedUsageTabRoute
   '/users/$section': typeof AuthenticatedUsersSectionRoute
   '/create/$': typeof PublicCreateSplatRoute
   '/docs/$': typeof PublicDocsSplatRoute
@@ -763,6 +793,7 @@ export interface FileRoutesByTo {
   '/studio/$tool': typeof PublicStudioToolRoute
   '/studio/library': typeof PublicStudioLibraryRoute
   '/share/canvas/$token': typeof ShareCanvasTokenRoute
+  '/apps': typeof AuthenticatedAppsIndexRoute
   '/billing': typeof AuthenticatedBillingIndexRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
@@ -778,6 +809,7 @@ export interface FileRoutesByTo {
   '/system-settings': typeof AuthenticatedSystemSettingsIndexRoute
   '/topup-reviews': typeof AuthenticatedTopupReviewsIndexRoute
   '/usage-logs': typeof AuthenticatedUsageLogsIndexRoute
+  '/usage': typeof AuthenticatedUsageIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
   '/about': typeof PublicAboutIndexRoute
   '/connect': typeof PublicConnectIndexRoute
@@ -843,6 +875,7 @@ export interface FileRoutesById {
   '/_public/': typeof PublicIndexRoute
   '/setup/': typeof SetupIndexRoute
   '/(auth)/user/reset': typeof authUserResetRoute
+  '/_authenticated/apps/$app': typeof AuthenticatedAppsAppRoute
   '/_authenticated/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
@@ -853,6 +886,7 @@ export interface FileRoutesById {
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
   '/_authenticated/pricing-center/$tab': typeof AuthenticatedPricingCenterTabRoute
   '/_authenticated/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
+  '/_authenticated/usage/$tab': typeof AuthenticatedUsageTabRoute
   '/_authenticated/users/$section': typeof AuthenticatedUsersSectionRoute
   '/_public/create/$': typeof PublicCreateSplatRoute
   '/_public/docs/$': typeof PublicDocsSplatRoute
@@ -861,6 +895,7 @@ export interface FileRoutesById {
   '/_public/studio/$tool': typeof PublicStudioToolRoute
   '/_public/studio/library': typeof PublicStudioLibraryRoute
   '/share/canvas/$token': typeof ShareCanvasTokenRoute
+  '/_authenticated/apps/': typeof AuthenticatedAppsIndexRoute
   '/_authenticated/billing/': typeof AuthenticatedBillingIndexRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
@@ -876,6 +911,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/': typeof AuthenticatedSystemSettingsIndexRoute
   '/_authenticated/topup-reviews/': typeof AuthenticatedTopupReviewsIndexRoute
   '/_authenticated/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
+  '/_authenticated/usage/': typeof AuthenticatedUsageIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_public/about/': typeof PublicAboutIndexRoute
   '/_public/connect/': typeof PublicConnectIndexRoute
@@ -939,6 +975,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/setup/'
     | '/user/reset'
+    | '/apps/$app'
     | '/channels/model-routing'
     | '/chat/$chatId'
     | '/connect/authorize'
@@ -949,6 +986,7 @@ export interface FileRouteTypes {
     | '/models/$section'
     | '/pricing-center/$tab'
     | '/usage-logs/$section'
+    | '/usage/$tab'
     | '/users/$section'
     | '/create/$'
     | '/docs/$'
@@ -957,6 +995,7 @@ export interface FileRouteTypes {
     | '/studio/$tool'
     | '/studio/library'
     | '/share/canvas/$token'
+    | '/apps/'
     | '/billing/'
     | '/channels/'
     | '/dashboard/'
@@ -972,6 +1011,7 @@ export interface FileRouteTypes {
     | '/system-settings/'
     | '/topup-reviews/'
     | '/usage-logs/'
+    | '/usage/'
     | '/users/'
     | '/about/'
     | '/connect/'
@@ -1031,6 +1071,7 @@ export interface FileRouteTypes {
     | '/oauth/$provider'
     | '/setup'
     | '/user/reset'
+    | '/apps/$app'
     | '/channels/model-routing'
     | '/chat/$chatId'
     | '/connect/authorize'
@@ -1041,6 +1082,7 @@ export interface FileRouteTypes {
     | '/models/$section'
     | '/pricing-center/$tab'
     | '/usage-logs/$section'
+    | '/usage/$tab'
     | '/users/$section'
     | '/create/$'
     | '/docs/$'
@@ -1049,6 +1091,7 @@ export interface FileRouteTypes {
     | '/studio/$tool'
     | '/studio/library'
     | '/share/canvas/$token'
+    | '/apps'
     | '/billing'
     | '/channels'
     | '/dashboard'
@@ -1064,6 +1107,7 @@ export interface FileRouteTypes {
     | '/system-settings'
     | '/topup-reviews'
     | '/usage-logs'
+    | '/usage'
     | '/users'
     | '/about'
     | '/connect'
@@ -1128,6 +1172,7 @@ export interface FileRouteTypes {
     | '/_public/'
     | '/setup/'
     | '/(auth)/user/reset'
+    | '/_authenticated/apps/$app'
     | '/_authenticated/channels/model-routing'
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/connect/authorize'
@@ -1138,6 +1183,7 @@ export interface FileRouteTypes {
     | '/_authenticated/models/$section'
     | '/_authenticated/pricing-center/$tab'
     | '/_authenticated/usage-logs/$section'
+    | '/_authenticated/usage/$tab'
     | '/_authenticated/users/$section'
     | '/_public/create/$'
     | '/_public/docs/$'
@@ -1146,6 +1192,7 @@ export interface FileRouteTypes {
     | '/_public/studio/$tool'
     | '/_public/studio/library'
     | '/share/canvas/$token'
+    | '/_authenticated/apps/'
     | '/_authenticated/billing/'
     | '/_authenticated/channels/'
     | '/_authenticated/dashboard/'
@@ -1161,6 +1208,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/'
     | '/_authenticated/topup-reviews/'
     | '/_authenticated/usage-logs/'
+    | '/_authenticated/usage/'
     | '/_authenticated/users/'
     | '/_public/about/'
     | '/_public/connect/'
@@ -1423,6 +1471,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authUserResetRouteImport
       parentRoute: typeof authRouteRoute
     }
+    '/_authenticated/apps/': {
+      id: '/_authenticated/apps/'
+      path: '/apps'
+      fullPath: '/apps/'
+      preLoaderRoute: typeof AuthenticatedAppsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/apps/$app': {
+      id: '/_authenticated/apps/$app'
+      path: '/apps/$app'
+      fullPath: '/apps/$app'
+      preLoaderRoute: typeof AuthenticatedAppsAppRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/billing/': {
       id: '/_authenticated/billing/'
       path: '/billing'
@@ -1596,6 +1658,20 @@ declare module '@tanstack/react-router' {
       path: '/usage-logs/$section'
       fullPath: '/usage-logs/$section'
       preLoaderRoute: typeof AuthenticatedUsageLogsSectionRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/usage/': {
+      id: '/_authenticated/usage/'
+      path: '/usage'
+      fullPath: '/usage/'
+      preLoaderRoute: typeof AuthenticatedUsageIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/usage/$tab': {
+      id: '/_authenticated/usage/$tab'
+      path: '/usage/$tab'
+      fullPath: '/usage/$tab'
+      preLoaderRoute: typeof AuthenticatedUsageTabRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/users/': {
@@ -1967,6 +2043,7 @@ const AuthenticatedSystemSettingsRouteRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemSettingsRouteRoute: typeof AuthenticatedSystemSettingsRouteRouteWithChildren
   AuthenticatedChat2linkRoute: typeof AuthenticatedChat2linkRoute
+  AuthenticatedAppsAppRoute: typeof AuthenticatedAppsAppRoute
   AuthenticatedChannelsModelRoutingRoute: typeof AuthenticatedChannelsModelRoutingRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedConnectAuthorizeRoute: typeof AuthenticatedConnectAuthorizeRoute
@@ -1977,7 +2054,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
   AuthenticatedPricingCenterTabRoute: typeof AuthenticatedPricingCenterTabRoute
   AuthenticatedUsageLogsSectionRoute: typeof AuthenticatedUsageLogsSectionRoute
+  AuthenticatedUsageTabRoute: typeof AuthenticatedUsageTabRoute
   AuthenticatedUsersSectionRoute: typeof AuthenticatedUsersSectionRoute
+  AuthenticatedAppsIndexRoute: typeof AuthenticatedAppsIndexRoute
   AuthenticatedBillingIndexRoute: typeof AuthenticatedBillingIndexRoute
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
@@ -1992,6 +2071,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedSystemInfoIndexRoute: typeof AuthenticatedSystemInfoIndexRoute
   AuthenticatedTopupReviewsIndexRoute: typeof AuthenticatedTopupReviewsIndexRoute
   AuthenticatedUsageLogsIndexRoute: typeof AuthenticatedUsageLogsIndexRoute
+  AuthenticatedUsageIndexRoute: typeof AuthenticatedUsageIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedAdminAnalyticsSectionRoute: typeof AuthenticatedAdminAnalyticsSectionRoute
   AuthenticatedAdminMonitorSectionRoute: typeof AuthenticatedAdminMonitorSectionRoute
@@ -2005,6 +2085,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemSettingsRouteRoute:
     AuthenticatedSystemSettingsRouteRouteWithChildren,
   AuthenticatedChat2linkRoute: AuthenticatedChat2linkRoute,
+  AuthenticatedAppsAppRoute: AuthenticatedAppsAppRoute,
   AuthenticatedChannelsModelRoutingRoute:
     AuthenticatedChannelsModelRoutingRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
@@ -2016,7 +2097,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,
   AuthenticatedPricingCenterTabRoute: AuthenticatedPricingCenterTabRoute,
   AuthenticatedUsageLogsSectionRoute: AuthenticatedUsageLogsSectionRoute,
+  AuthenticatedUsageTabRoute: AuthenticatedUsageTabRoute,
   AuthenticatedUsersSectionRoute: AuthenticatedUsersSectionRoute,
+  AuthenticatedAppsIndexRoute: AuthenticatedAppsIndexRoute,
   AuthenticatedBillingIndexRoute: AuthenticatedBillingIndexRoute,
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
@@ -2032,6 +2115,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSystemInfoIndexRoute: AuthenticatedSystemInfoIndexRoute,
   AuthenticatedTopupReviewsIndexRoute: AuthenticatedTopupReviewsIndexRoute,
   AuthenticatedUsageLogsIndexRoute: AuthenticatedUsageLogsIndexRoute,
+  AuthenticatedUsageIndexRoute: AuthenticatedUsageIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedAdminAnalyticsSectionRoute:
     AuthenticatedAdminAnalyticsSectionRoute,

@@ -209,10 +209,72 @@ function UsageLogsContent() {
   )
 }
 
+function UsageLogsPanelContent() {
+  const {
+    section: activeCategory,
+    selectedUserId,
+    userInfoDialogOpen,
+    setUserInfoDialogOpen,
+    affinityTarget,
+    affinityDialogOpen,
+    setAffinityDialogOpen,
+  } = useUsageLogsContext()
+
+  return (
+    <>
+      <div className='h-full min-h-0 flex-1'>
+        <UsageLogsTable logCategory={activeCategory} />
+      </div>
+
+      <UserInfoDialog
+        userId={selectedUserId}
+        open={userInfoDialogOpen}
+        onOpenChange={setUserInfoDialogOpen}
+      />
+
+      <CacheStatsDialog
+        open={affinityDialogOpen}
+        onOpenChange={setAffinityDialogOpen}
+        target={
+          affinityTarget
+            ? {
+                rule_name: affinityTarget.rule_name || '',
+                using_group:
+                  affinityTarget.using_group ||
+                  affinityTarget.selected_group ||
+                  '',
+                key_hint: affinityTarget.key_hint || '',
+                key_fp: affinityTarget.key_fp || '',
+              }
+            : null
+        }
+      />
+    </>
+  )
+}
+
 export interface UsageLogsProps {
   mode: UsageLogsMode
   section: string
   searchParams: UsageLogsSearch
+}
+
+export function UsageLogsPanel(props: UsageLogsProps) {
+  const section = isUsageLogsSectionId(props.section)
+    ? props.section
+    : USAGE_LOGS_DEFAULT_SECTION
+  const basePath = props.mode === 'site' ? '/admin/usage-logs' : '/usage-logs'
+
+  return (
+    <UsageLogsProvider
+      mode={props.mode}
+      basePath={basePath}
+      section={section}
+      searchParams={props.searchParams}
+    >
+      <UsageLogsPanelContent />
+    </UsageLogsProvider>
+  )
 }
 
 export function UsageLogs(props: UsageLogsProps) {

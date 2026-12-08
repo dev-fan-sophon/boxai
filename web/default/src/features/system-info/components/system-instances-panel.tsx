@@ -263,7 +263,7 @@ function InstanceNameCell(props: {
                   <div>
                     <div className='mb-1 font-medium'>{t('Example')}</div>
                     <code className='bg-muted text-2xs block rounded-md px-2 py-1.5 font-mono break-all'>
-                      NODE_NAME=new-api-master-1
+                      NODE_NAME=boxai-master-1
                     </code>
                   </div>
                   <p className='text-muted-foreground'>

@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 
 import type { NavGroup, NavItem } from '@/components/layout/types'
 import { useStatus } from '@/hooks/use-status'
-import { useAuthStore } from '@/stores/auth-store'
 
 type SidebarSectionConfig = {
   enabled: boolean
@@ -30,7 +29,7 @@ const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
     enabled: true,
     detail: true,
     token: true,
-    log: false,
+    log: true,
     midjourney: false,
     task: false,
   },
@@ -85,14 +84,20 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/dashboard/overview': { section: 'console', module: 'detail' },
   '/dashboard/models': { section: 'console', module: 'detail' },
   '/keys': { section: 'console', module: 'token' },
-  // Personal usage logs only. Admin site-wide logs are intentionally unmapped
-  // so turning console.log off for regular users does not hide operator tools.
+  '/usage': { section: 'console', module: 'detail' },
+  '/usage/overview': { section: 'console', module: 'detail' },
+  '/usage/logs': { section: 'console', module: 'log' },
+  '/usage/tasks': { section: 'console', module: 'task' },
+  // Legacy personal usage logs paths
   '/usage-logs': { section: 'console', module: 'log' },
   '/usage-logs/common': { section: 'console', module: 'log' },
   '/usage-logs/drawing': { section: 'console', module: 'midjourney' },
   '/usage-logs/task': { section: 'console', module: 'task' },
   '/billing': { section: 'personal', module: 'topup' },
   '/rewards': { section: 'personal', module: 'rewards' },
+  '/apps': { section: 'console', module: 'detail' },
+  '/apps/connect': { section: 'console', module: 'detail' },
+  '/apps/desktop': { section: 'console', module: 'detail' },
   '/profile': { section: 'personal', module: 'personal' },
   // Site analytics share the dashboard module toggle with the personal detail view.
   '/admin/analytics': { section: 'console', module: 'detail' },
@@ -137,26 +142,6 @@ function parseSidebarConfig(
     // eslint-disable-next-line no-console
     console.error('Failed to parse sidebar modules configuration')
     return DEFAULT_SIDEBAR_MODULES
-  }
-}
-
-/**
- * Parse user-level sidebar_modules. Returns null when the value is empty,
- * invalid, or otherwise unusable — the caller treats null as "do not narrow",
- * so legacy users with an empty sidebar_modules field keep the full admin view.
- */
-function parseUserSidebarConfig(
-  value: string | null | undefined
-): SidebarModulesUserConfig {
-  if (!value || value.trim() === '') {
-    return null
-  }
-  try {
-    const parsed = JSON.parse(value) as SidebarModulesAdminConfig
-    if (!parsed || typeof parsed !== 'object') return null
-    return parsed
-  } catch {
-    return null
   }
 }
 
@@ -275,7 +260,6 @@ function filterNavItems(
  */
 export function useSidebarConfig(navGroups: NavGroup[]): NavGroup[] {
   const { status } = useStatus()
-  const { auth } = useAuthStore()
 
   const adminConfig = useMemo(
     () =>
@@ -285,17 +269,9 @@ export function useSidebarConfig(navGroups: NavGroup[]): NavGroup[] {
     [status?.SidebarModulesAdmin]
   )
 
-  const userConfig = useMemo(() => {
-    // If the backend marks the user as unable to configure the sidebar
-    // (e.g. root accounts), skip the user overlay entirely — a stale
-    // historical sidebar_modules value from a previous role would otherwise
-    // hide admin entries for someone who has no in-product UI to restore
-    // them.
-    if (auth?.user?.permissions?.sidebar_settings === false) {
-      return null
-    }
-    return parseUserSidebarConfig(auth?.user?.sidebar_modules)
-  }, [auth?.user?.permissions?.sidebar_settings, auth?.user?.sidebar_modules])
+  // Skip legacy per-user sidebar_modules overrides now that the profile UI no
+  // longer exposes module toggles; admin config remains authoritative.
+  const userConfig: SidebarModulesUserConfig = null
 
   const filteredNavGroups = useMemo(
     () =>
@@ -305,7 +281,7 @@ export function useSidebarConfig(navGroups: NavGroup[]): NavGroup[] {
           items: filterNavItems(group.items, adminConfig, userConfig),
         }))
         .filter((group) => group.items.length > 0), // Only show navigation groups with visible items
-    [navGroups, adminConfig, userConfig]
+    [navGroups, adminConfig]
   )
 
   return filteredNavGroups
@@ -318,15 +294,10 @@ export function useSidebarConfig(navGroups: NavGroup[]): NavGroup[] {
  */
 export function useIsSidebarModuleVisible(url: string): boolean {
   const { status } = useStatus()
-  const { auth } = useAuthStore()
 
   const adminConfig = parseSidebarConfig(
     status?.SidebarModulesAdmin as string | null | undefined
   )
-  const userConfig =
-    auth?.user?.permissions?.sidebar_settings === false
-      ? null
-      : parseUserSidebarConfig(auth?.user?.sidebar_modules)
 
-  return isModuleEnabled(url, adminConfig, userConfig)
+  return isModuleEnabled(url, adminConfig, null)
 }

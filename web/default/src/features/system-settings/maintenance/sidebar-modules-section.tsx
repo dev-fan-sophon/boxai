@@ -86,9 +86,7 @@ export function SidebarModulesSection({
       },
       log: {
         title: t('Usage logs'),
-        description: t(
-          'Personal request logs for regular users. Off by default.'
-        ),
+        description: t('Personal request logs for regular users.'),
       },
       midjourney: {
         title: t('Drawing logs'),

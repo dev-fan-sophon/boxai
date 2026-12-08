@@ -49,7 +49,7 @@ function withDownloadParam(url: string): string {
 
 function mediaFetchHeaders(url: URL): HeadersInit | undefined {
   // Same-origin private streams may still sit behind UserAuth on other
-  // endpoints; attach New-Api-User when available. Session cookie alone is
+  // endpoints; attach BoxAI-User / New-Api-User when available. Session cookie alone is
   // enough for /assets/:id/content (UserSessionAuth).
   if (
     url.origin !== window.location.origin ||

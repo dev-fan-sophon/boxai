@@ -41,6 +41,7 @@ export type UsageLogsSearch = {
   auditSuccess?: string
   startTime?: number
   endTime?: number
+  taskView?: 'task' | 'drawing'
 }
 
 interface UsageLogsContextValue {
@@ -88,14 +89,23 @@ export function UsageLogsProvider(props: {
   const navigateLogs = useCallback(
     (options: { section?: UsageLogsSectionId; search?: UsageLogsSearch }) => {
       const nextSection = options.section ?? props.section
-      const to =
-        props.mode === 'site'
-          ? '/admin/usage-logs/$section'
-          : '/usage-logs/$section'
+      const nextSearch = options.search ?? props.searchParams
+      if (props.mode === 'site') {
+        void navigate({
+          to: '/admin/usage-logs/$section',
+          params: { section: nextSection },
+          search: nextSearch,
+        })
+        return
+      }
+      const nextTab = nextSection === 'common' ? 'logs' : 'tasks'
       void navigate({
-        to,
-        params: { section: nextSection },
-        search: options.search ?? props.searchParams,
+        to: '/usage/$tab',
+        params: { tab: nextTab },
+        search: {
+          ...nextSearch,
+          taskView: nextSection === 'common' ? undefined : nextSection,
+        },
       })
     },
     [navigate, props.mode, props.searchParams, props.section]

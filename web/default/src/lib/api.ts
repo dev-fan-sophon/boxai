@@ -141,6 +141,9 @@ export function getCommonHeaders(): Record<string, string> {
 
   const uid = getUserId()
   if (uid) {
+    // Transition period: send both BoxAI-User and legacy New-Api-User so
+    // local dev proxies targeting un-deployed backends still authenticate.
+    headers['BoxAI-User'] = uid
     headers['New-Api-User'] = uid
   }
 
@@ -155,8 +158,10 @@ export function getCommonHeaders(): Record<string, string> {
 api.interceptors.request.use((config) => {
   const uid = getUserId()
   if (uid) {
-    // Custom header for user identification
-    ;(config.headers as Record<string, string>)['New-Api-User'] = uid
+    // Custom header for user identification (keep New-Api-User during transition)
+    const headers = config.headers as Record<string, string>
+    headers['BoxAI-User'] = uid
+    headers['New-Api-User'] = uid
   }
   return config
 })

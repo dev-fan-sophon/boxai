@@ -1,3 +1,5 @@
+import { useMemo } from 'react'
+
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { LowBalanceAlert } from '@/components/low-balance-alert'
 import { NotificationPopover } from '@/components/notification-popover'
@@ -80,9 +82,13 @@ export function AppHeader({
   showNotifications = true,
   showProfileDropdown = true,
 }: AppHeaderProps) {
-  // Prioritize dynamically generated links from backend
   const dynamicLinks = useTopNavLinks()
-  const links = dynamicLinks.length > 0 ? dynamicLinks : navLinks
+  const rawLinks = dynamicLinks.length > 0 ? dynamicLinks : navLinks
+  const links = useMemo(
+    () =>
+      rawLinks.filter((link) => link.href !== '/' && link.href !== '/rankings'),
+    [rawLinks]
+  )
 
   // Notifications hook
   const notifications = useNotifications()

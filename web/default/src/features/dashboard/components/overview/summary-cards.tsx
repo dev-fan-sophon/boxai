@@ -7,6 +7,7 @@ import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 
 import {
   Activity,
+  ArrowRight,
   Flame,
   Receipt,
   ShieldCheck,
@@ -238,12 +239,7 @@ export function SummaryCards() {
             <Button
               variant='outline'
               className='flex-1'
-              render={
-                <Link
-                  to='/usage-logs/$section'
-                  params={{ section: 'common' }}
-                />
-              }
+              render={<Link to='/usage/$tab' params={{ tab: 'logs' }} />}
             >
               <Receipt data-icon='inline-start' />
               {t('Usage Logs')}
@@ -281,13 +277,21 @@ export function SummaryCards() {
       <StaggerItem className='min-w-0'>
         <section className='bg-card ring-border flex h-full flex-col overflow-hidden rounded-2xl ring-1'>
           <div className='flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 pt-5'>
-            <div className='flex min-w-0 items-center gap-2'>
+            <div className='flex min-w-0 flex-wrap items-center gap-2'>
               <IconBadge tone='chart-1' size='sm'>
                 <Flame />
               </IconBadge>
               <h3 className='truncate text-sm font-semibold'>
                 {t('Last 24h usage')}
               </h3>
+              <Link
+                to='/usage/$tab'
+                params={{ tab: 'overview' }}
+                className='text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors'
+              >
+                {t('View analytics')}
+                <ArrowRight className='size-3' aria-hidden='true' />
+              </Link>
             </div>
             <div className='flex min-w-0 flex-col items-end'>
               <AnimatedQuota

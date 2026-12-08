@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Wallet } from '@/components/icons'
+import { SlidersHorizontal, Wallet } from '@/components/icons'
 import {
   SidebarFooter,
   SidebarMenu,
@@ -21,12 +21,12 @@ import { useAuthStore } from '@/stores/auth-store'
 type SubscriptionQuota = { unlimited: boolean; remaining: number } | null
 
 /**
- * Sidebar account strip: wallet balance plus remaining subscription quota.
- * Identity lives in the header profile dropdown, so this stays numbers-only.
+ * Sidebar account strip: wallet balance, subscription quota, and quick link to
+ * account settings (/profile).
  */
 export function SidebarAccountFooter() {
   const { t } = useTranslation()
-  const { state } = useSidebar()
+  const { state, setOpenMobile } = useSidebar()
   const user = useAuthStore((s) => s.auth.user)
   const setUser = useAuthStore((s) => s.auth.setUser)
   const [subscription, setSubscription] = useState<SubscriptionQuota>(null)
@@ -98,12 +98,14 @@ export function SidebarAccountFooter() {
   }
 
   return (
-    <SidebarFooter className='border-sidebar-border/50 gap-0 border-t p-2'>
+    <SidebarFooter className='border-sidebar-border/50 gap-1 border-t p-2'>
       <SidebarMenu>
         <SidebarMenuItem>
           {collapsed ? (
             <SidebarMenuButton
-              render={<Link to='/billing' />}
+              render={
+                <Link to='/billing' onClick={() => setOpenMobile(false)} />
+              }
               className='size-8 justify-center'
               aria-label={collapsedLabel}
               tooltip={collapsedLabel}
@@ -118,6 +120,7 @@ export function SidebarAccountFooter() {
             >
               <Link
                 to='/billing'
+                onClick={() => setOpenMobile(false)}
                 className={cn(
                   'hover:bg-sidebar-accent/60 flex w-full flex-col gap-1 rounded-lg px-1.5 py-1.5',
                   'ring-sidebar-ring transition-colors focus-visible:ring-2 focus-visible:outline-none'
@@ -144,6 +147,28 @@ export function SidebarAccountFooter() {
               </Link>
             </motion.div>
           )}
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            render={<Link to='/profile' onClick={() => setOpenMobile(false)} />}
+            size='sm'
+            className={cn(
+              collapsed
+                ? 'size-8 justify-center'
+                : 'text-muted-foreground hover:text-foreground justify-between px-1.5'
+            )}
+            aria-label={t('Account settings')}
+            tooltip={collapsed ? t('Account settings') : undefined}
+          >
+            <span className='flex min-w-0 items-center gap-2'>
+              <SlidersHorizontal className='size-3.5 shrink-0' />
+              {!collapsed && (
+                <span className='truncate text-xs'>
+                  {t('Account settings')}
+                </span>
+              )}
+            </span>
+          </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
     </SidebarFooter>

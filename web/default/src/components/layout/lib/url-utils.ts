@@ -114,3 +114,21 @@ export function isTopNavLinkActive(pathname: string, href: string): boolean {
   if (target === '/') return pathname === '/'
   return pathname === target || pathname.startsWith(`${target}/`)
 }
+
+const ADMIN_WORKSPACE_PREFIXES = [
+  '/admin',
+  '/channels',
+  '/models',
+  '/pricing-center',
+  '/users',
+  '/system-settings',
+  '/redemption-codes',
+  '/topup-reviews',
+] as const
+
+export function isAdminWorkspacePath(pathname: string): boolean {
+  const normalized = normalizeHref(pathname)
+  return ADMIN_WORKSPACE_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  )
+}

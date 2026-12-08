@@ -4,7 +4,6 @@ import {
   Activity,
   Box,
   FileText,
-  FlaskConical,
   HeartPulse,
   Key,
   LayoutDashboard,
@@ -12,25 +11,19 @@ import {
   Radio,
   Route,
   Settings,
-  User,
   Users,
   Wallet,
 } from '@/components/icons'
 import type { SidebarData } from '@/components/layout/types'
-import {
-  BoxAIConnectIcon,
-  BoxAIDesktopIcon,
-} from '@/features/client-apps/icons'
+import { BoxAIConnectIcon } from '@/features/client-apps/icons'
 import { ROLE } from '@/lib/roles'
 
 /**
  * Root navigation groups for the application sidebar.
  *
- * Order mirrors Apilio-style console:
- *   Console (Dashboard / Token / Wallet) → Tools (Chat) → Logs → Personal → Admin
- *
- * Visibility is further gated by SidebarModulesAdmin / user sidebar_modules
- * via {@link useSidebarConfig}.
+ * Console side (`!inAdminWorkspace`): flat 6-item workspace (Workspace + Account).
+ * Admin side (`inAdminWorkspace`): dedicated Admin navigation group.
+ * Profile lives in SidebarAccountFooter and ProfileDropdown.
  */
 export function useSidebarData(): SidebarData {
   const { t } = useTranslation()
@@ -38,11 +31,11 @@ export function useSidebarData(): SidebarData {
   return {
     navGroups: [
       {
-        id: 'console',
-        title: t('Console'),
+        id: 'workspace',
+        title: t('Workspace'),
         items: [
           {
-            title: t('Dashboard'),
+            title: t('Overview'),
             url: '/dashboard/overview',
             activeUrls: ['/dashboard'],
             configUrls: [
@@ -58,6 +51,28 @@ export function useSidebarData(): SidebarData {
             icon: Key,
           },
           {
+            title: t('Usage'),
+            url: '/usage/overview',
+            activeUrls: ['/usage', '/usage-logs'],
+            configUrls: [
+              '/usage',
+              '/usage/overview',
+              '/usage/logs',
+              '/usage/tasks',
+              '/usage-logs',
+              '/usage-logs/common',
+              '/usage-logs/drawing',
+              '/usage-logs/task',
+            ],
+            icon: Activity,
+          },
+        ],
+      },
+      {
+        id: 'account',
+        title: t('Account'),
+        items: [
+          {
             title: t('Billing'),
             url: '/billing',
             icon: Wallet,
@@ -67,61 +82,12 @@ export function useSidebarData(): SidebarData {
             url: '/rewards',
             icon: BadgeDollarSign,
           },
-        ],
-      },
-      {
-        id: 'apps',
-        title: t('Apps'),
-        items: [
           {
-            title: t('BoxAI Connect'),
-            url: '/dashboard/connect',
+            title: t('Apps'),
+            url: '/apps/connect',
+            activeUrls: ['/apps', '/dashboard/connect', '/dashboard/desktop'],
+            configUrls: ['/apps', '/apps/connect', '/apps/desktop'],
             icon: BoxAIConnectIcon,
-          },
-          {
-            title: t('BoxAI Desktop'),
-            url: '/dashboard/desktop',
-            icon: BoxAIDesktopIcon,
-          },
-        ],
-      },
-      {
-        id: 'tools',
-        title: t('Tools'),
-        items: [
-          {
-            title: t('Chat apps'),
-            icon: FlaskConical,
-            type: 'chat-presets',
-          },
-        ],
-      },
-      {
-        id: 'logs',
-        title: t('Log monitoring'),
-        items: [
-          {
-            // Personal consumption analytics (always /api/data/self)
-            title: t('Analytics'),
-            url: '/dashboard/models',
-            icon: Activity,
-          },
-          {
-            // Personal usage logs (always /api/log/self)
-            title: t('Usage Logs'),
-            url: '/usage-logs/common',
-            icon: FileText,
-          },
-        ],
-      },
-      {
-        id: 'personal',
-        title: t('Personal'),
-        items: [
-          {
-            title: t('Profile'),
-            url: '/profile',
-            icon: User,
           },
         ],
       },

@@ -2,7 +2,14 @@ import { useLocation, useNavigate } from '@tanstack/react-router'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ArrowRight, ChevronRight, Laptop, Moon, Sun } from '@/components/icons'
+import {
+  ArrowRight,
+  ChevronRight,
+  Laptop,
+  Moon,
+  Sun,
+  UserCog,
+} from '@/components/icons'
 import {
   Command,
   CommandDialog,
@@ -16,6 +23,8 @@ import {
 import { useSearch } from '@/context/search-context'
 import { useTheme } from '@/context/theme-provider'
 import { useSidebarData } from '@/hooks/use-sidebar-data'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getNavGroupsForPath } from './layout/lib/sidebar-view-registry'
 import { ScrollArea } from './ui/scroll-area'
@@ -27,10 +36,22 @@ export function CommandMenu() {
   const { open, setOpen } = useSearch()
   const { pathname } = useLocation()
   const sidebarData = useSidebarData()
+  const userRole = useAuthStore((s) => s.auth.user?.role ?? ROLE.GUEST)
+  const isAdmin = userRole >= ROLE.ADMIN
 
   // Use the active nested sidebar view's nav groups when one matches
-  // the current URL; otherwise fall back to the root navigation.
-  const navGroups = getNavGroupsForPath(pathname, t) ?? sidebarData.navGroups
+  // the current URL; otherwise use role-filtered root navigation.
+  const rawNavGroups = getNavGroupsForPath(pathname, t) ?? sidebarData.navGroups
+  const navGroups = rawNavGroups
+    .filter((group) => (group.id === 'admin' ? isAdmin : true))
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) =>
+          item.requiredRole === undefined || userRole >= item.requiredRole
+      ),
+    }))
+    .filter((group) => group.items.length > 0)
 
   const runCommand = React.useCallback(
     (command: () => unknown) => {
@@ -85,7 +106,17 @@ export function CommandMenu() {
               </CommandGroup>
             ))}
             <CommandSeparator />
-            <CommandGroup heading='Theme'>
+            <CommandGroup heading={t('Personal')}>
+              <CommandItem
+                value={t('Profile')}
+                onSelect={() => runCommand(() => navigate({ to: '/profile' }))}
+              >
+                <UserCog />
+                <span>{t('Profile')}</span>
+              </CommandItem>
+            </CommandGroup>
+            <CommandSeparator />
+            <CommandGroup heading={t('Theme')}>
               <CommandItem onSelect={() => runCommand(() => setTheme('light'))}>
                 <Sun /> <span>{t('Light')}</span>
               </CommandItem>

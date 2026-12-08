@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import {
   ArrowRight,
+  CheckCircle2,
   CircleGauge,
   CreditCard,
   KeyRound,
@@ -15,9 +16,9 @@ import {
   CardStaggerContainer,
   CardStaggerItem,
 } from '@/components/page-transition'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ClientAppsPanel } from '@/features/client-apps/components/client-apps-panel'
 import { getApiKeys } from '@/features/keys/api'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels } from '@/lib/api'
@@ -47,10 +48,12 @@ interface OverviewSignal {
   loading?: boolean
 }
 
-interface NextAction {
+interface GettingStartedStep {
+  id: string
   title: string
   to: DashboardActionPath
   icon: IconComponent
+  done: boolean
 }
 
 function OverviewToolbar(props: {
@@ -127,26 +130,73 @@ function OverviewToolbar(props: {
   )
 }
 
-function NextActionBar(props: { action: NextAction }) {
+function GettingStartedCard(props: { steps: GettingStartedStep[] }) {
   const { t } = useTranslation()
-  const Icon = props.action.icon
+  const completedCount = props.steps.filter((step) => step.done).length
+  const nextStepId = props.steps.find((step) => !step.done)?.id
 
   return (
-    <Link
-      to={props.action.to}
-      className='bg-card ring-border group hover:bg-muted/30 flex items-center gap-3 rounded-2xl px-4 py-3 ring-1 transition-colors'
-    >
-      <span className='bg-muted/60 text-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-lg'>
-        <Icon className='size-4' aria-hidden='true' />
-      </span>
-      <span className='min-w-0 flex-1 truncate text-sm font-medium'>
-        {props.action.title}
-      </span>
-      <span className='text-muted-foreground group-hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors'>
-        {t('Open')}
-        <ArrowRight className='size-3.5 transition-transform group-hover:translate-x-0.5' />
-      </span>
-    </Link>
+    <section className='bg-card ring-border flex flex-col gap-3 rounded-2xl px-4 py-3.5 ring-1 sm:px-5'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <h2 className='text-sm font-semibold'>{t('Getting started')}</h2>
+        <Badge variant='secondary' className='tabular-nums'>
+          {t('{{done}}/{{total}} completed', {
+            done: completedCount,
+            total: props.steps.length,
+          })}
+        </Badge>
+      </div>
+
+      <div className='grid grid-cols-1 gap-2 sm:grid-cols-3'>
+        {props.steps.map((step, index) => {
+          const StepIcon = step.done ? CheckCircle2 : step.icon
+          const isCurrent = step.id === nextStepId
+          let statusIconClass = 'bg-muted/60 text-muted-foreground'
+          if (step.done) {
+            statusIconClass = 'bg-success/15 text-success'
+          } else if (isCurrent) {
+            statusIconClass = 'bg-primary/12 text-primary'
+          }
+
+          return (
+            <Link
+              key={step.id}
+              to={step.to}
+              className={cn(
+                'ring-border group hover:bg-muted/40 flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 ring-1 transition-colors',
+                step.done && 'opacity-70',
+                isCurrent && 'bg-muted/30 ring-primary/35'
+              )}
+            >
+              <span
+                className={cn(
+                  'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+                  statusIconClass
+                )}
+              >
+                <StepIcon className='size-3.5' aria-hidden='true' />
+              </span>
+              <span className='min-w-0 flex-1'>
+                <span className='text-muted-foreground text-3xs block font-medium'>
+                  {t('Step {{number}}', { number: index + 1 })}
+                </span>
+                <span
+                  className={cn(
+                    'block truncate text-xs font-medium sm:text-sm',
+                    step.done && 'line-through'
+                  )}
+                >
+                  {step.title}
+                </span>
+              </span>
+              {!step.done && (
+                <ArrowRight className='text-muted-foreground size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5' />
+              )}
+            </Link>
+          )
+        })}
+      </div>
+    </section>
   )
 }
 
@@ -212,28 +262,33 @@ export function OverviewDashboard() {
     },
   ]
 
-  let nextAction: NextAction | null = null
-  if (apiKeysQuery.data && user) {
-    if (!preferredKey) {
-      nextAction = {
-        title: t('Create API Key'),
-        to: '/keys',
-        icon: KeyRound,
-      }
-    } else if (remainQuota <= 0 && usedQuota <= 0) {
-      nextAction = {
-        title: t('Add credits'),
-        to: '/billing',
-        icon: CreditCard,
-      }
-    } else if (requestCount <= 0) {
-      nextAction = {
-        title: t('Send a request'),
-        to: '/playground',
-        icon: Play,
-      }
-    }
-  }
+  const gettingStartedSteps: GettingStartedStep[] =
+    apiKeysQuery.data && user
+      ? [
+          {
+            id: 'create-key',
+            title: t('Create API Key'),
+            to: '/keys',
+            icon: KeyRound,
+            done: Boolean(preferredKey),
+          },
+          {
+            id: 'add-credits',
+            title: t('Add credits'),
+            to: '/billing',
+            icon: CreditCard,
+            done: remainQuota > 0 || usedQuota > 0,
+          },
+          {
+            id: 'send-request',
+            title: t('Send a request'),
+            to: '/playground',
+            icon: Play,
+            done: requestCount > 0,
+          },
+        ]
+      : []
+  const showGettingStarted = gettingStartedSteps.some((step) => !step.done)
 
   const panelKeys: OverviewPanelKey[] = []
   if (isAdmin) panelKeys.push('performance')
@@ -257,10 +312,10 @@ export function OverviewDashboard() {
         </CardStaggerItem>
       </CardStaggerContainer>
 
-      {nextAction && (
+      {showGettingStarted && (
         <CardStaggerContainer>
           <CardStaggerItem>
-            <NextActionBar action={nextAction} />
+            <GettingStartedCard steps={gettingStartedSteps} />
           </CardStaggerItem>
         </CardStaggerContainer>
       )}
@@ -268,8 +323,6 @@ export function OverviewDashboard() {
       {isAdmin && <AdminOpsStrip />}
 
       <SummaryCards />
-
-      <ClientAppsPanel />
 
       {visiblePanels.length > 0 && (
         <CardStaggerContainer
