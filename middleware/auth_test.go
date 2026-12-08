@@ -398,3 +398,57 @@ func TestUserAuthAcceptsBoxAIUserAndLegacyFallback(t *testing.T) {
 	}
 }
 
+
+// A session keeps the status the user had at login; TokenOrUserAuth (video
+// content, media proxy) must read the live account so a ban applies at once.
+func TestTokenOrUserAuthRejectsSessionOfUserBannedAfterLogin(t *testing.T) {
+	db := setupSessionAuthTestDB(t)
+	require.NoError(t, db.Create(&model.User{
+		Id:       9,
+		Username: "viewer@example.com",
+		Password: "password",
+		Role:     common.RoleCommonUser,
+		Status:   common.UserStatusEnabled,
+		Group:    "default",
+	}).Error)
+
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(sessions.Sessions("session", cookie.NewStore([]byte("session-auth-test"))))
+	router.GET("/login", func(c *gin.Context) {
+		session := sessions.Default(c)
+		session.Set("id", 9)
+		session.Set("username", "viewer@example.com")
+		session.Set("status", common.UserStatusEnabled)
+		require.NoError(t, session.Save())
+		c.Status(http.StatusNoContent)
+	})
+	handlerCalled := false
+	router.GET("/v1/videos/1/content", TokenOrUserAuth(), func(c *gin.Context) {
+		handlerCalled = true
+		c.JSON(http.StatusOK, gin.H{"id": c.GetInt("id")})
+	})
+
+	loginRecorder := httptest.NewRecorder()
+	router.ServeHTTP(loginRecorder, httptest.NewRequest(http.MethodGet, "/login", nil))
+	require.Equal(t, http.StatusNoContent, loginRecorder.Code)
+	request := func() *httptest.ResponseRecorder {
+		recorder := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/v1/videos/1/content", nil)
+		for _, sessionCookie := range loginRecorder.Result().Cookies() {
+			req.AddCookie(sessionCookie)
+		}
+		router.ServeHTTP(recorder, req)
+		return recorder
+	}
+
+	enabled := request()
+	require.True(t, handlerCalled)
+	assert.JSONEq(t, `{"id":9}`, enabled.Body.String())
+
+	require.NoError(t, db.Model(&model.User{}).Where("id = ?", 9).Update("status", common.UserStatusDisabled).Error)
+	handlerCalled = false
+	banned := request()
+	assert.False(t, handlerCalled)
+	assert.Contains(t, banned.Body.String(), `"success":false`)
+}

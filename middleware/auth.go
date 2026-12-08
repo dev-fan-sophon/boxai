@@ -33,18 +33,47 @@ func validUserInfo(username string, role int) bool {
 	return true
 }
 
+// loadSessionUser resolves the signed-in dashboard user from the session
+// cookie and always reads the live account, so a role change, ban or deletion
+// applies to existing sessions at once. It writes the error response itself.
+func loadSessionUser(c *gin.Context) (*model.User, bool) {
+	sessionUserID, ok := sessions.Default(c).Get("id").(int)
+	if !ok || sessionUserID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"success": false,
+			"message": common.TranslateMessage(c, i18n.MsgAuthNotLoggedIn),
+		})
+		c.Abort()
+		return nil, false
+	}
+	user, err := model.GetUserById(sessionUserID, false)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"success": false,
+				"message": common.TranslateMessage(c, i18n.MsgAuthNotLoggedIn),
+			})
+		} else {
+			common.SysLog("session user lookup failed: " + err.Error())
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": common.TranslateMessage(c, i18n.MsgDatabaseError),
+			})
+		}
+		c.Abort()
+		return nil, false
+	}
+	return user, true
+}
+
 func authHelper(c *gin.Context, minRole int) {
-	session := sessions.Default(c)
-	username := session.Get("username")
-	role := session.Get("role")
-	id := session.Get("id")
-	status := session.Get("status")
-	group := session.Get("group")
+	hasSession := sessions.Default(c).Get("id") != nil
+	var user *model.User
 	useAccessToken := false
 	// Admin MCP runs console routes in-process as the admin it authenticated;
 	// the identity comes from the request context, which clients cannot set.
-	if actorID, ok := common.AdminMCPActor(c.Request.Context()); ok && username == nil {
-		user, err := model.GetUserById(actorID, false)
+	if actorID, ok := common.AdminMCPActor(c.Request.Context()); ok && !hasSession {
+		actor, err := model.GetUserById(actorID, false)
 		if err != nil {
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"success": false,
@@ -53,11 +82,16 @@ func authHelper(c *gin.Context, minRole int) {
 			c.Abort()
 			return
 		}
-		username, role, id, status, group = user.Username, user.Role, user.Id, user.Status, user.Group
+		user = actor
 		useAccessToken = true
 		c.Set("auth_via_admin_mcp", true)
-	}
-	if username == nil {
+	} else if hasSession {
+		sessionUser, ok := loadSessionUser(c)
+		if !ok {
+			return
+		}
+		user = sessionUser
+	} else {
 		// Check access token
 		accessToken := c.Request.Header.Get("Authorization")
 		if accessToken == "" {
@@ -68,7 +102,7 @@ func authHelper(c *gin.Context, minRole int) {
 			c.Abort()
 			return
 		}
-		user, authErr := model.ValidateAccessToken(accessToken)
+		tokenUser, authErr := model.ValidateAccessToken(accessToken)
 		if authErr != nil {
 			if errors.Is(authErr, model.ErrDatabase) {
 				common.SysLog("ValidateAccessToken database error: " + authErr.Error())
@@ -85,23 +119,7 @@ func authHelper(c *gin.Context, minRole int) {
 			c.Abort()
 			return
 		}
-		if user != nil && user.Username != "" {
-			if !validUserInfo(user.Username, user.Role) {
-				c.JSON(http.StatusOK, gin.H{
-					"success": false,
-					"message": common.TranslateMessage(c, i18n.MsgAuthUserInfoInvalid),
-				})
-				c.Abort()
-				return
-			}
-			// Token is valid
-			username = user.Username
-			role = user.Role
-			id = user.Id
-			status = user.Status
-			group = user.Group
-			useAccessToken = true
-		} else {
+		if tokenUser == nil || tokenUser.Username == "" {
 			c.JSON(http.StatusOK, gin.H{
 				"success": false,
 				"message": common.TranslateMessage(c, i18n.MsgAuthAccessTokenInvalid),
@@ -109,38 +127,8 @@ func authHelper(c *gin.Context, minRole int) {
 			c.Abort()
 			return
 		}
-	}
-	if !useAccessToken {
-		sessionUserID, ok := id.(int)
-		if !ok || sessionUserID == 0 {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"success": false,
-				"message": common.TranslateMessage(c, i18n.MsgAuthNotLoggedIn),
-			})
-			c.Abort()
-			return
-		}
-		user, err := model.GetUserById(sessionUserID, false)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				c.JSON(http.StatusUnauthorized, gin.H{
-					"success": false,
-					"message": common.TranslateMessage(c, i18n.MsgAuthNotLoggedIn),
-				})
-			} else {
-				common.SysLog("session user lookup failed: " + err.Error())
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"success": false,
-					"message": common.TranslateMessage(c, i18n.MsgDatabaseError),
-				})
-			}
-			c.Abort()
-			return
-		}
-		username = user.Username
-		role = user.Role
-		status = user.Status
-		group = user.Group
+		user = tokenUser
+		useAccessToken = true
 	}
 	// Prefer BoxAI-User and fall back to legacy New-Api-User during transition.
 	apiUserIdStr := c.Request.Header.Get("BoxAI-User")
@@ -165,7 +153,7 @@ func authHelper(c *gin.Context, minRole int) {
 		return
 
 	}
-	if id != apiUserId {
+	if user.Id != apiUserId {
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"success": false,
 			"message": common.TranslateMessage(c, i18n.MsgAuthUserIdMismatch),
@@ -173,7 +161,7 @@ func authHelper(c *gin.Context, minRole int) {
 		c.Abort()
 		return
 	}
-	if status.(int) != common.UserStatusEnabled {
+	if user.Status != common.UserStatusEnabled {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": common.TranslateMessage(c, i18n.MsgAuthUserBanned),
@@ -181,7 +169,7 @@ func authHelper(c *gin.Context, minRole int) {
 		c.Abort()
 		return
 	}
-	if role.(int) < minRole {
+	if user.Role < minRole {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": common.TranslateMessage(c, i18n.MsgAuthInsufficientPrivilege),
@@ -189,7 +177,7 @@ func authHelper(c *gin.Context, minRole int) {
 		c.Abort()
 		return
 	}
-	if !validUserInfo(username.(string), role.(int)) {
+	if !validUserInfo(user.Username, user.Role) {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": common.TranslateMessage(c, i18n.MsgAuthUserInfoInvalid),
@@ -199,11 +187,11 @@ func authHelper(c *gin.Context, minRole int) {
 	}
 	// 防止不同newapi版本冲突，导致数据不通用
 	c.Header("Auth-Version", "864b7076dbcd0a3c01b5520316720ebf")
-	c.Set("username", username)
-	c.Set("role", role)
-	c.Set("id", id)
-	c.Set("group", group)
-	c.Set("user_group", group)
+	c.Set("username", user.Username)
+	c.Set("role", user.Role)
+	c.Set("id", user.Id)
+	c.Set("group", user.Group)
+	c.Set("user_group", user.Group)
 	c.Set("use_access_token", useAccessToken)
 
 	// 管理/root 写操作审计兜底：内聚在鉴权链路里，保证任何经过 AdminAuth/RootAuth
@@ -242,32 +230,8 @@ func UserAuth() func(c *gin.Context) {
 // load private asset streams without custom headers.
 func UserSessionAuth() func(c *gin.Context) {
 	return func(c *gin.Context) {
-		session := sessions.Default(c)
-		id := session.Get("id")
-		sessionUserID, ok := id.(int)
-		if !ok || sessionUserID == 0 {
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"success": false,
-				"message": common.TranslateMessage(c, i18n.MsgAuthNotLoggedIn),
-			})
-			c.Abort()
-			return
-		}
-		user, err := model.GetUserById(sessionUserID, false)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				c.JSON(http.StatusUnauthorized, gin.H{
-					"success": false,
-					"message": common.TranslateMessage(c, i18n.MsgAuthNotLoggedIn),
-				})
-			} else {
-				common.SysLog("session user lookup failed: " + err.Error())
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"success": false,
-					"message": common.TranslateMessage(c, i18n.MsgDatabaseError),
-				})
-			}
-			c.Abort()
+		user, ok := loadSessionUser(c)
+		if !ok {
 			return
 		}
 		if user.Status != common.UserStatusEnabled {
@@ -336,14 +300,11 @@ func TokenOrUserAuth() func(c *gin.Context) {
 			}
 			return
 		}
-		// Try session auth first (dashboard users)
-		session := sessions.Default(c)
-		if id := session.Get("id"); id != nil {
-			if status, ok := session.Get("status").(int); ok && status == common.UserStatusEnabled {
-				c.Set("id", id)
-				c.Next()
-				return
-			}
+		// A signed-in dashboard user is checked against the live account,
+		// exactly as on every other session route.
+		if sessions.Default(c).Get("id") != nil {
+			UserSessionAuth()(c)
+			return
 		}
 		// Fall back to token auth (API clients)
 		TokenAuth()(c)
