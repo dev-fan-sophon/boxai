@@ -3,7 +3,6 @@ package controller
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -13,7 +12,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/model"
-	"github.com/dev-fan-sophon/boxai/service"
 	"github.com/dev-fan-sophon/boxai/setting/system_setting"
 	"github.com/gin-gonic/gin"
 )
@@ -248,8 +246,8 @@ type connectorProvisioning struct {
 }
 
 // GetConnectorManifest is public discovery metadata for the shared neutral
-// connector schema. The two connector auth URLs adapt that schema onto BoxAI's
-// existing desktop authorization/session infrastructure.
+// connector schema that native Connect 1.0.x builds read. Its auth URLs are
+// aliases of the /api/connect authorization flow.
 func GetConnectorManifest(c *gin.Context) {
 	origin := publicOrigin(c)
 	desktopNoStore(c)
@@ -270,68 +268,17 @@ func GetConnectorManifest(c *gin.Context) {
 	}})
 }
 
-// StartConnectorAuthorization turns the shared browser_pkce query into BoxAI's
-// persisted one-time authorization request, then sends the browser to the
-// existing authenticated approval page.
-func StartConnectorAuthorization(c *gin.Context) {
-	clientName := c.Query("client_name")
-	if strings.TrimSpace(clientName) == "" {
-		clientName = c.Query("device_name")
-	}
-	authorization, err := service.CreateDesktopAuthorization(
-		service.ConnectClientID,
-		c.Query("redirect_uri"),
-		c.Query("code_challenge"),
-		"S256",
-		c.Query("state"),
-		clientName,
-	)
-	if err != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_request", err.Error())
-		return
-	}
-	desktopNoStore(c)
-	c.Redirect(http.StatusFound, "/desktop/authorize?request="+url.QueryEscape(authorization.ID))
-}
-
-// ExchangeConnectorToken accepts the shared browser_pkce redemption shape and
-// hardcodes the neutral client identity. The durable sk- credential is returned
-// once by the existing transactional exchange and remains linked to the
-// revocable desktop session.
-func ExchangeConnectorToken(c *gin.Context) {
-	var request struct {
-		Code         string `json:"code"`
-		CodeVerifier string `json:"code_verifier"`
-		RedirectURI  string `json:"redirect_uri"`
-	}
-	if c.ShouldBindJSON(&request) != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_request", "invalid JSON")
-		return
-	}
-	access, refresh, apiKey, expires, err := service.ExchangeDesktopCode(
-		request.Code, request.CodeVerifier, service.ConnectClientID, request.RedirectURI,
-	)
-	if err != nil {
-		desktopOAuthError(c, http.StatusBadRequest, "invalid_grant", "code is invalid or expired")
-		return
-	}
-	desktopNoStore(c)
-	c.JSON(http.StatusOK, gin.H{
-		"access_token": apiKey, "token_type": "Bearer", "api_key": apiKey,
-		"session_access_token": access, "refresh_token": refresh, "session_expires_in": expires,
-		"base_url": publicOrigin(c) + "/v1",
-	})
-}
-
-// RevokeConnectorSession disables the durable relay key authenticating this
-// request and revokes its linked desktop session. TokenAuth supplies both IDs;
-// no caller-controlled session or token identifier is accepted.
+// RevokeConnectorSession signs a native Connect build out by disabling the
+// relay key that authenticates this request. No caller-supplied identifier is
+// accepted, so a key can only revoke itself.
 func RevokeConnectorSession(c *gin.Context) {
-	if err := service.RevokeDesktopSessionByRelayToken(c.GetInt("id"), c.GetInt("token_id")); err != nil {
-		if errors.Is(err, service.ErrDesktopInvalidGrant) {
-			desktopOAuthError(c, http.StatusNotFound, "invalid_token", "connector session not found")
-			return
-		}
+	token, err := model.GetTokenByIds(c.GetInt("token_id"), c.GetInt("id"))
+	if err != nil {
+		desktopOAuthError(c, http.StatusNotFound, "invalid_token", "connector session not found")
+		return
+	}
+	token.Status = common.TokenStatusDisabled
+	if err := token.SelectUpdate(); err != nil {
 		desktopOAuthError(c, http.StatusInternalServerError, "server_error", "connector session could not be revoked")
 		return
 	}

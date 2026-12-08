@@ -1,9 +1,6 @@
 package controller
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -156,107 +153,41 @@ func TestConnectorManifestMatchesNeutralPKCESchema(t *testing.T) {
 	assert.NotContains(t, recorder.Body.String(), "sk-")
 }
 
-func TestConnectorAuthorizeAcceptsRFC8252CallbackAndDeviceNameAlias(t *testing.T) {
+// Native Connect 1.0.x signs in through /api/v1/connector/authorize, which
+// is the Connect authorization flow: same request store, same approval page.
+func TestConnectorAuthorizeIsTheConnectFlow(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.DesktopAuthorization{}))
+	require.NoError(t, db.AutoMigrate(&model.OAuthAuthorization{}))
 	query := url.Values{
-		"redirect_uri":   {"http://127.0.0.1:43123/callback"},
-		"code_challenge": {"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
-		"state":          {"0123456789012345678901"},
-		"device_name":    {"Native Connector"},
+		"client":                {"boxai-connect"},
+		"device_name":           {"BoxAI Connect"},
+		"redirect_uri":          {"http://127.0.0.1:43123/callback"},
+		"code_challenge":        {"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
+		"code_challenge_method": {"S256"},
+		"state":                 {"0123456789012345678901234567890a"},
 	}
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/v1/connector/authorize?"+query.Encode(), nil)
 
-	StartConnectorAuthorization(ctx)
+	StartConnectAuthorization(ctx)
 
 	require.Equal(t, http.StatusFound, recorder.Code)
-	assert.Contains(t, recorder.Header().Get("Location"), "/desktop/authorize?request=")
-	var authorization model.DesktopAuthorization
+	assert.Contains(t, recorder.Header().Get("Location"), "/connect/authorize?request=")
+	var authorization model.OAuthAuthorization
 	require.NoError(t, db.First(&authorization).Error)
+	assert.Equal(t, service.OAuthAudienceConnect, authorization.Audience)
 	assert.Equal(t, "http://127.0.0.1:43123/callback", authorization.RedirectURI)
-	assert.Equal(t, "Native Connector", authorization.ClientName)
-}
-
-func TestConnectorAuthorizePrefersExistingClientName(t *testing.T) {
-	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.DesktopAuthorization{}))
-	query := url.Values{
-		"redirect_uri":   {"http://127.0.0.1:43124/auth/callback"},
-		"code_challenge": {"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
-		"state":          {"0123456789012345678901"},
-		"client_name":    {"Existing Name"},
-		"device_name":    {"Alias Name"},
-	}
-	recorder := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(recorder)
-	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/v1/connector/authorize?"+query.Encode(), nil)
-
-	StartConnectorAuthorization(ctx)
-
-	require.Equal(t, http.StatusFound, recorder.Code)
-	var authorization model.DesktopAuthorization
-	require.NoError(t, db.First(&authorization).Error)
-	assert.Equal(t, "Existing Name", authorization.ClientName)
-}
-
-func TestConnectorTokenReturnsDurableRelayCredentialAsBearerAccessToken(t *testing.T) {
-	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(
-		&model.Token{}, &model.Option{}, &model.DesktopAuthorization{}, &model.DesktopSession{},
-	))
-	user := model.User{Username: "connector-token-user", Status: common.UserStatusEnabled}
-	require.NoError(t, db.Create(&user).Error)
-	verifier := "0123456789012345678901234567890123456789012"
-	digest := sha256.Sum256([]byte(verifier))
-	challenge := base64.RawURLEncoding.EncodeToString(digest[:])
-	redirect := "http://127.0.0.1:43125/callback"
-	authorization, err := service.CreateDesktopAuthorization(
-		service.ConnectClientID, redirect, challenge, "S256", "0123456789012345678901", "BoxAI Connect",
-	)
-	require.NoError(t, err)
-	code, _, err := service.DecideDesktopAuthorization(authorization.ID, user.Id, true)
-	require.NoError(t, err)
-	body, err := common.Marshal(map[string]string{
-		"code": code, "code_verifier": verifier, "redirect_uri": redirect,
-	})
-	require.NoError(t, err)
-	recorder := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(recorder)
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/connector/token", bytes.NewReader(body))
-	ctx.Request.Header.Set("Content-Type", "application/json")
-
-	ExchangeConnectorToken(ctx)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	var response struct {
-		AccessToken        string `json:"access_token"`
-		APIKey             string `json:"api_key"`
-		SessionAccessToken string `json:"session_access_token"`
-		TokenType          string `json:"token_type"`
-	}
-	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
-	assert.Equal(t, "Bearer", response.TokenType)
-	assert.True(t, strings.HasPrefix(response.AccessToken, "sk-"))
-	assert.Equal(t, response.AccessToken, response.APIKey)
-	assert.NotEmpty(t, response.SessionAccessToken, "legacy JWT remains available under an explicit compatibility field")
 }
 
 func TestConnectorSelfRevokeUsesOnlyAuthenticatedContext(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.Token{}, &model.DesktopSession{}))
+	require.NoError(t, db.AutoMigrate(&model.Token{}))
 	token := model.Token{
-		UserId: 2301, Key: "connector-self-revoke", Name: "BoxAI Connector",
+		UserId: 2301, Key: "connector-self-revoke", Name: "BoxAI Connect",
 		Status: common.TokenStatusEnabled, ExpiredTime: -1, UnlimitedQuota: true,
 	}
 	require.NoError(t, db.Create(&token).Error)
-	session := model.DesktopSession{
-		ID: "connector-self-revoke-session", UserID: token.UserId, RelayTokenID: token.Id,
-		ClientName: "BoxAI Connector", RefreshHash: "connector-self-revoke-refresh",
-		CreatedAt: 1, ExpiresAt: 4102444800,
-	}
-	require.NoError(t, db.Create(&session).Error)
 
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
@@ -267,8 +198,6 @@ func TestConnectorSelfRevokeUsesOnlyAuthenticatedContext(t *testing.T) {
 	RevokeConnectorSession(ctx)
 
 	require.Equal(t, http.StatusNoContent, recorder.Code)
-	require.NoError(t, db.First(&session, "id = ?", session.ID).Error)
-	assert.NotZero(t, session.RevokedAt)
 	require.NoError(t, db.First(&token, token.Id).Error)
 	assert.Equal(t, common.TokenStatusDisabled, token.Status)
 }
