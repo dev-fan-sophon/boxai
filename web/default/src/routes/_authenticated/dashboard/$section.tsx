@@ -26,13 +26,6 @@ export const Route = createFileRoute('/_authenticated/dashboard/$section')({
         replace: true,
       })
     }
-    if (params.section === 'desktop') {
-      throw redirect({
-        to: '/apps/$app',
-        params: { app: 'desktop' },
-        replace: true,
-      })
-    }
     const validSections = DASHBOARD_SECTION_IDS as unknown as string[]
     if (!validSections.includes(params.section)) {
       throw redirect({

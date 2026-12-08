@@ -16,7 +16,7 @@ export function AppsHub(props: { app: AppsHubTab }) {
   const navigate = useNavigate()
 
   const handleTabChange = (nextApp: string) => {
-    if (nextApp !== 'connect' && nextApp !== 'desktop' && nextApp !== 'mcp') {
+    if (nextApp !== 'connect' && nextApp !== 'mcp') {
       return
     }
     void navigate({
@@ -37,7 +37,6 @@ export function AppsHub(props: { app: AppsHubTab }) {
           >
             <TabsList className='w-max justify-start'>
               <TabsTrigger value='connect'>{t('BoxAI Connect')}</TabsTrigger>
-              <TabsTrigger value='desktop'>{t('BoxAI Desktop')}</TabsTrigger>
               <TabsTrigger value='mcp'>BoxAI MCP</TabsTrigger>
             </TabsList>
           </Tabs>

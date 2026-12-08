@@ -10,7 +10,7 @@ status: published
 
 BoxAI Connect is a desktop companion for coding agents you install separately. It configures those agents to use a local gateway, which forwards requests to BoxAI using your authorized account. Keep Connect running while those agents use it.
 
-This guide covers **BoxAI Connect 1.1.1**, based on **Magpie v0.1.185**. It is not [BoxAI Desktop](/docs/clients/desktop). Upstream instructions for adding third-party providers do not apply: this fork uses BoxAI only and requires website sign-in.
+This guide covers **BoxAI Connect 1.1.1**, based on **Magpie v0.1.185**. Upstream instructions for adding third-party providers do not apply: this fork uses BoxAI only and requires website sign-in.
 
 ## Start here
 

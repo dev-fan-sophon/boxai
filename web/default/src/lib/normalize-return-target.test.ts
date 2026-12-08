@@ -11,8 +11,8 @@ describe('normalizeReturnTarget', () => {
   it.each([
     ['/dashboard', '/dashboard'],
     [
-      '/desktop/authorize?request=abc#decision',
-      '/desktop/authorize?request=abc#decision',
+      '/connect/authorize?request=abc#decision',
+      '/connect/authorize?request=abc#decision',
     ],
     ['/_authenticated/profile/', '/profile/'],
     ['/_authenticated/profile', '/profile'],
@@ -39,9 +39,9 @@ describe('normalizeReturnTarget', () => {
     vi.stubGlobal('window', { location: { origin: 'https://box.example' } })
     expect(
       normalizeReturnTarget(
-        'https://box.example/desktop/authorize?request=abc#ok'
+        'https://box.example/connect/authorize?request=abc#ok'
       )
-    ).toBe('/desktop/authorize?request=abc#ok')
+    ).toBe('/connect/authorize?request=abc#ok')
   })
 })
 

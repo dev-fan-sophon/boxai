@@ -57,7 +57,7 @@ describe('url-utils', () => {
       url: '/apps/connect',
       activeUrls: ['/apps'],
     }
-    expect(checkIsActive('/apps/desktop', appsItem)).toBe(true)
+    expect(checkIsActive('/apps/mcp', appsItem)).toBe(true)
 
     const pricingItem = {
       title: 'Pricing Center',

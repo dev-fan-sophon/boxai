@@ -46,9 +46,9 @@ import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedChannelsModelRoutingRouteImport } from './routes/_authenticated/channels/model-routing'
 import { Route as AuthenticatedChatChatIdRouteImport } from './routes/_authenticated/chat/$chatId'
 import { Route as AuthenticatedConnectAuthorizeRouteImport } from './routes/_authenticated/connect/authorize'
+import { Route as AuthenticatedConnectorAuthorizeRouteImport } from './routes/_authenticated/connector/authorize'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
-import { Route as AuthenticatedDesktopAuthorizeRouteImport } from './routes/_authenticated/desktop/authorize'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedGroupStatusIndexRouteImport } from './routes/_authenticated/group-status/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
@@ -299,6 +299,12 @@ const AuthenticatedConnectAuthorizeRoute =
     path: '/connect/authorize',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedConnectorAuthorizeRoute =
+  AuthenticatedConnectorAuthorizeRouteImport.update({
+    id: '/connector/authorize',
+    path: '/connector/authorize',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDashboardIndexRoute =
   AuthenticatedDashboardIndexRouteImport.update({
     id: '/dashboard/',
@@ -309,12 +315,6 @@ const AuthenticatedDashboardSectionRoute =
   AuthenticatedDashboardSectionRouteImport.update({
     id: '/dashboard/$section',
     path: '/dashboard/$section',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedDesktopAuthorizeRoute =
-  AuthenticatedDesktopAuthorizeRouteImport.update({
-    id: '/desktop/authorize',
-    path: '/desktop/authorize',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedErrorsErrorRoute =
@@ -702,8 +702,8 @@ export interface FileRoutesByFullPath {
   '/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
+  '/connector/authorize': typeof AuthenticatedConnectorAuthorizeRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
-  '/desktop/authorize': typeof AuthenticatedDesktopAuthorizeRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
@@ -801,8 +801,8 @@ export interface FileRoutesByTo {
   '/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
+  '/connector/authorize': typeof AuthenticatedConnectorAuthorizeRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
-  '/desktop/authorize': typeof AuthenticatedDesktopAuthorizeRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
@@ -906,8 +906,8 @@ export interface FileRoutesById {
   '/_authenticated/channels/model-routing': typeof AuthenticatedChannelsModelRoutingRoute
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/connect/authorize': typeof AuthenticatedConnectAuthorizeRoute
+  '/_authenticated/connector/authorize': typeof AuthenticatedConnectorAuthorizeRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
-  '/_authenticated/desktop/authorize': typeof AuthenticatedDesktopAuthorizeRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
@@ -1009,8 +1009,8 @@ export interface FileRouteTypes {
     | '/channels/model-routing'
     | '/chat/$chatId'
     | '/connect/authorize'
+    | '/connector/authorize'
     | '/dashboard/$section'
-    | '/desktop/authorize'
     | '/errors/$error'
     | '/mcp/authorize'
     | '/models/$section'
@@ -1108,8 +1108,8 @@ export interface FileRouteTypes {
     | '/channels/model-routing'
     | '/chat/$chatId'
     | '/connect/authorize'
+    | '/connector/authorize'
     | '/dashboard/$section'
-    | '/desktop/authorize'
     | '/errors/$error'
     | '/mcp/authorize'
     | '/models/$section'
@@ -1212,8 +1212,8 @@ export interface FileRouteTypes {
     | '/_authenticated/channels/model-routing'
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/connect/authorize'
+    | '/_authenticated/connector/authorize'
     | '/_authenticated/dashboard/$section'
-    | '/_authenticated/desktop/authorize'
     | '/_authenticated/errors/$error'
     | '/_authenticated/mcp/authorize'
     | '/_authenticated/models/$section'
@@ -1559,6 +1559,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedConnectAuthorizeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/connector/authorize': {
+      id: '/_authenticated/connector/authorize'
+      path: '/connector/authorize'
+      fullPath: '/connector/authorize'
+      preLoaderRoute: typeof AuthenticatedConnectorAuthorizeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/dashboard/': {
       id: '/_authenticated/dashboard/'
       path: '/dashboard'
@@ -1571,13 +1578,6 @@ declare module '@tanstack/react-router' {
       path: '/dashboard/$section'
       fullPath: '/dashboard/$section'
       preLoaderRoute: typeof AuthenticatedDashboardSectionRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/desktop/authorize': {
-      id: '/_authenticated/desktop/authorize'
-      path: '/desktop/authorize'
-      fullPath: '/desktop/authorize'
-      preLoaderRoute: typeof AuthenticatedDesktopAuthorizeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/errors/$error': {
@@ -2107,8 +2107,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChannelsModelRoutingRoute: typeof AuthenticatedChannelsModelRoutingRoute
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedConnectAuthorizeRoute: typeof AuthenticatedConnectAuthorizeRoute
+  AuthenticatedConnectorAuthorizeRoute: typeof AuthenticatedConnectorAuthorizeRoute
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
-  AuthenticatedDesktopAuthorizeRoute: typeof AuthenticatedDesktopAuthorizeRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
   AuthenticatedMcpAuthorizeRoute: typeof AuthenticatedMcpAuthorizeRoute
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
@@ -2153,8 +2153,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedChannelsModelRoutingRoute,
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedConnectAuthorizeRoute: AuthenticatedConnectAuthorizeRoute,
+  AuthenticatedConnectorAuthorizeRoute: AuthenticatedConnectorAuthorizeRoute,
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,
-  AuthenticatedDesktopAuthorizeRoute: AuthenticatedDesktopAuthorizeRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
   AuthenticatedMcpAuthorizeRoute: AuthenticatedMcpAuthorizeRoute,
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,

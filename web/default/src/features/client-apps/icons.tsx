@@ -31,17 +31,7 @@ export function ClientAppLogo(props: ClientAppLogoProps) {
   )
 }
 
-/** Lucide-compatible component slots for nav / IconBadge. */
-export function BoxAIDesktopIcon({
-  className,
-}: {
-  className?: string
-  'aria-hidden'?: boolean | 'true'
-  strokeWidth?: number
-}) {
-  return <ClientAppLogo app='desktop' decorative className={className} />
-}
-
+/** Lucide-compatible component slot for nav / IconBadge. */
 export function BoxAIConnectIcon({
   className,
 }: {

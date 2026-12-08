@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { getRouteApi, Link } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -32,16 +32,9 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import {
   type AuthorizationProduct,
-  decideDesktopAuthorization,
-  getDesktopAuthorizationRequest,
+  decideAuthorization,
+  getAuthorizationRequest,
 } from './api'
-
-const routeApi = getRouteApi('/_authenticated/desktop/authorize')
-
-export function DesktopAuthorizationPage() {
-  const requestId = routeApi.useSearch().request
-  return <AuthorizationPage requestId={requestId} product='desktop' />
-}
 
 export function AuthorizationPage(props: {
   requestId?: string
@@ -53,14 +46,13 @@ export function AuthorizationPage(props: {
   const userDisplay = useUserDisplay(user)
   const requestQuery = useQuery({
     queryKey: [props.product, 'authorization-request', requestId],
-    queryFn: () =>
-      getDesktopAuthorizationRequest(requestId ?? '', props.product),
+    queryFn: () => getAuthorizationRequest(requestId ?? '', props.product),
     enabled: Boolean(requestId),
     retry: false,
   })
   const decision = useMutation({
     mutationFn: (approve: boolean) =>
-      decideDesktopAuthorization(requestId ?? '', approve, props.product),
+      decideAuthorization(requestId ?? '', approve, props.product),
     onSuccess: (result) => window.location.replace(result.redirect_uri),
   })
 
@@ -77,12 +69,10 @@ export function AuthorizationPage(props: {
     return () => window.clearInterval(timer)
   }, [expiresAtMs, pending, expired])
 
-  // Three BoxAI desktop products share this page. Naming the wrong one is how a user
+  // Several BoxAI clients share this page. Naming the wrong one is how a user
   // ends up approving something they did not start, so the copy follows the
   // client that actually opened the request.
-  let productName =
-    props.product === 'connect' ? 'BoxAI Connect' : 'BoxAI Desktop'
-  if (request?.client_id === 'boxai-connect') productName = 'BoxAI Connect'
+  let productName = 'BoxAI Connect'
   // An MCP client names itself when it registers (Claude Code, Cursor, …).
   if (props.product === 'mcp') {
     productName = request?.client_name
@@ -114,9 +104,7 @@ export function AuthorizationPage(props: {
           t('Read your balance and the media models you can use'),
         ]
       : [
-          ...(props.product === 'connect'
-            ? [t('Create an API key that you can manage in Keys')]
-            : []),
+          t('Create an API key that you can manage in Keys'),
           t('Read the models available to your account'),
           t('Call BoxAI models on behalf of your account'),
         ]
@@ -244,9 +232,9 @@ export function AuthorizationPage(props: {
                     </dd>
                   </div>
                 </dl>
-                <section aria-labelledby='desktop-permissions-title'>
+                <section aria-labelledby='authorization-permissions-title'>
                   <h2
-                    id='desktop-permissions-title'
+                    id='authorization-permissions-title'
                     className='mb-2 flex items-center gap-2 text-sm font-semibold'
                   >
                     <ShieldCheck

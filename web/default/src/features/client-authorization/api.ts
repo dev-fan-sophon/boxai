@@ -1,6 +1,6 @@
 import { api } from '@/lib/api'
 
-export type DesktopAuthorizationRequest = {
+export type AuthorizationRequest = {
   id: string
   client_id: string
   client_name: string
@@ -9,7 +9,7 @@ export type DesktopAuthorizationRequest = {
   expires_at: number
 }
 
-export type AuthorizationProduct = 'desktop' | 'connect' | 'mcp' | 'admin-mcp'
+export type AuthorizationProduct = 'connect' | 'connector' | 'mcp' | 'admin-mcp'
 
 /** MCP clients authorize through the OAuth endpoints under /api/mcp/oauth. */
 function requestsPath(product: AuthorizationProduct) {
@@ -17,30 +17,34 @@ function requestsPath(product: AuthorizationProduct) {
   if (product === 'admin-mcp') {
     return '/api/admin-mcp/oauth/authorization-requests'
   }
+  // Earlier Connect releases sign in through the legacy /api/v1/connector flow.
+  if (product === 'connector') {
+    return '/api/v1/connector/authorization-requests'
+  }
   return `/api/${product}/authorization-requests`
 }
 
 type ApiEnvelope<T> = { success?: boolean; message?: string; data?: T }
 
-export async function getDesktopAuthorizationRequest(
+export async function getAuthorizationRequest(
   requestId: string,
-  product: AuthorizationProduct = 'desktop'
-): Promise<DesktopAuthorizationRequest> {
+  product: AuthorizationProduct
+): Promise<AuthorizationRequest> {
   const response = await api.get<
-    DesktopAuthorizationRequest | ApiEnvelope<DesktopAuthorizationRequest>
+    AuthorizationRequest | ApiEnvelope<AuthorizationRequest>
   >(`${requestsPath(product)}/${encodeURIComponent(requestId)}`, {
     skipBusinessError: true,
     skipErrorHandler: true,
   })
   const body = response.data
   if ('data' in body && body.data) return body.data
-  return body as DesktopAuthorizationRequest
+  return body as AuthorizationRequest
 }
 
-export async function decideDesktopAuthorization(
+export async function decideAuthorization(
   requestId: string,
   approve: boolean,
-  product: AuthorizationProduct = 'desktop'
+  product: AuthorizationProduct
 ): Promise<{ status: string; redirect_uri: string }> {
   const response = await api.post<
     | { status: string; redirect_uri: string }

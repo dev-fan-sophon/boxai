@@ -19,7 +19,7 @@ The flow expires after about **three minutes**. If it stalls, use **Cancel** and
 
 ## What authorization creates
 
-Authorization creates an ordinary BoxAI API key visible in website [Keys](/keys). This is not a Desktop session or a refresh-token login. You do not need to paste a provider key into Connect, and manually adding one cannot bypass the sign-in gate.
+Authorization creates an ordinary BoxAI API key visible in website [Keys](/keys). This is not a refresh-token login. You do not need to paste a provider key into Connect, and manually adding one cannot bypass the sign-in gate.
 
 Connect saves the key in `~/.config/magpie/auth.json`, under your operating-system home directory. The retained `magpie` directory name comes from upstream. It is private local JSON protected by file permissions, **not Keychain storage or an encrypted password vault**. Do not share this file, put it in a repository or attach it to a support ticket.
 

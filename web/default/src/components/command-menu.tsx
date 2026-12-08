@@ -75,13 +75,6 @@ const PRODUCT_COMMANDS: readonly ProductCommand[] = [
       navigate({ to: '/apps/$app', params: { app: 'connect' } }),
   },
   {
-    titleKey: 'BoxAI Desktop',
-    path: '/apps/desktop',
-    keywords: 'apps desktop electron client',
-    go: (navigate) =>
-      navigate({ to: '/apps/$app', params: { app: 'desktop' } }),
-  },
-  {
     titleKey: 'BoxAI MCP',
     path: '/apps/mcp',
     keywords: 'apps mcp server model context protocol',

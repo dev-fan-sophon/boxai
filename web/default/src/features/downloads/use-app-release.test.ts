@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import type { DesktopRelease } from './types'
+import type { AppRelease } from './types'
 import { connectReleaseDownloads } from './use-app-release'
 
 describe('connectReleaseDownloads', () => {
   it('offers only the two native 1.0 release packages', () => {
-    const release: DesktopRelease = {
+    const release: AppRelease = {
       version: '1.0.0',
       published_at: '2026-08-24T00:00:00Z',
       notes: 'BoxAI Connect 1.0.0',

@@ -19,7 +19,7 @@ Quy trình hết hạn sau khoảng **ba phút**. Nếu bị kẹt, chọn **Can
 
 ## Việc cấp quyền tạo ra gì?
 
-Cấp quyền tạo một khóa API BoxAI thông thường, hiển thị trong [trang khóa API](/keys) trên website. Đây không phải phiên đăng nhập Desktop hay cơ chế dùng refresh token. Bạn không cần dán khóa nhà cung cấp vào Connect; tự thêm khóa cũng không bỏ qua được màn hình đăng nhập.
+Cấp quyền tạo một khóa API BoxAI thông thường, hiển thị trong [trang khóa API](/keys) trên website. Đây không phải cơ chế dùng refresh token. Bạn không cần dán khóa nhà cung cấp vào Connect; tự thêm khóa cũng không bỏ qua được màn hình đăng nhập.
 
 Connect lưu khóa tại `~/.config/magpie/auth.json`, bên trong thư mục người dùng của hệ điều hành. Tên thư mục `magpie` được giữ từ dự án gốc. Đây là JSON riêng tư được bảo vệ bằng quyền truy cập tệp, **không phải Keychain hay kho mật khẩu được mã hóa**. Không chia sẻ tệp này, đưa vào kho mã nguồn hoặc đính kèm yêu cầu hỗ trợ.
 

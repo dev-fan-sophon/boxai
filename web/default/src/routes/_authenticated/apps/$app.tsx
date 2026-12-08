@@ -6,7 +6,7 @@ import {
 } from '@/features/client-apps/components/apps-hub'
 
 function isAppsHubTab(value: string): value is AppsHubTab {
-  return value === 'connect' || value === 'desktop' || value === 'mcp'
+  return value === 'connect' || value === 'mcp'
 }
 
 function AppsHubRoutePage() {

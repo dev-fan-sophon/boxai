@@ -86,8 +86,8 @@ export function useSidebarData(): SidebarData {
           {
             title: t('Apps'),
             url: '/apps/connect',
-            activeUrls: ['/apps', '/dashboard/connect', '/dashboard/desktop'],
-            configUrls: ['/apps', '/apps/connect', '/apps/desktop'],
+            activeUrls: ['/apps', '/dashboard/connect'],
+            configUrls: ['/apps', '/apps/connect'],
             icon: BoxAIConnectIcon,
           },
         ],
