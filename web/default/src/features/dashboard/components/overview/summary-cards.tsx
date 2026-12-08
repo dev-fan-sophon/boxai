@@ -28,6 +28,7 @@ import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getUserQuotaDates } from '@/features/dashboard/api'
 import type { QuotaDataItem } from '@/features/dashboard/types'
+import { getSelfSubscriptionFull } from '@/features/subscriptions/api'
 import { getCurrentIntlLocale } from '@/i18n/languages'
 import { formatNumber, formatQuota } from '@/lib/format'
 import { computeTimeRange } from '@/lib/time'
@@ -88,8 +89,14 @@ function getRunwayDays(
 
 type HealthLevel = 'healthy' | 'caution' | 'critical'
 
-function getHealthLevel(remainQuota: number, recentUsage: number): HealthLevel {
-  if (remainQuota <= 0) return 'critical'
+function getHealthLevel(
+  remainQuota: number,
+  recentUsage: number,
+  hasActiveSubscription: boolean
+): HealthLevel {
+  if (remainQuota <= 0) {
+    return hasActiveSubscription ? 'healthy' : 'critical'
+  }
   const days = getRunwayDays(remainQuota, recentUsage)
   if (days !== null && days < 3) return 'caution'
   return 'healthy'
@@ -131,6 +138,26 @@ export function SummaryCards() {
     staleTime: 60 * 1000,
   })
 
+  const subscriptionQuery = useQuery({
+    queryKey: ['dashboard', 'overview', 'subscriptions'],
+    queryFn: async () => {
+      const res = await getSelfSubscriptionFull()
+      return res.success ? res.data : null
+    },
+    staleTime: 60 * 1000,
+    retry: false,
+  })
+
+  const hasActiveSubscription = useMemo(() => {
+    const subs = subscriptionQuery.data?.subscriptions ?? []
+    const now = Date.now() / 1000
+    return subs.some((record) => {
+      const sub = record.subscription
+      if (!sub || sub.status !== 'active') return false
+      return !sub.end_time || sub.end_time > now
+    })
+  }, [subscriptionQuery.data])
+
   const trendRows = useMemo(
     () =>
       buildTrendRows(
@@ -154,8 +181,15 @@ export function SummaryCards() {
     [trendRows]
   )
 
-  const healthLevel = getHealthLevel(remainQuota, recentUsage)
-  const healthCfg = HEALTH_CONFIG[healthLevel]
+  const healthLevel = getHealthLevel(
+    remainQuota,
+    recentUsage,
+    hasActiveSubscription
+  )
+  const healthCfg =
+    remainQuota <= 0 && hasActiveSubscription
+      ? { dotClass: 'bg-success', labelKey: 'Active subscription' }
+      : HEALTH_CONFIG[healthLevel]
   const runwayDays = getRunwayDays(remainQuota, recentUsage)
   const loading = usageTrendQuery.isLoading
 
@@ -168,6 +202,8 @@ export function SummaryCards() {
     } else {
       runwayDisplay = `~${formatNumber(Math.floor(runwayDays))} ${t('days')}`
     }
+  } else if (remainQuota <= 0 && hasActiveSubscription) {
+    runwayDisplay = t('Covered by subscription')
   } else if (remainQuota <= 0) {
     runwayDisplay = t('Balance depleted')
   } else {

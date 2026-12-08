@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getSelf } from '@/lib/api'
+import { refreshSelfSession } from '@/lib/api'
 import { formatQuota } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -18,6 +18,7 @@ import { claimSelfReward, getPublicRewardCampaign } from './api'
 export function PublicRewardClaimPage(props: { slug: string }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const user = useAuthStore((state) => state.auth.user)
 
   const { data, isLoading } = useQuery({
@@ -39,7 +40,7 @@ export function PublicRewardClaimPage(props: { slug: string }) {
         return
       }
       toast.success(result.message || t('Reward claimed'))
-      await getSelf()
+      await refreshSelfSession(queryClient)
       void navigate({ to: '/rewards' })
     },
   })

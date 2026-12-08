@@ -172,7 +172,7 @@ export function UsageHub(props: {
     if (showLogsTab || props.tab === 'logs') {
       items.push({ value: 'logs', label: t('Request Logs') })
     }
-    if (visibleTaskViews.length > 0) {
+    if (visibleTaskViews.length > 0 || props.tab === 'tasks') {
       items.push({ value: 'tasks', label: t('Async Tasks') })
     }
     return items

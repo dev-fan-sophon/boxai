@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/error-state'
 import { Laptop, Moon, Sun } from '@/components/icons'
 import { SectionPageLayout } from '@/components/layout'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTheme } from '@/context/theme-provider'
 import { MOTION_TRANSITION } from '@/lib/motion'
@@ -14,18 +15,35 @@ import { MOTION_TRANSITION } from '@/lib/motion'
 import { DesktopSessionsCard } from './components/desktop-sessions-card'
 import { LanguagePreferencesCard } from './components/language-preferences-card'
 import { PasskeyCard } from './components/passkey-card'
+import { ProfileAccountCard } from './components/profile-account-card'
 import { ProfileHeader } from './components/profile-header'
 import { ProfileSecurityCard } from './components/profile-security-card'
-import { ProfileSettingsCard } from './components/profile-settings-card'
 import {
   ProfileSectionLabel,
   ProfileSurface,
 } from './components/profile-surface'
+import { AccountBindingsTab } from './components/tabs/account-bindings-tab'
+import { NotificationTab } from './components/tabs/notification-tab'
 import { TwoFACard } from './components/two-fa-card'
 import { useProfile } from './hooks'
 
-export type ProfileTab = 'general' | 'security' | 'preferences'
+export type ProfileTab =
+  | 'account'
+  | 'security'
+  | 'bindings'
+  | 'notifications'
+  | 'general'
+  | 'preferences'
+
+type CanonicalProfileTab = 'account' | 'security' | 'bindings' | 'notifications'
 type ThemeMode = 'light' | 'dark' | 'system'
+
+function resolveProfileTab(tab?: ProfileTab): CanonicalProfileTab {
+  if (tab === 'security') return 'security'
+  if (tab === 'bindings') return 'bindings'
+  if (tab === 'notifications' || tab === 'preferences') return 'notifications'
+  return 'account'
+}
 
 function FadeIn(props: {
   children: ReactNode
@@ -98,21 +116,45 @@ function AppearancePreferencesCard() {
   )
 }
 
+function TabCardSkeleton(props: { title: string; description: string }) {
+  return (
+    <div>
+      <ProfileSectionLabel
+        title={props.title}
+        description={props.description}
+      />
+      <ProfileSurface padded>
+        <div className='space-y-3'>
+          {['a', 'b', 'c'].map((k) => (
+            <Skeleton key={k} className='h-14 w-full rounded-xl' />
+          ))}
+        </div>
+      </ProfileSurface>
+    </div>
+  )
+}
+
 export function Profile(props: { tab?: ProfileTab }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { profile, loading, isError, refetch, refreshProfile } = useProfile()
+  const {
+    profile,
+    loading,
+    isError,
+    updating,
+    refetch,
+    refreshProfile,
+    updateProfile,
+  } = useProfile()
 
-  const activeTab: ProfileTab =
-    props.tab === 'security' || props.tab === 'preferences'
-      ? props.tab
-      : 'general'
+  const activeTab = resolveProfileTab(props.tab)
 
   const handleTabChange = (nextTab: string) => {
     if (
-      nextTab !== 'general' &&
+      nextTab !== 'account' &&
       nextTab !== 'security' &&
-      nextTab !== 'preferences'
+      nextTab !== 'bindings' &&
+      nextTab !== 'notifications'
     ) {
       return
     }
@@ -151,18 +193,36 @@ export function Profile(props: { tab?: ProfileTab }) {
 
           <Tabs value={activeTab} onValueChange={handleTabChange}>
             <TabsList className='w-max max-w-full justify-start overflow-x-auto'>
-              <TabsTrigger value='general'>{t('General')}</TabsTrigger>
+              <TabsTrigger value='account'>{t('Account')}</TabsTrigger>
               <TabsTrigger value='security'>{t('Security')}</TabsTrigger>
-              <TabsTrigger value='preferences'>{t('Preferences')}</TabsTrigger>
+              <TabsTrigger value='bindings'>{t('Bindings')}</TabsTrigger>
+              <TabsTrigger value='notifications'>
+                {t('Notifications')}
+              </TabsTrigger>
             </TabsList>
 
-            <TabsContent value='general' className='mt-5'>
+            <TabsContent value='account' className='mt-5 space-y-6'>
               <FadeIn>
-                <ProfileSettingsCard
+                <ProfileAccountCard
                   profile={profile}
                   loading={loading}
+                  saving={updating}
+                  onSaveDisplayName={(name) =>
+                    updateProfile({ display_name: name })
+                  }
+                />
+              </FadeIn>
+              <FadeIn delay={0.04}>
+                <LanguagePreferencesCard
+                  profile={profile}
                   onProfileUpdate={refreshProfile}
                 />
+              </FadeIn>
+              <FadeIn delay={0.08}>
+                <AppearancePreferencesCard />
+              </FadeIn>
+              <FadeIn delay={0.12}>
+                <DesktopSessionsCard />
               </FadeIn>
             </TabsContent>
 
@@ -183,22 +243,65 @@ export function Profile(props: { tab?: ProfileTab }) {
                     <div className='space-y-3 sm:space-y-4'>
                       <TwoFACard loading={loading} />
                       <PasskeyCard loading={loading} />
-                      <DesktopSessionsCard />
                     </div>
                   </FadeIn>
                 </aside>
               </div>
             </TabsContent>
 
-            <TabsContent value='preferences' className='mt-5 space-y-6'>
+            <TabsContent value='bindings' className='mt-5'>
               <FadeIn>
-                <LanguagePreferencesCard
-                  profile={profile}
-                  onProfileUpdate={refreshProfile}
-                />
+                {loading || !profile ? (
+                  <TabCardSkeleton
+                    title={t('Account Bindings')}
+                    description={t(
+                      'Connect sign-in providers to recover or switch seamlessly.'
+                    )}
+                  />
+                ) : (
+                  <div>
+                    <ProfileSectionLabel
+                      title={t('Account Bindings')}
+                      description={t(
+                        'Connect sign-in providers to recover or switch seamlessly.'
+                      )}
+                    />
+                    <ProfileSurface padded>
+                      <AccountBindingsTab
+                        profile={profile}
+                        onUpdate={refreshProfile}
+                      />
+                    </ProfileSurface>
+                  </div>
+                )}
               </FadeIn>
-              <FadeIn delay={0.05}>
-                <AppearancePreferencesCard />
+            </TabsContent>
+
+            <TabsContent value='notifications' className='mt-5'>
+              <FadeIn>
+                {loading || !profile ? (
+                  <TabCardSkeleton
+                    title={t('Notifications')}
+                    description={t(
+                      'Configure quota warning thresholds and alert channels.'
+                    )}
+                  />
+                ) : (
+                  <div>
+                    <ProfileSectionLabel
+                      title={t('Notifications')}
+                      description={t(
+                        'Configure quota warning thresholds and alert channels.'
+                      )}
+                    />
+                    <ProfileSurface padded>
+                      <NotificationTab
+                        profile={profile}
+                        onUpdate={refreshProfile}
+                      />
+                    </ProfileSurface>
+                  </div>
+                )}
               </FadeIn>
             </TabsContent>
           </Tabs>

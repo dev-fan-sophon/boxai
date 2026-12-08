@@ -32,6 +32,7 @@ import type {
   PlanRecord,
   UserSubscriptionRecord,
 } from '@/features/subscriptions/types'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatQuota } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -62,7 +63,7 @@ function getEpayMethods(payMethods: PaymentMethod[] = []): PaymentMethod[] {
 }
 
 export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
 
   const plans = props.data.plans
   const activeSubscriptions = props.data.activeSubscriptions
@@ -354,9 +355,11 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
               className='h-8 w-8'
               onClick={() => void props.onRefresh()}
               disabled={props.refreshing}
+              aria-label={t('Refresh')}
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${props.refreshing ? 'animate-spin' : ''}`}
+                aria-hidden='true'
               />
             </Button>
           </div>
@@ -429,11 +432,17 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
                   const remainDays = getRemainingDays(sub)
                   const usagePercent = getUsagePercent(sub)
                   const now = Date.now() / 1000
-                  const isExpired = (subscription?.end_time || 0) < now
+                  const endTime = Number(subscription?.end_time || 0)
+                  const hasEndTime = endTime > 0
+                  const isExpired = hasEndTime && endTime < now
                   const isCancelled = subscription?.status === 'cancelled'
                   const isActive =
                     subscription?.status === 'active' && !isExpired
                   const nextResetTime = subscription?.next_reset_time ?? 0
+                  const dateFmt = new Intl.DateTimeFormat(
+                    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+                    { dateStyle: 'medium', timeStyle: 'short' }
+                  )
                   let statusBadge = (
                     <StatusBadge
                       label={t('Expired')}
@@ -471,17 +480,17 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
                       key={subscription?.id}
                       className='bg-background rounded-md border p-3 text-xs'
                     >
-                      <div className='flex items-center justify-between'>
-                        <div className='flex items-center gap-2'>
-                          <span className='font-medium'>
+                      <div className='flex items-center justify-between gap-2'>
+                        <div className='flex min-w-0 items-center gap-2'>
+                          <span className='truncate font-medium'>
                             {planTitle
                               ? `${planTitle} · ${t('Subscription')} #${subscription?.id}`
                               : `${t('Subscription')} #${subscription?.id}`}
                           </span>
                           {statusBadge}
                         </div>
-                        {isActive && (
-                          <span className='text-muted-foreground'>
+                        {isActive && hasEndTime && (
+                          <span className='text-muted-foreground shrink-0'>
                             {t('{{count}} days remaining', {
                               count: remainDays,
                             })}
@@ -489,15 +498,14 @@ export function SubscriptionPlansCard(props: SubscriptionPlansCardProps) {
                         )}
                       </div>
                       <div className='text-muted-foreground mt-1.5'>
-                        {endTimeLabel}{' '}
-                        {new Date(
-                          (subscription?.end_time || 0) * 1000
-                        ).toLocaleString()}
+                        {hasEndTime
+                          ? `${endTimeLabel} ${dateFmt.format(new Date(endTime * 1000))}`
+                          : t('No expiration')}
                       </div>
                       {isActive && nextResetTime > 0 && (
                         <div className='text-muted-foreground mt-1'>
                           {t('Next reset')}:{' '}
-                          {new Date(nextResetTime * 1000).toLocaleString()}
+                          {dateFmt.format(new Date(nextResetTime * 1000))}
                         </div>
                       )}
                       <div className='text-muted-foreground mt-1'>

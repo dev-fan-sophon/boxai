@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
-import { getSelf } from '@/lib/api'
+import { refreshSelfSession } from '@/lib/api'
 
 import { getAffiliateCode, transferAffiliateQuota } from '../api'
 import { BILLING_QUERY_KEYS } from '../constants'
@@ -49,10 +49,7 @@ export function useAffiliate() {
     },
     onSuccess: async (transferred) => {
       if (!transferred) return
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: BILLING_QUERY_KEYS.wallet }),
-        getSelf(),
-      ])
+      await refreshSelfSession(queryClient)
     },
   })
 

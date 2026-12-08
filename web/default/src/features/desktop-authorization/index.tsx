@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -63,10 +64,18 @@ export function AuthorizationPage(props: {
     onSuccess: (result) => window.location.replace(result.redirect_uri),
   })
 
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const request = requestQuery.data
-  const expiresAt = request ? new Date(request.expires_at * 1000) : null
-  const expired = expiresAt ? expiresAt.getTime() <= Date.now() : false
+  const expiresAtMs = request ? request.expires_at * 1000 : null
+  const expiresAt = expiresAtMs !== null ? new Date(expiresAtMs) : null
   const pending = request?.status.toLowerCase() === 'pending'
+  const expired = expiresAtMs !== null ? expiresAtMs <= nowMs : false
+
+  useEffect(() => {
+    if (expiresAtMs === null || !pending || expired) return
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [expiresAtMs, pending, expired])
 
   // Three BoxAI desktop products share this page. Naming the wrong one is how a user
   // ends up approving something they did not start, so the copy follows the
@@ -258,20 +267,23 @@ export function AuthorizationPage(props: {
                 <Button
                   type='button'
                   variant='outline'
-                  disabled={decision.isPending}
+                  loading={decision.isPending && decision.variables === false}
+                  disabled={decision.isPending || expired}
                   onClick={() => decision.mutate(false)}
                 >
                   <X aria-hidden='true' />
-                  {t('Reject')}
+                  {decision.isPending && decision.variables === false
+                    ? t('Submitting decision...')
+                    : t('Reject')}
                 </Button>
                 <Button
                   type='button'
-                  loading={decision.isPending}
-                  disabled={decision.isPending}
+                  loading={decision.isPending && decision.variables === true}
+                  disabled={decision.isPending || expired}
                   onClick={() => decision.mutate(true)}
                 >
                   <Check aria-hidden='true' />
-                  {decision.isPending
+                  {decision.isPending && decision.variables === true
                     ? t('Submitting decision...')
                     : t('Approve')}
                 </Button>

@@ -4,7 +4,16 @@ import { z } from 'zod'
 import { Profile } from '@/features/profile'
 
 const profileSearchSchema = z.object({
-  tab: z.enum(['general', 'security', 'preferences']).optional(),
+  tab: z
+    .enum([
+      'account',
+      'security',
+      'bindings',
+      'notifications',
+      'general',
+      'preferences',
+    ])
+    .optional(),
 })
 
 function ProfileRouteComponent() {

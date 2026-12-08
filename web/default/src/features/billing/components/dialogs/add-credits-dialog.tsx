@@ -355,46 +355,6 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
   } else {
     configureBody = (
       <>
-        {isBankQR && (
-          <section className='space-y-3'>
-            <Label htmlFor='topup-coupon'>{t('Coupon code')}</Label>
-            <div className='flex gap-2'>
-              <Input
-                id='topup-coupon'
-                value={couponDraft}
-                maxLength={64}
-                onChange={(event) =>
-                  setCouponDraft(event.target.value.toUpperCase().trim())
-                }
-              />
-              <Button
-                variant='outline'
-                disabled={
-                  props.calculating || !/^[A-Z0-9_-]*$/.test(couponDraft)
-                }
-                onClick={() => props.onCouponCodeChange(couponDraft)}
-              >
-                {t('Apply')}
-              </Button>
-            </div>
-            <p className='text-muted-foreground text-xs'>
-              {t(
-                'The best discount applies unless your coupon allows stacking. Discounts apply to bank QR balance top-ups only.'
-              )}
-            </p>
-            {couponDraft === props.couponCode && props.quote && (
-              <DiscountSummary
-                snapshot={props.quote}
-                paid={props.quote.amount}
-              />
-            )}
-            {couponDraft !== props.couponCode && (
-              <p className='text-muted-foreground text-sm'>
-                {t('Apply your code to refresh the quote.')}
-              </p>
-            )}
-          </section>
-        )}
         {!hasConfigurableTopup && !hasCreemProducts ? (
           <Alert>
             <AlertDescription>
@@ -671,7 +631,9 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
                         onClick={() =>
                           props.onWaffoMethodSelect?.(method, index)
                         }
-                        disabled={belowMin || !!props.paymentLoading}
+                        disabled={
+                          !termsAccepted || belowMin || !!props.paymentLoading
+                        }
                         className='h-auto min-h-12 justify-start gap-2 rounded-xl'
                       >
                         {props.paymentLoading === loadingKey ? (
@@ -689,6 +651,46 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
 
             <section className='space-y-3'>
               <StepHeader step='03' title={t('Confirm order')} />
+              {isBankQR && (
+                <div className='space-y-2.5'>
+                  <Label htmlFor='topup-coupon'>{t('Coupon code')}</Label>
+                  <div className='flex gap-2'>
+                    <Input
+                      id='topup-coupon'
+                      value={couponDraft}
+                      maxLength={64}
+                      onChange={(event) =>
+                        setCouponDraft(event.target.value.toUpperCase().trim())
+                      }
+                    />
+                    <Button
+                      variant='outline'
+                      disabled={
+                        props.calculating || !/^[A-Z0-9_-]*$/.test(couponDraft)
+                      }
+                      onClick={() => props.onCouponCodeChange(couponDraft)}
+                    >
+                      {t('Apply')}
+                    </Button>
+                  </div>
+                  <p className='text-muted-foreground text-xs'>
+                    {t(
+                      'The best discount applies unless your coupon allows stacking. Discounts apply to bank QR balance top-ups only.'
+                    )}
+                  </p>
+                  {couponDraft === props.couponCode && props.quote && (
+                    <DiscountSummary
+                      snapshot={props.quote}
+                      paid={props.quote.amount}
+                    />
+                  )}
+                  {couponDraft !== props.couponCode && (
+                    <p className='text-muted-foreground text-sm'>
+                      {t('Apply your code to refresh the quote.')}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className='bg-surface-subtle ring-border space-y-2.5 rounded-xl p-4 text-sm ring-1'>
                 <div className='flex justify-between gap-3'>
                   <span className='text-muted-foreground'>
@@ -718,18 +720,40 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
                 </div>
               </div>
 
-              <label className='flex cursor-pointer items-start gap-2 text-xs leading-relaxed'>
+              <div className='flex items-start gap-2 text-xs leading-relaxed'>
                 <Checkbox
+                  id='topup-terms'
                   checked={termsAccepted}
                   onCheckedChange={(v) => setTermsAccepted(v === true)}
                   className='mt-0.5'
                 />
-                <span className='text-muted-foreground'>
-                  {t(
-                    'I confirm and agree to the Terms of Service and Privacy Policy.'
-                  )}
-                </span>
-              </label>
+                <Label
+                  htmlFor='topup-terms'
+                  className='text-muted-foreground items-start gap-1 text-left text-xs leading-relaxed font-normal'
+                >
+                  <span>
+                    {t('I have read and agree to the')}{' '}
+                    <a
+                      href='/user-agreement'
+                      target='_blank'
+                      rel='noopener noreferrer'
+                      className='text-foreground hover:text-primary font-medium underline underline-offset-4'
+                    >
+                      {t('User Agreement')}
+                    </a>{' '}
+                    {t('and')}{' '}
+                    <a
+                      href='/privacy-policy'
+                      target='_blank'
+                      rel='noopener noreferrer'
+                      className='text-foreground hover:text-primary font-medium underline underline-offset-4'
+                    >
+                      {t('Privacy Policy')}
+                    </a>
+                    .
+                  </span>
+                </Label>
+              </div>
             </section>
           </>
         )}

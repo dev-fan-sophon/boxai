@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 
 import { SectionPageLayout } from '@/components/layout'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { getSelf } from '@/lib/api'
+import { refreshSelfSession } from '@/lib/api'
 
 import { BalanceHero } from './components/balance-hero'
 import {
@@ -109,7 +109,7 @@ export function Billing(props: BillingProps) {
   const walletQuery = useQuery({
     queryKey: BILLING_QUERY_KEYS.wallet,
     queryFn: async () => {
-      const response = await getSelf()
+      const response = await refreshSelfSession()
       if (!response.success || !response.data) {
         throw new Error(
           response.message || i18next.t('Failed to load account balance')
@@ -124,7 +124,7 @@ export function Billing(props: BillingProps) {
   // Balance changes after payments and redemptions; history gains new orders.
   const refreshAfterPayment = useCallback(async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: BILLING_QUERY_KEYS.wallet }),
+      refreshSelfSession(queryClient),
       queryClient.invalidateQueries({ queryKey: BILLING_QUERY_KEYS.history }),
     ])
   }, [queryClient])
@@ -143,33 +143,20 @@ export function Billing(props: BillingProps) {
   }
 
   // Gateways return to /billing?pay=..., and legacy links land with
-  // show_history=true; both are consumed once while keeping any ?tab=.
+  // show_history=true; consume both atomically without clobbering either.
   useEffect(() => {
-    if (!props.paymentResult) return
+    if (!props.paymentResult && !props.initialShowHistory) return
     if (props.paymentResult === 'success') {
       toast.success(t('Payment successful'))
     } else if (props.paymentResult === 'fail') {
       toast.error(t('Payment failed'))
-    } else {
+    } else if (props.paymentResult) {
       toast.info(t('Payment is being processed'))
     }
     void navigate({
       to: '/billing',
       search: {
-        tab: props.tab,
-        topup: props.initialTopup,
-      },
-      replace: true,
-    })
-  }, [navigate, props.initialTopup, props.paymentResult, props.tab, t])
-
-  useEffect(() => {
-    if (!props.initialShowHistory) return
-    void navigate({
-      to: '/billing',
-      search: {
-        tab: 'history',
-        pay: props.paymentResult,
+        tab: props.initialShowHistory ? 'history' : props.tab,
         topup: props.initialTopup,
       },
       replace: true,
@@ -179,6 +166,8 @@ export function Billing(props: BillingProps) {
     props.initialShowHistory,
     props.initialTopup,
     props.paymentResult,
+    props.tab,
+    t,
   ])
 
   // Initialize topup amount when topup info is loaded

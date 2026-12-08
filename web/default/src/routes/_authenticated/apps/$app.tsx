@@ -1,21 +1,23 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { AppsHub } from '@/features/client-apps/components/apps-hub'
-import type { ClientAppId } from '@/features/downloads/use-app-release'
+import {
+  AppsHub,
+  type AppsHubTab,
+} from '@/features/client-apps/components/apps-hub'
 
-function isClientAppId(value: string): value is ClientAppId {
-  return value === 'connect' || value === 'desktop'
+function isAppsHubTab(value: string): value is AppsHubTab {
+  return value === 'connect' || value === 'desktop' || value === 'mcp'
 }
 
 function AppsHubRoutePage() {
   const { app } = Route.useParams()
-  const resolvedApp: ClientAppId = isClientAppId(app) ? app : 'connect'
+  const resolvedApp: AppsHubTab = isAppsHubTab(app) ? app : 'connect'
   return <AppsHub app={resolvedApp} />
 }
 
 export const Route = createFileRoute('/_authenticated/apps/$app')({
   beforeLoad: ({ params }) => {
-    if (!isClientAppId(params.app)) {
+    if (!isAppsHubTab(params.app)) {
       throw redirect({
         to: '/apps/$app',
         params: { app: 'connect' },

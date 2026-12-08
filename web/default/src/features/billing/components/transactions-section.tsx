@@ -35,10 +35,11 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { TitledCard } from '@/components/ui/titled-card'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
+import { toIntlLocale } from '@/i18n/languages'
 import { formatCurrencyFromUSD } from '@/lib/currency'
-import { formatNumber } from '@/lib/format'
 
 import { useBillingHistory } from '../hooks/use-billing-history'
+import { formatCurrency } from '../lib'
 import {
   getStatusConfig,
   getPaymentMethodName,
@@ -67,7 +68,7 @@ interface TransactionRowProps {
 }
 
 function TransactionRow(props: TransactionRowProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const record = props.record
   const expired = useOrderExpired(record.expires_at)
   const statusConfig = getStatusConfig(record.status)
@@ -75,6 +76,14 @@ function TransactionRow(props: TransactionRowProps) {
     record.payment_method === 'bank_qr' || record.payment_provider === 'bank_qr'
   const isSePay =
     record.payment_method === 'sepay' || record.payment_provider === 'sepay'
+  const formattedPaidAmount =
+    isBankQR || isSePay
+      ? new Intl.NumberFormat(toIntlLocale(i18n.language), {
+          style: 'currency',
+          currency: 'VND',
+          maximumFractionDigits: 0,
+        }).format(record.money)
+      : formatCurrency(record.money)
 
   return (
     <div className='bg-card ring-border rounded-xl p-4 ring-1'>
@@ -144,8 +153,8 @@ function TransactionRow(props: TransactionRowProps) {
           <Label className='text-muted-foreground text-xs'>
             {t('Payment')}
           </Label>
-          <div className='text-sm font-semibold'>
-            {formatNumber(record.money)}
+          <div className='text-sm font-semibold tabular-nums'>
+            {formattedPaidAmount}
           </div>
         </div>
       </div>

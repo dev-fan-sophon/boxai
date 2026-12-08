@@ -7,13 +7,18 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ClientAppId } from '@/features/downloads/use-app-release'
 
 import { ClientAppConsole } from './client-app-console'
+import { McpConsolePanel } from './mcp-console-panel'
 
-export function AppsHub(props: { app: ClientAppId }) {
+export type AppsHubTab = ClientAppId | 'mcp'
+
+export function AppsHub(props: { app: AppsHubTab }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
 
   const handleTabChange = (nextApp: string) => {
-    if (nextApp !== 'connect' && nextApp !== 'desktop') return
+    if (nextApp !== 'connect' && nextApp !== 'desktop' && nextApp !== 'mcp') {
+      return
+    }
     void navigate({
       to: '/apps/$app',
       params: { app: nextApp },
@@ -33,10 +38,15 @@ export function AppsHub(props: { app: ClientAppId }) {
             <TabsList className='w-max justify-start'>
               <TabsTrigger value='connect'>{t('BoxAI Connect')}</TabsTrigger>
               <TabsTrigger value='desktop'>{t('BoxAI Desktop')}</TabsTrigger>
+              <TabsTrigger value='mcp'>BoxAI MCP</TabsTrigger>
             </TabsList>
           </Tabs>
           <FadeIn key={props.app}>
-            <ClientAppConsole app={props.app} />
+            {props.app === 'mcp' ? (
+              <McpConsolePanel />
+            ) : (
+              <ClientAppConsole app={props.app} />
+            )}
           </FadeIn>
         </div>
       </SectionPageLayout.Content>

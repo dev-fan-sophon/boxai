@@ -31,7 +31,7 @@ const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
     token: true,
     log: true,
     midjourney: false,
-    task: false,
+    task: true,
   },
   personal: {
     enabled: true,
@@ -98,6 +98,7 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/apps': { section: 'console', module: 'detail' },
   '/apps/connect': { section: 'console', module: 'detail' },
   '/apps/desktop': { section: 'console', module: 'detail' },
+  '/apps/mcp': { section: 'console', module: 'detail' },
   '/profile': { section: 'personal', module: 'personal' },
   // Site analytics share the dashboard module toggle with the personal detail view.
   '/admin/analytics': { section: 'console', module: 'detail' },

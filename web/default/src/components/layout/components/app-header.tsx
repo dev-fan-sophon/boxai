@@ -87,7 +87,13 @@ export function AppHeader({
   const rawLinks = dynamicLinks.length > 0 ? dynamicLinks : navLinks
   const links = useMemo(
     () =>
-      rawLinks.filter((link) => link.href !== '/' && link.href !== '/rankings'),
+      rawLinks.filter(
+        (link) =>
+          link.href !== '/' &&
+          link.href !== '/rankings' &&
+          link.href !== '/connect' &&
+          link.href !== '/mcp-server'
+      ),
     [rawLinks]
   )
 

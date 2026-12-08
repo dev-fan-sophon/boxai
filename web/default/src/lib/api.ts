@@ -1,9 +1,10 @@
+import type { QueryClient } from '@tanstack/react-query'
 import axios, { type AxiosRequestConfig } from 'axios'
 import { t } from 'i18next'
 import { toast } from 'sonner'
 
 import { markErrorReported, showServerError } from '@/lib/toast'
-import { useAuthStore } from '@/stores/auth-store'
+import { type AuthUser, useAuthStore } from '@/stores/auth-store'
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
@@ -181,6 +182,25 @@ export async function getSelf() {
     skipErrorHandler: true,
   })
   return res.data
+}
+
+/**
+ * Refresh the authenticated user record and propagate updates to every
+ * balance/profile surface (sidebar footer, wallet hero, profile tabs).
+ */
+export async function refreshSelfSession(queryClient?: QueryClient) {
+  const res = await getSelf()
+  if (res?.success && res.data) {
+    useAuthStore.getState().auth.setUser(res.data as AuthUser)
+  }
+  if (queryClient) {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['self-session'] }),
+      queryClient.invalidateQueries({ queryKey: ['profile'] }),
+      queryClient.invalidateQueries({ queryKey: ['billing', 'wallet'] }),
+    ])
+  }
+  return res
 }
 
 // Get user available models

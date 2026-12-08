@@ -3,6 +3,9 @@ import i18next from 'i18next'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 
+import { refreshSelfSession } from '@/lib/api'
+import { type AuthUser, useAuthStore } from '@/stores/auth-store'
+
 import { getUserProfile, updateUserProfile, updateUserSettings } from '../api'
 import { PROFILE_QUERY_KEYS } from '../constants'
 import type { UpdateUserRequest, UpdateUserSettingsRequest } from '../types'
@@ -11,8 +14,9 @@ import type { UpdateUserRequest, UpdateUserSettingsRequest } from '../types'
 // Profile Hook
 // ============================================================================
 
-export function useProfile() {
+export function useProfile(options?: { enabled?: boolean }) {
   const queryClient = useQueryClient()
+  const enabled = options?.enabled ?? true
 
   const query = useQuery({
     queryKey: PROFILE_QUERY_KEYS.self,
@@ -21,8 +25,10 @@ export function useProfile() {
       if (!response.success || !response.data) {
         throw new Error(response.message || i18next.t('Failed to load profile'))
       }
+      useAuthStore.getState().auth.setUser(response.data as unknown as AuthUser)
       return response.data
     },
+    enabled,
     retry: false,
   })
 
@@ -33,7 +39,7 @@ export function useProfile() {
 
   // Background refresh: keeps the current profile on screen while refetching.
   const refreshProfile = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEYS.self })
+    await refreshSelfSession(queryClient)
   }, [queryClient])
 
   const updateProfileMutation = useMutation({

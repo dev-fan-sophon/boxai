@@ -159,15 +159,38 @@ export function AccountBindingsTab({
         onBind: () => dialogs.open('email'),
       },
       {
-        id: 'wechat',
-        label: t('WeChat'),
-        icon: SiWechat as React.ComponentType<{ className?: string }>,
-        value: undefined,
+        id: 'zalo',
+        label: t('Zalo'),
+        icon: IconZalo,
+        value: (profile as unknown as Record<string, unknown>).zalo_id as
+          | string
+          | undefined,
         isBound: Boolean(
-          (profile as unknown as Record<string, unknown>).wechat_id
+          (profile as unknown as Record<string, unknown>).zalo_id
         ),
-        isEnabled: status?.wechat_login || false,
-        onBind: () => dialogs.open('wechat'),
+        isEnabled: status?.zalo_oauth || false,
+        onBind: () => {
+          if (status?.zalo_app_id) {
+            handleZaloOAuth(status.zalo_app_id)
+          }
+        },
+      },
+      {
+        id: 'google',
+        label: t('Google'),
+        icon: IconGoogle,
+        value: (profile as unknown as Record<string, unknown>).google_id as
+          | string
+          | undefined,
+        isBound: Boolean(
+          (profile as unknown as Record<string, unknown>).google_id
+        ),
+        isEnabled: status?.google_oauth || false,
+        onBind: () => {
+          if (status?.google_client_id) {
+            handleGoogleOAuth(status.google_client_id)
+          }
+        },
       },
       {
         id: 'github',
@@ -204,23 +227,6 @@ export function AccountBindingsTab({
         },
       },
       {
-        id: 'google',
-        label: t('Google'),
-        icon: IconGoogle,
-        value: (profile as unknown as Record<string, unknown>).google_id as
-          | string
-          | undefined,
-        isBound: Boolean(
-          (profile as unknown as Record<string, unknown>).google_id
-        ),
-        isEnabled: status?.google_oauth || false,
-        onBind: () => {
-          if (status?.google_client_id) {
-            handleGoogleOAuth(status.google_client_id)
-          }
-        },
-      },
-      {
         id: 'facebook',
         label: t('Facebook'),
         icon: IconFacebook,
@@ -234,23 +240,6 @@ export function AccountBindingsTab({
         onBind: () => {
           if (status?.facebook_client_id) {
             handleFacebookOAuth(status.facebook_client_id)
-          }
-        },
-      },
-      {
-        id: 'zalo',
-        label: t('Zalo'),
-        icon: IconZalo,
-        value: (profile as unknown as Record<string, unknown>).zalo_id as
-          | string
-          | undefined,
-        isBound: Boolean(
-          (profile as unknown as Record<string, unknown>).zalo_id
-        ),
-        isEnabled: status?.zalo_oauth || false,
-        onBind: () => {
-          if (status?.zalo_app_id) {
-            handleZaloOAuth(status.zalo_app_id)
           }
         },
       },
@@ -286,6 +275,17 @@ export function AccountBindingsTab({
         ),
         isEnabled: status?.telegram_oauth || false,
         onBind: () => dialogs.open('telegram'),
+      },
+      {
+        id: 'wechat',
+        label: t('WeChat'),
+        icon: SiWechat as React.ComponentType<{ className?: string }>,
+        value: undefined,
+        isBound: Boolean(
+          (profile as unknown as Record<string, unknown>).wechat_id
+        ),
+        isEnabled: status?.wechat_login || false,
+        onBind: () => dialogs.open('wechat'),
       },
       {
         id: 'linuxdo',

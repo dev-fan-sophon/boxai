@@ -1,4 +1,5 @@
-import { Link } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,7 +13,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { getSelfSubscriptionFull } from '@/features/subscriptions/api'
-import { getSelf } from '@/lib/api'
+import { refreshSelfSession } from '@/lib/api'
 import { formatQuota } from '@/lib/format'
 import { MOTION_TRANSITION } from '@/lib/motion'
 import { cn } from '@/lib/utils'
@@ -27,25 +28,18 @@ type SubscriptionQuota = { unlimited: boolean; remaining: number } | null
 export function SidebarAccountFooter() {
   const { t } = useTranslation()
   const { state, setOpenMobile } = useSidebar()
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
   const user = useAuthStore((s) => s.auth.user)
-  const setUser = useAuthStore((s) => s.auth.setUser)
   const [subscription, setSubscription] = useState<SubscriptionQuota>(null)
   const collapsed = state === 'collapsed'
 
-  useEffect(() => {
-    let cancelled = false
-    void getSelf()
-      .then((res) => {
-        if (cancelled || !res.success || !res.data) return
-        setUser(res.data as typeof user)
-      })
-      .catch(() => {
-        /* keep existing session user */
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [setUser])
+  useQuery({
+    queryKey: ['self-session'],
+    queryFn: () => refreshSelfSession(),
+    enabled: Boolean(user),
+    staleTime: 30_000,
+    retry: false,
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -152,6 +146,7 @@ export function SidebarAccountFooter() {
           <SidebarMenuButton
             render={<Link to='/profile' onClick={() => setOpenMobile(false)} />}
             size='sm'
+            isActive={pathname.startsWith('/profile')}
             className={cn(
               collapsed
                 ? 'size-8 justify-center'

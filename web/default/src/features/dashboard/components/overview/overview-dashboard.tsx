@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { CopyButton } from '@/components/copy-button'
 import {
   ArrowRight,
   CheckCircle2,
@@ -23,7 +24,6 @@ import { getApiKeys } from '@/features/keys/api'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels } from '@/lib/api'
 import { formatNumber } from '@/lib/format'
-import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -32,18 +32,17 @@ import {
   useApiInfo,
   useDashboardContentVisibility,
 } from '../../hooks/use-status-data'
-import { AdminOpsStrip } from './admin-ops-strip'
 import { AnnouncementsPanel } from './announcements-panel'
 import { ApiInfoPanel } from './api-info-panel'
-import { PerformanceHealthPanel } from './performance-health-panel'
 import { SummaryCards } from './summary-cards'
 
 type DashboardActionPath = '/keys' | '/billing' | '/playground'
-type OverviewPanelKey = 'performance' | 'announcements' | 'api-info'
+type OverviewPanelKey = 'announcements' | 'api-info'
 
 interface OverviewSignal {
   label: string
   value: string
+  copyValue?: string
   icon: IconComponent
   loading?: boolean
 }
@@ -116,11 +115,21 @@ function OverviewToolbar(props: {
                 <Skeleton className='h-3.5 w-10' />
               ) : (
                 <span
-                  className='text-foreground truncate font-semibold tabular-nums'
-                  title={signal.value}
+                  className={cn(
+                    'text-foreground truncate font-semibold tabular-nums',
+                    signal.copyValue && 'font-mono font-medium'
+                  )}
+                  title={signal.copyValue ?? signal.value}
                 >
                   {signal.value}
                 </span>
+              )}
+              {signal.copyValue && !signal.loading && (
+                <CopyButton
+                  value={signal.copyValue}
+                  size='sm'
+                  className='size-5'
+                />
               )}
             </div>
           )
@@ -233,7 +242,11 @@ export function OverviewDashboard() {
   const requestCount = Number(user?.request_count ?? 0)
   const remainQuota = Number(user?.quota ?? 0)
   const usedQuota = Number(user?.used_quota ?? 0)
-  const isAdmin = Boolean(user?.role && user.role >= ROLE.ADMIN)
+  const fallbackEndpoint =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/v1`
+      : 'https://you-box.com/v1'
+  const primaryEndpoint = apiInfoItems[0]?.url?.trim() || fallbackEndpoint
 
   const signals: OverviewSignal[] = [
     {
@@ -256,7 +269,8 @@ export function OverviewDashboard() {
     },
     {
       label: t('Endpoint'),
-      value: apiInfoItems[0]?.route || t('Current domain'),
+      value: primaryEndpoint,
+      copyValue: primaryEndpoint,
       icon: RadioTower,
       loading: apiInfoLoading,
     },
@@ -291,7 +305,6 @@ export function OverviewDashboard() {
   const showGettingStarted = gettingStartedSteps.some((step) => !step.done)
 
   const panelKeys: OverviewPanelKey[] = []
-  if (isAdmin) panelKeys.push('performance')
   if (showAnnouncementsPanel && announcementItems.length > 0) {
     panelKeys.push('announcements')
   }
@@ -320,8 +333,6 @@ export function OverviewDashboard() {
         </CardStaggerContainer>
       )}
 
-      {isAdmin && <AdminOpsStrip />}
-
       <SummaryCards />
 
       {visiblePanels.length > 0 && (
@@ -332,13 +343,6 @@ export function OverviewDashboard() {
           )}
         >
           {visiblePanels.map((panel) => {
-            if (panel === 'performance') {
-              return (
-                <CardStaggerItem key={panel} className='min-w-0'>
-                  <PerformanceHealthPanel />
-                </CardStaggerItem>
-              )
-            }
             if (panel === 'announcements') {
               return (
                 <CardStaggerItem key={panel} className='min-w-0'>

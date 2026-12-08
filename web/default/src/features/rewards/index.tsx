@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import type { TFunction } from 'i18next'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -19,7 +20,8 @@ import { CheckinCalendarCard } from '@/features/profile/components/checkin-calen
 import { ReferralRewardsCard } from '@/features/profile/components/referral-rewards-card'
 import { useProfile } from '@/features/profile/hooks'
 import { useStatus } from '@/hooks/use-status'
-import { getSelf } from '@/lib/api'
+import { toIntlLocale } from '@/i18n/languages'
+import { refreshSelfSession } from '@/lib/api'
 import { getCurrencyLabel } from '@/lib/currency'
 import {
   formatQuota,
@@ -36,13 +38,27 @@ export type RewardsTab = 'campaigns' | 'referral' | 'checkin'
 const LEDGER_SKELETON_KEYS = ['one', 'two', 'three', 'four', 'five']
 const EMPTY_LEDGER: RewardLedgerEntry[] = []
 
+function formatLedgerEntryType(type: string, t: TFunction): string {
+  switch (type) {
+    case 'claim':
+      return t('Campaign claim')
+    case 'redeem':
+      return t('Redeemed to balance')
+    case 'expire':
+      return t('Expired')
+    case 'adjust':
+      return t('Adjustment')
+    default:
+      return type
+  }
+}
+
 export function RewardsPage(props: { tab?: RewardsTab }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const currencyLabel = getCurrencyLabel()
   const { status } = useStatus()
-  const { profile, loading: profileLoading, refreshProfile } = useProfile()
   const [slug, setSlug] = useState('')
   const [redeemAmount, setRedeemAmount] = useState('')
 
@@ -58,6 +74,12 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
   } else if (props.tab === 'checkin' && checkinEnabled) {
     activeTab = 'checkin'
   }
+
+  const {
+    profile,
+    loading: profileLoading,
+    refreshProfile,
+  } = useProfile({ enabled: activeTab === 'referral' })
 
   const handleTabChange = (nextTab: string) => {
     if (
@@ -104,7 +126,7 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
       setSlug('')
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['self-rewards'] }),
-        getSelf(),
+        refreshSelfSession(queryClient),
       ])
     },
   })
@@ -123,7 +145,7 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
       setRedeemAmount('')
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['self-rewards'] }),
-        getSelf(),
+        refreshSelfSession(queryClient),
       ])
     },
   })
@@ -221,7 +243,9 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
           {ledger.map((entry) => (
             <li key={entry.id} className='space-y-1 px-3 py-3 text-sm'>
               <div className='flex items-baseline justify-between gap-3'>
-                <span className='font-medium'>{entry.type}</span>
+                <span className='font-medium'>
+                  {formatLedgerEntryType(entry.type, t)}
+                </span>
                 <span
                   className={cn(
                     'font-semibold tabular-nums',
@@ -237,7 +261,10 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
                   {t('Balance')}: {formatQuota(entry.balance_after)}
                 </span>
                 <span>
-                  {new Date(entry.created_time * 1000).toLocaleString()}
+                  {new Intl.DateTimeFormat(
+                    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+                    { dateStyle: 'medium', timeStyle: 'short' }
+                  ).format(new Date(entry.created_time * 1000))}
                 </span>
               </div>
             </li>
@@ -263,7 +290,9 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
           <tbody>
             {ledger.map((entry) => (
               <tr key={entry.id} className='border-t'>
-                <td className='px-3 py-2.5'>{entry.type}</td>
+                <td className='px-3 py-2.5'>
+                  {formatLedgerEntryType(entry.type, t)}
+                </td>
                 <td
                   className={cn(
                     'px-3 py-2.5 font-medium tabular-nums',
@@ -277,7 +306,10 @@ export function RewardsPage(props: { tab?: RewardsTab }) {
                   {formatQuota(entry.balance_after)}
                 </td>
                 <td className='px-3 py-2.5'>
-                  {new Date(entry.created_time * 1000).toLocaleString()}
+                  {new Intl.DateTimeFormat(
+                    toIntlLocale(i18n.resolvedLanguage || i18n.language),
+                    { dateStyle: 'medium', timeStyle: 'short' }
+                  ).format(new Date(entry.created_time * 1000))}
                 </td>
               </tr>
             ))}

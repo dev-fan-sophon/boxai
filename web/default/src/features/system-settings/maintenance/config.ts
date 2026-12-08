@@ -60,7 +60,7 @@ export const SIDEBAR_MODULES_DEFAULT: SidebarModulesAdminConfig = {
     token: true,
     log: true,
     midjourney: false,
-    task: false,
+    task: true,
   },
   personal: {
     enabled: true,

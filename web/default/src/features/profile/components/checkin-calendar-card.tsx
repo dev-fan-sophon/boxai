@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -23,8 +23,9 @@ import {
   TooltipTrigger,
   TooltipProvider,
 } from '@/components/ui/tooltip'
+import { toIntlLocale } from '@/i18n/languages'
+import { refreshSelfSession } from '@/lib/api'
 import { formatQuotaWithCurrency } from '@/lib/currency'
-import dayjs from '@/lib/dayjs'
 import { cn } from '@/lib/utils'
 
 import { getCheckinStatus, performCheckin } from '../api'
@@ -41,7 +42,8 @@ export function CheckinCalendarCard({
   turnstileEnabled,
   turnstileSiteKey,
 }: CheckinCalendarCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const queryClient = useQueryClient()
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), 1)
@@ -133,6 +135,7 @@ export function CheckinCalendarCard({
             `${t('Check-in successful! Received')} ${formatQuotaWithCurrency(res.data.quota_awarded)}`
           )
           refetch()
+          void refreshSelfSession(queryClient)
           setTurnstileModalVisible(false)
         } else {
           if (!token && shouldTriggerTurnstile(res.message)) {
@@ -154,7 +157,7 @@ export function CheckinCalendarCard({
         setCheckinLoading(false)
       }
     },
-    [refetch, shouldTriggerTurnstile, t, turnstileSiteKey]
+    [queryClient, refetch, shouldTriggerTurnstile, t, turnstileSiteKey]
   )
 
   const handlePrevMonth = () => {
@@ -205,7 +208,23 @@ export function CheckinCalendarCard({
     return days
   }, [currentMonth])
 
-  const weekDays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+  const intlLocale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const monthHeading = useMemo(
+    () =>
+      new Intl.DateTimeFormat(intlLocale, {
+        year: 'numeric',
+        month: 'long',
+      }).format(currentMonth),
+    [currentMonth, intlLocale]
+  )
+  const weekDays = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(intlLocale, { weekday: 'short' })
+    // 2024-01-07 is a Sunday; step 7 consecutive days.
+    return Array.from({ length: 7 }, (_, idx) => ({
+      id: idx,
+      label: fmt.format(new Date(Date.UTC(2024, 0, 7 + idx))),
+    }))
+  }, [intlLocale])
 
   if (!checkinEnabled) {
     return null
@@ -362,7 +381,7 @@ export function CheckinCalendarCard({
                 {/* Month navigation */}
                 <div className='flex items-center justify-between'>
                   <h4 className='text-xs font-semibold sm:text-sm'>
-                    {dayjs(currentMonth).format('YYYY-MM')}
+                    {monthHeading}
                   </h4>
                   <div className='flex items-center gap-0.5 sm:gap-1'>
                     <Button
@@ -397,10 +416,10 @@ export function CheckinCalendarCard({
                   {/* Week day headers */}
                   {weekDays.map((day) => (
                     <div
-                      key={day}
+                      key={day.id}
                       className='text-muted-foreground text-3xs flex h-7 items-center justify-center font-medium sm:h-8 sm:text-xs'
                     >
-                      {day}
+                      {day.label}
                     </div>
                   ))}
 
