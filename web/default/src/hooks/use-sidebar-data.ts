@@ -156,7 +156,7 @@ export function useSidebarData(): SidebarData {
           },
           {
             title: t('Users'),
-            url: '/users/overview',
+            url: '/users',
             activeUrls: ['/users'],
             icon: Users,
             requiredRole: ROLE.ADMIN,

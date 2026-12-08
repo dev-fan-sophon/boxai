@@ -1,12 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import {
+  Activity,
   Plus,
   MoreHorizontal,
+  Route,
   Settings2,
   Trash2,
   Tags,
@@ -148,6 +150,33 @@ export function ChannelsPrimaryButtons() {
             })
           }}
         />
+
+        <Button
+          variant='outline'
+          size='sm'
+          aria-label={t('Model routing')}
+          title={t('Model routing')}
+          render={<Link to='/channels/model-routing' />}
+        >
+          <Route className='size-4' />
+          <span className='max-md:hidden'>{t('Model routing')}</span>
+        </Button>
+
+        <Button
+          variant='outline'
+          size='sm'
+          aria-label={t('Monitor')}
+          title={t('Monitor')}
+          render={
+            <Link
+              to='/admin/monitor/$section'
+              params={{ section: 'overview' }}
+            />
+          }
+        >
+          <Activity className='size-4' />
+          <span className='max-md:hidden'>{t('Monitor')}</span>
+        </Button>
 
         {/* Create Channel */}
         <Tooltip>

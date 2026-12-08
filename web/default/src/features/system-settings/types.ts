@@ -173,22 +173,11 @@ export type AuthSettings = {
 export type ContentSettings = {
   'console_setting.api_info': string
   'console_setting.announcements': string
-  'console_setting.faq': string
-  'console_setting.uptime_kuma_groups': string
   'console_setting.api_info_enabled': boolean
   'console_setting.announcements_enabled': boolean
-  'console_setting.faq_enabled': boolean
-  'console_setting.uptime_kuma_enabled': boolean
   DataExportEnabled: boolean
   DataExportDefaultTime: string
   DataExportInterval: number
-  Chats: string
-  DrawingEnabled: boolean
-  MjNotifyEnabled: boolean
-  MjAccountFilterEnabled: boolean
-  MjForwardUrlEnabled: boolean
-  MjModeClearEnabled: boolean
-  MjActionCheckSuccessEnabled: boolean
 }
 
 export type ModelSettings = {
@@ -362,7 +351,6 @@ export type OperationsSettings = {
   'connect.min_version': string
   'connect.token_name': string
   'connect.agent_policies': string
-  DefaultCollapseSidebar: boolean
   DemoSiteEnabled: boolean
   SelfUseModeEnabled: boolean
   QuotaRemindThreshold: string

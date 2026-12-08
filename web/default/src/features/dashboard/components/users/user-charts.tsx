@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { Users, Loader2 } from '@/components/icons'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -74,10 +75,21 @@ export function UserCharts(props: UserChartsProps) {
     [onFiltersChange, props.filters]
   )
 
-  const { data: userData, isLoading } = useQuery({
+  const {
+    data: userData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['dashboard', 'user-quota', timeRange],
-    queryFn: () => getUserQuotaDataByUsers(timeRange),
-    select: (res) => (res.success ? res.data : []),
+    queryFn: async () => {
+      const res = await getUserQuotaDataByUsers(timeRange)
+      if (!res.success) {
+        throw new Error(res.message || t('Failed to load user analytics'))
+      }
+      return res.data ?? []
+    },
     staleTime: 60_000,
   })
 
@@ -138,52 +150,60 @@ export function UserCharts(props: UserChartsProps) {
         )}
       </div>
 
-      <div className='grid gap-3'>
-        <div className='bg-card ring-border overflow-hidden rounded-2xl ring-1'>
-          <div className='flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 border-b px-4 py-3 sm:px-5'>
-            <IconBadge tone='info' size='sm'>
-              <Users />
-            </IconBadge>
-            <div className='text-sm font-semibold'>
-              {t('User Consumption Ranking')}
+      {isError && !userData ? (
+        <ErrorState
+          title={t('Failed to load user analytics')}
+          description={error instanceof Error ? error.message : undefined}
+          onRetry={() => void refetch()}
+        />
+      ) : (
+        <div className='grid gap-3'>
+          <div className='bg-card ring-border overflow-hidden rounded-2xl ring-1'>
+            <div className='flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 border-b px-4 py-3 sm:px-5'>
+              <IconBadge tone='info' size='sm'>
+                <Users />
+              </IconBadge>
+              <div className='text-sm font-semibold'>
+                {t('User Consumption Ranking')}
+              </div>
+              {chartData.rank.subtext && (
+                <span className='text-muted-foreground text-xs tabular-nums'>
+                  {chartData.rank.subtext}
+                </span>
+              )}
             </div>
-            {chartData.rank.subtext && (
-              <span className='text-muted-foreground text-xs tabular-nums'>
-                {chartData.rank.subtext}
-              </span>
-            )}
+            <div className='h-[300px] p-2 sm:h-96 sm:p-3'>
+              {isLoading ? (
+                <Skeleton className='h-full w-full' />
+              ) : (
+                <DashboardRankChartView chart={chartData.rank} />
+              )}
+            </div>
           </div>
-          <div className='h-[300px] p-2 sm:h-96 sm:p-3'>
-            {isLoading ? (
-              <Skeleton className='h-full w-full' />
-            ) : (
-              <DashboardRankChartView chart={chartData.rank} />
-            )}
-          </div>
-        </div>
 
-        <div className='bg-card ring-border overflow-hidden rounded-2xl ring-1'>
-          <div className='flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 border-b px-4 py-3 sm:px-5'>
-            <IconBadge tone='info' size='sm'>
-              <Users />
-            </IconBadge>
-            <div className='text-sm font-semibold'>
-              {t('User Consumption Trend')}
+          <div className='bg-card ring-border overflow-hidden rounded-2xl ring-1'>
+            <div className='flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 border-b px-4 py-3 sm:px-5'>
+              <IconBadge tone='info' size='sm'>
+                <Users />
+              </IconBadge>
+              <div className='text-sm font-semibold'>
+                {t('User Consumption Trend')}
+              </div>
+            </div>
+            <div className='h-[300px] p-2 sm:h-96 sm:p-3'>
+              {isLoading ? (
+                <Skeleton className='h-full w-full' />
+              ) : (
+                <DashboardSeriesChartView
+                  chart={chartData.trend}
+                  variant='area'
+                  colors={CHART_SERIES_COLORS}
+                />
+              )}
             </div>
           </div>
-          <div className='h-[300px] p-2 sm:h-96 sm:p-3'>
-            {isLoading ? (
-              <Skeleton className='h-full w-full' />
-            ) : (
-              <DashboardSeriesChartView
-                chart={chartData.trend}
-                variant='area'
-                colors={CHART_SERIES_COLORS}
-              />
-            )}
-          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

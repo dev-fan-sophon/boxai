@@ -20,7 +20,6 @@ export const OPERATIONS_SECTION_IDS = [
   'worker',
   'logs',
   'performance',
-  'update-checker',
   // Cluster instances + background tasks (formerly top-level /system-info).
   'system-info',
 ] as const
@@ -38,7 +37,6 @@ export const OPERATIONS_NAV_ITEMS: readonly SectionNavMeta<OperationsSectionId>[
     { id: 'worker', titleKey: 'Worker Proxy' },
     { id: 'logs', titleKey: 'Log Maintenance' },
     { id: 'performance', titleKey: 'Performance' },
-    { id: 'update-checker', titleKey: 'System maintenance' },
     { id: 'system-info', titleKey: 'System Info' },
   ] as const
 

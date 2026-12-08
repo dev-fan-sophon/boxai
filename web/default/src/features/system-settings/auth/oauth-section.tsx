@@ -274,7 +274,7 @@ type OAuthSectionProps = {
 export function OAuthSection(props: OAuthSectionProps) {
   const { t } = useTranslation()
   const updateOption = useUpdateOption()
-  const [activeTab, setActiveTab] = useState('github')
+  const [activeTab, setActiveTab] = useState('zalo')
   const siteUrl = resolveOAuthSiteUrl(props.serverAddress, t('Site URL'))
   const githubCallbackUrl = buildOAuthCallbackUrl(
     props.serverAddress,
@@ -430,15 +430,15 @@ export function OAuthSection(props: OAuthSectionProps) {
             >
               <div className='-mx-1 overflow-x-auto px-1 pb-1'>
                 <TabsList className='w-max'>
-                  <TabsTrigger value='github'>{t('GitHub')}</TabsTrigger>
-                  <TabsTrigger value='google'>{t('Google')}</TabsTrigger>
-                  <TabsTrigger value='facebook'>{t('Facebook')}</TabsTrigger>
-                  <TabsTrigger value='discord'>{t('Discord')}</TabsTrigger>
                   <TabsTrigger value='zalo'>{t('Zalo')}</TabsTrigger>
+                  <TabsTrigger value='google'>{t('Google')}</TabsTrigger>
+                  <TabsTrigger value='github'>{t('GitHub')}</TabsTrigger>
+                  <TabsTrigger value='discord'>{t('Discord')}</TabsTrigger>
+                  <TabsTrigger value='facebook'>{t('Facebook')}</TabsTrigger>
                   <TabsTrigger value='oidc'>{t('OIDC')}</TabsTrigger>
                   <TabsTrigger value='telegram'>{t('Telegram')}</TabsTrigger>
-                  <TabsTrigger value='linuxdo'>{t('LinuxDO')}</TabsTrigger>
                   <TabsTrigger value='wechat'>{t('WeChat')}</TabsTrigger>
+                  <TabsTrigger value='linuxdo'>{t('LinuxDO')}</TabsTrigger>
                 </TabsList>
               </div>
 

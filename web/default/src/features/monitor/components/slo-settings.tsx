@@ -3,7 +3,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { Plus, Trash2 } from '@/components/icons'
+import { ErrorState } from '@/components/error-state'
+import { Lock, Plus, Trash2 } from '@/components/icons'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -77,6 +79,19 @@ export function SLOSettings() {
     onError: (error) => toast.error(error.message),
   })
 
+  if (query.isError && !query.data) {
+    return (
+      <ErrorState
+        className='bg-card ring-border min-h-40 rounded-2xl ring-1'
+        title={t('Failed to load SLO targets')}
+        description={
+          query.error instanceof Error ? query.error.message : undefined
+        }
+        onRetry={() => void query.refetch()}
+      />
+    )
+  }
+
   if (!current) return <Skeleton className='h-40 w-full rounded-2xl' />
 
   const setGlobal = (patch: Partial<SLOSetting>) =>
@@ -103,6 +118,7 @@ export function SLOSettings() {
           <Button
             variant='ghost'
             size='sm'
+            disabled={!isRoot || save.isPending}
             onClick={() => {
               setDraft(null)
               setOverrides(null)
@@ -123,12 +139,22 @@ export function SLOSettings() {
         </Button>
       </div>
 
+      {!isRoot && (
+        <Alert>
+          <Lock />
+          <AlertDescription>
+            {t('Only the root user can change SLO targets')}
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
         <NumberField
           id='slo-availability'
           label={t('Availability target (%)')}
           value={current.availability_target}
           step={0.1}
+          disabled={!isRoot}
           onChange={(value) => setGlobal({ availability_target: value })}
         />
         <NumberField
@@ -136,6 +162,7 @@ export function SLOSettings() {
           label={t('Degraded below (%)')}
           value={current.degraded_threshold}
           step={0.1}
+          disabled={!isRoot}
           onChange={(value) => setGlobal({ degraded_threshold: value })}
         />
         <NumberField
@@ -143,6 +170,7 @@ export function SLOSettings() {
           label={t('TTFT p95 target (ms)')}
           value={current.ttft_p95_target_ms}
           step={100}
+          disabled={!isRoot}
           onChange={(value) => setGlobal({ ttft_p95_target_ms: value })}
         />
         <NumberField
@@ -150,6 +178,7 @@ export function SLOSettings() {
           label={t('Incident minimum requests')}
           value={current.incident_min_requests}
           step={1}
+          disabled={!isRoot}
           onChange={(value) => setGlobal({ incident_min_requests: value })}
         />
       </div>
@@ -162,6 +191,7 @@ export function SLOSettings() {
           <Button
             variant='outline'
             size='sm'
+            disabled={!isRoot}
             onClick={() => setOverrides([...rows, { model: '' }])}
           >
             <Plus className='me-1 h-4 w-4' />
@@ -194,6 +224,7 @@ export function SLOSettings() {
                     id={`slo-model-${index}`}
                     className='h-8 font-mono text-xs'
                     list='slo-model-names'
+                    disabled={!isRoot}
                     value={row.model}
                     onChange={(e) => setRow(index, { model: e.target.value })}
                   />
@@ -203,6 +234,7 @@ export function SLOSettings() {
                   label={t('Availability (%)')}
                   value={row.availability_target}
                   inherited={current.availability_target}
+                  disabled={!isRoot}
                   onChange={(value) =>
                     setRow(index, { availability_target: value })
                   }
@@ -212,6 +244,7 @@ export function SLOSettings() {
                   label={t('Degraded below (%)')}
                   value={row.degraded_threshold}
                   inherited={current.degraded_threshold}
+                  disabled={!isRoot}
                   onChange={(value) =>
                     setRow(index, { degraded_threshold: value })
                   }
@@ -221,6 +254,7 @@ export function SLOSettings() {
                   label={t('TTFT p95 (ms)')}
                   value={row.ttft_p95_target_ms}
                   inherited={current.ttft_p95_target_ms}
+                  disabled={!isRoot}
                   onChange={(value) =>
                     setRow(index, { ttft_p95_target_ms: value })
                   }
@@ -228,6 +262,7 @@ export function SLOSettings() {
                 <Button
                   variant='ghost'
                   size='sm'
+                  disabled={!isRoot}
                   aria-label={t('Remove override')}
                   onClick={() =>
                     setOverrides(rows.filter((_, i) => i !== index))
@@ -249,6 +284,7 @@ function NumberField(props: {
   label: string
   value: number
   step: number
+  disabled?: boolean
   onChange: (value: number) => void
 }) {
   return (
@@ -261,6 +297,7 @@ function NumberField(props: {
         type='number'
         className='h-8'
         step={props.step}
+        disabled={props.disabled}
         value={props.value}
         onChange={(e) => props.onChange(numberOrZero(e.target.value))}
       />
@@ -273,6 +310,7 @@ function OverrideField(props: {
   label: string
   value?: number
   inherited: number
+  disabled?: boolean
   onChange: (value: number) => void
 }) {
   return (
@@ -284,6 +322,7 @@ function OverrideField(props: {
         id={props.id}
         type='number'
         className='h-8'
+        disabled={props.disabled}
         placeholder={String(props.inherited)}
         value={props.value ? props.value : ''}
         onChange={(e) => props.onChange(numberOrZero(e.target.value))}

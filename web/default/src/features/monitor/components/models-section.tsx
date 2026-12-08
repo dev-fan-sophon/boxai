@@ -6,10 +6,13 @@ import { useTranslation } from 'react-i18next'
 
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getMonitorModel, getMonitorOverview } from '../api'
 import { monitorRefetchInterval } from '../hooks/use-monitor-stream'
@@ -145,6 +148,8 @@ function ModelCard(props: {
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(props.defaultOpen)
+  const isRoot =
+    (useAuthStore((state) => state.auth.user?.role) ?? 0) >= ROLE.SUPER_ADMIN
   const stats = props.summary.stats
   const detail = useQuery({
     queryKey: ['monitor', 'model', props.summary.model_name, props.window],
@@ -194,6 +199,30 @@ function ModelCard(props: {
       </button>
       {open && (
         <div className='border-border/60 border-t p-4'>
+          <div className='mb-3 flex flex-wrap items-center gap-2'>
+            <Button
+              variant='outline'
+              size='sm'
+              render={<Link to='/channels/model-routing' />}
+            >
+              {t('Model routing')}
+            </Button>
+            {isRoot && (
+              <Button
+                variant='outline'
+                size='sm'
+                render={
+                  <Link
+                    to='/pricing-center/$tab'
+                    params={{ tab: 'models' }}
+                    search={{ model: props.summary.model_name }}
+                  />
+                }
+              >
+                {t('Configure pricing')}
+              </Button>
+            )}
+          </div>
           {detail.isLoading && <Skeleton className='h-24 w-full' />}
           {detail.isError && (
             <p className='text-destructive text-xs'>

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import {
   BadgeDollarSign,
   CreditCard,
@@ -67,20 +68,35 @@ export function GrowthOverview(props: { days: number }) {
 
   const overviewQuery = useQuery({
     queryKey: ['user-ops', 'overview', range],
-    queryFn: () => getUserGrowthOverview(range),
-    select: (res) => (res.success ? res.data : undefined),
+    queryFn: async () => {
+      const res = await getUserGrowthOverview(range)
+      if (!res.success) {
+        throw new Error(res.message || t('Failed to load growth overview'))
+      }
+      return res.data
+    },
     staleTime: 60_000,
   })
   const funnelQuery = useQuery({
     queryKey: ['user-ops', 'funnel', range],
-    queryFn: () => getUserFunnel(range),
-    select: (res) => (res.success ? (res.data ?? []) : []),
+    queryFn: async () => {
+      const res = await getUserFunnel(range)
+      if (!res.success) {
+        throw new Error(res.message || t('Failed to load data'))
+      }
+      return res.data ?? []
+    },
     staleTime: 60_000,
   })
   const retentionQuery = useQuery({
     queryKey: ['user-ops', 'retention', range],
-    queryFn: () => getUserRetention(range),
-    select: (res) => (res.success ? (res.data ?? []) : []),
+    queryFn: async () => {
+      const res = await getUserRetention(range)
+      if (!res.success) {
+        throw new Error(res.message || t('Failed to load data'))
+      }
+      return res.data ?? []
+    },
     staleTime: 60_000,
   })
 
@@ -133,6 +149,24 @@ export function GrowthOverview(props: { days: number }) {
 
   const loading = overviewQuery.isLoading
   const error = overviewQuery.isError
+
+  if (overviewQuery.isError && !overviewQuery.data) {
+    return (
+      <ErrorState
+        title={t('Failed to load growth overview')}
+        description={
+          overviewQuery.error instanceof Error
+            ? overviewQuery.error.message
+            : undefined
+        }
+        onRetry={() => {
+          void overviewQuery.refetch()
+          void funnelQuery.refetch()
+          void retentionQuery.refetch()
+        }}
+      />
+    )
+  }
 
   const cards = [
     {
@@ -249,10 +283,14 @@ export function GrowthOverview(props: { days: number }) {
         <FunnelPanel
           stages={funnelQuery.data ?? []}
           loading={funnelQuery.isLoading}
+          error={funnelQuery.isError && !funnelQuery.data}
+          onRetry={() => void funnelQuery.refetch()}
         />
         <RetentionPanel
           cohorts={retentionQuery.data ?? []}
           loading={retentionQuery.isLoading}
+          error={retentionQuery.isError && !retentionQuery.data}
+          onRetry={() => void retentionQuery.refetch()}
         />
       </div>
     </div>

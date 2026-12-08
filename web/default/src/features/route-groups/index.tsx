@@ -1,11 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { StaticDataTable } from '@/components/data-table'
-import { History, Pencil, Plus, Trash2, Wand2 } from '@/components/icons'
+import {
+  History,
+  Layers,
+  Pencil,
+  Plus,
+  Server,
+  Trash2,
+  Wand2,
+} from '@/components/icons'
 import { SectionPageLayout } from '@/components/layout'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
@@ -241,6 +250,20 @@ export function ModelRouting() {
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('Model routing')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
+          <Button size='sm' variant='outline' render={<Link to='/channels' />}>
+            <Server className='mr-1 h-4 w-4' />
+            {t('Channels')}
+          </Button>
+          <Button
+            size='sm'
+            variant='outline'
+            render={
+              <Link to='/models/$section' params={{ section: 'metadata' }} />
+            }
+          >
+            <Layers className='mr-1 h-4 w-4' />
+            {t('Models')}
+          </Button>
           <Button
             size='sm'
             variant='outline'

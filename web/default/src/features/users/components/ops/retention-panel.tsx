@@ -22,6 +22,8 @@ function cellTone(rate: number): string {
 export function RetentionPanel(props: {
   cohorts: UserRetentionCohort[]
   loading?: boolean
+  error?: boolean
+  onRetry?: () => void
 }) {
   const { t } = useTranslation()
   const cohorts = props.cohorts.slice(-VISIBLE_COHORTS).reverse()
@@ -32,7 +34,9 @@ export function RetentionPanel(props: {
       title={t('Retention by signup cohort')}
       description={t('Share of each day cohort that was active N days later')}
       loading={props.loading}
-      empty={!props.loading && cohorts.length === 0}
+      error={props.error}
+      onRetry={props.onRetry}
+      empty={!props.loading && !props.error && cohorts.length === 0}
       height='h-72'
       contentClassName='overflow-x-auto'
     >

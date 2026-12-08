@@ -16,10 +16,6 @@ export const CONTENT_SECTION_IDS = [
   'dashboard',
   'announcements',
   'api-info',
-  'faq',
-  'uptime-kuma',
-  'chat',
-  'drawing',
 ] as const
 
 export type ContentSectionId = (typeof CONTENT_SECTION_IDS)[number]
@@ -30,10 +26,6 @@ export const CONTENT_NAV_ITEMS: readonly SectionNavMeta<ContentSectionId>[] = [
   { id: 'dashboard', titleKey: 'Data Dashboard' },
   { id: 'announcements', titleKey: 'Announcements' },
   { id: 'api-info', titleKey: 'API Addresses' },
-  { id: 'faq', titleKey: 'FAQ' },
-  { id: 'uptime-kuma', titleKey: 'Uptime Kuma' },
-  { id: 'chat', titleKey: 'Chat Presets' },
-  { id: 'drawing', titleKey: 'Drawing' },
 ] as const
 
 export function getContentSectionNavItems(t: TFunction) {

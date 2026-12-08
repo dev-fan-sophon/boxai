@@ -48,6 +48,32 @@ export function PaymentMethodsVisualEditor({
   const { t } = useTranslation()
   const paymentTemplates = [
     {
+      name: 'Waffo Pancake',
+      template: {
+        icon: getDefaultIconName('waffo_pancake'),
+        name: 'Waffo Pancake',
+        type: 'waffo_pancake',
+      },
+    },
+    {
+      name: t('Stripe'),
+      template: {
+        icon: getDefaultIconName('stripe'),
+        min_topup: '10',
+        name: 'Stripe',
+        type: 'stripe',
+      },
+    },
+    {
+      name: t('Custom Epay method'),
+      template: {
+        icon: 'LuCreditCard',
+        min_topup: '50',
+        name: t('Custom 1'),
+        type: 'custom1',
+      },
+    },
+    {
       name: t('Epay Alipay'),
       template: {
         icon: getDefaultIconName('alipay'),
@@ -61,32 +87,6 @@ export function PaymentMethodsVisualEditor({
         icon: getDefaultIconName('wxpay'),
         name: t('WeChat Pay'),
         type: 'wxpay',
-      },
-    },
-    {
-      name: t('Stripe'),
-      template: {
-        icon: getDefaultIconName('stripe'),
-        min_topup: '10',
-        name: 'Stripe',
-        type: 'stripe',
-      },
-    },
-    {
-      name: 'Waffo Pancake',
-      template: {
-        icon: getDefaultIconName('waffo_pancake'),
-        name: 'Waffo Pancake',
-        type: 'waffo_pancake',
-      },
-    },
-    {
-      name: t('Custom Epay method'),
-      template: {
-        icon: 'LuCreditCard',
-        min_topup: '50',
-        name: '自定义1',
-        type: 'custom1',
       },
     },
   ]

@@ -82,7 +82,7 @@ export const defaultBillingSettings: BillingSettings = {
   WaffoSandboxPrivateKey: '',
   WaffoSandbox: false,
   WaffoMerchantId: '',
-  WaffoCurrency: 'USD',
+  WaffoCurrency: 'VND',
   WaffoUnitPrice: 1,
   WaffoMinTopUp: 1,
   WaffoNotifyUrl: '',

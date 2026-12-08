@@ -43,7 +43,7 @@ export function AppSidebar() {
         </AnimatePresence>
       </SidebarContent>
 
-      {key === '__console' && <SidebarAccountFooter />}
+      <SidebarAccountFooter />
 
       <SidebarRail />
     </Sidebar>

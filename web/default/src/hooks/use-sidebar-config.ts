@@ -88,6 +88,8 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/usage/overview': { section: 'console', module: 'detail' },
   '/usage/logs': { section: 'console', module: 'log' },
   '/usage/tasks': { section: 'console', module: 'task' },
+  '/admin/usage-logs': { section: 'console', module: 'log' },
+  '/admin/usage-logs/common': { section: 'console', module: 'log' },
   // Legacy personal usage logs paths
   '/usage-logs': { section: 'console', module: 'log' },
   '/usage-logs/common': { section: 'console', module: 'log' },
@@ -111,6 +113,8 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   '/models/metadata': { section: 'admin', module: 'models' },
   '/models/deployments': { section: 'admin', module: 'models' },
   '/users': { section: 'admin', module: 'user' },
+  '/users/overview': { section: 'admin', module: 'user' },
+  '/users/directory': { section: 'admin', module: 'user' },
   // Commerce tabs live under Pricing Center; keep the same module keys so the
   // System Settings sidebar-modules switches still apply.
   '/pricing-center/redemption': { section: 'admin', module: 'redemption' },

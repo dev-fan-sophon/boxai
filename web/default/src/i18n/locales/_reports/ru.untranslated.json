@@ -12,6 +12,7 @@
   "BoxAI Connect is a desktop app that signs in to your BoxAI account and configures Claude Code, Codex CLI, Gemini CLI and other AI coding clients to use it.": "BoxAI Connect is a desktop app that signs in to your BoxAI account and configures Claude Code, Codex CLI, Gemini CLI and other AI coding clients to use it.",
   "BoxAI Connect is built on CC Switch and keeps its features. It adds BoxAI sign-in and the managed provider, and it stores its data separately, so it never touches an existing CC Switch installation.": "BoxAI Connect is built on CC Switch and keeps its features. It adds BoxAI sign-in and the managed provider, and it stores its data separately, so it never touches an existing CC Switch installation.",
   "BoxAI Desktop": "BoxAI Desktop",
+  "BoxAI MCP": "BoxAI MCP",
   "Browser sign-in, no key handling": "Browser sign-in, no key handling",
   "Can I keep using my own provider keys?": "Can I keep using my own provider keys?",
   "Canvas instructions: Tab to nodes and connections, Enter or Space to select, arrow keys to move, and Delete to remove.": "Canvas instructions: Tab to nodes and connections, Enter or Space to select, arrow keys to move, and Delete to remove.",

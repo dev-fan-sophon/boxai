@@ -2,7 +2,6 @@ import { CheckinSettingsSection } from '../general/checkin-settings-section'
 import { QuotaSettingsSection } from '../general/quota-settings-section'
 import type { BillingSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
-import { MovedToPricingCenterSection } from './moved-section'
 import {
   BILLING_DEFAULT_SECTION,
   BILLING_SECTION_IDS,
@@ -44,11 +43,6 @@ const BILLING_SECTIONS = [
         }}
       />
     ),
-  },
-  {
-    id: 'moved',
-    titleKey: 'Moved to Pricing Center',
-    build: () => <MovedToPricingCenterSection />,
   },
 ] as const
 

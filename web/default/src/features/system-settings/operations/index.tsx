@@ -1,5 +1,3 @@
-import { useStatus } from '@/hooks/use-status'
-
 import { SettingsPage } from '../components/settings-page'
 import type { OperationsSettings } from '../types'
 import { OPERATIONS_DEFAULT_SECTION } from './section-manifest'
@@ -16,7 +14,6 @@ const defaultOperationsSettings: OperationsSettings = {
   'connect.min_version': '',
   'connect.token_name': 'BoxAI Connect',
   'connect.agent_policies': '{}',
-  DefaultCollapseSidebar: false,
   DemoSiteEnabled: false,
   SelfUseModeEnabled: false,
   QuotaRemindThreshold: '',
@@ -48,8 +45,6 @@ const defaultOperationsSettings: OperationsSettings = {
 }
 
 export function OperationsSettings() {
-  const { status } = useStatus()
-
   return (
     <SettingsPage
       routePath='/_authenticated/system-settings/operations/$section'
@@ -57,10 +52,6 @@ export function OperationsSettings() {
       defaultSection={OPERATIONS_DEFAULT_SECTION}
       getSectionContent={getOperationsSectionContent}
       getSectionMeta={getOperationsSectionMeta}
-      extraArgs={[
-        status?.version as string | undefined,
-        status?.start_time as number | null | undefined,
-      ]}
       loadingMessage='Loading maintenance settings...'
     />
   )

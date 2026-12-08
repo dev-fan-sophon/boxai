@@ -337,8 +337,7 @@ function DashboardContent() {
     ) : null
   const sectionActions = modelActions ?? flowActions
 
-  const pageTitleKey =
-    isSiteWide && activeSection === 'models' ? 'Site Analytics' : meta.titleKey
+  const pageTitleKey = isSiteWide ? 'Site Analytics' : meta.titleKey
 
   return (
     <SectionPageLayout>

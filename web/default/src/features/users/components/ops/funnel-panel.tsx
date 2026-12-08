@@ -15,6 +15,8 @@ const STAGE_LABELS: Record<string, string> = {
 export function FunnelPanel(props: {
   stages: UserFunnelStage[]
   loading?: boolean
+  error?: boolean
+  onRetry?: () => void
 }) {
   const { t } = useTranslation()
   const top = props.stages[0]?.count ?? 0
@@ -24,7 +26,9 @@ export function FunnelPanel(props: {
       title={t('Conversion funnel')}
       description={t('Cohort of users who registered in the selected window')}
       loading={props.loading}
-      empty={!props.loading && top === 0}
+      error={props.error}
+      onRetry={props.onRetry}
+      empty={!props.loading && !props.error && top === 0}
       height='h-72'
     >
       <div className='space-y-3'>

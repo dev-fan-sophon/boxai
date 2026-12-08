@@ -97,9 +97,7 @@ function UsersContent() {
   return (
     <>
       <SectionPageLayout fixedContent={isDirectory}>
-        <SectionPageLayout.Title>
-          {t(SECTION_TITLES[activeSection] ?? SECTION_TITLES.overview)}
-        </SectionPageLayout.Title>
+        <SectionPageLayout.Title>{t('Users')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           {/* Below `sm` the actions take their own full-width row so they
               wrap instead of being clipped beside the title. */}

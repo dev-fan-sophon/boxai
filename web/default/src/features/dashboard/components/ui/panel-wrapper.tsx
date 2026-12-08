@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ErrorState } from '@/components/error-state'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -8,6 +9,9 @@ interface PanelWrapperProps {
   title: ReactNode
   description?: ReactNode
   loading?: boolean
+  error?: boolean
+  errorMessage?: string
+  onRetry?: () => void
   empty?: boolean
   emptyMessage?: string
   height?: string
@@ -61,6 +65,19 @@ export function PanelWrapper(props: PanelWrapperProps) {
         <div className={cn('p-4 sm:p-5', props.contentClassName)}>
           <Skeleton className={`w-full ${height}`} />
         </div>
+      </div>
+    )
+  }
+
+  if (props.error) {
+    return (
+      <div className={frameClassName}>
+        <PanelHeader title={props.title} description={props.description} />
+        <ErrorState
+          className={cn('min-h-0', height)}
+          title={props.errorMessage ?? t('Failed to load data')}
+          onRetry={props.onRetry}
+        />
       </div>
     )
   }

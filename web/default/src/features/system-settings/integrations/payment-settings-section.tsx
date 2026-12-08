@@ -776,12 +776,12 @@ export function PaymentSettingsSection({
             <div className='-mx-1 overflow-x-auto px-1 pb-1'>
               <TabsList className='w-max'>
                 <TabsTrigger value='general'>{t('General')}</TabsTrigger>
-                <TabsTrigger value='epay'>Epay</TabsTrigger>
                 <TabsTrigger value='bank-qr'>{t('Bank QR')}</TabsTrigger>
+                <TabsTrigger value='waffo'>Waffo</TabsTrigger>
+                <TabsTrigger value='waffo-pancake'>Waffo Pancake</TabsTrigger>
                 <TabsTrigger value='stripe'>{t('Stripe')}</TabsTrigger>
                 <TabsTrigger value='creem'>Creem</TabsTrigger>
-                <TabsTrigger value='waffo-pancake'>Waffo Pancake</TabsTrigger>
-                <TabsTrigger value='waffo'>Waffo</TabsTrigger>
+                <TabsTrigger value='epay'>Epay</TabsTrigger>
               </TabsList>
             </div>
 

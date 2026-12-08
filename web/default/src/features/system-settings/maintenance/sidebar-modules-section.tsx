@@ -47,21 +47,19 @@ export function SidebarModulesSection({
   const updateOption = useUpdateOption()
 
   const sectionMeta: Record<string, { title: string; description: string }> = {
-    chat: {
-      title: t('Chat area'),
-      description: t('Chat session management'),
-    },
     console: {
-      title: t('Console area'),
-      description: t('Dashboards, tokens, and usage analytics.'),
+      title: t('Console'),
+      description: t('Overview, API keys, usage logs, and apps.'),
     },
     personal: {
       title: t('Personal area'),
-      description: t('Wallet management and personal preferences.'),
+      description: t('Billing, rewards, and account preferences.'),
     },
     admin: {
       title: t('Admin area'),
-      description: t('Global configuration and administrative tools.'),
+      description: t(
+        'Operations, analytics, users, and system administration.'
+      ),
     },
   }
 
@@ -69,42 +67,32 @@ export function SidebarModulesSection({
     string,
     Record<string, { title: string; description: string }>
   > = {
-    chat: {
-      chat: {
-        title: t('Chat'),
-        description: t('Access previous conversations and start new ones.'),
-      },
-    },
     console: {
       detail: {
-        title: t('Dashboard'),
-        description: t('Aggregated usage metrics and trend charts.'),
+        title: t('Overview & Analytics'),
+        description: t('Console Overview, Site Analytics, and Client Apps.'),
       },
       token: {
-        title: t('Token management'),
-        description: t('Create, revoke, and audit API tokens.'),
+        title: t('API Keys'),
+        description: t('Create, revoke, and audit API keys.'),
       },
       log: {
         title: t('Usage logs'),
-        description: t('Personal request logs for regular users.'),
-      },
-      midjourney: {
-        title: t('Drawing logs'),
-        description: t('History of MjProxy-style image tasks.'),
+        description: t('Request logs and token consumption history.'),
       },
       task: {
         title: t('Task logs'),
-        description: t('Background job tracker for queued work.'),
+        description: t('Async media and background job tracker.'),
       },
     },
     personal: {
       topup: {
-        title: t('Wallet'),
-        description: t('Top up balance and view billing history.'),
+        title: t('Billing'),
+        description: t('Credits balance, subscriptions, and top-up history.'),
       },
       personal: {
         title: t('Profile'),
-        description: t('Personal settings and profile management.'),
+        description: t('Account security, OAuth bindings, and notifications.'),
       },
       rewards: {
         title: t('Rewards'),
@@ -116,11 +104,11 @@ export function SidebarModulesSection({
     admin: {
       channel: {
         title: t('Channels'),
-        description: t('Configure upstream providers and routing.'),
+        description: t('Configure upstream providers and model routing.'),
       },
       models: {
         title: t('Models'),
-        description: t('Manage catalog visibility and pricing.'),
+        description: t('Manage model metadata and cluster deployments.'),
       },
       redemption: {
         title: t('Redeem codes'),
@@ -140,7 +128,7 @@ export function SidebarModulesSection({
       },
       user: {
         title: t('Users'),
-        description: t('Administer user accounts and roles.'),
+        description: t('Administer user accounts, segments, and growth stats.'),
       },
       setting: {
         title: t('System settings'),
@@ -148,6 +136,7 @@ export function SidebarModulesSection({
       },
     },
   }
+
   const formDefaults = useMemo(() => config, [config])
 
   const form = useForm<SidebarFormValues>({
@@ -176,7 +165,9 @@ export function SidebarModulesSection({
     form.reset(SIDEBAR_MODULES_DEFAULT)
   }
 
-  const sections = Object.entries(config)
+  const sections = Object.entries(config).filter(
+    ([sectionKey]) => sectionKey !== 'chat'
+  )
 
   return (
     <SettingsSection title={t('Sidebar modules')}>
@@ -195,7 +186,9 @@ export function SidebarModulesSection({
               description: t('Custom sidebar section'),
             }
             const modules = Object.entries(sectionConfig).filter(
-              ([moduleKey]) => moduleKey !== 'enabled'
+              ([moduleKey]) =>
+                moduleKey !== 'enabled' &&
+                !(sectionKey === 'console' && moduleKey === 'midjourney')
             )
 
             return (

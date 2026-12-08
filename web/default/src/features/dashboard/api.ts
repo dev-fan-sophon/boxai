@@ -41,10 +41,11 @@ export async function getUserQuotaDataByUsers(params: {
   start_timestamp: number
   end_timestamp: number
 }) {
-  const res = await api.get<{ success: boolean; data: QuotaDataItem[] }>(
-    '/api/data/users',
-    { params }
-  )
+  const res = await api.get<{
+    success: boolean
+    data?: QuotaDataItem[]
+    message?: string
+  }>('/api/data/users', { params })
   return res.data
 }
 
