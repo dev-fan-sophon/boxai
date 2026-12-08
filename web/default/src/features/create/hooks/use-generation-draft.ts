@@ -296,7 +296,10 @@ export function useGenerationDraft(input: {
     imageReady
 
   let videoIssue: string | null = null
-  if (isVideo && !signedIn) {
+  // Without a model there is nothing to explain yet; the picker asks for one.
+  if (isVideo && !model) {
+    videoIssue = null
+  } else if (isVideo && !signedIn) {
     videoIssue = t('Sign in to load the options of this video model.')
   } else if (isVideo && !videoCapabilities) {
     videoIssue = t('This video mode is unavailable for the selected model.')

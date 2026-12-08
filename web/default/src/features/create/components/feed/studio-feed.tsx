@@ -54,13 +54,11 @@ import { useCreateStore } from '@/stores/create-store'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { useStudioShell } from '../../context/studio-shell-context'
+import { isStudioKeyClaimed } from '../../hooks/use-studio-shortcuts'
 import { useTaskCharges } from '../../hooks/use-task-billing'
 import { parseRunParams } from '../../lib/runs'
 import { parseTranscript } from '../../lib/transcript'
-import {
-  StudioInspectorPanel,
-  type InspectableRun,
-} from '../library/studio-inspector-panel'
+import type { InspectableRun } from '../library/studio-inspector-panel'
 import {
   StudioCompareDialog,
   type CompareMediaItem,
@@ -85,7 +83,7 @@ type StudioFeedProps = {
   order?: 'newest' | 'oldest'
   selectMode?: boolean
   onSelectModeChange?: (value: boolean) => void
-  onInspectRun?: (
+  onInspectRun: (
     inspectable: InspectableRun,
     siblings: InspectableRun[]
   ) => void
@@ -180,10 +178,6 @@ export function StudioFeed(props: StudioFeedProps) {
   const [lightbox, setLightbox] = useState<{
     items: LightboxItem[]
     index: number
-  } | null>(null)
-  const [inspectTarget, setInspectTarget] = useState<{
-    run: StudioRunSummary
-    model: string
   } | null>(null)
   const [remixTarget, setRemixTarget] = useState<{
     taskId: string
@@ -327,18 +321,18 @@ export function StudioFeed(props: StudioFeedProps) {
 
   const lightboxOpen = lightbox != null
   const compareOpen = compareItems != null
-  const modalOpen =
-    lightboxOpen || compareOpen || inspectTarget != null || remixTarget != null
+  const modalOpen = lightboxOpen || compareOpen || remixTarget != null
   useEffect(() => {
     if (!selectMode || modalOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.key !== 'Escape' || isStudioKeyClaimed(event)) return
+      event.preventDefault()
       setInternalSelectMode(false)
       onSelectModeChange?.(false)
       setSelection(EMPTY_STUDIO_SELECTION)
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [modalOpen, onSelectModeChange, selectMode])
 
   const resultCount = props.batches.reduce(
@@ -545,11 +539,7 @@ export function StudioFeed(props: StudioFeedProps) {
               folder: run.folder,
               createdAt: run.createdAt,
             }
-            if (props.onInspectRun) {
-              props.onInspectRun(inspectable, allInspectableRuns)
-              return
-            }
-            setInspectTarget({ run, model })
+            props.onInspectRun(inspectable, allInspectableRuns)
           }}
           onPinAudio={(run, modelName) => {
             if (!run.resultUrl || !shell) return
@@ -680,147 +670,6 @@ export function StudioFeed(props: StudioFeedProps) {
         }}
         items={compareItems}
       />
-
-      {!props.onInspectRun && inspectTarget && (
-        <div className='z-overlay fixed inset-y-0 right-0 flex max-h-dvh'>
-          <StudioInspectorPanel
-            run={{
-              id: inspectTarget.run.id,
-              modality: props.modality,
-              model: inspectTarget.run.model || inspectTarget.model || '',
-              prompt: inspectTarget.run.prompt ?? '',
-              resultUrl:
-                persistedStudioResultUrl(inspectTarget.run) ?? undefined,
-              assetId: inspectTarget.run.assetId,
-              taskId: inspectTarget.run.taskId,
-              paramsJson: inspectTarget.run.paramsJson,
-              favorite: inspectTarget.run.favorite,
-              tags: inspectTarget.run.tags,
-              folder: inspectTarget.run.folder,
-              createdAt: inspectTarget.run.createdAt,
-            }}
-            canEditCloud={inspectTarget.run.id > 0}
-            hasPrev={
-              allInspectableRuns.findIndex(
-                (item) => item.id === inspectTarget.run.id
-              ) > 0
-            }
-            hasNext={(() => {
-              const idx = allInspectableRuns.findIndex(
-                (item) => item.id === inspectTarget.run.id
-              )
-              return idx >= 0 && idx < allInspectableRuns.length - 1
-            })()}
-            onPrev={() => {
-              const idx = allInspectableRuns.findIndex(
-                (item) => item.id === inspectTarget.run.id
-              )
-              const prev = idx > 0 ? allInspectableRuns[idx - 1] : undefined
-              if (!prev) return
-              for (const batch of orderedBatches) {
-                const matched = batch.runs.find((item) => item.id === prev.id)
-                if (matched) {
-                  setInspectTarget({ run: matched, model: prev.model })
-                  return
-                }
-              }
-            }}
-            onNext={() => {
-              const idx = allInspectableRuns.findIndex(
-                (item) => item.id === inspectTarget.run.id
-              )
-              const next =
-                idx >= 0 && idx < allInspectableRuns.length - 1
-                  ? allInspectableRuns[idx + 1]
-                  : undefined
-              if (!next) return
-              for (const batch of orderedBatches) {
-                const matched = batch.runs.find((item) => item.id === next.id)
-                if (matched) {
-                  setInspectTarget({ run: matched, model: next.model })
-                  return
-                }
-              }
-            }}
-            onClose={() => setInspectTarget(null)}
-            onOpenLightbox={
-              props.modality === 'image' && inspectTarget.run.resultUrl
-                ? () =>
-                    setLightbox({
-                      items: [
-                        {
-                          url: inspectTarget.run.resultUrl as string,
-                          alt: inspectTarget.run.prompt || t('Generated image'),
-                          caption: inspectTarget.run.prompt,
-                          assetId: inspectTarget.run.assetId,
-                        },
-                      ],
-                      index: 0,
-                    })
-                : undefined
-            }
-            onReuse={props.onReusePrompt}
-            onUseAsReference={
-              props.onUseAsReference &&
-              props.modality === 'image' &&
-              inspectTarget.run.resultUrl
-                ? () =>
-                    props.onUseAsReference?.({
-                      url: inspectTarget.run.resultUrl as string,
-                      assetId: inspectTarget.run.assetId,
-                    })
-                : undefined
-            }
-            onVary={
-              props.onVary &&
-              props.modality === 'image' &&
-              inspectTarget.run.resultUrl
-                ? () =>
-                    props.onVary?.({
-                      url: inspectTarget.run.resultUrl as string,
-                      assetId: inspectTarget.run.assetId,
-                      prompt: inspectTarget.run.prompt,
-                    })
-                : undefined
-            }
-            onContinueFromFrame={props.onContinueFromFrame}
-            onSendToCanvas={() => props.onSendToCanvas([inspectTarget.run])}
-            onUpdated={(updated) => {
-              let nextTags: string[] = []
-              try {
-                const parsed = updated.tags
-                  ? (JSON.parse(updated.tags) as unknown)
-                  : []
-                if (Array.isArray(parsed)) {
-                  nextTags = parsed.filter(
-                    (v): v is string => typeof v === 'string'
-                  )
-                }
-              } catch {
-                nextTags = []
-              }
-              patchLocalRun(updated.id, {
-                favorite: updated.favorite,
-                folder: updated.folder,
-                tags: nextTags,
-              })
-              setInspectTarget((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      run: {
-                        ...prev.run,
-                        favorite: updated.favorite,
-                        folder: updated.folder,
-                        tags: nextTags,
-                      },
-                    }
-                  : null
-              )
-            }}
-          />
-        </div>
-      )}
 
       <VideoRemixDialog
         open={remixTarget != null}

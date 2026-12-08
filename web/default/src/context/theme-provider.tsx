@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from 'react'
@@ -123,7 +124,9 @@ export function ThemeProvider({
   // Brand token preset is applied asynchronously after status loads. Re-apply
   // theme classes after body mounts / when children re-render the body attrs
   // so html.dark brand dark tokens take effect immediately.
-  useEffect(() => {
+  // Layout effect: a page that overrides the theme (the dark Studio) must not
+  // paint one frame in the previous theme first.
+  useLayoutEffect(() => {
     applyResolvedThemeToDom(effectiveResolvedTheme)
   }, [effectiveResolvedTheme])
 

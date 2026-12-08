@@ -69,7 +69,7 @@ function ComposerFixture(props: {
   )
 }
 
-function FundingSubmissionFixture() {
+function FundingSubmissionFixture(props: { modality: 'image' | 'video' }) {
   const studio = useStudio()
   return (
     <>
@@ -77,16 +77,19 @@ function FundingSubmissionFixture() {
         type='button'
         onClick={() =>
           studio.startBatch({
-            modality: 'video',
+            modality: props.modality,
             sessionId: 'funding-test',
-            model: 'dreamina-seedance-2-5',
+            model:
+              props.modality === 'image'
+                ? 'gpt-image-1'
+                : 'dreamina-seedance-2-5',
             group: 'g',
-            prompts: ['A landscape video'],
+            prompts: [`A landscape ${props.modality}`],
             references: [],
           })
         }
       >
-        Generate test video
+        Generate test {props.modality}
       </button>
       {studio.pendingRuns.map((job) => (
         <PendingTile
@@ -104,7 +107,7 @@ function FundingSubmissionFixture() {
 }
 
 export type LifecycleFixture = {
-  fundingSubmission?: boolean
+  fundingSubmission?: boolean | 'image'
   modality?: 'image' | 'audio' | 'video'
   runs?: StudioRunSummary[]
   references?: Omit<MediaReference, 'file'>[]
@@ -168,7 +171,11 @@ window.renderLifecycleFixture = (state) => {
     root.render(
       <QueryClientProvider client={client}>
         <TooltipProvider>
-          {state.fundingSubmission && <FundingSubmissionFixture />}
+          {state.fundingSubmission && (
+            <FundingSubmissionFixture
+              modality={state.fundingSubmission === 'image' ? 'image' : 'video'}
+            />
+          )}
           {state.modality ? (
             <StudioFeed
               modality={state.modality}
@@ -182,6 +189,7 @@ window.renderLifecycleFixture = (state) => {
                 },
               ]}
               onReusePrompt={() => {}}
+              onInspectRun={() => {}}
               onRerun={() => {}}
               onSendToCanvas={() => {}}
               sendingToCanvas={false}

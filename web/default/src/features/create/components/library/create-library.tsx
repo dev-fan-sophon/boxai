@@ -2,12 +2,14 @@ import {
   useInfiniteQuery,
   useMutation,
   useQueryClient,
+  type InfiniteData,
 } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
 import {
   CheckSquare,
@@ -46,6 +48,7 @@ import {
 } from '@/features/playground/api'
 import { MediaLightbox } from '@/features/playground/components/media/media-lightbox'
 import { downloadGeneratedMediaZip } from '@/features/playground/lib/download-generated-media'
+import { ratioFromSize } from '@/features/playground/lib/studio/studio-feed'
 import { persistedStudioResultUrl } from '@/features/playground/lib/studio/studio-selection'
 import { useDebounce } from '@/hooks/use-debounce'
 import { cn } from '@/lib/utils'
@@ -56,6 +59,7 @@ import { isCreateTool, type CreateTool } from '../../constants'
 import { useStudioShell } from '../../context/studio-shell-context'
 import { useCreateWorkspace } from '../../context/workspace-context'
 import { useSendToCanvas } from '../../hooks/use-send-to-canvas'
+import { isStudioKeyClaimed } from '../../hooks/use-studio-shortcuts'
 import {
   applyRunParamsToSettings,
   parseRunParams,
@@ -68,7 +72,7 @@ import {
   StudioCompareDialog,
   type CompareMediaItem,
 } from '../feed/studio-compare-dialog'
-import { LibraryTile } from './library-tile'
+import { LibraryTile, type LibraryTileAction } from './library-tile'
 import {
   StudioInspectorPanel,
   type InspectableRun,
@@ -77,6 +81,29 @@ import {
 type LibraryFilter = 'all' | CreateTool
 
 const PAGE_SIZE = 30
+/** Masonry columns are at least this wide, from two up to five columns. */
+const MASONRY_MIN_COLUMN_PX = 220
+const MASONRY_GAP_PX = 12
+/** Prompt and meta footer height, as a fraction of the column width. */
+const MASONRY_FOOTER_SHARE = 0.22
+/** Deleting waits this long so the toast's Undo can still cancel it. */
+const DELETE_UNDO_MS = 5_000
+
+type LibraryPage = Awaited<ReturnType<typeof listPlaygroundRuns>>
+
+/**
+ * Width / height a result renders at, from the size or aspect ratio it was
+ * requested with. Masonry uses it to place tiles before media loads.
+ */
+function libraryRunAspect(run: PlaygroundRun): number | undefined {
+  if (run.modality === 'audio') return undefined
+  const params = parseRunParams(run.params_json)
+  const fromParams =
+    ratioFromSize(String(params?.aspectRatio ?? '')) ??
+    ratioFromSize(String(params?.size ?? ''))
+  if (fromParams) return fromParams
+  return run.modality === 'video' ? 16 / 9 : undefined
+}
 const SKELETON_KEYS = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'] as const
 
 function toInspectableRun(run: PlaygroundRun): InspectableRun | null {
@@ -129,23 +156,29 @@ export function CreateLibrary() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set())
   const [downloadingZip, setDownloadingZip] = useState(false)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
-  const [inspectRun, setInspectRun] = useState<PlaygroundRun | null>(null)
+  const [inspectId, setInspectId] = useState<number | null>(null)
+  // Deleted results stay hidden while their Undo window is open.
+  const [hiddenIds, setHiddenIds] = useState<Set<number>>(() => new Set())
+  const deleteTimersRef = useRef(new Map<number, number>())
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false)
+  const [gridWidth, setGridWidth] = useState(0)
   const [compareItems, setCompareItems] = useState<
     [CompareMediaItem, CompareMediaItem] | null
   >(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
+  const libraryQueryKey = [
+    'playground',
+    'runs',
+    'library',
+    filter,
+    debouncedSearch.trim(),
+    favoriteOnly,
+    debouncedFolder.trim(),
+    debouncedTag.trim(),
+  ]
   const query = useInfiniteQuery({
-    queryKey: [
-      'playground',
-      'runs',
-      'library',
-      filter,
-      debouncedSearch.trim(),
-      favoriteOnly,
-      debouncedFolder.trim(),
-      debouncedTag.trim(),
-    ],
+    queryKey: libraryQueryKey,
     queryFn: ({ pageParam }) =>
       listPlaygroundRuns({
         modality: filter === 'all' ? undefined : filter,
@@ -164,37 +197,103 @@ export function CreateLibrary() {
 
   const runs = useMemo(
     () =>
-      (query.data?.pages.flatMap((page) => page.items) ?? []).filter((run) =>
-        isCreateTool(run.modality)
+      (query.data?.pages.flatMap((page) => page.items) ?? []).filter(
+        (run) => isCreateTool(run.modality) && !hiddenIds.has(run.id)
       ),
-    [query.data]
+    [query.data, hiddenIds]
   )
+  const inspectRun = runs.find((run) => run.id === inspectId) ?? null
 
+  const patchLibraryRun = (id: number, patch: Partial<PlaygroundRun>) => {
+    queryClient.setQueryData<InfiniteData<LibraryPage>>(
+      libraryQueryKey,
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            items: page.items.map((run) =>
+              run.id === id ? { ...run, ...patch } : run
+            ),
+          })),
+        }
+    )
+  }
+
+  // The heart flips at once; a failed save flips it back.
   const favoriteMutation = useMutation({
     mutationFn: (input: { id: number; favorite: boolean }) =>
       updatePlaygroundRun(input.id, { favorite: input.favorite }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
+    onMutate: (input) => {
+      patchLibraryRun(input.id, { favorite: input.favorite })
     },
-    onError: (err: Error) => {
+    onError: (err: Error, input) => {
+      patchLibraryRun(input.id, { favorite: !input.favorite })
       toast.error(err.message || t('Update failed'))
     },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
+    },
   })
+
+  const unhide = (id: number) =>
+    setHiddenIds((prev) => {
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
 
   const deleteMutation = useMutation({
     mutationFn: deletePlaygroundRun,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
-      toast.success(t('Deleted'))
     },
-    onError: (err: Error) => {
+    onError: (err: Error, id) => {
+      unhide(id)
       toast.error(err.message || t('Delete failed'))
     },
   })
 
+  const deleteWithUndo = (run: PlaygroundRun) => {
+    setHiddenIds((prev) => new Set(prev).add(run.id))
+    if (inspectId === run.id) setInspectId(null)
+    const timers = deleteTimersRef.current
+    timers.set(
+      run.id,
+      window.setTimeout(() => {
+        timers.delete(run.id)
+        deleteMutation.mutate(run.id)
+      }, DELETE_UNDO_MS)
+    )
+    toast(t('Deleted'), {
+      duration: DELETE_UNDO_MS,
+      action: {
+        label: t('Undo'),
+        onClick: () => {
+          window.clearTimeout(timers.get(run.id))
+          timers.delete(run.id)
+          unhide(run.id)
+        },
+      },
+    })
+  }
+
+  // Leaving the library finishes deletes whose Undo window is still open.
+  useEffect(() => {
+    const timers = deleteTimersRef.current
+    return () => {
+      for (const [id, timer] of timers) {
+        window.clearTimeout(timer)
+        void deletePlaygroundRun(id).catch(() => undefined)
+      }
+      timers.clear()
+    }
+  }, [])
+
   const batchDeleteMutation = useMutation({
     mutationFn: batchDeletePlaygroundRuns,
     onSuccess: (res) => {
+      setConfirmBatchDelete(false)
       setSelecting(false)
       setSelectedIds(new Set())
       void queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
@@ -268,12 +367,13 @@ export function CreateLibrary() {
   useEffect(() => {
     if (!selecting || lightboxOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.key !== 'Escape' || isStudioKeyClaimed(event)) return
+      event.preventDefault()
       setSelecting(false)
       setSelectedIds(new Set())
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [selecting, lightboxOpen])
 
   const reuse = (run: PlaygroundRun) => {
@@ -363,6 +463,90 @@ export function CreateLibrary() {
 
   const isMasonry = libraryLayout === 'masonry'
 
+  // React 19 ref cleanup: observe the masonry container while it is mounted.
+  const observeGridWidth = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) =>
+      setGridWidth(entry.contentRect.width)
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const columnCount = Math.min(
+    5,
+    Math.max(
+      2,
+      Math.floor(
+        (gridWidth + MASONRY_GAP_PX) / (MASONRY_MIN_COLUMN_PX + MASONRY_GAP_PX)
+      )
+    )
+  )
+  // Each result goes to the currently shortest column, in feed order. Reading
+  // across the top stays newest-first, and appending a page never moves the
+  // tiles already placed.
+  const masonryColumns = useMemo(() => {
+    const columns = Array.from({ length: columnCount }, () => ({
+      height: 0,
+      runs: [] as PlaygroundRun[],
+    }))
+    for (const run of runs) {
+      const shortest = columns.reduce((best, column) =>
+        column.height < best.height ? column : best
+      )
+      shortest.runs.push(run)
+      const aspect = libraryRunAspect(run) ?? (run.modality === 'audio' ? 2 : 1)
+      shortest.height += 1 / aspect + MASONRY_FOOTER_SHARE
+    }
+    return columns.map((column) => column.runs)
+  }, [runs, columnCount])
+
+  const tileActionRef = useRef<
+    (action: LibraryTileAction, run: PlaygroundRun) => void
+  >(() => undefined)
+  useEffect(() => {
+    tileActionRef.current = (action, run) => {
+      if (action === 'open') {
+        setLightboxIndex(images.findIndex((image) => image.run.id === run.id))
+      } else if (action === 'select') {
+        toggleRunSelection(run.id)
+      } else if (action === 'reuse') {
+        reuse(run)
+      } else if (action === 'inspect') {
+        setInspectId(run.id)
+      } else if (action === 'favorite') {
+        favoriteMutation.mutate({ id: run.id, favorite: !run.favorite })
+      } else if (action === 'delete') {
+        deleteWithUndo(run)
+      } else if (action === 'pin-audio') {
+        const src = persistedStudioResultUrl(runToSummary(run))
+        if (src && !parseTranscript(run.prompt)) {
+          shell?.playAudioTrack({
+            src,
+            title: run.prompt || t('Audio clip'),
+            model: run.model,
+            runId: run.id,
+          })
+        }
+      }
+    }
+  })
+  const onTileAction = useCallback(
+    (action: LibraryTileAction, run: PlaygroundRun) =>
+      tileActionRef.current(action, run),
+    []
+  )
+  const renderTile = (run: PlaygroundRun) => (
+    <LibraryTile
+      key={run.id}
+      run={run}
+      masonry={isMasonry}
+      aspectRatio={libraryRunAspect(run)}
+      selectable={selecting}
+      selected={selectedIds.has(run.id)}
+      onAction={onTileAction}
+    />
+  )
+
   let body: React.ReactNode
   if (!workspace.isAuthenticated) {
     body = (
@@ -420,56 +604,29 @@ export function CreateLibrary() {
   } else {
     body = (
       <>
-        <div
-          className={
-            isMasonry
-              ? 'columns-2 gap-3 sm:columns-3 lg:columns-4 xl:columns-5'
-              : 'grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3'
-          }
-        >
-          {runs.map((run) => {
-            const summary = runToSummary(run)
-            const persistedUrl = persistedStudioResultUrl(summary)
-            const isTranscript =
-              run.modality === 'audio' && Boolean(parseTranscript(run.prompt))
-            return (
-              <LibraryTile
-                key={run.id}
-                run={run}
-                summary={summary}
-                masonry={isMasonry}
-                selectable={selecting}
-                selected={selectedIds.has(run.id)}
-                onToggleSelect={() => toggleRunSelection(run.id)}
-                onOpen={() =>
-                  setLightboxIndex(
-                    images.findIndex((image) => image.run.id === run.id)
-                  )
-                }
-                onReuse={() => reuse(run)}
-                onInspect={() => setInspectRun(run)}
-                onPinAudio={
-                  run.modality === 'audio' && persistedUrl && !isTranscript
-                    ? () =>
-                        shell?.playAudioTrack({
-                          src: persistedUrl,
-                          title: run.prompt || t('Audio clip'),
-                          model: run.model,
-                          runId: run.id,
-                        })
-                    : undefined
-                }
-                onToggleFavorite={() =>
-                  favoriteMutation.mutate({
-                    id: run.id,
-                    favorite: !run.favorite,
-                  })
-                }
-                onDelete={() => deleteMutation.mutate(run.id)}
-              />
-            )
-          })}
-        </div>
+        {isMasonry ? (
+          <div
+            ref={observeGridWidth}
+            className='flex items-start'
+            style={{ gap: MASONRY_GAP_PX }}
+          >
+            {masonryColumns.map((column, index) => (
+              <div
+                // Columns are positional; their tiles carry stable keys.
+                // eslint-disable-next-line react/no-array-index-key
+                key={index}
+                className='flex min-w-0 flex-1 flex-col'
+                style={{ gap: MASONRY_GAP_PX }}
+              >
+                {column.map(renderTile)}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className='grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3'>
+            {runs.map(renderTile)}
+          </div>
+        )}
         <div ref={sentinelRef} className='h-px' aria-hidden='true' />
         {isFetchingNextPage && (
           <p className='text-muted-foreground py-4 text-center text-sm'>
@@ -483,7 +640,10 @@ export function CreateLibrary() {
   const inspectIndex = inspectRun
     ? runs.findIndex((item) => item.id === inspectRun.id)
     : -1
-  const inspectableRun = inspectRun ? toInspectableRun(inspectRun) : null
+  const inspectableRun = useMemo(
+    () => (inspectRun ? toInspectableRun(inspectRun) : null),
+    [inspectRun]
+  )
 
   return (
     <div className='flex min-h-0 flex-1 flex-col'>
@@ -520,7 +680,7 @@ export function CreateLibrary() {
           <div className='flex flex-wrap items-center gap-1.5'>
             {workspace.isAuthenticated && (
               <>
-                <div className='relative w-40 sm:w-48'>
+                <div className='relative w-44 sm:w-64'>
                   <Search
                     className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2'
                     aria-hidden='true'
@@ -785,9 +945,7 @@ export function CreateLibrary() {
                 disabled={
                   selectedRuns.length === 0 || batchDeleteMutation.isPending
                 }
-                onClick={() =>
-                  batchDeleteMutation.mutate(selectedRuns.map((run) => run.id))
-                }
+                onClick={() => setConfirmBatchDelete(true)}
               >
                 {batchDeleteMutation.isPending ? (
                   <Loader2 className='animate-spin' aria-hidden='true' />
@@ -823,14 +981,14 @@ export function CreateLibrary() {
           onPrev={() => {
             if (inspectIndex <= 0) return
             const prev = runs[inspectIndex - 1]
-            if (prev) setInspectRun(prev)
+            if (prev) setInspectId(prev.id)
           }}
           onNext={() => {
             if (inspectIndex < 0 || inspectIndex >= runs.length - 1) return
             const next = runs[inspectIndex + 1]
-            if (next) setInspectRun(next)
+            if (next) setInspectId(next.id)
           }}
-          onClose={() => setInspectRun(null)}
+          onClose={() => setInspectId(null)}
           onOpenLightbox={
             inspectRun?.modality === 'image'
               ? () => {
@@ -849,7 +1007,7 @@ export function CreateLibrary() {
               ? () => sendToCanvas([runToSummary(inspectRun)])
               : undefined
           }
-          onUpdated={(updated) => setInspectRun(updated)}
+          onUpdated={(updated) => patchLibraryRun(updated.id, updated)}
         />
       </div>
 
@@ -879,6 +1037,19 @@ export function CreateLibrary() {
             </Button>
           )
         }}
+      />
+
+      <ConfirmDialog
+        open={confirmBatchDelete}
+        onOpenChange={setConfirmBatchDelete}
+        destructive
+        title={t('Delete {{count}} results?', { count: selectedRuns.length })}
+        desc={t('They are removed from your library and cannot be restored.')}
+        confirmText={t('Delete')}
+        isLoading={batchDeleteMutation.isPending}
+        handleConfirm={() =>
+          batchDeleteMutation.mutate(selectedRuns.map((run) => run.id))
+        }
       />
 
       <StudioCompareDialog

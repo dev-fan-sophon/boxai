@@ -262,7 +262,9 @@ export function GenerationComposer(props: GenerationComposerProps) {
   ) : null
 
   const tools = (
-    <div className='flex min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto py-0.5 [&::-webkit-scrollbar]:hidden'>
+    // Scrolls sideways when the model's controls outgrow the dock; the edge
+    // fade shows that more controls follow.
+    <div className='flex min-w-0 [scrollbar-width:none] items-center gap-1 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] py-0.5 pe-4 [&::-webkit-scrollbar]:hidden'>
       {props.modelPicker}
       {canMultiPrompt && (
         <TogglePill
@@ -276,6 +278,7 @@ export function GenerationComposer(props: GenerationComposerProps) {
       {draft.showMediaSlot && (
         <MediaReferenceSlot
           hideThumbnails
+          className='shrink-0 flex-nowrap'
           label={draft.mediaLabel}
           value={controller.references}
           onChange={controller.setReferences}
@@ -290,6 +293,7 @@ export function GenerationComposer(props: GenerationComposerProps) {
       {draft.maxReferenceVideos > 0 && (
         <MediaReferenceSlot
           hideThumbnails
+          className='shrink-0 flex-nowrap'
           label={t('Reference videos')}
           value={controller.referenceVideos}
           onChange={controller.setReferenceVideos}
@@ -308,6 +312,7 @@ export function GenerationComposer(props: GenerationComposerProps) {
       {draft.maxReferenceAudios > 0 && (
         <MediaReferenceSlot
           hideThumbnails
+          className='shrink-0 flex-nowrap'
           label={t('Reference audio')}
           value={controller.referenceAudios}
           onChange={controller.setReferenceAudios}

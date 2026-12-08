@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -13,11 +13,11 @@ import {
 import { Button } from '@/components/ui/button'
 import type { PlaygroundRun } from '@/features/playground/api'
 import { downloadGeneratedMedia } from '@/features/playground/lib/download-generated-media'
-import type { StudioRunSummary } from '@/features/playground/lib/session/session-types'
 import { persistedStudioResultUrl } from '@/features/playground/lib/studio/studio-selection'
 import { MOTION_SPRING, MOTION_VARIANTS } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
+import { runToSummary } from '../../lib/runs'
 import { parseTranscript } from '../../lib/transcript'
 import { AudioPlayer } from '../feed/audio-player'
 import { VideoResultTile } from '../feed/studio-tiles'
@@ -33,33 +33,41 @@ function formatDate(seconds: number): string {
   }).format(new Date(seconds * 1000))
 }
 
+export type LibraryTileAction =
+  | 'open'
+  | 'select'
+  | 'reuse'
+  | 'inspect'
+  | 'pin-audio'
+  | 'favorite'
+  | 'delete'
+
 /**
  * One library result in either natural-aspect Masonry or uniform Grid layout:
  * edge-to-edge media frame with hover glass actions and a quiet prompt footer.
+ * Memoized with a single stable `onAction`, so a re-render of the library
+ * (new page, playback, selection elsewhere) skips unchanged tiles.
  */
-export function LibraryTile(props: {
+export const LibraryTile = memo(function LibraryTile(props: {
   run: PlaygroundRun
-  summary: StudioRunSummary
   masonry?: boolean
-  onOpen: () => void
-  onReuse: () => void
-  onInspect?: () => void
-  onPinAudio?: () => void
-  onToggleFavorite?: () => void
-  onDelete?: () => void
+  /** Known width / height of the result; reserves its box before it loads. */
+  aspectRatio?: number
   selectable?: boolean
   selected?: boolean
-  onToggleSelect?: () => void
+  onAction: (action: LibraryTileAction, run: PlaygroundRun) => void
 }) {
   const { t } = useTranslation()
   const [downloading, setDownloading] = useState(false)
   const run = props.run
-  const persistedUrl = persistedStudioResultUrl(props.summary)
+  const summary = useMemo(() => runToSummary(run), [run])
+  const persistedUrl = persistedStudioResultUrl(summary)
   const transcript =
     run.modality === 'audio' ? parseTranscript(run.prompt) : null
   const isImage = run.modality === 'image' && Boolean(persistedUrl)
   const canSelect = Boolean(props.selectable)
-  const tags = props.summary.tags ?? []
+  const tags = summary.tags ?? []
+  const act = (action: LibraryTileAction) => () => props.onAction(action, run)
 
   const download = (src: string, kind: 'image' | 'video' | 'audio') => {
     const extension = { image: 'png', video: 'mp4', audio: 'mp3' }[kind]
@@ -77,7 +85,7 @@ export function LibraryTile(props: {
       <div className='relative overflow-hidden'>
         <button
           type='button'
-          onClick={canSelect ? props.onToggleSelect : props.onOpen}
+          onClick={act(canSelect ? 'select' : 'open')}
           aria-pressed={canSelect ? Boolean(props.selected) : undefined}
           className='focus-visible:ring-ring relative block w-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset'
           aria-label={canSelect ? t('Select result') : t('Open image')}
@@ -86,6 +94,12 @@ export function LibraryTile(props: {
             src={persistedUrl}
             alt={run.prompt}
             loading='lazy'
+            decoding='async'
+            style={
+              props.masonry && props.aspectRatio
+                ? { aspectRatio: props.aspectRatio }
+                : undefined
+            }
             className={cn(
               'bg-muted duration-page w-full object-cover transition-transform group-hover:scale-[1.02]',
               props.masonry ? 'h-auto' : 'aspect-square'
@@ -109,41 +123,32 @@ export function LibraryTile(props: {
         {!canSelect && (
           <>
             <div className='pointer-events-none absolute top-2 right-2 flex items-center gap-1'>
-              {props.onToggleFavorite && (
-                <button
-                  type='button'
-                  aria-label={
-                    run.favorite ? t('Remove favorite') : t('Favorite')
-                  }
-                  title={run.favorite ? t('Remove favorite') : t('Favorite')}
-                  onClick={props.onToggleFavorite}
-                  className={cn(
-                    'bg-background/85 text-foreground hover:bg-background duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full shadow-xs backdrop-blur-md transition-opacity',
-                    run.favorite
-                      ? 'opacity-100'
-                      : 'opacity-90 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
-                  )}
-                >
-                  <Heart
-                    weight={run.favorite ? 'fill' : 'regular'}
-                    className={cn(
-                      'size-3.5',
-                      run.favorite && 'text-destructive'
-                    )}
-                  />
-                </button>
-              )}
-              {props.onInspect && (
-                <button
-                  type='button'
-                  aria-label={t('Inspect recipe')}
-                  title={t('Inspect recipe')}
-                  onClick={props.onInspect}
-                  className='bg-background/85 text-foreground hover:bg-background duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full opacity-90 shadow-xs backdrop-blur-md transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
-                >
-                  <Info className='size-3.5' />
-                </button>
-              )}
+              <button
+                type='button'
+                aria-label={run.favorite ? t('Remove favorite') : t('Favorite')}
+                title={run.favorite ? t('Remove favorite') : t('Favorite')}
+                onClick={act('favorite')}
+                className={cn(
+                  'bg-background/85 text-foreground hover:bg-background duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full shadow-xs backdrop-blur-md transition-opacity',
+                  run.favorite
+                    ? 'opacity-100'
+                    : 'opacity-90 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+                )}
+              >
+                <Heart
+                  weight={run.favorite ? 'fill' : 'regular'}
+                  className={cn('size-3.5', run.favorite && 'text-destructive')}
+                />
+              </button>
+              <button
+                type='button'
+                aria-label={t('Inspect recipe')}
+                title={t('Inspect recipe')}
+                onClick={act('inspect')}
+                className='bg-background/85 text-foreground hover:bg-background duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full opacity-90 shadow-xs backdrop-blur-md transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+              >
+                <Info className='size-3.5' />
+              </button>
               <button
                 type='button'
                 disabled={downloading}
@@ -154,22 +159,20 @@ export function LibraryTile(props: {
               >
                 <Download className='size-3.5' />
               </button>
-              {props.onDelete && (
-                <button
-                  type='button'
-                  aria-label={t('Delete')}
-                  title={t('Delete')}
-                  onClick={props.onDelete}
-                  className='bg-background/85 text-foreground hover:bg-destructive hover:text-destructive-foreground duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full opacity-90 shadow-xs backdrop-blur-md transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
-                >
-                  <Trash2 className='size-3.5' />
-                </button>
-              )}
+              <button
+                type='button'
+                aria-label={t('Delete')}
+                title={t('Delete')}
+                onClick={act('delete')}
+                className='bg-background/85 text-foreground hover:bg-destructive hover:text-destructive-foreground duration-control pointer-events-auto flex size-7 items-center justify-center rounded-full opacity-90 shadow-xs backdrop-blur-md transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
+              >
+                <Trash2 className='size-3.5' />
+              </button>
             </div>
 
             <button
               type='button'
-              onClick={props.onReuse}
+              onClick={act('reuse')}
               className='bg-background/85 text-foreground hover:bg-background duration-control text-3xs absolute bottom-2 left-2 flex items-center gap-1 rounded-full px-2.5 py-1 font-medium opacity-95 shadow-xs backdrop-blur-md transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100'
             >
               <Repeat2 className='size-3' aria-hidden='true' />
@@ -184,12 +187,12 @@ export function LibraryTile(props: {
   } else if (run.modality === 'video') {
     media = (
       <VideoResultTile
-        run={props.summary}
-        ratio={16 / 9}
+        run={summary}
+        ratio={props.aspectRatio ?? 16 / 9}
         downloading={downloading}
         onDownload={(src) => download(src, 'video')}
-        onToggleFavorite={props.onToggleFavorite}
-        onInspect={props.onInspect}
+        onToggleFavorite={act('favorite')}
+        onInspect={act('inspect')}
       />
     )
   } else if (transcript) {
@@ -200,7 +203,7 @@ export function LibraryTile(props: {
         src={persistedUrl}
         downloading={downloading}
         onDownload={() => download(persistedUrl, 'audio')}
-        onPin={props.onPinAudio}
+        onPin={act('pin-audio')}
       />
     )
   } else {
@@ -214,7 +217,7 @@ export function LibraryTile(props: {
       className={cn(
         'group border-border/65 bg-card relative flex flex-col overflow-hidden rounded-2xl border shadow-xs',
         !isImage && 'gap-2 p-2',
-        props.masonry && 'mb-3 break-inside-avoid',
+
         canSelect &&
           props.selected &&
           'border-primary/60 ring-primary/40 ring-2'
@@ -226,7 +229,7 @@ export function LibraryTile(props: {
           role='checkbox'
           aria-checked={Boolean(props.selected)}
           aria-label={t('Select result')}
-          onClick={props.onToggleSelect}
+          onClick={act('select')}
           className={cn(
             'absolute top-3 left-3 z-10 flex size-5 items-center justify-center rounded-full border shadow-sm',
             props.selected
@@ -249,11 +252,11 @@ export function LibraryTile(props: {
             ? `${t('Transcript')} · ${transcript.source}`
             : run.prompt || t('No prompt')}
         </p>
-        {(props.summary.folder || tags.length > 0) && (
+        {(summary.folder || tags.length > 0) && (
           <div className='flex flex-wrap gap-1'>
-            {props.summary.folder && (
+            {summary.folder && (
               <span className='bg-muted text-foreground/80 text-3xs rounded px-1.5 py-0.5 font-medium'>
-                {props.summary.folder}
+                {summary.folder}
               </span>
             )}
             {tags.slice(0, 2).map((tag) => (
@@ -277,19 +280,19 @@ export function LibraryTile(props: {
               variant='ghost'
               size='sm'
               className='h-7 min-w-0 flex-1 gap-1 px-2 text-xs'
-              onClick={props.onReuse}
+              onClick={act('reuse')}
             >
               <Repeat2 className='size-3.5 shrink-0' aria-hidden='true' />
               <span className='truncate'>{t('Reuse')}</span>
             </Button>
-            {run.modality !== 'video' && props.onToggleFavorite && (
+            {run.modality !== 'video' && (
               <Button
                 variant='ghost'
                 size='icon'
                 className='size-7 shrink-0'
                 aria-label={run.favorite ? t('Remove favorite') : t('Favorite')}
                 title={run.favorite ? t('Remove favorite') : t('Favorite')}
-                onClick={props.onToggleFavorite}
+                onClick={act('favorite')}
               >
                 <Heart
                   weight={run.favorite ? 'fill' : 'regular'}
@@ -297,36 +300,34 @@ export function LibraryTile(props: {
                 />
               </Button>
             )}
-            {run.modality !== 'video' && props.onInspect && (
+            {run.modality !== 'video' && (
               <Button
                 variant='ghost'
                 size='icon'
                 className='size-7 shrink-0'
                 aria-label={t('Inspect recipe')}
                 title={t('Inspect recipe')}
-                onClick={props.onInspect}
+                onClick={act('inspect')}
               >
                 <Info className='size-3.5' />
               </Button>
             )}
-            {props.onDelete && (
-              <Button
-                variant='ghost'
-                size='icon'
-                className='text-muted-foreground hover:text-destructive size-7 shrink-0'
-                aria-label={t('Delete')}
-                title={t('Delete')}
-                onClick={props.onDelete}
-              >
-                <Trash2 className='size-3.5' />
-              </Button>
-            )}
+            <Button
+              variant='ghost'
+              size='icon'
+              className='text-muted-foreground hover:text-destructive size-7 shrink-0'
+              aria-label={t('Delete')}
+              title={t('Delete')}
+              onClick={act('delete')}
+            >
+              <Trash2 className='size-3.5' />
+            </Button>
           </div>
         )}
       </div>
     </motion.article>
   )
-}
+})
 
 function ExpiredResult() {
   const { t } = useTranslation()

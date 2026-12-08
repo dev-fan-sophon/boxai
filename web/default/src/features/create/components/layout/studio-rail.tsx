@@ -394,8 +394,9 @@ export function StudioMobileTopBar() {
             <FolderClock className='size-4' aria-hidden='true' />
           </button>
         )}
-        <QueuePopover side='bottom' align='end' />
-        <BalanceForecast />
+        {/* Icon-only on phones so the tool tabs keep their labels. */}
+        <QueuePopover side='bottom' align='end' compact />
+        <BalanceForecast compact />
         <ThemeToggleButton compactMobile />
         {user ? (
           <ProfileDropdown />

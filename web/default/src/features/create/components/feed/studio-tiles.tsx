@@ -24,7 +24,10 @@ import {
 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useVideoTaskResult } from '@/features/playground/hooks/use-video-task-result'
-import { retryGeneratedImage } from '@/features/playground/lib/download-generated-media'
+import {
+  downloadGeneratedMedia,
+  retryGeneratedImage,
+} from '@/features/playground/lib/download-generated-media'
 import type { StudioRunSummary } from '@/features/playground/lib/session/session-types'
 import type { PendingStudioRun } from '@/features/playground/lib/studio/studio-feed'
 import {
@@ -34,6 +37,7 @@ import {
 import { getFundingError } from '@/lib/funding-error'
 import { cn } from '@/lib/utils'
 
+import { estimateGenerationMs } from '../../lib/generation-eta'
 import { parseTranscript } from '../../lib/transcript'
 import { resolveVideoLastFrame } from '../../lib/video-last-frame'
 import { AudioPlayer } from './audio-player'
@@ -47,14 +51,14 @@ function formatElapsed(ms: number): string {
   return `${min}:${String(sec).padStart(2, '0')}`
 }
 
-function useElapsedLabel(startedAt?: number): string {
+function useElapsedMs(startedAt?: number): number | undefined {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (startedAt == null) return
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [startedAt])
-  return startedAt == null ? '' : formatElapsed(now - startedAt)
+  return startedAt == null ? undefined : Math.max(0, now - startedAt)
 }
 
 const MODALITY_ICON = { image: ImageIcon, video: Video, audio: Music2 }
@@ -77,9 +81,26 @@ export function PendingTile(props: {
 }) {
   const { t } = useTranslation()
   const { job } = props
-  const elapsed = useElapsedLabel(
+  const elapsedMs = useElapsedMs(
     job.status === 'running' ? job.startedAt : undefined
   )
+  const elapsed = elapsedMs == null ? '' : formatElapsed(elapsedMs)
+  // Learned from this browser's recent runs of the same model.
+  const [estimateMs] = useState(() => estimateGenerationMs(job.input.model))
+  let progressHint = ''
+  if (elapsedMs != null && estimateMs) {
+    const remaining = Math.ceil((estimateMs - elapsedMs) / 1000)
+    if (elapsedMs > estimateMs * 1.5) {
+      progressHint = t('Taking longer than usual')
+    } else if (remaining > 0) {
+      progressHint = t('~{{seconds}}s left', { seconds: remaining })
+    } else {
+      progressHint = t('Almost done…')
+    }
+  }
+  const queueLabel = job.queuePosition
+    ? t('#{{position}} in queue', { position: job.queuePosition })
+    : t('Queued')
   const Icon = MODALITY_ICON[job.input.modality]
 
   if (job.status === 'error' && getFundingError(job.errorCode)) {
@@ -92,6 +113,67 @@ export function PendingTile(props: {
           {t('Dismiss')}
         </Button>
       </FundingErrorNotice>
+    )
+  }
+
+  if (job.status === 'error' && job.unsaved) {
+    const { unsaved } = job
+    return (
+      <div
+        className={cn(
+          TILE_FRAME,
+          'bg-warning-subtle ring-warning/40 flex flex-col gap-2 p-3'
+        )}
+        style={{ aspectRatio: props.ratio }}
+        role='alert'
+      >
+        {unsaved.kind === 'image' ? (
+          <img
+            src={unsaved.previewUrl}
+            alt={job.input.prompt}
+            className='min-h-0 flex-1 rounded-md object-contain'
+          />
+        ) : (
+          <audio
+            src={unsaved.previewUrl}
+            controls
+            className='w-full'
+            aria-label={job.input.prompt}
+          />
+        )}
+        <p className='text-warning-subtle-foreground text-xs text-pretty'>
+          {t(
+            'Generated, but saving to your library failed. Save it before leaving this page.'
+          )}
+        </p>
+        <div className='flex flex-wrap items-center gap-1.5'>
+          <Button size='xs' variant='outline' onClick={props.onRetry}>
+            <RefreshCcw className='size-3' />
+            {t('Retry saving')}
+          </Button>
+          <Button
+            size='xs'
+            variant='ghost'
+            onClick={() =>
+              void downloadGeneratedMedia(
+                unsaved.previewUrl,
+                `studio-${job.clientId}`,
+                unsaved.kind
+              )
+            }
+          >
+            {t('Download')}
+          </Button>
+          <Button
+            size='xs'
+            variant='ghost'
+            className='text-muted-foreground'
+            onClick={props.onDismiss}
+          >
+            {t('Discard')}
+          </Button>
+        </div>
+      </div>
     )
   }
 
@@ -142,7 +224,7 @@ export function PendingTile(props: {
       style={{ aspectRatio: props.ratio }}
       role='status'
       aria-label={
-        queued ? t('Queued') : t('Generating… {{elapsed}}', { elapsed })
+        queued ? queueLabel : t('Generating… {{elapsed}}', { elapsed })
       }
     >
       {!queued && <div className='skeleton-shimmer absolute inset-0' />}
@@ -167,8 +249,13 @@ export function PendingTile(props: {
           )}
         </span>
         <span className='text-muted-foreground text-2xs font-medium tabular-nums'>
-          {queued ? t('Queued') : elapsed}
+          {queued ? queueLabel : elapsed}
         </span>
+        {!queued && progressHint && (
+          <span className='text-muted-foreground/80 text-3xs tabular-nums'>
+            {progressHint}
+          </span>
+        )}
       </div>
       {queued && (
         <button

@@ -1,5 +1,5 @@
 import { useRouterState } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 
 import { LowBalanceAlert } from '@/components/low-balance-alert'
 import { UnreadNoticeDialog } from '@/components/unread-notice-dialog'
@@ -31,11 +31,12 @@ export function CreateLayout(props: { children: React.ReactNode }) {
   const { setThemeOverride } = useTheme()
   const notifications = useNotifications()
 
-  useEffect(() => {
+  // Before paint, so a light-theme user never sees a light Studio frame.
+  useLayoutEffect(() => {
     setThemeOverride(studioTheme)
   }, [setThemeOverride, studioTheme])
 
-  useEffect(() => () => setThemeOverride(null), [setThemeOverride])
+  useLayoutEffect(() => () => setThemeOverride(null), [setThemeOverride])
 
   return (
     <CreateWorkspaceContext.Provider value={workspace}>

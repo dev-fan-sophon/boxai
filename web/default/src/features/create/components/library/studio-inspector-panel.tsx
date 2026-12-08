@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -37,6 +37,7 @@ import { useLgUp } from '@/hooks'
 import { MOTION_SPRING } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
+import { isStudioKeyClaimed } from '../../hooks/use-studio-shortcuts'
 import { parseRunParams } from '../../lib/runs'
 import { parseTranscript } from '../../lib/transcript'
 import { resolveVideoLastFrame } from '../../lib/video-last-frame'
@@ -63,6 +64,41 @@ function formatRunTimestamp(ms?: number): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(ms))
+}
+
+/** Readable labels for the recipe keys Studio stores with each run. */
+function paramLabels(t: (key: string) => string): Record<string, string> {
+  return {
+    size: t('Size'),
+    aspectRatio: t('Aspect ratio'),
+    resolution: t('Resolution'),
+    quality: t('Quality'),
+    background: t('Background'),
+    outputFormat: t('Output format'),
+    seed: t('Seed'),
+    negativePrompt: t('Negative prompt'),
+    duration: t('Duration'),
+    generateAudio: t('Generate audio'),
+    watermark: t('Watermark'),
+    cameraControl: t('Camera control'),
+    audioTool: t('Audio tool'),
+    voice: t('Voice'),
+    speed: t('Speed'),
+    format: t('Format'),
+    emotion: t('Emotion'),
+    pitch: t('Pitch'),
+    volume: t('Volume'),
+    languageBoost: t('Language boost'),
+    stability: t('Stability'),
+    similarity: t('Similarity'),
+    style: t('Style'),
+    dialogueMode: t('Dialogue mode'),
+    sfxDuration: t('Duration'),
+    musicLengthSeconds: t('Length (seconds)'),
+    musicInstrumental: t('Instrumental'),
+    sttLanguage: t('Language'),
+    remixedFrom: t('Remixed from'),
+  }
 }
 
 function formatParamValue(value: unknown): string {
@@ -94,15 +130,18 @@ function InspectorBody(props: {
   const run = props.run
   const [favorite, setFavorite] = useState(Boolean(run.favorite))
   const [folder, setFolder] = useState(run.folder ?? '')
-  const [tagsText, setTagsText] = useState((run.tags ?? []).join(', '))
+  // Compared by value: callers rebuild the run (and its tags array) on every
+  // render, which must not wipe folder or tag edits in progress.
+  const savedTags = (run.tags ?? []).join(', ')
+  const [tagsText, setTagsText] = useState(savedTags)
   const [downloading, setDownloading] = useState(false)
   const [continuing, setContinuing] = useState(false)
 
   useEffect(() => {
     setFavorite(Boolean(run.favorite))
     setFolder(run.folder ?? '')
-    setTagsText((run.tags ?? []).join(', '))
-  }, [run.id, run.favorite, run.folder, run.tags])
+    setTagsText(savedTags)
+  }, [run.id, run.favorite, run.folder, savedTags])
 
   const saveMutation = useMutation({
     mutationFn: (input: {
@@ -126,6 +165,7 @@ function InspectorBody(props: {
     },
   })
 
+  const labels = paramLabels(t)
   const params = parseRunParams(run.paramsJson)
   const paramEntries = params
     ? Object.entries(params).filter(
@@ -420,7 +460,7 @@ function InspectorBody(props: {
                   className='border-border/60 bg-muted/20 rounded-lg border px-2.5 py-1.5'
                 >
                   <dt className='text-muted-foreground text-3xs truncate'>
-                    {key}
+                    {labels[key] ?? key}
                   </dt>
                   <dd className='text-foreground truncate text-xs font-medium tabular-nums'>
                     {formatParamValue(value)}
@@ -524,34 +564,34 @@ export function StudioInspectorPanel(props: {
   const isDesktop = useLgUp()
   const run = props.run
 
+  const propsRef = useRef(props)
   useEffect(() => {
-    if (!run) return
+    propsRef.current = props
+  })
+  const open = run !== null
+  useEffect(() => {
+    if (!open) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
-      const target = event.target as HTMLElement | null
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return
-      }
-      if (event.key === 'ArrowLeft' && props.hasPrev && props.onPrev) {
+      if (isStudioKeyClaimed(event)) return
+      // Arrow keys belong to focused radio groups, sliders and tab lists.
+      const role = (event.target as HTMLElement | null)?.getAttribute?.('role')
+      const ownsArrows = role === 'radio' || role === 'slider' || role === 'tab'
+      const current = propsRef.current
+      if (event.key === 'ArrowLeft' && !ownsArrows && current.hasPrev) {
         event.preventDefault()
-        props.onPrev()
-      } else if (event.key === 'ArrowRight' && props.hasNext && props.onNext) {
+        current.onPrev?.()
+      } else if (event.key === 'ArrowRight' && !ownsArrows && current.hasNext) {
         event.preventDefault()
-        props.onNext()
+        current.onNext?.()
       } else if (event.key === 'Escape') {
         event.preventDefault()
-        props.onClose()
+        current.onClose()
       }
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [run, props])
+    // Capture phase: the inspector is the innermost Studio layer.
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [open])
 
   if (isDesktop) {
     return (

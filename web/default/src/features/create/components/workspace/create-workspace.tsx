@@ -281,6 +281,28 @@ export function CreateWorkspace(props: { tool: CreateTool }) {
     return byKind
   }, [tool, models, workspace.catalogModels])
 
+  // Image and video open on a model of their own kind: switching tools keeps
+  // the previous tool's model, which this tool cannot run.
+  const toolModelMismatch =
+    tool !== 'audio' &&
+    workspace.catalogModels.length > 0 &&
+    getModelModality(
+      workspace.findCatalogModel(model) ?? { model_name: model }
+    ) !== tool
+  useEffect(() => {
+    if (!toolModelMismatch) return
+    const callable = new Set(models.map((option) => option.value))
+    const fallback = workspace.catalogModels
+      .filter(
+        (catalog) =>
+          callable.has(catalog.model_name) && getModelModality(catalog) === tool
+      )
+      .sort((a, b) => a.model_name.localeCompare(b.model_name))[0]
+    if (fallback) {
+      selectModel(fallback.model_name, undefined, { switchModality: tool })
+    }
+  }, [toolModelMismatch, tool, models, workspace.catalogModels, selectModel])
+
   const audioAvailableKinds = useMemo(
     () => new Set(audioModelByKind.keys()),
     [audioModelByKind]
@@ -338,12 +360,13 @@ export function CreateWorkspace(props: { tool: CreateTool }) {
     },
     onToggleProjects: () => shell?.setProjectsOpen(!shell.projectsOpen),
     onSetDensity: tool !== 'audio' ? setFeedDensity : undefined,
+    // Closes only the innermost open layer.
     onEscape: () => {
       if (inspectState) setInspectState(null)
-      if (modelPickerOpen) setModelPickerOpen(false)
-      if (scriptSheetOpen) setScriptSheetOpen(false)
-      shell?.setProjectsOpen(false)
-      shell?.setApiOpen(false)
+      else if (modelPickerOpen) setModelPickerOpen(false)
+      else if (scriptSheetOpen) setScriptSheetOpen(false)
+      else if (shell?.projectsOpen) shell.setProjectsOpen(false)
+      else shell?.setApiOpen(false)
     },
   })
 

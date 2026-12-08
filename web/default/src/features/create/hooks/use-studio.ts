@@ -1,6 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { t } from 'i18next'
 import { nanoid } from 'nanoid'
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import {
   createPlaygroundRun,
@@ -52,12 +60,43 @@ import {
   transcribeAudio,
 } from '../lib/audio-api'
 import { resolveAudioInput } from '../lib/audio-inputs'
+import { recordGenerationDuration } from '../lib/generation-eta'
 import {
   getImageCapabilities,
   imageCapabilitiesQueryKey,
 } from '../lib/image-capabilities-api'
 import { encodeTranscript, transcriptFromElevenLabs } from '../lib/transcript'
 import { audioCapabilitiesQueryKey } from './use-audio-capabilities'
+
+/**
+ * The provider returned output (already billed) that could not be saved to the
+ * asset library. Its data: or blob: URL dies with the tab, so the job stays on
+ * the card with a save retry instead of being recorded without a result.
+ */
+class UnsavedOutputError extends Error {
+  constructor(readonly unsaved: NonNullable<PendingStudioRun['unsaved']>) {
+    super('Generated output could not be saved.')
+  }
+}
+
+const SAVE_RETRY_DELAYS_MS = [0, 1_000, 3_000]
+
+async function persistWithRetry(
+  url: string,
+  filename: string,
+  kind: 'image' | 'audio'
+) {
+  let lastError: unknown
+  for (const delay of SAVE_RETRY_DELAYS_MS) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+    try {
+      return await persistGeneratedMediaAsset(url, filename, kind)
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError
+}
 
 function buildRunParamsJson(
   generation: StudioGenerationInput,
@@ -193,6 +232,26 @@ export function useStudio() {
     }
   }, [])
 
+  // Results that finish in a background tab show up in its title until the
+  // user comes back.
+  const unseenRef = useRef(0)
+  const titleRef = useRef('')
+  const noteCompletion = useCallback(() => {
+    if (!document.hidden) return
+    if (unseenRef.current === 0) titleRef.current = document.title
+    unseenRef.current += 1
+    document.title = `(${unseenRef.current}) ✓ ${titleRef.current}`
+  }, [])
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.hidden || unseenRef.current === 0) return
+      document.title = titleRef.current
+      unseenRef.current = 0
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+
   const updatePending = useCallback(
     (updater: (previous: PendingStudioRun[]) => PendingStudioRun[]) => {
       pendingRef.current = updater(pendingRef.current)
@@ -316,26 +375,28 @@ export function useStudio() {
         mask: generation.mask,
       })
       if (generated.length === 0) {
-        throw new Error('The model returned no images.')
+        throw new Error(t('The model returned no images.'))
       }
       const projectId = await ensureActiveStudioProjectId(generation.sessionId)
       const paramsJson = buildRunParamsJson(generation, snapshot)
+      const unsaved: { url: string; filename: string }[] = []
       for (const [index, image] of generated.entries()) {
         // Providers return base64 or short-lived URLs; archiving the bytes as
         // a private asset keeps the result in history after a reload.
         let assetId = image.assetId
         if (!assetId) {
+          const extension =
+            /^data:image\/(png|jpeg|webp)/.exec(image.url)?.[1] ?? 'png'
+          const filename = `studio-image-${Date.now()}-${index}.${extension === 'jpeg' ? 'jpg' : extension}`
           try {
-            const extension =
-              /^data:image\/(png|jpeg|webp)/.exec(image.url)?.[1] ?? 'png'
-            const asset = await persistGeneratedMediaAsset(
-              image.url,
-              `studio-image-${Date.now()}-${index}.${extension === 'jpeg' ? 'jpg' : extension}`,
-              'image'
-            )
-            assetId = asset.id
+            assetId = (await persistWithRetry(image.url, filename, 'image')).id
           } catch {
-            // The in-tab URL still renders; history falls back to it.
+            // A provider URL still works as the run's result for a while; a
+            // data: URL would be lost, so it waits for a save retry.
+            if (!/^https?:\/\//i.test(image.url)) {
+              unsaved.push({ url: image.url, filename })
+              continue
+            }
           }
         }
         await finalizeRun({
@@ -347,6 +408,33 @@ export function useStudio() {
         })
       }
       await queryClient.invalidateQueries({ queryKey: ['playground', 'runs'] })
+      if (unsaved.length > 0) {
+        throw new UnsavedOutputError({
+          kind: 'image',
+          previewUrl: unsaved[0].url,
+          save: async () => {
+            while (unsaved.length > 0) {
+              const item = unsaved[0]
+              const asset = await persistWithRetry(
+                item.url,
+                item.filename,
+                'image'
+              )
+              await finalizeRun({
+                generation,
+                assetId: asset.id,
+                fallbackUrl: item.url,
+                projectId,
+                paramsJson,
+              })
+              unsaved.shift()
+            }
+            await queryClient.invalidateQueries({
+              queryKey: ['playground', 'runs'],
+            })
+          },
+        })
+      }
     },
     [finalizeRun, queryClient]
   )
@@ -373,7 +461,7 @@ export function useStudio() {
       const capabilities = profiles[mode]
       if (!capabilities) {
         throw new Error(
-          'This video mode is unavailable for the selected model.'
+          t('This video mode is unavailable for the selected model.')
         )
       }
       const submission = await submitVideo(
@@ -390,7 +478,7 @@ export function useStudio() {
         })
       )
       if (!submission.taskId) {
-        throw new Error('The provider did not return a task id.')
+        throw new Error(t('The provider did not return a task id.'))
       }
       const projectId = await ensureActiveStudioProjectId(generation.sessionId)
       const paramsJson = buildRunParamsJson(generation, snapshot)
@@ -432,7 +520,7 @@ export function useStudio() {
       const paramsJson = buildRunParamsJson(generation, snapshot)
 
       if (audio.tool === 'transcribe' || audio.tool === 'align') {
-        if (!inputUrl) throw new Error('Attach an audio or video file.')
+        if (!inputUrl) throw new Error(t('Attach an audio or video file.'))
         const file = await resolveAudioInput(inputUrl)
         let response
         if (audio.tool === 'align') {
@@ -456,7 +544,7 @@ export function useStudio() {
         }
         const transcript = transcriptFromElevenLabs(response, file.name)
         if (transcript.segments.length === 0) {
-          throw new Error('No speech was detected in this file.')
+          throw new Error(t('No speech was detected in this file.'))
         }
         const projectId = await ensureActiveStudioProjectId(
           generation.sessionId
@@ -532,7 +620,7 @@ export function useStudio() {
           settings: snapshot,
         })
       } else if (audio.tool === 'voice-changer' || audio.tool === 'isolate') {
-        if (!inputUrl) throw new Error('Attach an audio or video file.')
+        if (!inputUrl) throw new Error(t('Attach an audio or video file.'))
         const file = await resolveAudioInput(inputUrl)
         blob =
           audio.tool === 'isolate'
@@ -545,28 +633,20 @@ export function useStudio() {
           settings: snapshot,
         })
       }
-      if (blob.size === 0) throw new Error('The provider returned no audio.')
+      if (blob.size === 0) throw new Error(t('The provider returned no audio.'))
 
+      // Kept until the studio unmounts: it plays in the feed and is what a
+      // save retry uploads. A job that finishes after unmount still saves.
       const resultUrl = URL.createObjectURL(blob)
-      let assetId: number | undefined
-      try {
-        try {
-          const extension = generatedMediaExtension(blob.type, 'audio')
-          const asset = await persistGeneratedMediaAsset(
-            resultUrl,
-            `studio-${audio.tool}-${Date.now()}.${extension}`,
-            'audio'
-          )
-          assetId = asset.id
-        } catch {
-          // The in-tab blob still plays when mounted; history falls back to it.
-        }
+      const filename = `studio-${audio.tool}-${Date.now()}.${generatedMediaExtension(blob.type, 'audio')}`
+      const save = async () => {
+        const asset = await persistWithRetry(resultUrl, filename, 'audio')
         const projectId = await ensureActiveStudioProjectId(
           generation.sessionId
         )
         await finalizeRun({
           generation,
-          assetId,
+          assetId: asset.id,
           fallbackUrl: unmountedRef.current ? undefined : resultUrl,
           projectId,
           paramsJson,
@@ -574,12 +654,25 @@ export function useStudio() {
         await queryClient.invalidateQueries({
           queryKey: ['playground', 'runs'],
         })
-      } finally {
+      }
+      try {
+        await save()
+      } catch (error) {
         if (unmountedRef.current) {
           URL.revokeObjectURL(resultUrl)
-        } else {
-          blobUrlsRef.current.push(resultUrl)
+          throw error
         }
+        blobUrlsRef.current.push(resultUrl)
+        throw new UnsavedOutputError({
+          kind: 'audio',
+          previewUrl: resultUrl,
+          save,
+        })
+      }
+      if (unmountedRef.current) {
+        URL.revokeObjectURL(resultUrl)
+      } else {
+        blobUrlsRef.current.push(resultUrl)
       }
     },
     [finalizeRun, queryClient]
@@ -592,10 +685,8 @@ export function useStudio() {
         .schedule(async () => {
           // Cancelled while waiting for a slot: give the slot straight back.
           if (cancelledRef.current.has(entry.clientId)) return
-          patchPending(entry.clientId, {
-            status: 'running',
-            startedAt: Date.now(),
-          })
+          const startedAt = Date.now()
+          patchPending(entry.clientId, { status: 'running', startedAt })
           if (entry.input.modality === 'image') {
             await executeImageRun(entry.input, entry.settings)
           } else if (entry.input.modality === 'video') {
@@ -603,9 +694,23 @@ export function useStudio() {
           } else {
             await executeAudioRun(entry.input, entry.settings)
           }
+          // Video jobs only submit here; their render time is not known yet.
+          if (entry.input.modality !== 'video') {
+            recordGenerationDuration(entry.input.model, Date.now() - startedAt)
+          }
           removePending([entry.clientId])
+          noteCompletion()
         })
         .catch((error: unknown) => {
+          if (error instanceof UnsavedOutputError) {
+            patchPending(entry.clientId, {
+              status: 'error',
+              error: undefined,
+              errorCode: undefined,
+              unsaved: error.unsaved,
+            })
+            return
+          }
           const details = parseRequestErrorDetails(error)
           patchPending(entry.clientId, {
             status: 'error',
@@ -621,6 +726,7 @@ export function useStudio() {
       executeAudioRun,
       executeImageRun,
       executeVideoRun,
+      noteCompletion,
       patchPending,
       removePending,
     ]
@@ -673,7 +779,7 @@ export function useStudio() {
         group: input.group,
       })
       if (!submission.taskId) {
-        throw new Error('The provider did not return a task id.')
+        throw new Error(t('The provider did not return a task id.'))
       }
       const projectId = await ensureActiveStudioProjectId(input.sessionId)
       const generation: StudioGenerationInput = {
@@ -702,8 +808,25 @@ export function useStudio() {
   const retryRuns = useCallback(
     (clientIds: string[]) => {
       const ids = new Set(clientIds)
-      const retried = pendingRef.current
-        .filter((entry) => ids.has(entry.clientId) && entry.status === 'error')
+      const failed = pendingRef.current.filter(
+        (entry) => ids.has(entry.clientId) && entry.status === 'error'
+      )
+      // Output that was generated but not saved is saved again, never
+      // regenerated: the provider already billed for it.
+      for (const entry of failed) {
+        const unsaved = entry.unsaved
+        if (!unsaved) continue
+        patchPending(entry.clientId, {
+          status: 'running',
+          startedAt: Date.now(),
+        })
+        unsaved
+          .save()
+          .then(() => removePending([entry.clientId]))
+          .catch(() => patchPending(entry.clientId, { status: 'error' }))
+      }
+      const retried = failed
+        .filter((entry) => !entry.unsaved)
         // queuedAt is kept: it anchors the batch card's place in the feed.
         .map(
           (entry): PendingStudioRun => ({
@@ -721,8 +844,17 @@ export function useStudio() {
       )
       for (const entry of retried) enqueueJob(entry)
     },
-    [enqueueJob, updatePending]
+    [enqueueJob, patchPending, removePending, updatePending]
   )
+
+  // Unsaved output lives only in this tab; warn before it is closed.
+  const hasUnsaved = pendingRuns.some((entry) => entry.unsaved)
+  useEffect(() => {
+    if (!hasUnsaved) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [hasUnsaved])
 
   /** Drops queued jobs before they start; running jobs finish normally. */
   const cancelQueued = useCallback(
@@ -751,10 +883,20 @@ export function useStudio() {
     [removePending]
   )
 
+  // Place of each queued job in its modality's FIFO queue, starting at 1.
+  const queuedRuns = useMemo(() => {
+    const seen = { image: 0, video: 0, audio: 0 }
+    return pendingRuns.map((entry) =>
+      entry.status === 'queued'
+        ? { ...entry, queuePosition: ++seen[entry.input.modality] }
+        : entry
+    )
+  }, [pendingRuns])
+
   return {
     settings,
     setSettings,
-    pendingRuns,
+    pendingRuns: queuedRuns,
     startBatch,
     submitVideoRemix,
     retryRuns,

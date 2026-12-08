@@ -141,6 +141,61 @@ describe('funding failure recovery', () => {
   )
 })
 
+describe('generated output that fails to save', () => {
+  // A 1x1 transparent PNG, returned inline as providers do with b64_json.
+  const pixel =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
+  it('keeps the billed image on the card and saves it on retry without regenerating', async () => {
+    let generations = 0
+    await page.route('**/pg/images/generations', (route) => {
+      generations++
+      return route.fulfill({ json: { data: [{ b64_json: pixel }] } })
+    })
+    await page.route('**/api/playground/assets/upload-intent', (route) =>
+      route.fulfill({
+        json: { success: false, message: 'direct upload is not available' },
+      })
+    )
+    let storageUp = false
+    let uploads = 0
+    await page.route('**/api/playground/assets', (route) => {
+      uploads++
+      return storageUp
+        ? route.fulfill({
+            json: { success: true, data: { id: 77, kind: 'image' } },
+          })
+        : route.fulfill({ status: 503, json: { success: false } })
+    })
+    const runBodies: string[] = []
+    await page.route('**/api/playground/runs', (route) => {
+      runBodies.push(route.request().postData() ?? '')
+      return route.fulfill({ json: { success: true, data: { id: 1 } } })
+    })
+
+    await render({ fundingSubmission: 'image', unmount: true })
+    await page.getByRole('button', { name: 'Generate test image' }).click()
+    const retrySave = page.getByRole('button', { name: 'Retry saving' })
+    await retrySave.waitFor({ timeout: 15_000 })
+    // Every save attempt failed, so no run was recorded without its result.
+    expect(uploads).toBe(3)
+    expect(runBodies).toEqual([])
+    expect(
+      await page.getByRole('alert').locator('img').getAttribute('src')
+    ).toMatch(/^data:image\/png;base64,/)
+
+    storageUp = true
+    await retrySave.click()
+    await expect.poll(() => runBodies.length).toBe(1)
+    expect(JSON.parse(runBodies[0])).toMatchObject({ asset_id: 77 })
+    expect(generations).toBe(1)
+    await page.getByRole('alert').waitFor({ state: 'detached' })
+    await page
+      .getByRole('button', { name: 'Retry saving' })
+      .waitFor({ state: 'detached' })
+  }, 30_000)
+})
+
 describe('restored video tasks and batch downloads', () => {
   it('finds old tasks beyond the first history page, polls missing/pending IDs independently, and gates ZIP entries by success', async () => {
     await page.clock.install()

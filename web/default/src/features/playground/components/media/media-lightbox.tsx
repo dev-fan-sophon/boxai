@@ -178,7 +178,7 @@ export function MediaLightbox(props: MediaLightboxProps) {
 
         <div
           className={cn(
-            'flex h-full w-full items-center justify-center p-4 pb-24 sm:p-12 sm:pb-28',
+            'flex h-full w-full items-center justify-center p-4 pb-40 sm:p-12 sm:pb-44',
             inspectorOpen && hasInspectorData && 'md:pr-88'
           )}
           onClick={(event) => {
@@ -261,7 +261,7 @@ export function MediaLightbox(props: MediaLightboxProps) {
         {inspectorOpen && hasInspectorData && meta && (
           <aside
             aria-label={t('Media metadata')}
-            className='absolute inset-x-3 bottom-24 z-10 max-h-60 overflow-y-auto rounded-2xl border border-white/15 bg-black/80 p-4 text-xs text-white/90 shadow-2xl backdrop-blur-md md:inset-x-auto md:top-16 md:right-4 md:bottom-24 md:max-h-none md:w-76'
+            className='absolute inset-x-3 bottom-40 z-10 max-h-60 overflow-y-auto rounded-2xl border border-white/15 bg-black/80 p-4 text-xs text-white/90 shadow-2xl backdrop-blur-md md:inset-x-auto md:top-16 md:right-4 md:bottom-40 md:max-h-none md:w-76'
           >
             <div className='mb-3 flex items-center justify-between gap-2'>
               <span className='font-semibold text-white'>
@@ -333,6 +333,41 @@ export function MediaLightbox(props: MediaLightboxProps) {
             <p className='pointer-events-auto line-clamp-2 max-w-2xl rounded-lg bg-black/40 px-3 py-1 text-center text-xs text-pretty text-white/80 backdrop-blur-sm'>
               {item.caption}
             </p>
+          )}
+          {count > 1 && (
+            <div
+              className='pointer-events-auto flex max-w-full [scrollbar-width:none] gap-1.5 overflow-x-auto rounded-xl bg-black/50 p-1.5 backdrop-blur-md [&::-webkit-scrollbar]:hidden'
+              role='listbox'
+              aria-label={t('Images')}
+            >
+              {props.items.map((thumb, thumbIndex) => (
+                <button
+                  // Items may repeat a URL; position identifies the thumbnail.
+                  // eslint-disable-next-line react/no-array-index-key
+                  key={`${thumb.url}-${thumbIndex}`}
+                  type='button'
+                  role='option'
+                  aria-selected={thumbIndex === index}
+                  aria-label={thumb.alt || `${thumbIndex + 1} / ${count}`}
+                  onClick={() => props.onIndexChange(thumbIndex)}
+                  className={cn(
+                    'size-12 shrink-0 overflow-hidden rounded-md ring-2 transition-opacity outline-none focus-visible:ring-white',
+                    thumbIndex === index
+                      ? 'opacity-100 ring-white'
+                      : 'opacity-60 ring-transparent hover:opacity-100'
+                  )}
+                >
+                  <img
+                    src={thumb.url}
+                    alt=''
+                    loading='lazy'
+                    decoding='async'
+                    referrerPolicy='no-referrer'
+                    className='size-full object-cover'
+                  />
+                </button>
+              ))}
+            </div>
           )}
           <div className='pointer-events-auto flex flex-wrap items-center justify-center gap-1 rounded-full bg-black/60 p-1.5 shadow-lg backdrop-blur-md'>
             <Button

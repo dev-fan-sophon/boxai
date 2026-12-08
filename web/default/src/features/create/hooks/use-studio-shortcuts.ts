@@ -23,6 +23,23 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * Studio's window-level key handlers share one rule: a key that was already
+ * handled, typed into a field, or pressed while a dialog (lightbox, compare,
+ * confirmation) is open belongs to that element, not to the Studio. Layers
+ * that close on Escape listen in the capture phase and call preventDefault,
+ * so one press closes only the innermost layer.
+ */
+export function isStudioKeyClaimed(event: KeyboardEvent): boolean {
+  return (
+    event.defaultPrevented ||
+    isEditableTarget(event.target) ||
+    document.querySelector(
+      '[role="dialog"][data-open], [role="alertdialog"][data-open]'
+    ) !== null
+  )
+}
+
+/**
  * Global keyboard shortcuts for the Studio workspace matching the left-rail
  * shortcuts cheat-sheet (`⌘/Ctrl+K`, `I`, `P`, `1/2/3`, `Esc`).
  */
@@ -39,18 +56,18 @@ export function useStudioShortcuts(options: UseStudioShortcutsOptions) {
   useEffect(() => {
     if (!enabled) return
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return
-
+      // ⌘/Ctrl+K also works while typing a prompt.
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
         event.key.toLowerCase() === 'k'
       ) {
-        if (!onToggleModelPicker) return
+        if (!onToggleModelPicker || event.defaultPrevented) return
         event.preventDefault()
         onToggleModelPicker()
         return
       }
+      if (isStudioKeyClaimed(event)) return
 
       if (event.key === 'Escape') {
         onEscape?.()
@@ -58,7 +75,6 @@ export function useStudioShortcuts(options: UseStudioShortcutsOptions) {
       }
 
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (isEditableTarget(event.target)) return
 
       const lower = event.key.toLowerCase()
       if (lower === 'i' && onToggleInspector) {

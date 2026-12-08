@@ -127,6 +127,7 @@ export function TogglePill(props: {
     <button
       type='button'
       aria-pressed={props.active}
+      aria-label={props.label}
       title={props.title ?? props.label}
       className={cn(
         'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2',
@@ -138,7 +139,8 @@ export function TogglePill(props: {
       onClick={props.onToggle}
     >
       <span className='[&>svg]:size-3.5'>{props.icon}</span>
-      {props.label}
+      {/* Icon-only on phones, where the composer toolbar is narrowest. */}
+      <span className='max-sm:hidden'>{props.label}</span>
     </button>
   )
 }

@@ -163,16 +163,32 @@ export function StudioCanvasProjects() {
   return (
     <div className='min-h-0 flex-1 overflow-y-auto'>
       <section className='mx-auto w-full max-w-6xl space-y-5 px-4 py-6 sm:px-6'>
+        <div className='space-y-1'>
+          <h1 className='text-foreground text-lg font-semibold tracking-tight'>
+            {t('Node Canvas')}
+          </h1>
+          <p className='text-muted-foreground text-sm'>
+            {t(
+              'Chain prompts, images and video shots into reusable workflows.'
+            )}
+          </p>
+        </div>
         <div className='flex flex-col gap-3 sm:flex-row sm:items-center'>
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('Search canvases')}
+            aria-label={t('Search canvases')}
             className='sm:max-w-xs'
           />
           <Select
             value={sortMode}
             onValueChange={(value) => setSortMode(value as SortMode)}
+            items={[
+              { value: 'updated', label: t('Recently updated') },
+              { value: 'created', label: t('Recently created') },
+              { value: 'title', label: t('Title A-Z') },
+            ]}
           >
             <SelectTrigger className='w-full sm:w-48'>
               <SelectValue />

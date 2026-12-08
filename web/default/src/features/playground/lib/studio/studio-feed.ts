@@ -196,6 +196,17 @@ export type PendingStudioRun = {
   /** Set when the job leaves the queue and its request starts. */
   startedAt?: number
   status: StudioJobStatus
+  /** Place in its modality's queue while waiting for a slot, from 1. */
+  queuePosition?: number
   error?: string
   errorCode?: string
+  /**
+   * The job produced (and was billed for) output that could not be saved to
+   * the asset library. Retrying saves it again instead of regenerating.
+   */
+  unsaved?: {
+    kind: 'image' | 'audio'
+    previewUrl: string
+    save: () => Promise<void>
+  }
 }
