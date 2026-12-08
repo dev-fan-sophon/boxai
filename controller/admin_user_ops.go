@@ -40,9 +40,7 @@ func resolveManagedUser(c *gin.Context) (*model.User, bool) {
 		common.ApiError(c, err)
 		return nil, false
 	}
-	myRole := c.GetInt("role")
-	myID := c.GetInt("id")
-	if target.Id != myID && myRole <= target.Role {
+	if !canManageTargetRole(c.GetInt("role"), target.Role) {
 		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
 		return nil, false
 	}

@@ -145,11 +145,10 @@ func setupLogin(user *model.User, c *gin.Context) {
 	model.UpdateUserLastLoginAt(user.Id)
 	session := sessions.Default(c)
 	middleware.DeleteSecureVerificationSession(session)
+	// Only the identity lives in the session; role, status and group are read
+	// from the live account on every request.
 	session.Set("id", user.Id)
 	session.Set("username", user.Username)
-	session.Set("role", user.Role)
-	session.Set("status", user.Status)
-	session.Set("group", user.Group)
 	err := session.Save()
 	if err != nil {
 		common.ApiErrorI18n(c, i18n.MsgUserSessionSaveFailed)
@@ -351,6 +350,10 @@ func SearchUsers(c *gin.Context) {
 	return
 }
 
+// canManageTargetRole is the single rule for an administrator acting on, or
+// reading the admin view of, another account: root may act on anyone, everyone
+// else only on strictly lower roles. Every admin user operation applies it,
+// single or bulk.
 func canManageTargetRole(myRole int, targetRole int) bool {
 	return myRole == common.RoleRootUser || myRole > targetRole
 }
@@ -843,9 +846,12 @@ func DeleteUser(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	myRole := c.GetInt("role")
-	if myRole <= originUser.Role {
+	if !canManageTargetRole(c.GetInt("role"), originUser.Role) {
 		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
+		return
+	}
+	if originUser.Role == common.RoleRootUser {
+		common.ApiErrorI18n(c, i18n.MsgUserCannotDeleteRootUser)
 		return
 	}
 	err = model.HardDeleteUserById(id)
