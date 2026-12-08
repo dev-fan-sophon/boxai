@@ -1,7 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { handleServerError } from '@/lib/handle-server-error'
 
@@ -12,6 +14,7 @@ export function CancelTopUpButton(props: {
   onCancelled: () => void
 }) {
   const { t } = useTranslation()
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const mutation = useMutation({
     mutationFn: () => cancelTopUp(props.tradeNo),
     onSuccess: () => {
@@ -24,22 +27,29 @@ export function CancelTopUpButton(props: {
     },
   })
   return (
-    <Button
-      variant='outline'
-      disabled={mutation.isPending}
-      onClick={() => {
-        if (
-          window.confirm(
-            t(
-              'Cancel this unpaid order? Do not transfer funds after cancellation.'
-            )
-          )
-        ) {
+    <>
+      <Button
+        variant='outline'
+        disabled={mutation.isPending}
+        onClick={() => setConfirmOpen(true)}
+      >
+        {t('Cancel order')}
+      </Button>
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t('Cancel order')}
+        desc={t(
+          'Cancel this unpaid order? Do not transfer funds after cancellation.'
+        )}
+        confirmText={t('Cancel order')}
+        destructive
+        isLoading={mutation.isPending}
+        handleConfirm={() => {
+          setConfirmOpen(false)
           mutation.mutate()
-        }
-      }}
-    >
-      {t('Cancel order')}
-    </Button>
+        }}
+      />
+    </>
   )
 }
