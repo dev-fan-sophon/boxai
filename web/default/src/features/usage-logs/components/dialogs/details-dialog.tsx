@@ -107,7 +107,7 @@ function TaskLogLink(props: { taskId: string }) {
         <Link
           to='/usage/$tab'
           params={{ tab: 'tasks' }}
-          search={{ filter: props.taskId, taskView: 'task' }}
+          search={{ filter: props.taskId }}
           className='text-primary font-sans hover:underline'
         >
           {t('View task')}

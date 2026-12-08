@@ -62,7 +62,6 @@ export function useSidebarData(): SidebarData {
               '/usage/tasks',
               '/usage-logs',
               '/usage-logs/common',
-              '/usage-logs/drawing',
               '/usage-logs/task',
             ],
             icon: Activity,

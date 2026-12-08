@@ -30,7 +30,6 @@ const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
     detail: true,
     token: true,
     log: true,
-    midjourney: false,
     task: true,
   },
   personal: {
@@ -93,7 +92,6 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
   // Legacy personal usage logs paths
   '/usage-logs': { section: 'console', module: 'log' },
   '/usage-logs/common': { section: 'console', module: 'log' },
-  '/usage-logs/drawing': { section: 'console', module: 'midjourney' },
   '/usage-logs/task': { section: 'console', module: 'task' },
   '/billing': { section: 'personal', module: 'topup' },
   '/rewards': { section: 'personal', module: 'rewards' },

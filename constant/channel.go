@@ -1,12 +1,12 @@
 package constant
 
 const (
-	ChannelTypeUnknown        = 0
-	ChannelTypeOpenAI         = 1
-	ChannelTypeMidjourney     = 2
-	ChannelTypeAzure          = 3
-	ChannelTypeOllama         = 4
-	ChannelTypeMidjourneyPlus = 5
+	ChannelTypeUnknown = 0
+	ChannelTypeOpenAI  = 1
+	// 2 is a retired channel type; keep the number reserved.
+	ChannelTypeAzure  = 3
+	ChannelTypeOllama = 4
+	// 5 is a retired channel type; keep the number reserved.
 	ChannelTypeOpenAIMax      = 6
 	ChannelTypeOhMyGPT        = 7
 	ChannelTypeCustom         = 8
@@ -135,10 +135,8 @@ var ChannelBaseURLs = []string{
 var ChannelTypeNames = map[int]string{
 	ChannelTypeUnknown:        "Unknown",
 	ChannelTypeOpenAI:         "OpenAI",
-	ChannelTypeMidjourney:     "Midjourney",
 	ChannelTypeAzure:          "Azure",
 	ChannelTypeOllama:         "Ollama",
-	ChannelTypeMidjourneyPlus: "MidjourneyPlus",
 	ChannelTypeOpenAIMax:      "OpenAIMax",
 	ChannelTypeOhMyGPT:        "OhMyGPT",
 	ChannelTypeCustom:         "Custom",

@@ -24,7 +24,6 @@ const (
 	EndpointTypeAudioMusic            EndpointType = "audio-music"
 	EndpointTypeAudioIsolation        EndpointType = "audio-isolation"
 	EndpointTypeAudioAlignment        EndpointType = "audio-alignment"
-	//EndpointTypeMidjourney     EndpointType = "midjourney-proxy"
 	//EndpointTypeSuno           EndpointType = "suno-proxy"
 	//EndpointTypeKling          EndpointType = "kling"
 	//EndpointTypeJimeng         EndpointType = "jimeng"

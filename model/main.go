@@ -261,7 +261,6 @@ func migrateDB() error {
 		&Redemption{},
 		&Ability{},
 		&Log{},
-		&Midjourney{},
 		&TopUp{},
 		&TopUpSubmission{},
 		&SePayEvent{},

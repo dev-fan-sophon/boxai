@@ -5,7 +5,7 @@
  * the entry bundle. Importing the section registry here would therefore drag
  * every settings panel into the JavaScript every anonymous visitor downloads.
  */
-export const USAGE_LOGS_SECTION_IDS = ['common', 'drawing', 'task'] as const
+export const USAGE_LOGS_SECTION_IDS = ['common', 'task'] as const
 
 export type UsageLogsSectionId = (typeof USAGE_LOGS_SECTION_IDS)[number]
 

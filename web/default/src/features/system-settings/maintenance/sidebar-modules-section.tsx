@@ -185,10 +185,13 @@ export function SidebarModulesSection({
               title: toTitleCase(sectionKey),
               description: t('Custom sidebar section'),
             }
+            // Stored configs can still carry retired module keys; only offer
+            // toggles for modules the defaults still define.
+            const defaultSection = SIDEBAR_MODULES_DEFAULT[sectionKey]
             const modules = Object.entries(sectionConfig).filter(
               ([moduleKey]) =>
                 moduleKey !== 'enabled' &&
-                !(sectionKey === 'console' && moduleKey === 'midjourney')
+                (!defaultSection || moduleKey in defaultSection)
             )
 
             return (

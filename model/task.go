@@ -449,7 +449,6 @@ func GetDueSyncTasks(ctx context.Context, now int64, limit int) ([]*Task, error)
 	var tasks []*Task
 	// Upstream progress can reach 100% before the task enters a terminal state.
 	err := DB.WithContext(ctx).Scopes(unfinishedTasks).
-		Where("platform != ?", constant.TaskPlatformMidjourney).
 		Where("next_poll_at IS NULL OR next_poll_at <= ?", now).
 		Order("next_poll_at").Order("id").Limit(limit).Find(&tasks).Error
 	return tasks, err

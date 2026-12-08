@@ -20,7 +20,6 @@ Disallow: /chat
 Disallow: /create
 Disallow: /studio
 Disallow: /dashboard
-Disallow: /mj/
 Disallow: /pg/
 
 Sitemap: /sitemap.xml

@@ -52,16 +52,6 @@ type legacyBillingOperation struct {
 
 func (legacyBillingOperation) TableName() string { return "billing_operations" }
 
-type legacyMidjourney struct {
-	ID             int `gorm:"primaryKey"`
-	UserID         int
-	SubscriptionID int
-	BillingSource  string
-	Quota          int
-}
-
-func (legacyMidjourney) TableName() string { return "midjourneys" }
-
 func TestBillingOperationConcurrentInitialIsConditionalAndIdempotent(t *testing.T) {
 	truncateTables(t)
 	require.NoError(t, DB.AutoMigrate(&BillingOperation{}))
@@ -180,25 +170,21 @@ func TestBillingOperationResetsADueSubscriptionBeforeFreshReservation(t *testing
 func TestUsageGenerationMigrationFailsClosedForLegacyDurableRows(t *testing.T) {
 	legacyDB, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, legacyDB.AutoMigrate(&legacyUserSubscription{}, &legacySubscriptionPreConsumeRecord{}, &legacyBillingOperation{}, &legacyMidjourney{}))
+	require.NoError(t, legacyDB.AutoMigrate(&legacyUserSubscription{}, &legacySubscriptionPreConsumeRecord{}, &legacyBillingOperation{}))
 	require.NoError(t, legacyDB.Create(&legacyUserSubscription{ID: 1, UserID: 1, AmountUsed: 60, AmountTotal: 1000, Status: "active", EndTime: 4102444800}).Error)
 	require.NoError(t, legacyDB.Create(&legacySubscriptionPreConsumeRecord{ID: 1, RequestID: "legacy-preconsume", UserID: 1, UserSubscriptionID: 1, PreConsumed: 100, Status: "consumed"}).Error)
 	require.NoError(t, legacyDB.Create(&legacyBillingOperation{ID: 1, IdempotencyKey: "legacy-initial", Kind: BillingOperationInitial, UserID: 1, SubscriptionID: 1, BillingSource: "subscription", ChargedQuota: 100, ReferenceKey: "legacy-initial", State: "committed"}).Error)
-	require.NoError(t, legacyDB.Create(&legacyMidjourney{ID: 1, UserID: 1, SubscriptionID: 1, BillingSource: "subscription", Quota: 100}).Error)
-	require.NoError(t, legacyDB.AutoMigrate(&UserSubscription{}, &SubscriptionPreConsumeRecord{}, &BillingOperation{}, &Midjourney{}))
+	require.NoError(t, legacyDB.AutoMigrate(&UserSubscription{}, &SubscriptionPreConsumeRecord{}, &BillingOperation{}))
 
 	var subscription UserSubscription
 	var preConsume SubscriptionPreConsumeRecord
 	var initial BillingOperation
-	var midjourney Midjourney
 	require.NoError(t, legacyDB.First(&subscription, 1).Error)
 	require.NoError(t, legacyDB.First(&preConsume, 1).Error)
 	require.NoError(t, legacyDB.First(&initial, 1).Error)
-	require.NoError(t, legacyDB.First(&midjourney, 1).Error)
 	require.EqualValues(t, 1, subscription.UsageGeneration)
 	require.EqualValues(t, UnknownSubscriptionUsageGeneration, preConsume.UsageGeneration)
 	require.EqualValues(t, UnknownSubscriptionUsageGeneration, initial.SubscriptionUsageGeneration)
-	require.EqualValues(t, UnknownSubscriptionUsageGeneration, midjourney.SubscriptionUsageGeneration)
 
 	previousDB, previousLogDB := DB, LOG_DB
 	DB, LOG_DB = legacyDB, legacyDB

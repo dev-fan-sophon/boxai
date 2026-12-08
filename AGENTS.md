@@ -160,7 +160,7 @@ Do NOT directly import or call `encoding/json` in business code. `json.RawMessag
 - Frontend UI text must support i18n with `i18next`/`react-i18next`. Use flat JSON locale files in `web/default/src/i18n/locales/{lang}.json`, with English source strings as keys.
 - In React components, use `useTranslation()` and call `t('English key')` for user-facing text.
 - Follow `web/default/AGENTS.md` for detailed frontend conventions, including TypeScript, component structure, styling, accessibility, testing, and build checks.
-- **Local frontend default API target is production** (`https://you-box.com`) via `web/default/.env.development` and Rsbuild proxy (`/api`, `/mj`, `/pg`). Use `make dev-web-local` or `VITE_REACT_APP_SERVER_URL=http://127.0.0.1:3000` only when developing against a local backend.
+- **Local frontend default API target is production** (`https://you-box.com`) via `web/default/.env.development` and Rsbuild proxy (`/api`, `/pg`). Use `make dev-web-local` or `VITE_REACT_APP_SERVER_URL=http://127.0.0.1:3000` only when developing against a local backend.
 
 ### Deployment (BoxAI production & local)
 

@@ -41,7 +41,6 @@ export type UsageLogsSearch = {
   auditSuccess?: string
   startTime?: number
   endTime?: number
-  taskView?: 'task' | 'drawing'
 }
 
 interface UsageLogsContextValue {
@@ -102,10 +101,7 @@ export function UsageLogsProvider(props: {
       void navigate({
         to: '/usage/$tab',
         params: { tab: nextTab },
-        search: {
-          ...nextSearch,
-          taskView: nextSection === 'common' ? undefined : nextSection,
-        },
+        search: nextSearch,
       })
     },
     [navigate, props.mode, props.searchParams, props.section]

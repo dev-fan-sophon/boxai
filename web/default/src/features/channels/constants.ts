@@ -8,10 +8,10 @@ import type { RoutePosition } from './types'
 export const CHANNEL_TYPES = {
   0: 'Unknown',
   1: 'OpenAI',
-  2: 'MjProxy',
+  // 2: retired channel type
   3: 'Azure',
   4: 'Ollama',
-  5: 'MjProxyPlus',
+  // 5: retired channel type
   // 6: 'OpenAIMax',
   7: 'OhMyGPT',
   8: 'Custom',

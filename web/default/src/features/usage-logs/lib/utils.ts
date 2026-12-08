@@ -4,8 +4,6 @@
 import {
   getAllLogs,
   getUserLogs,
-  getAllMidjourneyLogs,
-  getUserMidjourneyLogs,
   getAllTaskLogs,
   getUserTaskLogs,
 } from '../api'
@@ -18,7 +16,6 @@ import type {
   GetLogsParams,
   GetLogsResponse,
   FetchLogsConfig,
-  GetMidjourneyLogsParams,
   GetTaskLogsParams,
 } from '../types'
 
@@ -74,22 +71,19 @@ function timestampToSeconds(ms: number): number {
 }
 
 /**
- * Build time range parameters with default values
+ * Build time range parameters (in seconds) with default values
  * Shared logic for all log types
  */
-function buildTimeRangeParams(
-  searchParams: Record<string, unknown>,
-  useMilliseconds: boolean
-): { start_timestamp?: number; end_timestamp?: number } {
+function buildTimeRangeParams(searchParams: Record<string, unknown>): {
+  start_timestamp?: number
+  end_timestamp?: number
+} {
   const hasTimeParams = searchParams.startTime ?? searchParams.endTime
   const defaultTimeRange = !hasTimeParams ? getDefaultTimeRange() : null
 
-  const convertTimestamp = (timestamp: number) =>
-    useMilliseconds ? timestamp : timestampToSeconds(timestamp)
-
   const getTimestamp = (paramTime?: unknown, defaultTime?: Date) => {
     const time = (paramTime as number) || defaultTime?.getTime()
-    return time ? convertTimestamp(time) : undefined
+    return time ? timestampToSeconds(time) : undefined
   }
 
   return {
@@ -102,14 +96,12 @@ function buildTimeRangeParams(
 }
 
 /**
- * Build base parameters with time range (for drawing and task logs)
- * @param useMilliseconds - Whether to use millisecond timestamps (true for drawing logs, false for task logs)
+ * Build base parameters with time range (for task logs)
  */
 export function buildBaseParams(config: {
   page: number
   pageSize: number
   searchParams: Record<string, unknown>
-  useMilliseconds?: boolean
 }): {
   p: number
   page_size: number
@@ -117,7 +109,7 @@ export function buildBaseParams(config: {
   start_timestamp?: number
   end_timestamp?: number
 } {
-  const { page, pageSize, searchParams, useMilliseconds = false } = config
+  const { page, pageSize, searchParams } = config
 
   return {
     p: page,
@@ -127,7 +119,7 @@ export function buildBaseParams(config: {
           channel_id: String(searchParams.channel),
         }
       : {}),
-    ...buildTimeRangeParams(searchParams, useMilliseconds),
+    ...buildTimeRangeParams(searchParams),
   }
 }
 
@@ -191,7 +183,7 @@ export function buildApiParams(config: {
     ...(isAdmin && searchParams.auditSuccess
       ? { audit_success: String(searchParams.auditSuccess) }
       : {}),
-    ...buildTimeRangeParams(searchParams, false),
+    ...buildTimeRangeParams(searchParams),
   }
 
   // Override with column filters if present
@@ -249,39 +241,23 @@ export async function fetchLogsByCategory(
     return isAdmin ? await getAllLogs(params) : await getUserLogs(params)
   }
 
-  // For drawing and task logs
   const baseParams = buildBaseParams({
     page,
     pageSize,
     searchParams,
-    useMilliseconds: logCategory === 'drawing',
   })
 
   const paramsWithFilter = {
     ...baseParams,
-    ...(logCategory === 'drawing'
-      ? { mj_id: searchParams.filter as string | undefined }
+    task_id: searchParams.filter as string | undefined,
+    ...(isAdmin && searchParams.username
+      ? { username: String(searchParams.username) }
       : {}),
-    ...(logCategory === 'task'
-      ? {
-          task_id: searchParams.filter as string | undefined,
-          ...(isAdmin && searchParams.username
-            ? { username: String(searchParams.username) }
-            : {}),
-          ...(isAdmin && searchParams.userId
-            ? { user_id: String(searchParams.userId) }
-            : {}),
-        }
+    ...(isAdmin && searchParams.userId
+      ? { user_id: String(searchParams.userId) }
       : {}),
   }
 
-  if (logCategory === 'drawing') {
-    return isAdmin
-      ? await getAllMidjourneyLogs(paramsWithFilter as GetMidjourneyLogsParams)
-      : await getUserMidjourneyLogs(paramsWithFilter as GetMidjourneyLogsParams)
-  }
-
-  // task logs
   return isAdmin
     ? await getAllTaskLogs(paramsWithFilter as GetTaskLogsParams)
     : await getUserTaskLogs(paramsWithFilter as GetTaskLogsParams)

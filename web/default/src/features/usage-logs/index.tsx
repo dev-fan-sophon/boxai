@@ -22,14 +22,11 @@ import {
   type UsageLogsSectionId,
 } from './section-manifest'
 
-const TASK_LOG_SECTIONS = ['drawing', 'task'] as const
+const TASK_LOG_SECTIONS = ['task'] as const
 
 const SECTION_META: Record<UsageLogsSectionId, { titleKey: string }> = {
   common: {
     titleKey: 'Common Logs',
-  },
-  drawing: {
-    titleKey: 'Drawing Logs',
   },
   task: {
     titleKey: 'Task Logs',
@@ -147,8 +144,6 @@ function UsageLogsContent() {
       titleKey = 'Audit Logs'
     } else if (activeCategory === 'common') {
       titleKey = 'Site Common Logs'
-    } else if (activeCategory === 'drawing') {
-      titleKey = 'Site Drawing Logs'
     } else {
       titleKey = 'Site Task Logs'
     }

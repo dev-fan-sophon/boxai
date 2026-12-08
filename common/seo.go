@@ -456,7 +456,6 @@ func IsPrivateSEOPath(path string) bool {
 		"/studio",
 		"/_authenticated",
 		"/dashboard",
-		"/mj",
 		"/pg",
 		"/static",
 		"/assets",
@@ -576,7 +575,6 @@ func BuildRobotsTxt(sitemapURL string) string {
 		"/create",
 		"/studio",
 		"/dashboard",
-		"/mj/",
 		"/pg/",
 	}
 	for _, d := range disallow {

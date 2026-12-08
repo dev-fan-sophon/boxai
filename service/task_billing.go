@@ -271,52 +271,6 @@ func settleTaskBillingOperation(ctx context.Context, task *model.Task, actualQuo
 	return applied, nil
 }
 
-func RefundMidjourneyQuota(ctx context.Context, task *model.Midjourney) bool {
-	if task.Quota == 0 {
-		return true
-	}
-	key := task.BillingOperationKey
-	if key == "" {
-		key = fmt.Sprintf("legacy:midjourney:%d", task.Id)
-	}
-	initialKey := initialOperationKey(key)
-	initial, err := model.GetCommittedBillingOperation(initialKey)
-	if err != nil {
-		usageGeneration := task.SubscriptionUsageGeneration
-		if task.BillingSource == BillingSourceSubscription && usageGeneration == 0 {
-			usageGeneration = model.UnknownSubscriptionUsageGeneration
-		}
-		initial, _, err = model.ApplyBillingOperation(model.BillingOperationInput{
-			IdempotencyKey: initialKey, Kind: model.BillingOperationInitial, UserID: task.UserId,
-			TokenID: task.TokenId, SubscriptionID: task.SubscriptionId, BillingSource: task.BillingSource,
-			SubscriptionUsageGeneration: usageGeneration,
-			Delta:                       0, ChargedQuota: task.Quota, ReferenceKey: initialKey,
-		})
-	}
-	if err != nil {
-		return false
-	}
-	_, _, err = model.ApplyBillingOperation(model.BillingOperationInput{
-		IdempotencyKey: initial.IdempotencyKey + ":refund", Kind: model.BillingOperationRefund,
-		UserID: initial.UserID, TokenID: initial.TokenID, SubscriptionID: initial.SubscriptionID,
-		SubscriptionUsageGeneration: initial.SubscriptionUsageGeneration,
-		BillingSource:               initial.BillingSource, ChargedQuota: 0, ReferenceKey: initial.IdempotencyKey,
-		// Submission recorded the charge in user/channel used_quota; a refund
-		// must reverse it or quota+used_quota inflates with every failure.
-		SetChargeToTarget: true, AdjustTaskUsage: true, ChannelID: task.ChannelId,
-	})
-	if err != nil {
-		return false
-	}
-	if err := model.DB.Model(&model.Midjourney{}).Where("id = ? AND quota != 0", task.Id).Updates(map[string]any{"quota": 0, "billing_settled": true}).Error; err != nil {
-		return false
-	}
-	task.Quota = 0
-	task.BillingSettled = true
-	ReconcileBillingOperationProjections(ctx)
-	return true
-}
-
 // RefundTaskQuota 统一的任务失败退款逻辑。
 // 当异步任务失败时，将预扣的 quota 退还给用户（支持钱包和订阅），并退还令牌额度。
 func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool {
@@ -407,46 +361,6 @@ func ReconcileBillingOperationProjections(ctx context.Context) {
 		}
 		_ = model.CompleteBillingOperationProjection(operation.ID)
 	}
-}
-
-// ReconcileMidjourneyRefunds projects terminal Midjourney failures through the
-// same durable wallet/token semantics used by canonical async tasks.
-func ReconcileMidjourneyRefunds(ctx context.Context) {
-	for _, task := range model.PendingMidjourneyRefundTasks(100) {
-		if !RefundMidjourneyQuota(ctx, &task) {
-			logger.LogWarn(ctx, fmt.Sprintf("durable Midjourney refund failed task %s", task.MjId))
-		}
-	}
-	for _, task := range model.PendingMidjourneySettlementTasks(100) {
-		SettleMidjourneyQuota(ctx, &task)
-	}
-}
-
-func SettleMidjourneyQuota(ctx context.Context, task *model.Midjourney) bool {
-	if task.Quota == 0 || task.BillingOperationKey == "" {
-		err := model.DB.Model(&model.Midjourney{}).Where("id = ?", task.Id).Update("billing_settled", true).Error
-		return err == nil
-	}
-	initial, err := model.GetCommittedBillingOperation(initialOperationKey(task.BillingOperationKey))
-	if err != nil {
-		return false
-	}
-	_, _, err = model.ApplyBillingOperation(model.BillingOperationInput{
-		IdempotencyKey: initial.IdempotencyKey + ":settle", Kind: model.BillingOperationSettle,
-		UserID: initial.UserID, TokenID: initial.TokenID, SubscriptionID: initial.SubscriptionID,
-		SubscriptionUsageGeneration: initial.SubscriptionUsageGeneration,
-		BillingSource:               initial.BillingSource, ChargedQuota: initial.ChargedQuota, ReferenceKey: initial.IdempotencyKey,
-		SetChargeToTarget: true,
-	})
-	if err != nil {
-		return false
-	}
-	if err := model.DB.Model(&model.Midjourney{}).Where("id = ?", task.Id).Update("billing_settled", true).Error; err != nil {
-		return false
-	}
-	task.BillingSettled = true
-	ReconcileBillingOperationProjections(ctx)
-	return true
 }
 
 // Settlement reason codes published in a task billing log's
