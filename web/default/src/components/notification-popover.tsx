@@ -2,10 +2,6 @@ import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Bell } from '@/components/icons'
-import type {
-  AnnouncementItem,
-  NotificationTab,
-} from '@/components/notification-popover-body'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,10 +19,7 @@ interface NotificationPopoverProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   unreadCount: number
-  activeTab: NotificationTab
-  onTabChange: (tab: NotificationTab) => void
   notices: SystemNotice[]
-  announcements: AnnouncementItem[]
   loading: boolean
   className?: string
 }
@@ -44,7 +37,7 @@ const NotificationPopoverBody = lazy(() =>
 )
 
 /**
- * Notification popover with Notice and Announcements tabs
+ * Notification popover listing published system notices
  */
 export function NotificationPopover(props: NotificationPopoverProps) {
   const { t } = useTranslation()
@@ -97,10 +90,7 @@ export function NotificationPopover(props: NotificationPopoverProps) {
           }
         >
           <NotificationPopoverBody
-            activeTab={props.activeTab}
-            onTabChange={props.onTabChange}
             notices={props.notices}
-            announcements={props.announcements}
             loading={props.loading}
             onClose={() => props.onOpenChange(false)}
           />

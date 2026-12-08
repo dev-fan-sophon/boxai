@@ -6,8 +6,6 @@ interface NotificationState {
   lastReadNotice: string
   // Ids of published notices the user has seen
   readNoticeIds: number[]
-  // Array of read announcement keys (id or content hash)
-  readAnnouncementKeys: string[]
   // Timestamp of last "Close Today" action
   closedUntilDate: string | null
   // Day (toDateString) the low-balance warning was last shown
@@ -15,10 +13,8 @@ interface NotificationState {
 
   // Actions
   markNoticesRead: (ids: number[]) => void
-  markAnnouncementsRead: (keys: string[]) => void
   setClosedUntilDate: (date: string | null) => void
   setLowBalanceWarnedOn: (date: string) => void
-  isAnnouncementRead: (key: string) => boolean
   isNoticeClosed: () => boolean
 }
 
@@ -26,7 +22,7 @@ interface NotificationState {
 const MAX_READ_NOTICE_IDS = 200
 
 /**
- * Notification store for tracking read status of Notice and Announcements
+ * Notification store for tracking read status of system notices
  * Persists to localStorage to maintain state across sessions
  */
 export const useNotificationStore = create<NotificationState>()(
@@ -34,7 +30,6 @@ export const useNotificationStore = create<NotificationState>()(
     (set, get) => ({
       lastReadNotice: '',
       readNoticeIds: [],
-      readAnnouncementKeys: [],
       closedUntilDate: null,
       lowBalanceWarnedOn: null,
 
@@ -46,24 +41,12 @@ export const useNotificationStore = create<NotificationState>()(
         }))
       },
 
-      markAnnouncementsRead: (keys: string[]) => {
-        set((state) => ({
-          readAnnouncementKeys: [
-            ...new Set([...state.readAnnouncementKeys, ...keys]),
-          ],
-        }))
-      },
-
       setClosedUntilDate: (date: string | null) => {
         set({ closedUntilDate: date })
       },
 
       setLowBalanceWarnedOn: (date: string) => {
         set({ lowBalanceWarnedOn: date })
-      },
-
-      isAnnouncementRead: (key: string) => {
-        return get().readAnnouncementKeys.includes(key)
       },
 
       isNoticeClosed: () => {
@@ -79,7 +62,6 @@ export const useNotificationStore = create<NotificationState>()(
       partialize: (state) => ({
         lastReadNotice: state.lastReadNotice,
         readNoticeIds: state.readNoticeIds,
-        readAnnouncementKeys: state.readAnnouncementKeys,
         closedUntilDate: state.closedUntilDate,
         lowBalanceWarnedOn: state.lowBalanceWarnedOn,
       }),

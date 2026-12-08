@@ -1,11 +1,16 @@
-import type { GroupModelStatus, GroupStatusGroup } from '../types'
+import type {
+  MonitorSeriesPoint,
+  MonitorStatus,
+} from '@/features/monitor/types'
+
+import type { GroupStatusGroup } from '../types'
 
 export type StatusTone = 'healthy' | 'slow' | 'down' | 'observing'
 
-export function normalizeStatus(status: GroupModelStatus): StatusTone {
-  if (status === 'healthy' || status === 'slow' || status === 'down') {
-    return status
-  }
+/** Maps a relay monitor status to the page's tone; degraded shows as slow. */
+export function normalizeStatus(status: MonitorStatus): StatusTone {
+  if (status === 'healthy' || status === 'down') return status
+  if (status === 'degraded') return 'slow'
   return 'observing'
 }
 
@@ -22,17 +27,12 @@ export function statusLabelKey(status: StatusTone): string {
   }
 }
 
-/** Heat cell: healthy / slow / down / empty */
+/** Heat cell tone of one monitor bucket. */
 export function seriesCellTone(
-  successRate: number | null | undefined,
-  requestCount: number
+  point: MonitorSeriesPoint
 ): StatusTone | 'empty' {
-  if (!requestCount || successRate == null || !Number.isFinite(successRate)) {
-    return 'empty'
-  }
-  if (successRate >= 90) return 'healthy'
-  if (successRate >= 50) return 'slow'
-  return 'down'
+  if (!point.requests || point.availability == null) return 'empty'
+  return normalizeStatus(point.status)
 }
 
 export function summarizeGroups(groups: GroupStatusGroup[]) {

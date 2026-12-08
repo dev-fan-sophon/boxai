@@ -287,10 +287,7 @@ export function StudioRail(props: { pathname: string }) {
           open={notifications.popoverOpen}
           onOpenChange={notifications.setPopoverOpen}
           unreadCount={notifications.unreadCount}
-          activeTab={notifications.activeTab}
-          onTabChange={notifications.setActiveTab}
           notices={notifications.notices}
-          announcements={notifications.announcements}
           loading={notifications.loading}
           className='size-10 rounded-xl'
         />

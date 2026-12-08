@@ -13,7 +13,6 @@ describe('USD display helpers', () => {
   beforeEach(() => {
     useSystemConfigStore.getState().setConfig({
       currency: {
-        displayInCurrency: true,
         quotaDisplayType: 'VND',
         quotaPerUnit: 500000,
         usdExchangeRate: 26000,
@@ -43,7 +42,6 @@ describe('USD display helpers', () => {
   it('does not convert when the site display currency is already USD', () => {
     useSystemConfigStore.getState().setConfig({
       currency: {
-        displayInCurrency: true,
         quotaDisplayType: 'USD',
         quotaPerUnit: 500000,
         usdExchangeRate: 26000,

@@ -1125,7 +1125,7 @@ func TestChannel(c *gin.Context) {
 	}
 	tik := time.Now()
 	result := testChannel(requestCtx, channel, testUserID, testModel, endpointType, isStream)
-	respondChannelTest(c, result, time.Since(tik), channel.UpdateResponseTime)
+	respondChannelTest(c, result, time.Since(tik), channel.UpdateTestTime)
 }
 
 // draftChannelTestRequest tests a model against the channel form before it is
@@ -1177,7 +1177,7 @@ func TestDraftChannel(c *gin.Context) {
 
 // respondChannelTest writes the outcome of one channel test. recordTime, when
 // set, stores the response time of a successful upstream exchange.
-func respondChannelTest(c *gin.Context, result testResult, elapsed time.Duration, recordTime func(int64)) {
+func respondChannelTest(c *gin.Context, result testResult, elapsed time.Duration, recordTestTime func()) {
 	if result.localErr != nil {
 		resp := gin.H{
 			"success": false,
@@ -1191,8 +1191,8 @@ func respondChannelTest(c *gin.Context, result testResult, elapsed time.Duration
 		return
 	}
 	milliseconds := elapsed.Milliseconds()
-	if recordTime != nil {
-		go recordTime(milliseconds)
+	if recordTestTime != nil {
+		go recordTestTime()
 	}
 	consumedTime := float64(milliseconds) / 1000.0
 	if result.newAPIError != nil {
@@ -1288,7 +1288,7 @@ func performChannelTests(ctx context.Context, channels []*model.Channel, testUse
 			summary.Enabled++
 		}
 
-		channel.UpdateResponseTime(milliseconds)
+		channel.UpdateTestTime()
 		if common.RequestInterval > 0 {
 			if ctx == nil {
 				time.Sleep(common.RequestInterval)

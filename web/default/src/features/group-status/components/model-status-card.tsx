@@ -1,10 +1,13 @@
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
+import type { ModelHealth } from '@/features/performance-metrics/types'
 
 import { normalizeStatus, statusLabelKey } from '../lib/status'
-import type { GroupStatusModel } from '../types'
 import { StatusHeatmap } from './status-heatmap'
+
+// The monitor's 24-hour window uses 30-minute buckets.
+const GROUP_STATUS_BUCKET_SECONDS = 1800
 
 const BADGE_VARIANT = {
   healthy: 'success',
@@ -14,16 +17,16 @@ const BADGE_VARIANT = {
 } as const
 
 type ModelStatusCardProps = {
-  model: GroupStatusModel
+  model: ModelHealth
 }
 
 export function ModelStatusCard(props: ModelStatusCardProps) {
   const { t } = useTranslation()
   const tone = normalizeStatus(props.model.status)
   const rate =
-    props.model.success_rate != null &&
-    Number.isFinite(props.model.success_rate)
-      ? Math.round(props.model.success_rate)
+    props.model.availability != null &&
+    Number.isFinite(props.model.availability)
+      ? Math.round(props.model.availability)
       : null
 
   return (
@@ -32,14 +35,12 @@ export function ModelStatusCard(props: ModelStatusCardProps) {
         <div className='min-w-0'>
           <h4
             className='truncate font-mono text-sm font-semibold'
-            title={props.model.model}
+            title={props.model.model_name}
           >
-            {props.model.model}
+            {props.model.model_name}
           </h4>
           <p className='text-muted-foreground mt-0.5 text-xs'>
-            {t('Last {{hours}} hours', {
-              hours: props.model.series_window || 24,
-            })}
+            {t('Last {{hours}} hours', { hours: 24 })}
           </p>
         </div>
         <Badge variant={BADGE_VARIANT[tone]} className='shrink-0'>
@@ -59,8 +60,8 @@ export function ModelStatusCard(props: ModelStatusCardProps) {
 
       <div className='mt-3'>
         <StatusHeatmap
-          series={props.model.series || []}
-          bucketSeconds={props.model.bucket_seconds || 1800}
+          series={props.model.series}
+          bucketSeconds={GROUP_STATUS_BUCKET_SECONDS}
         />
       </div>
     </div>

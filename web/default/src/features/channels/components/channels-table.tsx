@@ -80,7 +80,6 @@ const CHANNEL_SORTABLE_COLUMNS = new Set<ChannelSortBy>([
   'name',
   'priority',
   'balance',
-  'response_time',
   'test_time',
 ])
 

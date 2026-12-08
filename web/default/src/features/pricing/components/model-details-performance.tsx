@@ -2,157 +2,82 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import {
-  StaticDataTable,
-  staticDataTableClassNames as tableStyles,
-} from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
-import { GroupBadge } from '@/components/group-badge'
 import { AlertTriangle, HeartPulse, Timer } from '@/components/icons'
 import { StatCard } from '@/components/stat-card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getPerfMetrics } from '@/features/performance-metrics/api'
+import type { MonitorSeriesPoint } from '@/features/monitor/types'
+import { getModelHealth } from '@/features/performance-metrics/api'
 import {
   formatLatency,
-  formatThroughput,
   formatUptimePct,
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
-import type { PerformanceGroup } from '@/features/performance-metrics/types'
-import { MULTI_GROUP_ENABLED } from '@/lib/multi-group'
-import { cn } from '@/lib/utils'
 
-import type { UptimeDayPoint } from '../lib/mock-stats'
+import type { LatencyTimePoint, UptimeDayPoint } from '../lib/mock-stats'
 import type { PricingModel } from '../types'
 import { LatencyTrendChart, UptimeTrendChart } from './model-details-charts'
-import { UptimeSparkline } from './model-details-uptime-sparkline'
 
-type PerformanceRow = {
-  group: string
-  avg_ttft_ms: number
-  avg_latency_ms: number
-  success_rate: number
-  avg_tps: number
+// Buckets the relay monitor rates below its availability or TTFT target.
+function isIncidentBucket(point: MonitorSeriesPoint): boolean {
+  return point.status === 'degraded' || point.status === 'down'
 }
 
-function toUptimePct(value: number): number {
-  if (!Number.isFinite(value)) return 0
-  const clamped = Math.min(100, Math.max(0, value))
-  return Math.round(clamped * 100) / 100
-}
-
-function toLatencySeries(groups: PerformanceGroup[]) {
-  const byTs = new Map<number, number[]>()
-  for (const group of groups) {
-    for (const point of group.series) {
-      if (point.avg_ttft_ms <= 0) continue
-      const current = byTs.get(point.ts) ?? []
-      current.push(point.avg_ttft_ms)
-      byTs.set(point.ts, current)
-    }
-  }
-
-  return [...byTs.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([ts, values]) => ({
-      timestamp: new Date(ts * 1000).toISOString(),
-      group: 'latency',
-      ttft_ms: Math.round(
-        values.reduce((sum, value) => sum + value, 0) / values.length
-      ),
+function toLatencySeries(
+  series: MonitorSeriesPoint[],
+  label: string
+): LatencyTimePoint[] {
+  return series
+    .filter((point) => point.latency_p95_ms > 0)
+    .map((point) => ({
+      timestamp: new Date(point.ts * 1000).toISOString(),
+      group: label,
+      ttft_ms: point.latency_p95_ms,
     }))
 }
 
-function toUptimeSeries(groups: PerformanceGroup[]): UptimeDayPoint[] {
-  const byTs = new Map<number, { rates: number[]; incidents: number }>()
-  for (const group of groups) {
-    for (const point of group.series) {
-      const current = byTs.get(point.ts) ?? { rates: [], incidents: 0 }
-      if (Number.isFinite(point.success_rate)) {
-        const successRate = toUptimePct(point.success_rate)
-        current.rates.push(successRate)
-        if (successRate < 100) current.incidents += 1
-      }
-      byTs.set(point.ts, current)
-    }
-  }
-  return [...byTs.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([ts, value]) => {
-      const uptime =
-        value.rates.length > 0
-          ? value.rates.reduce((sum, rate) => sum + rate, 0) /
-            value.rates.length
-          : 0
-      return {
-        date: new Date(ts * 1000).toISOString(),
-        uptime_pct: toUptimePct(uptime),
-        incidents: value.incidents,
-        outage_minutes: 0,
-      }
-    })
-}
-
-function toGroupUptimeSeries(group: PerformanceGroup): UptimeDayPoint[] {
-  return group.series.map((point) => {
-    const successRate = toUptimePct(point.success_rate)
-    return {
-      date: new Date(point.ts * 1000).toISOString(),
-      uptime_pct: successRate,
-      incidents: successRate < 100 ? 1 : 0,
-      outage_minutes: 0,
-    }
-  })
-}
-
-function average(
-  rows: PerformanceRow[],
-  field: 'avg_ttft_ms' | 'avg_latency_ms'
-) {
-  const values = rows.map((row) => row[field]).filter((value) => value > 0)
-  if (values.length === 0) return 0
-  return Math.round(
-    values.reduce((sum, value) => sum + value, 0) / values.length
+function toUptimeSeries(series: MonitorSeriesPoint[]): UptimeDayPoint[] {
+  return series.flatMap((point) =>
+    point.availability == null
+      ? []
+      : [
+          {
+            date: new Date(point.ts * 1000).toISOString(),
+            uptime_pct: Math.round(point.availability * 100) / 100,
+            incidents: isIncidentBucket(point) ? 1 : 0,
+            outage_minutes: 0,
+          },
+        ]
   )
 }
 
+/**
+ * The model's last 24 hours as measured by the relay monitor: the same
+ * availability and latency the admin monitor shows for the model.
+ */
 export function ModelDetailsPerformance(props: { model: PricingModel }) {
   const { t } = useTranslation()
-  const metricsQuery = useQuery({
-    queryKey: ['perf-metrics', props.model.model_name],
-    queryFn: () => getPerfMetrics(props.model.model_name, 24),
+  const healthQuery = useQuery({
+    queryKey: ['model-health', '24h', props.model.model_name],
+    queryFn: () => getModelHealth('24h', props.model.model_name),
     staleTime: 60 * 1000,
   })
-  const groups = useMemo(
-    () => metricsQuery.data?.data.groups ?? [],
-    [metricsQuery.data]
+  const health = healthQuery.data?.models[0]
+  const latencyLabel = t('Non-stream p95 latency')
+  const latencySeries = useMemo(
+    () => toLatencySeries(health?.series ?? [], latencyLabel),
+    [health, latencyLabel]
   )
-  const performances = useMemo<PerformanceRow[]>(
-    () =>
-      groups.map((group) => ({
-        group: group.group,
-        avg_ttft_ms: group.avg_ttft_ms,
-        avg_latency_ms: group.avg_latency_ms,
-        success_rate: group.success_rate,
-        avg_tps: group.avg_tps,
-      })),
-    [groups]
+  const uptimeSeries = useMemo(
+    () => toUptimeSeries(health?.series ?? []),
+    [health]
   )
-  const latencySeries = useMemo(() => toLatencySeries(groups), [groups])
-  const uptimeSeries = useMemo(() => toUptimeSeries(groups), [groups])
-  const uptimeByGroup = useMemo<Record<string, UptimeDayPoint[]>>(() => {
-    const map: Record<string, UptimeDayPoint[]> = {}
-    for (const group of groups) {
-      map[group.group] = toGroupUptimeSeries(group)
-    }
-    return map
-  }, [groups])
 
-  if (metricsQuery.isLoading) {
+  if (healthQuery.isLoading) {
     return <Skeleton className='h-56 w-full rounded-2xl' />
   }
 
-  if (performances.length === 0) {
+  if (!health) {
     return (
       <EmptyState
         icon={HeartPulse}
@@ -161,22 +86,7 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
     )
   }
 
-  const tpsValues = performances
-    .map((p) => p.avg_tps)
-    .filter((value) => value > 0)
-  const avgTps =
-    tpsValues.length > 0
-      ? tpsValues.reduce((sum, value) => sum + value, 0) / tpsValues.length
-      : 0
-  const avgLatency = average(performances, 'avg_latency_ms')
-  const successRates = performances
-    .map((perf) => perf.success_rate)
-    .filter((value) => Number.isFinite(value))
-  const successRate =
-    successRates.length > 0
-      ? successRates.reduce((sum, value) => sum + value, 0) /
-        successRates.length
-      : 0
+  const availability = health.availability ?? Number.NaN
   const incidentCount = uptimeSeries.reduce((s, p) => s + p.incidents, 0)
 
   return (
@@ -185,24 +95,9 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
         <StatCard
           compact
           surface='subtle'
-          icon={Timer}
-          label='TPS'
-          value={formatThroughput(avgTps)}
-          hint={t('Sustained tokens per second')}
-        />
-        <StatCard
-          compact
-          surface='subtle'
-          icon={Timer}
-          label={t('Average latency')}
-          value={formatLatency(avgLatency)}
-        />
-        <StatCard
-          compact
-          surface='subtle'
           icon={HeartPulse}
-          label={t('Success rate')}
-          value={formatUptimePct(successRate)}
+          label={t('Availability')}
+          value={formatUptimePct(availability)}
           hint={
             incidentCount > 0
               ? t('{{count}} incidents in the last 24 hours', {
@@ -210,74 +105,29 @@ export function ModelDetailsPerformance(props: { model: PricingModel }) {
                 })
               : t('No incidents in the last 24 hours')
           }
-          valueClassName={getSuccessRateTextClass(successRate)}
+          valueClassName={getSuccessRateTextClass(availability)}
+        />
+        <StatCard
+          compact
+          surface='subtle'
+          icon={Timer}
+          label={latencyLabel}
+          value={formatLatency(health.latency_p95_ms)}
+        />
+        <StatCard
+          compact
+          surface='subtle'
+          icon={Timer}
+          label={t('TTFT p95')}
+          value={formatLatency(health.ttft_p95_ms)}
         />
       </div>
-
-      {MULTI_GROUP_ENABLED && (
-        <section>
-          <SectionHeader
-            icon={HeartPulse}
-            title={t('Per-group performance')}
-            description={t('Average latency, TTFT, TPS, and success rate')}
-          />
-          <StaticDataTable
-            className='rounded-lg'
-            tableClassName='text-sm'
-            headerRowClassName={tableStyles.compactHeaderRow}
-            data={performances}
-            getRowKey={(perf) => perf.group}
-            columns={[
-              {
-                id: 'group',
-                header: t('Group'),
-                className: tableStyles.compactHeaderCell,
-                cellClassName: tableStyles.compactCell,
-                cell: (perf) => <GroupBadge group={perf.group} size='sm' />,
-              },
-              {
-                id: 'tps',
-                header: 'TPS',
-                className: tableStyles.compactHeaderCellRight,
-                cellClassName: tableStyles.compactNumericCell,
-                cell: (perf) => formatThroughput(perf.avg_tps),
-              },
-              {
-                id: 'ttft',
-                header: t('Average TTFT'),
-                className: tableStyles.compactHeaderCellRight,
-                cellClassName: tableStyles.compactNumericCell,
-                cell: (perf) => formatLatency(perf.avg_ttft_ms),
-              },
-              {
-                id: 'latency',
-                header: t('Average latency'),
-                className: tableStyles.compactHeaderCellRight,
-                cellClassName: tableStyles.compactMutedNumericCell,
-                cell: (perf) => formatLatency(perf.avg_latency_ms),
-              },
-              {
-                id: 'success',
-                header: t('Success rate'),
-                className: cn(tableStyles.compactHeaderCell, 'min-w-[180px]'),
-                cellClassName: tableStyles.compactCell,
-                cell: (perf) => (
-                  <UptimeSparkline
-                    size='sm'
-                    series={uptimeByGroup[perf.group] ?? []}
-                  />
-                ),
-              },
-            ]}
-          />
-        </section>
-      )}
 
       <section>
         <SectionHeader
           icon={Timer}
           title={t('Latency trend (last 24h)')}
-          description={t('Average TTFT')}
+          description={latencyLabel}
         />
         <LatencyTrendChart series={latencySeries} />
       </section>

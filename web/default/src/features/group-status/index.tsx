@@ -2,7 +2,6 @@ import NumberFlow from '@number-flow/react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
-import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import {
   Activity,
@@ -93,14 +92,14 @@ export function GroupStatusPage() {
                 <SummaryCell
                   label={t('Slow models')}
                   value={summary.slow}
-                  hint={t('Last 30 minutes success window')}
+                  hint={t('Last {{hours}} hours', { hours: 24 })}
                   icon={AlertTriangle}
                   tone='warning'
                 />
                 <SummaryCell
                   label={t('Faulty models')}
                   value={summary.down}
-                  hint={t('Last 30 minutes success window')}
+                  hint={t('Last {{hours}} hours', { hours: 24 })}
                   icon={AlertTriangle}
                   tone='destructive'
                 />
@@ -128,17 +127,6 @@ export function GroupStatusPage() {
             />
           )}
 
-          {!query.isLoading && !query.isError && groups.length === 0 && (
-            <EmptyState
-              icon={Activity}
-              className='min-h-[200px]'
-              title={t('No group metrics yet')}
-              description={t(
-                'Availability is computed from real relay traffic. After models receive requests, success-rate windows will appear here. Ensure performance metrics collection is enabled.'
-              )}
-            />
-          )}
-
           {groups.map((group) => {
             const models = group.models ?? []
             return (
@@ -162,7 +150,7 @@ export function GroupStatusPage() {
                   <div className='grid gap-3 md:grid-cols-2 xl:grid-cols-3'>
                     {models.map((model) => (
                       <ModelStatusCard
-                        key={`${group.group}:${model.model}`}
+                        key={`${group.group}:${model.model_name}`}
                         model={model}
                       />
                     ))}

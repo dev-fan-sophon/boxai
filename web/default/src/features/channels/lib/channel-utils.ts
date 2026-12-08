@@ -4,8 +4,6 @@ import { formatTimestampToDate } from '@/lib/format'
 import {
   CHANNEL_STATUS_CONFIG,
   CHANNEL_TYPES,
-  RESPONSE_TIME_CONFIG,
-  RESPONSE_TIME_THRESHOLDS,
   TYPE_TO_KEY_PROMPT,
 } from '../constants'
 import type { Channel, ChannelSettings, ChannelOtherSettings } from '../types'
@@ -349,28 +347,6 @@ export function formatResponseTime(timeMs: number, t?: TFunction): string {
     : `${(timeMs / 1000).toFixed(2)}s`
 }
 
-/**
- * Get response time performance rating
- */
-export function getResponseTimeConfig(timeMs: number) {
-  if (timeMs === 0) {
-    return RESPONSE_TIME_CONFIG.UNKNOWN
-  }
-  if (timeMs <= RESPONSE_TIME_THRESHOLDS.EXCELLENT) {
-    return RESPONSE_TIME_CONFIG.EXCELLENT
-  }
-  if (timeMs <= RESPONSE_TIME_THRESHOLDS.GOOD) {
-    return RESPONSE_TIME_CONFIG.GOOD
-  }
-  if (timeMs <= RESPONSE_TIME_THRESHOLDS.FAIR) {
-    return RESPONSE_TIME_CONFIG.FAIR
-  }
-  if (timeMs <= RESPONSE_TIME_THRESHOLDS.POOR) {
-    return RESPONSE_TIME_CONFIG.POOR
-  }
-  return RESPONSE_TIME_CONFIG.POOR
-}
-
 // ============================================================================
 // Time Formatting
 // ============================================================================
@@ -614,7 +590,6 @@ export function aggregateChannelsByTag(
         status: undefined as unknown as number,
         group: '',
         used_quota: 0,
-        response_time: 0,
         priority: -1 as unknown as number | null,
         weight: -1 as unknown as number | null,
         balance: 0,
@@ -635,15 +610,9 @@ export function aggregateChannelsByTag(
 
     // Add to children
     tagRow.children.push(channel)
-    const childCount = tagRow.children.length
 
     // Aggregate used_quota (sum)
     tagRow.used_quota += channel.used_quota
-
-    // Aggregate response_time (average)
-    tagRow.response_time =
-      (tagRow.response_time * (childCount - 1) + channel.response_time) /
-      childCount
 
     // Aggregate priority (same value or null if different)
     if (tagRow.priority === -1) {

@@ -27,7 +27,6 @@ export const channelSchema = z.object({
   weight: z.number().nullish(),
   created_time: z.number(),
   test_time: z.number(),
-  response_time: z.number(), // in milliseconds
   base_url: z.string().nullish(),
   other: z.string().default(''),
   balance: z.number().default(0), // in USD
@@ -169,7 +168,6 @@ export interface ChannelTestResponse {
   error_code?: string
   time?: number
   data?: {
-    response_time?: number
     error?: string
   }
 }
@@ -240,13 +238,7 @@ export interface MultiKeyStatusResponse {
 // API Request Parameters
 // ============================================================================
 
-export type ChannelSortBy =
-  | 'id'
-  | 'name'
-  | 'priority'
-  | 'balance'
-  | 'response_time'
-  | 'test_time'
+export type ChannelSortBy = 'id' | 'name' | 'priority' | 'balance' | 'test_time'
 
 export type ChannelSortOrder = 'asc' | 'desc'
 

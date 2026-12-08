@@ -115,14 +115,12 @@ await context.route('**/api/**', async (route) => {
   let data = {}
   if (path === '/api/user/self') data = user
   else if (path === '/api/setup') data = { status: true }
-  else if (path === '/api/notice') data = ''
   else if (path === '/api/status') {
     data = {
       system_name: 'BoxAI',
       quota_display_type: 'VND',
       usd_exchange_rate: 25000,
       quota_per_unit: 500000,
-      display_in_currency: true,
     }
   } else if (path.endsWith('/topup/promotion')) {
     if (request.method() === 'PUT') promotion = JSON.parse(body)

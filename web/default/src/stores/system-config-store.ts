@@ -6,8 +6,6 @@ import { DEFAULT_SYSTEM_NAME, DEFAULT_LOGO } from '@/lib/constants'
 export type CurrencyDisplayType = 'USD' | 'CNY' | 'VND' | 'TOKENS' | 'CUSTOM'
 
 export interface CurrencyConfig {
-  /** Whether to render quota values as currency instead of raw units */
-  displayInCurrency: boolean
   /** Currency presentation strategy configured by the admin */
   quotaDisplayType: CurrencyDisplayType
   /** Number of quota units that equal one USD */
@@ -46,7 +44,6 @@ export interface SystemConfig {
 export const DEFAULT_BUSINESS_TIMEZONE = 'Asia/Ho_Chi_Minh'
 
 export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
-  displayInCurrency: true,
   quotaDisplayType: 'VND',
   quotaPerUnit: 500000,
   usdExchangeRate: 26000,

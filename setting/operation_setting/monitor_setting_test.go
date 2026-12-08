@@ -3,43 +3,45 @@ package operation_setting
 import (
 	"testing"
 
+	"github.com/dev-fan-sophon/boxai/setting/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestGetMonitorSetting_ChannelTestEnabledEnvOverridesEnabledConfig(t *testing.T) {
+func TestSeedMonitorSettingFromEnvSeedsDefaults(t *testing.T) {
 	orig := monitorSetting
 	t.Cleanup(func() { monitorSetting = orig })
-
-	t.Setenv("CHANNEL_TEST_ENABLED", "false")
+	monitorSetting = MonitorSetting{AutoTestChannelMinutes: 10, ChannelTestMode: ChannelTestModeAutoBanOnly}
 	t.Setenv("CHANNEL_TEST_FREQUENCY", "5")
-	monitorSetting = MonitorSetting{
-		AutoTestChannelEnabled: true,
-		AutoTestChannelMinutes: 20,
-	}
+	t.Setenv("CHANNEL_TEST_ENABLED", "false")
+
+	SeedMonitorSettingFromEnv()
 
 	setting := GetMonitorSetting()
-
-	require.NotNil(t, setting)
-	assert.False(t, setting.AutoTestChannelEnabled)
+	assert.False(t, setting.AutoTestChannelEnabled, "CHANNEL_TEST_ENABLED overrides the frequency's implied enable")
 	assert.Equal(t, float64(5), setting.AutoTestChannelMinutes)
+	assert.Equal(t, ChannelTestModeScheduledAll, setting.ChannelTestMode)
 }
 
-func TestGetMonitorSetting_ChannelTestEnabledEnvCanEnableDisabledConfig(t *testing.T) {
+func TestSavedMonitorSettingWinsOverEnvAfterStartup(t *testing.T) {
 	orig := monitorSetting
 	t.Cleanup(func() { monitorSetting = orig })
-
+	monitorSetting = MonitorSetting{}
+	t.Setenv("CHANNEL_TEST_FREQUENCY", "5")
 	t.Setenv("CHANNEL_TEST_ENABLED", "true")
-	monitorSetting = MonitorSetting{
-		AutoTestChannelEnabled: false,
-		AutoTestChannelMinutes: 12,
-	}
+	SeedMonitorSettingFromEnv()
+
+	// Options saved in the admin UI load through the config manager.
+	require.NoError(t, config.GlobalConfig.UpdateRegistered("monitor_setting", map[string]string{
+		"auto_test_channel_enabled": "false",
+		"auto_test_channel_minutes": "30",
+		"channel_test_mode":         ChannelTestModePassiveRecovery,
+	}))
 
 	setting := GetMonitorSetting()
-
-	require.NotNil(t, setting)
-	assert.True(t, setting.AutoTestChannelEnabled)
-	assert.Equal(t, float64(12), setting.AutoTestChannelMinutes)
+	assert.False(t, setting.AutoTestChannelEnabled)
+	assert.Equal(t, float64(30), setting.AutoTestChannelMinutes)
+	assert.Equal(t, ChannelTestModePassiveRecovery, setting.ChannelTestMode)
 }
 
 func TestGetMonitorSettingPreservesSupportedChannelTestModes(t *testing.T) {
@@ -58,8 +60,6 @@ func TestGetMonitorSettingPreservesSupportedChannelTestModes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			orig := monitorSetting
 			t.Cleanup(func() { monitorSetting = orig })
-			t.Setenv("CHANNEL_TEST_ENABLED", "")
-			t.Setenv("CHANNEL_TEST_FREQUENCY", "")
 			monitorSetting = MonitorSetting{ChannelTestMode: tt.mode}
 
 			setting := GetMonitorSetting()

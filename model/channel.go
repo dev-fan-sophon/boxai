@@ -28,7 +28,6 @@ type Channel struct {
 	Weight             *uint   `json:"weight" gorm:"default:0"`
 	CreatedTime        int64   `json:"created_time" gorm:"bigint"`
 	TestTime           int64   `json:"test_time" gorm:"bigint"`
-	ResponseTime       int     `json:"response_time"` // in milliseconds
 	BaseURL            *string `json:"base_url" gorm:"column:base_url;default:''"`
 	Other              string  `json:"other"`
 	Balance            float64 `json:"balance"` // in USD
@@ -75,12 +74,11 @@ type ChannelSortOptions struct {
 }
 
 var channelSortColumns = map[string]string{
-	"id":            "id",
-	"name":          "name",
-	"priority":      "priority",
-	"balance":       "balance",
-	"response_time": "response_time",
-	"test_time":     "test_time",
+	"id":        "id",
+	"name":      "name",
+	"priority":  "priority",
+	"balance":   "balance",
+	"test_time": "test_time",
 }
 
 func NewChannelSortOptions(sortBy string, sortOrder string, idSort bool) ChannelSortOptions {
@@ -538,13 +536,13 @@ func (channel *Channel) Update() error {
 	return err
 }
 
-func (channel *Channel) UpdateResponseTime(responseTime int64) {
-	err := DB.Model(channel).Select("response_time", "test_time").Updates(Channel{
-		TestTime:     common.GetTimestamp(),
-		ResponseTime: int(responseTime),
-	}).Error
+// UpdateTestTime records when the channel was last tested. A test's duration
+// is reported to whoever ran it and never stored: the relay monitor's real
+// traffic latency is the channel's only latency.
+func (channel *Channel) UpdateTestTime() {
+	err := DB.Model(channel).Update("test_time", common.GetTimestamp()).Error
 	if err != nil {
-		common.SysLog(fmt.Sprintf("failed to update response time: channel_id=%d, error=%v", channel.Id, err))
+		common.SysLog(fmt.Sprintf("failed to update test time: channel_id=%d, error=%v", channel.Id, err))
 	}
 }
 

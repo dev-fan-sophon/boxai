@@ -199,31 +199,6 @@
         ]
       }
     },
-    "/api/notice": {
-      "get": {
-        "summary": "获取公告",
-        "deprecated": false,
-        "description": "🔓 无需鉴权",
-        "tags": [
-          "系统"
-        ],
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "成功",
-            "headers": {}
-          }
-        },
-        "security": [
-          {
-            "Combination343": []
-          },
-          {
-            "Combination1243": []
-          }
-        ]
-      }
-    },
     "/api/user-agreement": {
       "get": {
         "summary": "获取用户协议",

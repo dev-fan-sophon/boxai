@@ -1,25 +1,19 @@
+import type { MonitorWindowName } from '@/features/monitor/types'
 import { api } from '@/lib/api'
 
-import type { PerformanceMetricsData, PerfSummaryAllData } from './types'
+import type { ModelHealthSummary } from './types'
 
-export async function getPerfMetricsSummary(
-  hours = 24
-): Promise<PerfSummaryAllData> {
-  const res = await api.get<PerfSummaryAllData>('/api/perf-metrics/summary', {
-    params: { hours },
-  })
-  return res.data
-}
-
-export async function getPerfMetrics(
-  modelName: string,
-  hours = 24
-): Promise<PerformanceMetricsData> {
-  const res = await api.get<PerformanceMetricsData>('/api/perf-metrics', {
-    params: {
-      model: modelName,
-      hours,
-    },
-  })
-  return res.data
+/**
+ * Relay monitor health of the catalog models, or of one model, over a
+ * monitor window. Numbers match the admin monitor for the same window.
+ */
+export async function getModelHealth(
+  window: MonitorWindowName,
+  modelName?: string
+): Promise<ModelHealthSummary> {
+  const res = await api.get<{ success: boolean; data: ModelHealthSummary }>(
+    '/api/model-health',
+    { params: { window, model: modelName } }
+  )
+  return res.data.data
 }

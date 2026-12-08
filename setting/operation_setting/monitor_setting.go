@@ -31,21 +31,23 @@ func init() {
 	config.GlobalConfig.Register("monitor_setting", &monitorSetting)
 }
 
-func GetMonitorSetting() *MonitorSetting {
-	if os.Getenv("CHANNEL_TEST_FREQUENCY") != "" {
-		frequency, err := strconv.Atoi(os.Getenv("CHANNEL_TEST_FREQUENCY"))
-		if err == nil && frequency > 0 {
-			monitorSetting.AutoTestChannelEnabled = true
-			monitorSetting.AutoTestChannelMinutes = float64(frequency)
-			monitorSetting.ChannelTestMode = ChannelTestModeScheduledAll
-		}
+// SeedMonitorSettingFromEnv applies CHANNEL_TEST_FREQUENCY and
+// CHANNEL_TEST_ENABLED to the defaults once at startup, before saved options
+// load; a setting saved in the admin UI wins afterwards.
+func SeedMonitorSettingFromEnv() {
+	if frequency, err := strconv.Atoi(os.Getenv("CHANNEL_TEST_FREQUENCY")); err == nil && frequency > 0 {
+		monitorSetting.AutoTestChannelEnabled = true
+		monitorSetting.AutoTestChannelMinutes = float64(frequency)
+		monitorSetting.ChannelTestMode = ChannelTestModeScheduledAll
 	}
 	if enabled, ok := os.LookupEnv("CHANNEL_TEST_ENABLED"); ok {
-		parsed, err := strconv.ParseBool(enabled)
-		if err == nil {
+		if parsed, err := strconv.ParseBool(enabled); err == nil {
 			monitorSetting.AutoTestChannelEnabled = parsed
 		}
 	}
+}
+
+func GetMonitorSetting() *MonitorSetting {
 	switch monitorSetting.ChannelTestMode {
 	case ChannelTestModeAutoBanOnly, ChannelTestModePassiveRecovery:
 	default:

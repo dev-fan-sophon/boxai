@@ -1,33 +1,12 @@
-export type GroupModelStatus =
-  | 'healthy'
-  | 'slow'
-  | 'down'
-  | 'observing'
-  | string
+import type { MonitorStatus } from '@/features/monitor/types'
+import type { ModelHealth } from '@/features/performance-metrics/types'
 
-export type GroupStatusSeriesPoint = {
-  ts: number
-  success_rate: number | null
-  request_count: number
-}
-
-export type GroupStatusModel = {
-  model: string
-  status: GroupModelStatus
-  success_rate: number | null
-  sample_window: number
-  series_window: number
-  bucket_seconds: number
-  request_count: number
-  series: GroupStatusSeriesPoint[]
-}
-
+/** Relay monitor health of the models a group can call, last 24 hours. */
 export type GroupStatusGroup = {
   group: string
-  status: GroupModelStatus
-  request_count: number
-  /** Go serialises an empty slice as null. */
-  models: GroupStatusModel[] | null
+  status: MonitorStatus
+  requests: number
+  models: ModelHealth[]
 }
 
 export type GroupStatusResponse = {

@@ -36,8 +36,8 @@ export type HomeStats = {
   endpoint_types: number
   request_count: number | null
   total_tokens: number
-  success_rate: number | null
-  avg_latency_ms: number | null
+  availability: number | null
+  latency_p95_ms: number | null
   vendors: HomeStatsVendor[]
   top_models: HomeStatsModel[]
   trend: HomeStatsPoint[]

@@ -83,7 +83,6 @@ export function PricingSettingsTab(props: {
           USDExchangeRateSource: settings.USDExchangeRateSource,
           USDExchangeRateQuotedAt: settings.USDExchangeRateQuotedAt,
           USDExchangeRateFetchedAt: settings.USDExchangeRateFetchedAt,
-          DisplayInCurrencyEnabled: settings.DisplayInCurrencyEnabled,
           DisplayTokenStatEnabled: settings.DisplayTokenStatEnabled,
           ExposeRatioEnabled: settings.ExposeRatioEnabled,
           general_setting: {

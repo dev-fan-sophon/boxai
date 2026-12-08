@@ -148,7 +148,6 @@ describe('Responses WebSocket channel setting', () => {
           status: 1,
           created_time: 0,
           test_time: 0,
-          response_time: 0,
           balance_updated_time: 0,
           setting: JSON.stringify({ responses_websocket_enabled: enabled }),
         })

@@ -53,7 +53,6 @@ const createPricingSchema = (t: (key: string) => string) =>
       USDExchangeRateSource: z.string().optional(),
       USDExchangeRateQuotedAt: z.coerce.number().optional(),
       USDExchangeRateFetchedAt: z.coerce.number().optional(),
-      DisplayInCurrencyEnabled: z.boolean(),
       DisplayTokenStatEnabled: z.boolean(),
       ExposeRatioEnabled: z.boolean(),
       general_setting: z.object({
@@ -167,7 +166,6 @@ export function PricingSection({ defaultValues }: PricingSectionProps) {
     })
 
   const displayType = form.watch('general_setting.quota_display_type') ?? 'USD'
-  const displayInCurrencyEnabled = form.watch('DisplayInCurrencyEnabled')
   // USD, CNY, and VND are the supported currencies; CUSTOM and TOKENS stay
   // selectable only on sites that already use them.
   const showTokensOnlyOption = displayType === 'TOKENS'
@@ -186,7 +184,6 @@ export function PricingSection({ defaultValues }: PricingSectionProps) {
   const showQuotaPerUnit =
     displayType === 'TOKENS' ||
     defaultValues.QuotaPerUnit !== DEFAULT_CURRENCY_CONFIG.quotaPerUnit
-  const showDisplayInCurrencyOption = displayInCurrencyEnabled === false
   let exchangeRateLabel = t('USD Exchange Rate')
   if (displayType === 'CNY') exchangeRateLabel = t('CNY per USD')
   if (displayType === 'VND') exchangeRateLabel = t('VND per USD')
@@ -400,33 +397,6 @@ export function PricingSection({ defaultValues }: PricingSectionProps) {
                   )}
                 />
               </div>
-            )}
-
-            {showDisplayInCurrencyOption && (
-              <FormField
-                control={form.control}
-                name='DisplayInCurrencyEnabled'
-                render={({ field }) => (
-                  <SettingsSwitchItem>
-                    <SettingsSwitchContent>
-                      <FormLabel>{t('Display in Currency')}</FormLabel>
-                      <FormDescription>
-                        {displayType === 'TOKENS'
-                          ? t(
-                              'Tokens-only mode will show raw quota values regardless of this toggle.'
-                            )
-                          : t('Show prices in currency instead of quota.')}
-                      </FormDescription>
-                    </SettingsSwitchContent>
-                    <FormControl>
-                      <Switch
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
-                  </SettingsSwitchItem>
-                )}
-              />
             )}
 
             <FormField
