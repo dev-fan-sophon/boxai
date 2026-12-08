@@ -115,7 +115,9 @@ export function MultiKeyManageDialog({
   const [newKeys, setNewKeys] = useState('')
   const [adding, setAdding] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
-  const [strategy, setStrategy] = useState<'random' | 'polling'>('random')
+  const [strategyDraft, setStrategyDraft] = useState<
+    'random' | 'polling' | null
+  >(null)
   const [savingStrategy, setSavingStrategy] = useState(false)
 
   const statusQuery = useQuery({
@@ -144,20 +146,15 @@ export function MultiKeyManageDialog({
     refetchInterval: 60_000,
   })
 
-  const savedStrategy =
-    currentRow?.channel_info?.multi_key_mode === 'polling'
-      ? 'polling'
-      : 'random'
-
   useEffect(() => {
     if (!open) return
     setFilter('all')
     setAddOpen(false)
     setNewKeys('')
-    setStrategy(savedStrategy)
+    setStrategyDraft(null)
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [open, channelId, savedStrategy])
+  }, [open, channelId])
 
   if (!currentRow) return null
 
@@ -186,6 +183,12 @@ export function MultiKeyManageDialog({
     auto: rows.filter((row) => row.state === 'auto').length,
   }
   const visibleRows = rows.filter((row) => matchesFilter(row.state, filter))
+  // A single-key channel is read as one key; adding keys switches it to
+  // multi-key mode, after which keys can be turned on and off one by one.
+  const isMultiKey = statusQuery.data?.is_multi_key ?? true
+  const strategy =
+    strategyDraft ??
+    (statusQuery.data?.multi_key_mode === 'random' ? 'random' : 'polling')
   const channelStats = trafficQuery.data?.channel.stats
 
   const refreshAll = async () => {
@@ -241,8 +244,7 @@ export function MultiKeyManageDialog({
     })
 
   const changeStrategy = async (next: 'random' | 'polling') => {
-    const previous = strategy
-    setStrategy(next)
+    setStrategyDraft(next)
     setSavingStrategy(true)
     try {
       const response = await updateChannel(channelId, {
@@ -252,13 +254,13 @@ export function MultiKeyManageDialog({
         throw new Error(response.message || t('Operation failed'))
       }
       toast.success(t('Key strategy saved'))
-      queryClient.invalidateQueries({ queryKey: channelsQueryKeys.lists() })
+      await refreshAll()
     } catch (error: unknown) {
-      setStrategy(previous)
       toast.error(
         error instanceof Error ? error.message : t('Operation failed')
       )
     } finally {
+      setStrategyDraft(null)
       setSavingStrategy(false)
     }
   }
@@ -419,7 +421,12 @@ export function MultiKeyManageDialog({
             >
               <Switch
                 checked={key.status === 1}
-                disabled={busy}
+                disabled={busy || !isMultiKey}
+                title={
+                  isMultiKey
+                    ? undefined
+                    : t('Add another key to switch keys one by one')
+                }
                 onCheckedChange={(checked) => toggleKey(key, checked)}
                 aria-label={
                   key.status === 1 ? t('Disable key') : t('Enable key')
@@ -543,23 +550,25 @@ export function MultiKeyManageDialog({
                     <Activity className='h-4 w-4' />
                   )}
                 </Button>
-                <Button
-                  variant='ghost'
-                  size='icon-sm'
-                  className='text-destructive hover:text-destructive'
-                  disabled={!canEditSensitive || busy}
-                  onClick={() =>
-                    setConfirmAction({ type: 'delete', keyIndex: key.index })
-                  }
-                  title={
-                    canEditSensitive
-                      ? t('Delete')
-                      : t('No permission to perform this action')
-                  }
-                  aria-label={t('Delete')}
-                >
-                  <Trash2 className='h-4 w-4' />
-                </Button>
+                {isMultiKey && (
+                  <Button
+                    variant='ghost'
+                    size='icon-sm'
+                    className='text-destructive hover:text-destructive'
+                    disabled={!canEditSensitive || busy}
+                    onClick={() =>
+                      setConfirmAction({ type: 'delete', keyIndex: key.index })
+                    }
+                    title={
+                      canEditSensitive
+                        ? t('Delete')
+                        : t('No permission to perform this action')
+                    }
+                    aria-label={t('Delete')}
+                  >
+                    <Trash2 className='h-4 w-4' />
+                  </Button>
+                )}
               </div>
             </li>
           )
@@ -575,7 +584,7 @@ export function MultiKeyManageDialog({
         onOpenChange={onOpenChange}
         title={
           <>
-            {t('Multi-Key Management')}
+            {t('Manage Keys')}
             <StatusBadge
               label={currentRow.name}
               variant='neutral'
@@ -618,29 +627,37 @@ export function MultiKeyManageDialog({
             ))}
           </div>
 
-          <div className='flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2'>
-            <div className='min-w-0'>
-              <div className='text-sm font-medium'>
-                {t('Multi-Key Strategy')}
+          {isMultiKey ? (
+            <div className='flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2'>
+              <div className='min-w-0'>
+                <div className='text-sm font-medium'>
+                  {t('Multi-Key Strategy')}
+                </div>
+                <div className='text-muted-foreground text-xs'>
+                  {strategy === 'polling'
+                    ? t('Use keys in turn, one after another')
+                    : t('Randomly select a key from the pool for each request')}
+                </div>
               </div>
-              <div className='text-muted-foreground text-xs'>
-                {strategy === 'polling'
-                  ? t('Use keys in turn, one after another')
-                  : t('Randomly select a key from the pool for each request')}
-              </div>
+              <SegmentedControl<'random' | 'polling'>
+                size='sm'
+                aria-label={t('Multi-Key Strategy')}
+                value={strategy}
+                disabled={savingStrategy || !canEditSensitive}
+                onValueChange={changeStrategy}
+                options={[
+                  { value: 'random', label: t('Random') },
+                  { value: 'polling', label: t('Polling') },
+                ]}
+              />
             </div>
-            <SegmentedControl<'random' | 'polling'>
-              size='sm'
-              aria-label={t('Multi-Key Strategy')}
-              value={strategy}
-              disabled={savingStrategy || !canEditSensitive}
-              onValueChange={changeStrategy}
-              options={[
-                { value: 'random', label: t('Random') },
-                { value: 'polling', label: t('Polling') },
-              ]}
-            />
-          </div>
+          ) : (
+            <p className='text-muted-foreground shrink-0 rounded-lg border px-3 py-2 text-xs'>
+              {t(
+                'This channel has one key. Add more keys to rotate between them and turn each one on or off.'
+              )}
+            </p>
+          )}
 
           <div className='flex shrink-0 flex-wrap items-center justify-between gap-2'>
             <SegmentedControl<KeyFilter>
@@ -680,7 +697,7 @@ export function MultiKeyManageDialog({
                   )}
                 />
               </Button>
-              {counts.manual + counts.auto > 0 && (
+              {isMultiKey && counts.manual + counts.auto > 0 && (
                 <Button
                   variant='outline'
                   size='sm'
@@ -690,7 +707,7 @@ export function MultiKeyManageDialog({
                   {t('Enable All')}
                 </Button>
               )}
-              {counts.all - counts.manual - counts.auto > 0 && (
+              {isMultiKey && counts.all - counts.manual - counts.auto > 0 && (
                 <Button
                   variant='outline'
                   size='sm'
@@ -699,7 +716,7 @@ export function MultiKeyManageDialog({
                   {t('Disable All')}
                 </Button>
               )}
-              {counts.auto > 0 && (
+              {isMultiKey && counts.auto > 0 && (
                 <Button
                   variant='outline'
                   size='sm'

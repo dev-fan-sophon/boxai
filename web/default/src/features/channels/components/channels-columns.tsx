@@ -886,16 +886,7 @@ export function useChannelsColumns(
               status as keyof typeof CHANNEL_STATUS_CONFIG
             ] || CHANNEL_STATUS_CONFIG[0]
 
-          const isMultiKey = isMultiKeyChannel(channel)
-          const keySize = channel.channel_info?.multi_key_size ?? 0
-          const disabledCount = channel.channel_info?.multi_key_status_list
-            ? Object.keys(channel.channel_info.multi_key_status_list).length
-            : 0
-          const enabledCount = Math.max(0, keySize - disabledCount)
-          const label =
-            isMultiKey && keySize > 0
-              ? `${t(config.label)} (${enabledCount}/${keySize})`
-              : t(config.label)
+          const label = t(config.label)
 
           // Auto-disabled: show reason and time tooltip
           if (status === 3) {

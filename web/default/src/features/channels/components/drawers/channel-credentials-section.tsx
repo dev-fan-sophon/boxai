@@ -58,7 +58,6 @@ type ChannelCredentialsSectionProps = {
   awsKeyType: string | undefined
   multiKeyMode: string | undefined
   multiKeyType: string | undefined
-  isMultiKeyChannel: boolean
   canRevealChannelKey: boolean
   channelKey: string | null
   isChannelKeyLoading: boolean
@@ -908,13 +907,13 @@ export function ChannelCredentialsSection(
               />
             )}
 
-            {props.isEditing && props.isMultiKeyChannel && (
+            {props.isEditing && (
               <div className='flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between'>
                 <div className='space-y-1'>
                   <p className='text-sm font-medium'>{t('API Keys')}</p>
                   <p className='text-muted-foreground text-xs'>
                     {t(
-                      'This channel uses multiple keys. Add, switch, check and remove them in key management.'
+                      "Add, switch, check and remove this channel's keys in key management."
                     )}
                   </p>
                 </div>
@@ -932,15 +931,13 @@ export function ChannelCredentialsSection(
               </div>
             )}
 
-            {!(props.isEditing && props.isMultiKeyChannel) && (
+            {!props.isEditing && (
               <FormField
                 control={form.control}
                 name='key'
                 render={({ field }) => {
                   let keyPlaceholder = t(getKeyPromptForType(currentType))
-                  if (props.isEditing) {
-                    keyPlaceholder = t('Leave empty to keep existing key')
-                  } else if (
+                  if (
                     currentType === 33 &&
                     props.awsKeyType === 'api_key' &&
                     props.isBatchMode
@@ -968,11 +965,7 @@ export function ChannelCredentialsSection(
                   }
 
                   let keyDescription: ReactNode = t(FIELD_DESCRIPTIONS.KEY)
-                  if (props.isEditing) {
-                    keyDescription = t(
-                      'Enter new key to update, or leave empty to keep current key'
-                    )
-                  } else if (props.isBatchMode) {
+                  if (props.isBatchMode) {
                     keyDescription = t(
                       'Enter one API key per line for batch creation'
                     )
@@ -1016,67 +1009,63 @@ export function ChannelCredentialsSection(
                           )}
                         </div>
                       </FormDescription>
-                      {props.isEditing && props.canRevealChannelKey && (
-                        <div className='border-border/60 mt-4 flex flex-col gap-3 border-y border-dashed py-4'>
-                          <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
-                            <div>
-                              <p className='text-sm font-medium'>
-                                {t('Current key')}
-                              </p>
-                              <p className='text-muted-foreground text-xs'>
-                                {t(
-                                  'Verification required to reveal the saved key.'
-                                )}
-                              </p>
-                            </div>
-                            <div className='flex items-center gap-2'>
-                              <Button
-                                type='button'
-                                variant='outline'
-                                size='sm'
-                                onClick={props.onRevealKey}
-                                disabled={
-                                  props.isChannelKeyLoading ||
-                                  props.verificationLoading
-                                }
-                              >
-                                {props.isChannelKeyLoading ||
-                                props.verificationLoading ? (
-                                  <Loader2 className='mr-2 h-4 w-4 animate-spin' />
-                                ) : (
-                                  <Eye className='mr-2 h-4 w-4' />
-                                )}
-                                {t('Reveal key')}
-                              </Button>
-                              <Button
-                                type='button'
-                                variant='ghost'
-                                size='sm'
-                                onClick={async () => {
-                                  if (props.channelKey) {
-                                    await props.onCopyKey(props.channelKey)
-                                  }
-                                }}
-                                disabled={!props.channelKey}
-                              >
-                                <Copy className='mr-2 h-4 w-4' />
-                                {t('Copy')}
-                              </Button>
-                            </div>
-                          </div>
-                          <Input
-                            readOnly
-                            value={props.channelKey ?? ''}
-                            placeholder={t('Hidden — verify to reveal')}
-                            className='font-mono'
-                          />
-                        </div>
-                      )}
                       <FormMessage />
                     </FormItem>
                   )
                 }}
               />
+            )}
+
+            {props.isEditing && props.canRevealChannelKey && (
+              <div className='border-border/60 mt-4 flex flex-col gap-3 border-y border-dashed py-4'>
+                <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
+                  <div>
+                    <p className='text-sm font-medium'>{t('Current key')}</p>
+                    <p className='text-muted-foreground text-xs'>
+                      {t('Verification required to reveal the saved key.')}
+                    </p>
+                  </div>
+                  <div className='flex items-center gap-2'>
+                    <Button
+                      type='button'
+                      variant='outline'
+                      size='sm'
+                      onClick={props.onRevealKey}
+                      disabled={
+                        props.isChannelKeyLoading || props.verificationLoading
+                      }
+                    >
+                      {props.isChannelKeyLoading ||
+                      props.verificationLoading ? (
+                        <Loader2 className='mr-2 h-4 w-4 animate-spin' />
+                      ) : (
+                        <Eye className='mr-2 h-4 w-4' />
+                      )}
+                      {t('Reveal key')}
+                    </Button>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='sm'
+                      onClick={async () => {
+                        if (props.channelKey) {
+                          await props.onCopyKey(props.channelKey)
+                        }
+                      }}
+                      disabled={!props.channelKey}
+                    >
+                      <Copy className='mr-2 h-4 w-4' />
+                      {t('Copy')}
+                    </Button>
+                  </div>
+                </div>
+                <Input
+                  readOnly
+                  value={props.channelKey ?? ''}
+                  placeholder={t('Hidden — verify to reveal')}
+                  className='font-mono'
+                />
+              </div>
             )}
 
             {currentType === 57 && (

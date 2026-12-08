@@ -4661,7 +4661,6 @@
     "Multi-dimensional": "Multi-dimensional",
     "Multi-dimensional API Integration Platform": "Multi-dimensional API Integration Platform",
     "Multi-key channel: Keys will be": "Multi-key channel: Keys will be",
-    "Multi-Key Management": "Multi-Key Management",
     "Multi-key management {{action}} on channel (ID: {{id}})": "Multi-key management {{action}} on channel (ID: {{id}})",
     "Multi-Key Mode (multiple keys, one channel)": "Multi-Key Mode (multiple keys, one channel)",
     "Multi-Key Strategy": "Multi-Key Strategy",
@@ -8869,8 +8868,10 @@
     "New keys are appended and start enabled. Duplicates are skipped.": "New keys are appended and start enabled. Duplicates are skipped.",
     "Keys added": "Keys added",
     "Keys alive now. Click to manage keys": "Keys alive now. Click to manage keys",
-    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "This channel uses multiple keys. Add, switch, check and remove them in key management.",
     "Key strategy saved": "Key strategy saved",
-    "Use keys in turn, one after another": "Use keys in turn, one after another"
+    "Use keys in turn, one after another": "Use keys in turn, one after another",
+    "Add, switch, check and remove this channel's keys in key management.": "Add, switch, check and remove this channel's keys in key management.",
+    "Add another key to switch keys one by one": "Add another key to switch keys one by one",
+    "This channel has one key. Add more keys to rotate between them and turn each one on or off.": "This channel has one key. Add more keys to rotate between them and turn each one on or off."
   }
 }

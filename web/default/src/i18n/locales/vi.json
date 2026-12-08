@@ -4661,7 +4661,6 @@
     "Multi-dimensional": "Đa chiều",
     "Multi-dimensional API Integration Platform": "Nền tảng tích hợp API đa chiều",
     "Multi-key channel: Keys will be": "Kênh đa khóa: Các khóa sẽ là",
-    "Multi-Key Management": "Quản lý đa khóa",
     "Multi-key management {{action}} on channel (ID: {{id}})": "Quản lý đa khóa {{action}} trên kênh (ID: {{id}})",
     "Multi-Key Mode (multiple keys, one channel)": "Chế độ đa phím (nhiều phím, một kênh)",
     "Multi-Key Strategy": "Chiến lược đa khóa",
@@ -8869,8 +8868,10 @@
     "New keys are appended and start enabled. Duplicates are skipped.": "Khóa mới được thêm vào cuối và bật sẵn. Khóa trùng sẽ bị bỏ qua.",
     "Keys added": "Đã thêm khóa",
     "Keys alive now. Click to manage keys": "Khóa đang khả dụng. Nhấn để quản lý",
-    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "Kênh này dùng nhiều khóa. Thêm, bật/tắt, kiểm tra và xóa khóa trong phần quản lý khóa.",
     "Key strategy saved": "Đã lưu chiến lược khóa",
-    "Use keys in turn, one after another": "Dùng lần lượt từng khóa"
+    "Use keys in turn, one after another": "Dùng lần lượt từng khóa",
+    "Add, switch, check and remove this channel's keys in key management.": "Thêm, bật/tắt, kiểm tra và xóa khóa của kênh trong phần quản lý khóa.",
+    "Add another key to switch keys one by one": "Thêm một khóa nữa để bật/tắt từng khóa",
+    "This channel has one key. Add more keys to rotate between them and turn each one on or off.": "Kênh này có một khóa. Thêm khóa để luân phiên và bật/tắt từng khóa."
   }
 }

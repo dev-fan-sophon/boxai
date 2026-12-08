@@ -635,32 +635,11 @@ func getVertexArrayKeys(keys string) ([]string, error) {
 	if keys == "" {
 		return nil, nil
 	}
-	var keyArray []interface{}
-	err := common.Unmarshal([]byte(keys), &keyArray)
+	parsed, err := model.ParseJSONKeyArray(keys)
 	if err != nil {
 		return nil, fmt.Errorf("批量添加 Vertex AI 必须使用标准的JsonArray格式，例如[{key1}, {key2}...]，请检查输入: %w", err)
 	}
-	cleanKeys := make([]string, 0, len(keyArray))
-	for _, key := range keyArray {
-		var keyStr string
-		switch v := key.(type) {
-		case string:
-			keyStr = strings.TrimSpace(v)
-		default:
-			bytes, err := common.Marshal(v)
-			if err != nil {
-				return nil, fmt.Errorf("Vertex AI key JSON 编码失败: %w", err)
-			}
-			keyStr = string(bytes)
-		}
-		if keyStr != "" {
-			cleanKeys = append(cleanKeys, keyStr)
-		}
-	}
-	if len(cleanKeys) == 0 {
-		return nil, fmt.Errorf("批量添加 Vertex AI 的 keys 不能为空")
-	}
-	return cleanKeys, nil
+	return lo.Filter(parsed, func(key string, _ int) bool { return key != "" }), nil
 }
 
 func AddChannel(c *gin.Context) {
@@ -700,18 +679,11 @@ func AddChannel(c *gin.Context) {
 				return
 			}
 			addChannelRequest.Channel.ChannelInfo.MultiKeySize = len(array)
-			addChannelRequest.Channel.Key = strings.Join(array, "\n")
+			addChannelRequest.Channel.Key = model.JoinChannelKeys(array)
 		} else {
-			cleanKeys := make([]string, 0)
-			for _, key := range strings.Split(addChannelRequest.Channel.Key, "\n") {
-				if key == "" {
-					continue
-				}
-				key = strings.TrimSpace(key)
-				cleanKeys = append(cleanKeys, key)
-			}
+			cleanKeys := lo.Filter(model.ParseChannelKeys(addChannelRequest.Channel.Key), func(key string, _ int) bool { return key != "" })
 			addChannelRequest.Channel.ChannelInfo.MultiKeySize = len(cleanKeys)
-			addChannelRequest.Channel.Key = strings.Join(cleanKeys, "\n")
+			addChannelRequest.Channel.Key = model.JoinChannelKeys(cleanKeys)
 		}
 		keys = []string{addChannelRequest.Channel.Key}
 	case "batch":
@@ -726,7 +698,7 @@ func AddChannel(c *gin.Context) {
 				return
 			}
 		} else {
-			keys = strings.Split(addChannelRequest.Channel.Key, "\n")
+			keys = model.ParseChannelKeys(addChannelRequest.Channel.Key)
 		}
 	case "single":
 		keys = []string{addChannelRequest.Channel.Key}
@@ -1137,20 +1109,7 @@ func UpdateChannel(c *gin.Context) {
 				var newKeys []string
 				var existingKeys []string
 
-				// 解析现有密钥
-				if strings.HasPrefix(strings.TrimSpace(originChannel.Key), "[") {
-					// JSON数组格式
-					var arr []json.RawMessage
-					if err := common.Unmarshal([]byte(strings.TrimSpace(originChannel.Key)), &arr); err == nil {
-						existingKeys = make([]string, len(arr))
-						for i, v := range arr {
-							existingKeys[i] = string(v)
-						}
-					}
-				} else {
-					// 换行分隔格式
-					existingKeys = strings.Split(strings.Trim(originChannel.Key, "\n"), "\n")
-				}
+				existingKeys = model.ParseChannelKeys(originChannel.Key)
 
 				// 处理 Vertex AI 的特殊情况
 				if channel.Type == constant.ChannelTypeVertexAi && channel.GetOtherSettings().VertexKeyType != dto.VertexKeyTypeAPIKey {
@@ -1166,14 +1125,20 @@ func UpdateChannel(c *gin.Context) {
 						}
 						newKeys = array
 					} else {
-						// 单个JSON密钥
-						newKeys = []string{channel.Key}
+						// 单个JSON密钥，与数组元素一样存成一行
+						array, err := getVertexArrayKeys("[" + channel.Key + "]")
+						if err != nil {
+							c.JSON(http.StatusOK, gin.H{
+								"success": false,
+								"message": "追加密钥解析失败: " + err.Error(),
+							})
+							return
+						}
+						newKeys = array
 					}
 				} else {
 					// 普通渠道的处理
-					inputKeys := strings.Split(channel.Key, "\n")
-					for _, key := range inputKeys {
-						key = strings.TrimSpace(key)
+					for _, key := range model.ParseChannelKeys(channel.Key) {
 						if key != "" {
 							newKeys = append(newKeys, key)
 						}
@@ -1202,16 +1167,33 @@ func UpdateChannel(c *gin.Context) {
 				}
 
 				allKeys := append(existingKeys, dedupedNewKeys...)
-				channel.Key = strings.Join(allKeys, "\n")
+				channel.Key = model.JoinChannelKeys(allKeys)
 			}
 		case "replace":
 			// 覆盖模式：直接使用新密钥（默认行为，不需要特殊处理）
 		}
 	}
+	// A new key list replaces the old keys: per-key state of the old keys
+	// must not carry over to new keys that reuse their indexes.
+	keysReplaced := channel.Key != "" && channel.Key != originChannel.Key &&
+		(channel.KeyMode == nil || *channel.KeyMode != "append")
+	if keysReplaced {
+		channel.ChannelInfo.MultiKeyStatusList = nil
+		channel.ChannelInfo.MultiKeyDisabledReason = nil
+		channel.ChannelInfo.MultiKeyDisabledTime = nil
+		channel.ChannelInfo.MultiKeyPollingIndex = 0
+	}
 	err = channel.Update()
 	if err != nil {
 		common.ApiError(c, err)
 		return
+	}
+	if keysReplaced {
+		mapping := make(map[int]int)
+		for index := range originChannel.GetKeys() {
+			mapping[index] = model.RelayRemovedKeyIndex
+		}
+		service.RemapChannelKeys(channel.Id, mapping)
 	}
 	model.InitChannelCache()
 	if transportChanged {
@@ -1620,6 +1602,9 @@ type MultiKeyStatusResponse struct {
 	Page       int         `json:"page"`
 	PageSize   int         `json:"page_size"`
 	TotalPages int         `json:"total_pages"`
+	IsMultiKey bool        `json:"is_multi_key"`
+	// MultiKeyMode is the key strategy: random or polling.
+	MultiKeyMode string `json:"multi_key_mode"`
 	// Statistics
 	EnabledCount        int `json:"enabled_count"`
 	ManualDisabledCount int `json:"manual_disabled_count"`
@@ -1652,7 +1637,9 @@ func ManageMultiKeys(c *gin.Context) {
 		return
 	}
 
-	if !channel.ChannelInfo.IsMultiKey {
+	// A single-key channel can be read as a one-key list; changing keys
+	// one by one needs multi-key mode, which appending a key turns on.
+	if !channel.ChannelInfo.IsMultiKey && request.Action != "get_key_status" {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": "该渠道不是多密钥模式",
@@ -1708,6 +1695,10 @@ func ManageMultiKeys(c *gin.Context) {
 					status = s
 				}
 			}
+			// A single key's state is the channel's own status.
+			if !channel.ChannelInfo.IsMultiKey {
+				status = channel.Status
+			}
 
 			// Count for statistics (all keys)
 			switch status {
@@ -1719,7 +1710,13 @@ func ManageMultiKeys(c *gin.Context) {
 				autoDisabledCount++
 			}
 
-			if status != 1 {
+			if status != 1 && !channel.ChannelInfo.IsMultiKey {
+				info := channel.GetOtherInfo()
+				reason, _ = info["status_reason"].(string)
+				if at, ok := info["status_time"].(float64); ok {
+					disabledTime = int64(at)
+				}
+			} else if status != 1 {
 				if channel.ChannelInfo.MultiKeyDisabledTime != nil {
 					disabledTime = channel.ChannelInfo.MultiKeyDisabledTime[i]
 				}
@@ -1787,6 +1784,8 @@ func ManageMultiKeys(c *gin.Context) {
 				Page:                page,
 				PageSize:            pageSize,
 				TotalPages:          totalPages,
+				IsMultiKey:          channel.ChannelInfo.IsMultiKey,
+				MultiKeyMode:        string(channel.ChannelInfo.MultiKeyMode),
 				EnabledCount:        enabledCount,        // Overall statistics
 				ManualDisabledCount: manualDisabledCount, // Overall statistics
 				AutoDisabledCount:   autoDisabledCount,   // Overall statistics
@@ -1804,7 +1803,7 @@ func ManageMultiKeys(c *gin.Context) {
 		}
 
 		keyIndex := *request.KeyIndex
-		if keyIndex < 0 || keyIndex >= channel.ChannelInfo.MultiKeySize {
+		if keyIndex < 0 || keyIndex >= len(channel.GetKeys()) {
 			c.JSON(http.StatusOK, gin.H{
 				"success": false,
 				"message": "密钥索引超出范围",
@@ -1848,7 +1847,7 @@ func ManageMultiKeys(c *gin.Context) {
 		}
 
 		keyIndex := *request.KeyIndex
-		if keyIndex < 0 || keyIndex >= channel.ChannelInfo.MultiKeySize {
+		if keyIndex < 0 || keyIndex >= len(channel.GetKeys()) {
 			c.JSON(http.StatusOK, gin.H{
 				"success": false,
 				"message": "密钥索引超出范围",
@@ -1919,7 +1918,7 @@ func ManageMultiKeys(c *gin.Context) {
 		}
 
 		var disabledCount int
-		for i := 0; i < channel.ChannelInfo.MultiKeySize; i++ {
+		for i := range len(channel.GetKeys()) {
 			status := 1 // default enabled
 			if s, exists := channel.ChannelInfo.MultiKeyStatusList[i]; exists {
 				status = s
@@ -1964,7 +1963,7 @@ func ManageMultiKeys(c *gin.Context) {
 		}
 
 		keyIndex := *request.KeyIndex
-		if keyIndex < 0 || keyIndex >= channel.ChannelInfo.MultiKeySize {
+		if keyIndex < 0 || keyIndex >= len(channel.GetKeys()) {
 			c.JSON(http.StatusOK, gin.H{
 				"success": false,
 				"message": "密钥索引超出范围",
@@ -1979,11 +1978,14 @@ func ManageMultiKeys(c *gin.Context) {
 		var newDisabledReason = make(map[int]string)
 
 		newIndex := 0
+		mapping := make(map[int]int, len(keys))
 		for i, key := range keys {
 			// 跳过要删除的密钥
 			if i == keyIndex {
+				mapping[i] = model.RelayRemovedKeyIndex
 				continue
 			}
+			mapping[i] = newIndex
 
 			remainingKeys = append(remainingKeys, key)
 
@@ -2015,7 +2017,7 @@ func ManageMultiKeys(c *gin.Context) {
 		}
 
 		// Update channel with remaining keys
-		channel.Key = strings.Join(remainingKeys, "\n")
+		channel.Key = model.JoinChannelKeys(remainingKeys)
 		channel.ChannelInfo.MultiKeySize = len(remainingKeys)
 		channel.ChannelInfo.MultiKeyStatusList = newStatusList
 		channel.ChannelInfo.MultiKeyDisabledTime = newDisabledTime
@@ -2027,6 +2029,7 @@ func ManageMultiKeys(c *gin.Context) {
 			common.ApiError(c, err)
 			return
 		}
+		service.RemapChannelKeys(channel.Id, mapping)
 
 		model.InitChannelCache()
 		c.JSON(http.StatusOK, gin.H{
@@ -2044,6 +2047,7 @@ func ManageMultiKeys(c *gin.Context) {
 		var newDisabledReason = make(map[int]string)
 
 		newIndex := 0
+		mapping := make(map[int]int, len(keys))
 		for i, key := range keys {
 			status := 1 // default enabled
 			if channel.ChannelInfo.MultiKeyStatusList != nil {
@@ -2055,7 +2059,9 @@ func ManageMultiKeys(c *gin.Context) {
 			// 只删除自动禁用（status == 3）的密钥，保留启用（status == 1）和手动禁用（status == 2）的密钥
 			if status == 3 {
 				deletedCount++
+				mapping[i] = model.RelayRemovedKeyIndex
 			} else {
+				mapping[i] = newIndex
 				remainingKeys = append(remainingKeys, key)
 				// 保留非自动禁用密钥的状态信息，重新索引
 				if status != 1 {
@@ -2084,7 +2090,7 @@ func ManageMultiKeys(c *gin.Context) {
 		}
 
 		// Update channel with remaining keys
-		channel.Key = strings.Join(remainingKeys, "\n")
+		channel.Key = model.JoinChannelKeys(remainingKeys)
 		channel.ChannelInfo.MultiKeySize = len(remainingKeys)
 		channel.ChannelInfo.MultiKeyStatusList = newStatusList
 		channel.ChannelInfo.MultiKeyDisabledTime = newDisabledTime
@@ -2096,6 +2102,7 @@ func ManageMultiKeys(c *gin.Context) {
 			common.ApiError(c, err)
 			return
 		}
+		service.RemapChannelKeys(channel.Id, mapping)
 
 		model.InitChannelCache()
 		c.JSON(http.StatusOK, gin.H{
@@ -2165,7 +2172,11 @@ func OllamaPullModel(c *gin.Context) {
 		baseURL = channel.GetBaseURL()
 	}
 
-	key := strings.Split(channel.Key, "\n")[0]
+	key, _, apiErr := channel.GetNextEnabledKey()
+	if apiErr != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": apiErr.Error()})
+		return
+	}
 	err = ollama.PullOllamaModel(baseURL, key, req.ModelName)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -2234,7 +2245,11 @@ func OllamaPullModelStream(c *gin.Context) {
 	c.Header("Connection", "keep-alive")
 	c.Header("Access-Control-Allow-Origin", "*")
 
-	key := strings.Split(channel.Key, "\n")[0]
+	key, _, apiErr := channel.GetNextEnabledKey()
+	if apiErr != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": apiErr.Error()})
+		return
+	}
 
 	// 创建进度回调函数
 	progressCallback := func(progress ollama.OllamaPullResponse) {
@@ -2310,7 +2325,11 @@ func OllamaDeleteModel(c *gin.Context) {
 		baseURL = channel.GetBaseURL()
 	}
 
-	key := strings.Split(channel.Key, "\n")[0]
+	key, _, apiErr := channel.GetNextEnabledKey()
+	if apiErr != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": apiErr.Error()})
+		return
+	}
 	err = ollama.DeleteOllamaModel(baseURL, key, req.ModelName)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{

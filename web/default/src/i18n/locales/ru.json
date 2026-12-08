@@ -4661,7 +4661,6 @@
     "Multi-dimensional": "Многомерная",
     "Multi-dimensional API Integration Platform": "Многомерная платформа API-интеграции",
     "Multi-key channel: Keys will be": "Многоключевой канал: Ключи будут",
-    "Multi-Key Management": "Управление несколькими ключами",
     "Multi-key management {{action}} on channel (ID: {{id}})": "Управление мультиключами {{action}} для канала (ID: {{id}})",
     "Multi-Key Mode (multiple keys, one channel)": "Режим нескольких ключей (несколько ключей, один канал)",
     "Multi-Key Strategy": "Стратегия нескольких ключей",
@@ -8869,8 +8868,10 @@
     "New keys are appended and start enabled. Duplicates are skipped.": "Новые ключи добавляются включёнными. Дубликаты пропускаются.",
     "Keys added": "Ключи добавлены",
     "Keys alive now. Click to manage keys": "Доступные ключи. Нажмите для управления",
-    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "Канал использует несколько ключей. Добавляйте, включайте, проверяйте и удаляйте их в управлении ключами.",
     "Key strategy saved": "Стратегия ключей сохранена",
-    "Use keys in turn, one after another": "Использовать ключи по очереди"
+    "Use keys in turn, one after another": "Использовать ключи по очереди",
+    "Add, switch, check and remove this channel's keys in key management.": "Добавляйте, включайте, проверяйте и удаляйте ключи канала в управлении ключами.",
+    "Add another key to switch keys one by one": "Добавьте ещё один ключ, чтобы переключать ключи по отдельности",
+    "This channel has one key. Add more keys to rotate between them and turn each one on or off.": "У канала один ключ. Добавьте ещё, чтобы чередовать их и включать по отдельности."
   }
 }

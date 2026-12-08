@@ -5,6 +5,7 @@
 package keyhealth
 
 import (
+	"maps"
 	"sort"
 	"sync"
 	"time"
@@ -228,6 +229,36 @@ func (t *Tracker) Clear(channelID, keyIndex int) {
 			delete(t.models, id)
 		}
 	}
+}
+
+// Remap moves a channel's key states to new key indexes after keys were
+// deleted. mapping gives each old index its new one; an index mapped below
+// zero, or missing, belonged to a deleted key and is dropped.
+func (t *Tracker) Remap(channelID int, mapping map[int]int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	keys := map[keyID]*keyState{}
+	for id, state := range t.keys {
+		if id.channelID != channelID {
+			continue
+		}
+		delete(t.keys, id)
+		if newIndex, ok := mapping[id.keyIndex]; ok && newIndex >= 0 {
+			keys[keyID{channelID, newIndex}] = state
+		}
+	}
+	maps.Copy(t.keys, keys)
+	models := map[modelID]*rest{}
+	for id, value := range t.models {
+		if id.channelID != channelID {
+			continue
+		}
+		delete(t.models, id)
+		if newIndex, ok := mapping[id.keyIndex]; ok && newIndex >= 0 {
+			models[modelID{keyID{channelID, newIndex}, id.model}] = value
+		}
+	}
+	maps.Copy(t.models, models)
 }
 
 // ModelRest is one model a key currently cannot serve.

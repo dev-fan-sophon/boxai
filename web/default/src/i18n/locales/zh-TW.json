@@ -4661,7 +4661,6 @@
     "Multi-dimensional": "Multi-dimensional",
     "Multi-dimensional API Integration Platform": "Multi-dimensional API Integration Platform",
     "Multi-key channel: Keys will be": "多金鑰渠道：金鑰將",
-    "Multi-Key Management": "多金鑰管理",
     "Multi-key management {{action}} on channel (ID: {{id}})": "對渠道（ID: {{id}}）執行多金鑰管理操作 {{action}}",
     "Multi-Key Mode (multiple keys, one channel)": "多金鑰模式（多個金鑰，一個渠道）",
     "Multi-Key Strategy": "多金鑰策略",
@@ -8869,8 +8868,10 @@
     "New keys are appended and start enabled. Duplicates are skipped.": "新金鑰追加到末尾並預設啟用，重複的會略過。",
     "Keys added": "金鑰已新增",
     "Keys alive now. Click to manage keys": "目前可用金鑰，點擊管理金鑰",
-    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "該渠道使用多個金鑰，請在金鑰管理中新增、開關、檢查和刪除。",
     "Key strategy saved": "金鑰策略已儲存",
-    "Use keys in turn, one after another": "按順序輪流使用每個金鑰"
+    "Use keys in turn, one after another": "按順序輪流使用每個金鑰",
+    "Add, switch, check and remove this channel's keys in key management.": "在金鑰管理中新增、開關、檢查和刪除該渠道的金鑰。",
+    "Add another key to switch keys one by one": "再新增一個金鑰後即可逐個開關",
+    "This channel has one key. Add more keys to rotate between them and turn each one on or off.": "該渠道目前只有一個金鑰。新增更多金鑰後可輪換使用，並逐個開關。"
   }
 }

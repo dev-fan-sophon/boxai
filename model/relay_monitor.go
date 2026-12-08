@@ -1,6 +1,7 @@
 package model
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 
@@ -207,15 +208,68 @@ func InsertRelayAttempts(attempts []RelayAttempt) error {
 // UpsertRelayHealthMinute adds the row's counters to the stored bucket,
 // creating it when absent. Safe across nodes: every column is additive.
 func UpsertRelayHealthMinute(row *RelayHealthMinute) error {
+	return upsertRelayHealthMinute(DB, row)
+}
+
+func upsertRelayHealthMinute(db *gorm.DB, row *RelayHealthMinute) error {
 	assignments := make(map[string]interface{}, len(relayHealthColumns))
 	for i, value := range row.fields() {
 		column := relayHealthColumns[i]
 		assignments[column] = gorm.Expr("relay_health_minute."+column+" + ?", *value)
 	}
-	return DB.Clauses(clause.OnConflict{
+	return db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "bucket_ts"}, {Name: "model_name"}, {Name: "channel_id"}, {Name: "key_index"}},
 		DoUpdates: clause.Assignments(assignments),
 	}).Create(row).Error
+}
+
+// RelayRemovedKeyIndex holds the monitor history of keys deleted from their
+// channel: it still counts toward the channel but belongs to no current key.
+const RelayRemovedKeyIndex = -1
+
+// RemapRelayKeyIndexes moves a channel's monitor history to new key indexes
+// after keys were deleted. mapping gives each old index its new one, or
+// RelayRemovedKeyIndex for a deleted key; minutes that land on the same
+// index are merged.
+func RemapRelayKeyIndexes(channelID int, mapping map[int]int) error {
+	changed := make([]int, 0, len(mapping))
+	for oldIndex, newIndex := range mapping {
+		if oldIndex != newIndex {
+			changed = append(changed, oldIndex)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	// Kept keys only move to lower indexes, so ascending order never moves
+	// a row onto one that still waits to move.
+	sort.Ints(changed)
+	return DB.Transaction(func(tx *gorm.DB) error {
+		for _, oldIndex := range changed {
+			if err := tx.Model(&RelayAttempt{}).Where("channel_id = ? AND key_index = ?", channelID, oldIndex).
+				Update("key_index", mapping[oldIndex]).Error; err != nil {
+				return err
+			}
+		}
+		var rows []RelayHealthMinute
+		if err := tx.Where("channel_id = ? AND key_index IN ?", channelID, changed).Find(&rows).Error; err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		if err := tx.Where("channel_id = ? AND key_index IN ?", channelID, changed).Delete(&RelayHealthMinute{}).Error; err != nil {
+			return err
+		}
+		for i := range rows {
+			rows[i].Id = 0
+			rows[i].KeyIndex = mapping[rows[i].KeyIndex]
+			if err := upsertRelayHealthMinute(tx, &rows[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // relayHealthSumSelect sums every counter column under its own name.

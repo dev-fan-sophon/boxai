@@ -4661,7 +4661,6 @@
     "Multi-dimensional": "多次元",
     "Multi-dimensional API Integration Platform": "多次元 API 統合プラットフォーム",
     "Multi-key channel: Keys will be": "マルチキーチャネル: キーは",
-    "Multi-Key Management": "マルチキー管理",
     "Multi-key management {{action}} on channel (ID: {{id}})": "チャネル（ID: {{id}}）でマルチキー管理操作 {{action}} を実行しました",
     "Multi-Key Mode (multiple keys, one channel)": "マルチキー モード (複数のキー、1つのチャネル)",
     "Multi-Key Strategy": "マルチキー戦略",
@@ -8869,8 +8868,10 @@
     "New keys are appended and start enabled. Duplicates are skipped.": "新しいキーは末尾に追加され有効になります。重複はスキップされます。",
     "Keys added": "キーを追加しました",
     "Keys alive now. Click to manage keys": "現在利用可能なキー。クリックして管理",
-    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "このチャネルは複数のキーを使用します。キー管理で追加・切替・確認・削除できます。",
     "Key strategy saved": "キー戦略を保存しました",
-    "Use keys in turn, one after another": "キーを順番に使用します"
+    "Use keys in turn, one after another": "キーを順番に使用します",
+    "Add, switch, check and remove this channel's keys in key management.": "キー管理でこのチャネルのキーを追加・切替・確認・削除できます。",
+    "Add another key to switch keys one by one": "もう1つキーを追加すると個別に切り替えできます",
+    "This channel has one key. Add more keys to rotate between them and turn each one on or off.": "このチャネルのキーは1つです。キーを追加するとローテーションと個別の切替ができます。"
   }
 }

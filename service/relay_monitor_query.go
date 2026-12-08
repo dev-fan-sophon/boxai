@@ -366,20 +366,15 @@ func buildChannelNode(channel model.MonitorChannel, data *channelHealthData, fro
 	}
 	node.TrafficShare = share(data.total.Attempts, totalAttempts)
 	health := KeyHealthSnapshot(channel.Id)
-	seen := map[int]bool{}
 	alive := 0
+	// Keys are the channel's current keys; history of deleted keys stays in
+	// the channel total under RelayRemovedKeyIndex.
 	for _, key := range health {
-		seen[key.Index] = true
 		keyNode := buildKeyNode(key, data.keys[key.Index], data.total.Attempts, targets, now)
 		if keyNode.Status != MonitorStatusDisabled {
 			alive++
 		}
 		node.Keys = append(node.Keys, keyNode)
-	}
-	for index, counters := range data.keys {
-		if !seen[index] {
-			node.Keys = append(node.Keys, buildKeyNode(KeyHealth{Index: index, Status: KeyHealthEnabled}, counters, data.total.Attempts, targets, now))
-		}
 	}
 	sort.Slice(node.Keys, func(i, j int) bool { return node.Keys[i].Index < node.Keys[j].Index })
 	node.Status = node.Stats.Status

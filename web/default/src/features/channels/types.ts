@@ -227,6 +227,9 @@ export interface MultiKeyStatusResponse {
     page: number
     page_size: number
     total_pages: number
+    /** False for a single-key channel, read as a one-key list. */
+    is_multi_key?: boolean
+    multi_key_mode?: string
     enabled_count: number
     manual_disabled_count: number
     auto_disabled_count: number

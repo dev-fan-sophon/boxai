@@ -349,17 +349,25 @@ func ChannelKeyHealth(channel *model.Channel) []KeyHealthView {
 	return views
 }
 
-func keyDisabled(channel *model.Channel, index int) (bool, string) {
+// keyStoredStatus is the saved status of one key: a single key's is the
+// channel's own status, a multi-key channel's comes from its status list.
+func keyStoredStatus(channel *model.Channel, index int) int {
 	if !channel.ChannelInfo.IsMultiKey {
-		if channel.Status == common.ChannelStatusEnabled {
-			return false, ""
-		}
+		return channel.Status
+	}
+	if status, ok := channel.ChannelInfo.MultiKeyStatusList[index]; ok {
+		return status
+	}
+	return common.ChannelStatusEnabled
+}
+
+func keyDisabled(channel *model.Channel, index int) (bool, string) {
+	if keyStoredStatus(channel, index) == common.ChannelStatusEnabled {
+		return false, ""
+	}
+	if !channel.ChannelInfo.IsMultiKey {
 		reason, _ := channel.GetOtherInfo()["status_reason"].(string)
 		return true, reason
-	}
-	status, ok := channel.ChannelInfo.MultiKeyStatusList[index]
-	if !ok || status == common.ChannelStatusEnabled {
-		return false, ""
 	}
 	return true, channel.ChannelInfo.MultiKeyDisabledReason[index]
 }
@@ -379,4 +387,15 @@ func ChannelKeyHealthSummary(channel *model.Channel) KeyHealthSummary {
 		}
 	}
 	return summary
+}
+
+// RemapChannelKeys moves everything kept per key index — rests in the key
+// tracker and monitor history — after a channel's key list changed. mapping
+// gives each old index its new one, or a negative index for a removed key.
+// The persisted per-key status is rewritten by the caller with the keys.
+func RemapChannelKeys(channelID int, mapping map[int]int) {
+	keyhealth.Default.Remap(channelID, mapping)
+	if err := model.RemapRelayKeyIndexes(channelID, mapping); err != nil {
+		common.SysError(fmt.Sprintf("remap monitor key indexes of channel %d failed: %v", channelID, err))
+	}
 }

@@ -6,7 +6,8 @@ import { formatMs, formatPercent } from '../lib/monitor'
 import { AvailabilitySparkline, MonitorStatusDot } from './monitor-status'
 
 /**
- * 1-hour availability, p95 latency and live keys of one channel. Every cell
+ * 1-hour availability and p95 latency of one channel; live keys show on
+ * the channel's key badge. Every cell
  * shares one cached batch request to /api/monitor/channels/summary.
  */
 export function ChannelHealthCell(props: { channelId: number }) {
@@ -30,9 +31,6 @@ export function ChannelHealthCell(props: { channelId: number }) {
         <span>
           {summary.status === 'disabled' ? t('Disabled') : t('No traffic')}
         </span>
-        <span className='ms-auto tabular-nums' title={t('Keys alive / total')}>
-          {summary.keys_alive}/{summary.keys_total}
-        </span>
       </div>
     )
   }
@@ -43,12 +41,6 @@ export function ChannelHealthCell(props: { channelId: number }) {
         <span>{formatPercent(summary.availability, 1)}</span>
         <span className='text-muted-foreground'>
           {formatMs(summary.latency_p95_ms)}
-        </span>
-        <span
-          className='text-muted-foreground ms-auto'
-          title={t('Keys alive / total')}
-        >
-          {summary.keys_alive}/{summary.keys_total}
         </span>
       </div>
       <AvailabilitySparkline values={summary.sparkline ?? []} className='h-4' />

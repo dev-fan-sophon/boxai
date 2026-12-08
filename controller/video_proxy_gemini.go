@@ -214,14 +214,11 @@ func getVertexTaskKey(channel *model.Channel, task *model.Task) string {
 	if channel == nil {
 		return ""
 	}
-	keys := channel.GetKeys()
-	for _, key := range keys {
-		key = strings.TrimSpace(key)
-		if key != "" {
-			return key
-		}
+	key, _, apiErr := channel.GetNextEnabledKey()
+	if apiErr != nil {
+		return ""
 	}
-	return strings.TrimSpace(channel.Key)
+	return strings.TrimSpace(key)
 }
 
 func extractVertexVideoURLFromTaskData(task *model.Task) string {

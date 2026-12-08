@@ -292,10 +292,6 @@ export function ChannelMutateDrawer({
     }
   }, [open, channelId])
 
-  // Check if this is a multi-key channel
-  const isMultiKeyChannel =
-    isEditing && channelData?.data?.channel_info?.is_multi_key === true
-
   // Form setup
   const form = useForm<ChannelFormValues>({
     resolver: zodResolver(channelFormSchema),
@@ -1651,7 +1647,6 @@ export function ChannelMutateDrawer({
                         awsKeyType={awsKeyType}
                         multiKeyMode={multiKeyMode}
                         multiKeyType={multiKeyType}
-                        isMultiKeyChannel={isMultiKeyChannel}
                         canRevealChannelKey={canRevealChannelKey}
                         channelKey={channelKey}
                         isChannelKeyLoading={isChannelKeyLoading}

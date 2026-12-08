@@ -2,7 +2,6 @@ package model
 
 import (
 	"database/sql/driver"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -177,28 +176,65 @@ func (c *ChannelInfo) Scan(value interface{}) error {
 	return common.Unmarshal(bytesValue, c)
 }
 
+// GetKeys returns the channel's keys in index order. A single-key channel
+// has one key, its whole credential, even when that spans several lines.
 func (channel *Channel) GetKeys() []string {
 	if channel.Key == "" {
 		return []string{}
 	}
+	if !channel.ChannelInfo.IsMultiKey {
+		return []string{channel.Key}
+	}
 	if len(channel.Keys) > 0 {
 		return channel.Keys
 	}
-	trimmed := strings.TrimSpace(channel.Key)
-	// If the key starts with '[', try to parse it as a JSON array (e.g., for Vertex AI scenarios)
+	return ParseChannelKeys(channel.Key)
+}
+
+// ParseChannelKeys reads a stored multi-key list: a JSON array (each element
+// one key, objects re-encoded on one line) or one key per line. Every read,
+// count and rewrite of a key list goes through it and JoinChannelKeys, so key
+// indexes mean the same thing everywhere.
+func ParseChannelKeys(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
 	if strings.HasPrefix(trimmed, "[") {
-		var arr []json.RawMessage
-		if err := common.Unmarshal([]byte(trimmed), &arr); err == nil {
-			res := make([]string, len(arr))
-			for i, v := range arr {
-				res[i] = string(v)
-			}
-			return res
+		if keys, err := ParseJSONKeyArray(trimmed); err == nil {
+			return keys
 		}
 	}
-	// Otherwise, fall back to splitting by newline
-	keys := strings.Split(strings.Trim(channel.Key, "\n"), "\n")
+	keys := strings.Split(strings.Trim(raw, "\n"), "\n")
+	for i := range keys {
+		keys[i] = strings.TrimSpace(keys[i])
+	}
 	return keys
+}
+
+// ParseJSONKeyArray reads a JSON array of keys; string elements are keys as
+// they are and other elements are re-encoded as single-line JSON.
+func ParseJSONKeyArray(raw string) ([]string, error) {
+	var items []any
+	if err := common.Unmarshal([]byte(raw), &items); err != nil {
+		return nil, err
+	}
+	keys := make([]string, 0, len(items))
+	for _, item := range items {
+		if text, ok := item.(string); ok {
+			keys = append(keys, strings.TrimSpace(text))
+			continue
+		}
+		encoded, err := common.Marshal(item)
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, string(encoded))
+	}
+	return keys, nil
+}
+
+// JoinChannelKeys stores a key list one key per line; ParseChannelKeys reads
+// it back with the same indexes.
+func JoinChannelKeys(keys []string) string {
+	return strings.Join(keys, "\n")
 }
 
 func (channel *Channel) GetNextEnabledKey() (string, int, *types.NewAPIError) {
@@ -478,22 +514,9 @@ func (channel *Channel) Update() error {
 				keyStr = existing.Key
 			}
 		}
-		// Parse the key list (supports newline separation or JSON array)
 		keys := []string{}
 		if keyStr != "" {
-			trimmed := strings.TrimSpace(keyStr)
-			if strings.HasPrefix(trimmed, "[") {
-				var arr []json.RawMessage
-				if err := common.Unmarshal([]byte(trimmed), &arr); err == nil {
-					keys = make([]string, len(arr))
-					for i, v := range arr {
-						keys[i] = string(v)
-					}
-				}
-			}
-			if len(keys) == 0 { // fallback to newline split
-				keys = strings.Split(strings.Trim(keyStr, "\n"), "\n")
-			}
+			keys = ParseChannelKeys(keyStr)
 		}
 		channel.ChannelInfo.MultiKeySize = len(keys)
 		// Clean up status data that exceeds the new key count to prevent index out of range

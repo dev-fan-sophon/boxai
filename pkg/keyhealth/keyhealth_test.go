@@ -100,3 +100,23 @@ func TestTrackerProbeBackoff(t *testing.T) {
 	tracker.FinishProbe(3, 2, true, "")
 	assert.True(t, tracker.Snapshot(3)[2].NextProbeAt.IsZero(), "success ends probing")
 }
+
+func TestTrackerRemapFollowsKeysAfterDelete(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	tracker := New(func() time.Time { return now })
+	// Keys 0, 1, 2 of channel 7; key 1 is deleted, so key 2 becomes key 1.
+	tracker.RecordFailure(Failure{ChannelID: 7, KeyIndex: 1, Class: ClassServer})
+	tracker.RecordFailure(Failure{ChannelID: 7, KeyIndex: 2, Model: "gpt-x", Class: ClassModelUnsupported})
+	tracker.RecordFailure(Failure{ChannelID: 8, KeyIndex: 1, Class: ClassServer})
+
+	tracker.Remap(7, map[int]int{0: 0, 1: -1, 2: 1})
+
+	_, _, resting := tracker.RestUntil(7, 1, "")
+	assert.False(t, resting, "the deleted key's rest must not move onto the next key")
+	_, _, resting = tracker.RestUntil(7, 1, "gpt-x")
+	assert.True(t, resting, "the old key 2's model rest follows it to index 1")
+	_, _, resting = tracker.RestUntil(7, 2, "gpt-x")
+	assert.False(t, resting)
+	_, _, resting = tracker.RestUntil(8, 1, "")
+	assert.True(t, resting, "other channels are untouched")
+}

@@ -4,7 +4,6 @@ import { formatTimestampToDate } from '@/lib/format'
 import {
   CHANNEL_STATUS_CONFIG,
   CHANNEL_TYPES,
-  MULTI_KEY_STATUS_CONFIG,
   RESPONSE_TIME_CONFIG,
   RESPONSE_TIME_THRESHOLDS,
   TYPE_TO_KEY_PROMPT,
@@ -118,16 +117,6 @@ export function getChannelStatusBadge(status: number) {
   return (
     CHANNEL_STATUS_CONFIG[status as keyof typeof CHANNEL_STATUS_CONFIG] ||
     CHANNEL_STATUS_CONFIG[0]
-  )
-}
-
-/**
- * Get multi-key status badge configuration
- */
-export function getMultiKeyStatusBadge(status: number) {
-  return (
-    MULTI_KEY_STATUS_CONFIG[status as keyof typeof MULTI_KEY_STATUS_CONFIG] ||
-    MULTI_KEY_STATUS_CONFIG[1]
   )
 }
 

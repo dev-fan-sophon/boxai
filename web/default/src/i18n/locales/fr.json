@@ -4661,7 +4661,6 @@
     "Multi-dimensional": "Multidimensionnelle",
     "Multi-dimensional API Integration Platform": "Plateforme d'intégration API multidimensionnelle",
     "Multi-key channel: Keys will be": "Canal multi-clés : Les clés seront",
-    "Multi-Key Management": "Gestion multi-clés",
     "Multi-key management {{action}} on channel (ID: {{id}})": "Gestion multi-clés {{action}} sur le canal (ID : {{id}})",
     "Multi-Key Mode (multiple keys, one channel)": "Mode multi-clés (plusieurs clés, un canal)",
     "Multi-Key Strategy": "Stratégie multi-clés",
@@ -8869,8 +8868,10 @@
     "New keys are appended and start enabled. Duplicates are skipped.": "Les nouvelles clés sont ajoutées et activées. Les doublons sont ignorés.",
     "Keys added": "Clés ajoutées",
     "Keys alive now. Click to manage keys": "Clés disponibles. Cliquez pour les gérer",
-    "This channel uses multiple keys. Add, switch, check and remove them in key management.": "Ce canal utilise plusieurs clés. Ajoutez, activez, vérifiez et supprimez-les dans la gestion des clés.",
     "Key strategy saved": "Stratégie de clés enregistrée",
-    "Use keys in turn, one after another": "Utiliser les clés à tour de rôle"
+    "Use keys in turn, one after another": "Utiliser les clés à tour de rôle",
+    "Add, switch, check and remove this channel's keys in key management.": "Ajoutez, activez, vérifiez et supprimez les clés de ce canal dans la gestion des clés.",
+    "Add another key to switch keys one by one": "Ajoutez une autre clé pour activer les clés une à une",
+    "This channel has one key. Add more keys to rotate between them and turn each one on or off.": "Ce canal a une seule clé. Ajoutez-en d’autres pour les alterner et les activer une à une."
   }
 }
