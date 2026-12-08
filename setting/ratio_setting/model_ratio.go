@@ -363,10 +363,20 @@ func UpdateModelPriceByJSONString(jsonStr string) error {
 }
 
 // GetModelPrice 返回模型的价格，如果模型不存在则返回-1，false
+// GetModelPrice is the single per-call price resolver shared by relay billing,
+// the pricing API and cost estimates. A configured price wins; a model the
+// configured map omits keeps its compiled default (including Seedance aliases),
+// so the price shown is always the price charged.
 func GetModelPrice(name string, printErr bool) (float64, bool) {
 	name = FormatMatchingModelName(name)
 
 	if price, ok := modelPriceMap.Get(name); ok {
+		return price, true
+	}
+	if price, ok := defaultModelPrice[name]; ok {
+		return price, true
+	}
+	if price, ok := defaultSeedanceModelPrice(name); ok {
 		return price, true
 	}
 
@@ -402,10 +412,6 @@ func GetDefaultModelRatioMap() map[string]float64 {
 	return defaultModelRatio
 }
 
-func GetDefaultModelPriceMap() map[string]float64 {
-	return defaultModelPrice
-}
-
 // defaultSeedanceModelPriceAliases maps public aliases and Volcengine upstream
 // ids onto the per-second catalog keys in defaultModelPrice.
 var defaultSeedanceModelPriceAliases = map[string]string{
@@ -429,9 +435,9 @@ var defaultSeedanceModelPriceAliases = map[string]string{
 	"seedance-2-0-mini":   "seedance-2-0-mini",
 }
 
-// GetDefaultSeedanceModelPrice returns the compiled-in USD/s 720p price for a
+// defaultSeedanceModelPrice returns the compiled-in USD/s 720p price for a
 // Seedance alias or upstream id. It does not consult the live ModelPrice map.
-func GetDefaultSeedanceModelPrice(name string) (float64, bool) {
+func defaultSeedanceModelPrice(name string) (float64, bool) {
 	name = FormatMatchingModelName(strings.TrimSpace(name))
 	if name == "" {
 		return 0, false

@@ -209,16 +209,16 @@ func TestIncreaseUserQuotaEnforcesWalletCeiling(t *testing.T) {
 	truncateTables(t)
 	user := createQuotaReserveUser(t, common.MaxQuota)
 
-	require.NoError(t, IncreaseUserQuota(user.Id, 10, false))
+	require.NoError(t, IncreaseUserQuota(user.Id, 10))
 	var stored User
 	require.NoError(t, DB.First(&stored, user.Id).Error)
 	assert.Equal(t, common.MaxQuota+10, stored.Quota)
 
 	require.NoError(t, DB.Model(&User{}).Where("id = ?", user.Id).Update("quota", common.MaxWalletQuota-5).Error)
-	assert.ErrorIs(t, IncreaseUserQuota(user.Id, 6, false), ErrWalletQuotaLimitExceeded)
+	assert.ErrorIs(t, IncreaseUserQuota(user.Id, 6), ErrWalletQuotaLimitExceeded)
 	require.NoError(t, DB.First(&stored, user.Id).Error)
 	assert.Equal(t, common.MaxWalletQuota-5, stored.Quota)
-	assert.NoError(t, IncreaseUserQuota(user.Id+1_000_000, 1, false), "a missing user stays a no-op")
+	assert.NoError(t, IncreaseUserQuota(user.Id+1_000_000, 1), "a missing user stays a no-op")
 
 	// Batched billing flushes net spend as a negative delta through the same path.
 	require.NoError(t, increaseUserQuota(user.Id, -100))

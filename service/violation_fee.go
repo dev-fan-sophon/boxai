@@ -87,15 +87,13 @@ func calcViolationFeeQuota(amount, groupRatio float64) int {
 	if groupRatio <= 0 {
 		return 0
 	}
-	quota := decimal.NewFromFloat(amount).
+	quota := common.QuotaFromDecimal(decimal.NewFromFloat(amount).
 		Mul(decimal.NewFromFloat(common.QuotaPerUnit)).
-		Mul(decimal.NewFromFloat(groupRatio)).
-		Round(0).
-		IntPart()
+		Mul(decimal.NewFromFloat(groupRatio)))
 	if quota <= 0 {
 		return 0
 	}
-	return int(quota)
+	return quota
 }
 
 // ChargeViolationFeeIfNeeded charges an additional fee after the normal flow finishes (including refund).
@@ -122,7 +120,15 @@ func ChargeViolationFeeIfNeeded(ctx *gin.Context, relayInfo *relaycommon.RelayIn
 		return false
 	}
 
-	if err := PostConsumeQuota(relayInfo, feeQuota, 0, true); err != nil {
+	// The request's own reservation was refunded; the fee is a new charge
+	// settled through its own billing session, under its own idempotency
+	// identity so it never matches the refunded request's records.
+	feeInfo := *relayInfo
+	feeInfo.Billing = nil
+	feeInfo.QuotaClamp = nil
+	feeInfo.RequestId += ":violation_fee"
+	feeInfo.BillingOperationKey = feeInfo.RequestId
+	if err := SettleBilling(ctx, &feeInfo, feeQuota); err != nil {
 		logger.LogError(ctx, fmt.Sprintf("failed to charge violation fee: %s", err.Error()))
 		return false
 	}

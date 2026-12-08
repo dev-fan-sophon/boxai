@@ -98,7 +98,7 @@ func TestTryReserveQuotaAtomicallyRejectsConcurrentOverspend(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			reserved, err := TryReserveTokenQuota(token.Id, token.Key, 60, false)
+			reserved, err := TryReserveTokenQuota(token.Id, token.Key, 60)
 			tokenWins <- reserved
 			tokenErrors <- err
 		}()
@@ -152,10 +152,10 @@ func TestBatchModeKeepsSpendableQuotaDatabaseAuthoritative(t *testing.T) {
 	token := createQuotaReserveToken(t, user.Id, 9)
 	_, err = GetTokenByKey(token.Key, true)
 	require.NoError(t, err)
-	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 7, false)
+	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 7)
 	require.NoError(t, err)
 	assert.True(t, reserved)
-	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 3, false)
+	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 3)
 	require.NoError(t, err)
 	assert.False(t, reserved)
 
@@ -188,9 +188,9 @@ func TestSettlementDeltasWriteThroughInBatchMode(t *testing.T) {
 	_, err := GetTokenByKey(token.Key, true)
 	require.NoError(t, err)
 
-	require.NoError(t, DecreaseUserQuota(user.Id, 30, false))
+	require.NoError(t, DecreaseUserQuota(user.Id, 30))
 	require.NoError(t, DecreaseTokenQuota(token.Id, token.Key, 30))
-	require.NoError(t, IncreaseUserQuota(user.Id, 10, false))
+	require.NoError(t, IncreaseUserQuota(user.Id, 10))
 	require.NoError(t, IncreaseTokenQuota(token.Id, token.Key, 10))
 	batchUpdate()
 
@@ -203,7 +203,7 @@ func TestSettlementDeltasWriteThroughInBatchMode(t *testing.T) {
 	assert.Equal(t, 20, storedToken.UsedQuota)
 
 	server.FastForward(time.Duration(userCacheFenceSeconds+1) * time.Second)
-	userQuota, err := GetUserQuota(user.Id, false)
+	userQuota, err := GetUserQuota(user.Id)
 	require.NoError(t, err)
 	assert.Equal(t, 80, userQuota)
 	freshToken, err := GetTokenByKey(token.Key, false)
@@ -222,7 +222,7 @@ func TestReserveIgnoresStaleCacheAfterRedisOutage(t *testing.T) {
 	require.NoError(t, err)
 	server.Close()
 
-	userQuota, err := GetUserQuota(user.Id, false)
+	userQuota, err := GetUserQuota(user.Id)
 	require.NoError(t, err)
 	assert.Equal(t, 20, userQuota)
 	cachedToken, err := GetTokenByKey(token.Key, false)
@@ -232,7 +232,7 @@ func TestReserveIgnoresStaleCacheAfterRedisOutage(t *testing.T) {
 	reserved, err := TryReserveUserQuota(user.Id, 5)
 	require.NoError(t, err)
 	assert.True(t, reserved)
-	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 6, false)
+	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 6)
 	require.NoError(t, err)
 	assert.True(t, reserved)
 
@@ -257,7 +257,7 @@ func TestReserveIgnoresStaleCacheAfterRedisOutage(t *testing.T) {
 	reserved, err = TryReserveUserQuota(user.Id, 16)
 	require.NoError(t, err)
 	assert.False(t, reserved)
-	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 10, false)
+	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 10)
 	require.NoError(t, err)
 	assert.False(t, reserved)
 }
@@ -330,12 +330,12 @@ func TestReserveRejectsMissingRowsAndUsesDatabaseTokenIdentity(t *testing.T) {
 	require.NoError(t, err)
 
 	token := createQuotaReserveToken(t, user.Id, 0)
-	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 7, true)
+	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 7)
 	require.NoError(t, err)
 	assert.False(t, reserved, "a stale caller flag must not bypass the database quota")
 
 	require.NoError(t, DB.Model(&token).Update("unlimited_quota", true).Error)
-	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 7, true)
+	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 7)
 	require.NoError(t, err)
 	assert.True(t, reserved)
 	var stored Token
@@ -343,12 +343,12 @@ func TestReserveRejectsMissingRowsAndUsesDatabaseTokenIdentity(t *testing.T) {
 	assert.Equal(t, -7, stored.RemainQuota)
 	assert.Equal(t, 7, stored.UsedQuota)
 
-	reserved, err = TryReserveTokenQuota(token.Id, "wrong-key", 7, true)
+	reserved, err = TryReserveTokenQuota(token.Id, "wrong-key", 7)
 	require.NoError(t, err)
 	assert.False(t, reserved)
 
 	require.NoError(t, DB.Delete(&token).Error)
-	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 7, false)
+	reserved, err = TryReserveTokenQuota(token.Id, token.Key, 7)
 	assert.False(t, reserved)
 	require.NoError(t, err)
 }
@@ -361,7 +361,7 @@ func TestUserCacheFenceRejectsStaleSnapshot(t *testing.T) {
 	require.NoError(t, populateUserCache(user))
 	stale := user
 
-	require.NoError(t, DecreaseUserQuota(user.Id, 70, false))
+	require.NoError(t, DecreaseUserQuota(user.Id, 70))
 	require.NoError(t, populateUserCache(stale))
 	_, err := cacheGetUserBase(user.Id)
 	assert.Error(t, err)

@@ -866,7 +866,7 @@ func mcpTranscribe(c *gin.Context, args map[string]any) (any, *mcpRPCError) {
 
 func mcpGetBalance(c *gin.Context) (any, *mcpRPCError) {
 	userID := c.GetInt("id")
-	quota, err := model.GetUserQuota(userID, false)
+	quota, err := model.GetUserQuota(userID)
 	if err != nil {
 		return mcpToolResultError("could not read the balance; try again"), nil
 	}

@@ -56,7 +56,7 @@ func ForecastQuota(quota int, spent24h int64, spent7d int64, firstSpendAt int64,
 }
 
 func GetUserQuotaForecast(userId int) (QuotaForecast, error) {
-	quota, err := model.GetUserQuota(userId, true)
+	quota, err := model.GetUserQuota(userId)
 	if err != nil {
 		return QuotaForecast{}, err
 	}

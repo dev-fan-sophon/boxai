@@ -15,9 +15,11 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
 )
 
 const CreemSignatureHeader = "creem-signature"
@@ -92,8 +94,23 @@ func (*CreemAdaptor) RequestPay(c *gin.Context, req *CreemPayRequest) {
 		return
 	}
 
+	// The order records the product's currency so its payment amount is
+	// never read as dollars; VND has no minor unit, USD is kept in cents.
+	faceCurrency := strings.ToUpper(strings.TrimSpace(selectedProduct.Currency))
+	var faceAmountMinor int64
+	switch faceCurrency {
+	case model.TopUpFaceCurrencyVND:
+		faceAmountMinor = decimal.NewFromFloat(selectedProduct.Price).Round(0).IntPart()
+	case "USD":
+		faceAmountMinor = decimal.NewFromFloat(selectedProduct.Price).Shift(2).Round(0).IntPart()
+	default:
+		logger.LogError(c.Request.Context(), fmt.Sprintf("Creem 产品币种不受支持 product_id=%s currency=%q", selectedProduct.ProductId, selectedProduct.Currency))
+		c.JSON(http.StatusOK, gin.H{"message": "error", "data": "产品配置错误"})
+		return
+	}
+
 	id := c.GetInt("id")
-	creditedQuota, err := model.TopUpQuota(&model.TopUp{Amount: selectedProduct.Quota, PaymentProvider: model.PaymentProviderCreem})
+	creditedQuota, err := model.TopUpQuota(&model.TopUp{Amount: selectedProduct.Quota, AmountUnit: model.TopUpAmountUnitQuota, PaymentProvider: model.PaymentProviderCreem})
 	if err == nil {
 		err = model.ValidateTopUpQuotaCapacity(id, creditedQuota)
 	} else {
@@ -117,7 +134,10 @@ func (*CreemAdaptor) RequestPay(c *gin.Context, req *CreemPayRequest) {
 	topUp := &model.TopUp{
 		UserId:          id,
 		Amount:          selectedProduct.Quota, // 充值额度
+		AmountUnit:      model.TopUpAmountUnitQuota,
 		Money:           selectedProduct.Price, // 支付金额
+		FaceAmountMinor: faceAmountMinor,
+		FaceCurrency:    faceCurrency,
 		TradeNo:         referenceId,
 		PaymentMethod:   model.PaymentMethodCreem,
 		PaymentProvider: model.PaymentProviderCreem,

@@ -80,13 +80,8 @@ func ApplyBillingOperation(in BillingOperationInput) (*BillingOperation, bool, e
 	if in.AdjustTaskUsage && (!in.SetChargeToTarget || (in.Kind != BillingOperationSettle && in.Kind != BillingOperationRefund)) {
 		return nil, false, errors.New("task usage adjustment requires target settlement or refund")
 	}
-	if in.SetChargeToTarget {
-		if in.ReferenceKey == "" {
-			return nil, false, errors.New("target billing operation requires reference key")
-		}
-		if err := FlushBillingQuotaBatches(in.UserID, in.TokenID); err != nil {
-			return nil, false, err
-		}
+	if in.SetChargeToTarget && in.ReferenceKey == "" {
+		return nil, false, errors.New("target billing operation requires reference key")
 	}
 	dbNow := GetDBTimestamp()
 	var operation BillingOperation
