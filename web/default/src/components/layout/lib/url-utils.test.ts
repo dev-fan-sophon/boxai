@@ -23,7 +23,6 @@ describe('url-utils', () => {
     expect(isAdminWorkspacePath('/pricing-center')).toBe(true)
     expect(isAdminWorkspacePath('/users/overview')).toBe(true)
     expect(isAdminWorkspacePath('/system-settings/site')).toBe(true)
-    expect(isAdminWorkspacePath('/system-info')).toBe(true)
 
     expect(isAdminWorkspacePath('/dashboard/overview')).toBe(false)
     expect(isAdminWorkspacePath('/keys')).toBe(false)

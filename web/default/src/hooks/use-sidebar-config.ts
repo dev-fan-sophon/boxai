@@ -120,8 +120,6 @@ const URL_TO_CONFIG_MAP: Record<string, { section: string; module: string }> = {
     section: 'admin',
     module: 'topup_review',
   },
-  '/redemption-codes': { section: 'admin', module: 'redemption' },
-  '/topup-reviews': { section: 'admin', module: 'topup_review' },
   '/system-settings': { section: 'admin', module: 'setting' },
   '/system-settings/site': { section: 'admin', module: 'setting' },
 }
