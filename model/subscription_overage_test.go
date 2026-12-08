@@ -1,6 +1,7 @@
 package model
 
 import (
+	"math"
 	"testing"
 
 	"github.com/dev-fan-sophon/boxai/common"
@@ -114,3 +115,79 @@ func TestSetAutoRenewByProviderSubscriptionId(t *testing.T) {
 	assert.EqualValues(t, 1, rows)
 	assert.False(t, getSubscriptionResetSub(t, 9741).AutoRenew)
 }
+
+func TestSettleUserSubscriptionDeltaCapsOverrunAndGuardsOverflow(t *testing.T) {
+	truncateTables(t)
+
+	now := GetDBTimestamp()
+
+	t.Run("finite plan caps overrun, handles MaxInt64, and floors refund at zero", func(t *testing.T) {
+		seedSubscriptionResetSub(t, &UserSubscription{
+			Id: 9751, UserId: 506, PlanId: 1, AmountTotal: 100, AmountUsed: 0, UsageGeneration: 2,
+			StartTime: now - 3600, EndTime: now + 3600, Status: "active",
+		})
+
+		steps := []struct {
+			name        string
+			delta       int64
+			wantApplied int64
+			wantUsed    int64
+		}{
+			{name: "normal charge", delta: 40, wantApplied: 40, wantUsed: 40},
+			{name: "overrun capped at total", delta: 75, wantApplied: 60, wantUsed: 100},
+			{name: "full plan avoids int64 overflow", delta: math.MaxInt64, wantApplied: 0, wantUsed: 100},
+			{name: "refund clamped at zero", delta: -500, wantApplied: -100, wantUsed: 0},
+			{name: "zero delta is no-op", delta: 0, wantApplied: 0, wantUsed: 0},
+		}
+
+		for _, tc := range steps {
+			applied, err := SettleUserSubscriptionDelta(9751, 2, tc.delta)
+			require.NoError(t, err, tc.name)
+			assert.Equal(t, tc.wantApplied, applied, tc.name)
+			assert.Equal(t, tc.wantUsed, getSubscriptionResetSub(t, 9751).AmountUsed, tc.name)
+		}
+	})
+
+	t.Run("unlimited plan saturates at MaxInt64 without overflow", func(t *testing.T) {
+		seedSubscriptionResetSub(t, &UserSubscription{
+			Id: 9752, UserId: 506, PlanId: 1, AmountTotal: 0, AmountUsed: math.MaxInt64 - 10, UsageGeneration: 1,
+			StartTime: now - 3600, EndTime: now + 3600, Status: "active",
+		})
+
+		applied, err := SettleUserSubscriptionDelta(9752, 1, 100)
+		require.NoError(t, err)
+		assert.Equal(t, int64(10), applied)
+		assert.Equal(t, int64(math.MaxInt64), getSubscriptionResetSub(t, 9752).AmountUsed)
+
+		applied, err = SettleUserSubscriptionDelta(9752, 1, 1)
+		require.NoError(t, err)
+		assert.Zero(t, applied)
+		assert.Equal(t, int64(math.MaxInt64), getSubscriptionResetSub(t, 9752).AmountUsed)
+	})
+
+	t.Run("stale generation is ignored and invalid inputs error", func(t *testing.T) {
+		seedSubscriptionResetSub(t, &UserSubscription{
+			Id: 9753, UserId: 506, PlanId: 1, AmountTotal: 100, AmountUsed: 25, UsageGeneration: 3,
+			StartTime: now - 3600, EndTime: now + 3600, Status: "active",
+		})
+
+		applied, err := SettleUserSubscriptionDelta(9753, 2, 50)
+		require.NoError(t, err)
+		assert.Zero(t, applied)
+		assert.Equal(t, int64(25), getSubscriptionResetSub(t, 9753).AmountUsed)
+
+		for _, tc := range []struct {
+			id  int
+			gen int64
+		}{
+			{0, 1},
+			{-1, 1},
+			{9753, 0},
+		} {
+			applied, err = SettleUserSubscriptionDelta(tc.id, tc.gen, 10)
+			require.Error(t, err)
+			assert.Zero(t, applied)
+		}
+	})
+}
+

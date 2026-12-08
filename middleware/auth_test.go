@@ -335,3 +335,66 @@ func TestTokenAuthReadOnlyEnforcesTokenIPAllowList(t *testing.T) {
 		}
 	}
 }
+
+func TestUserAuthAcceptsBoxAIUserAndLegacyFallback(t *testing.T) {
+	db := setupTokenAuthTestDB(t)
+	require.NoError(t, db.Create(&model.User{
+		Id:       2,
+		Username: "regular@example.com",
+		Password: "password123",
+		Role:     common.RoleCommonUser,
+		Status:   common.UserStatusEnabled,
+		Group:    "default",
+	}).Error)
+	gin.SetMode(gin.TestMode)
+
+	for _, tc := range []struct {
+		name       string
+		boxaiUser  string
+		legacyUser string
+		wantCode   int
+	}{
+		{name: "BoxAI-User only", boxaiUser: "2", wantCode: http.StatusOK},
+		{name: "New-Api-User fallback", legacyUser: "2", wantCode: http.StatusOK},
+		{name: "BoxAI-User takes precedence over mismatched legacy header", boxaiUser: "2", legacyUser: "999", wantCode: http.StatusOK},
+		{name: "neither header returns 401", wantCode: http.StatusUnauthorized},
+		{name: "mismatched BoxAI-User returns 401", boxaiUser: "999", legacyUser: "2", wantCode: http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			router := gin.New()
+			router.Use(sessions.Sessions("session", cookie.NewStore([]byte("user-auth-header-test"))))
+			router.GET("/login", func(c *gin.Context) {
+				session := sessions.Default(c)
+				session.Set("id", 2)
+				session.Set("username", "regular@example.com")
+				session.Set("role", common.RoleCommonUser)
+				session.Set("status", common.UserStatusEnabled)
+				session.Set("group", "default")
+				require.NoError(t, session.Save())
+				c.Status(http.StatusNoContent)
+			})
+			router.GET("/self", UserAuth(), func(c *gin.Context) {
+				c.Status(http.StatusOK)
+			})
+
+			loginRec := httptest.NewRecorder()
+			router.ServeHTTP(loginRec, httptest.NewRequest(http.MethodGet, "/login", nil))
+			require.Equal(t, http.StatusNoContent, loginRec.Code)
+
+			req := httptest.NewRequest(http.MethodGet, "/self", nil)
+			for _, sessionCookie := range loginRec.Result().Cookies() {
+				req.AddCookie(sessionCookie)
+			}
+			if tc.boxaiUser != "" {
+				req.Header.Set("BoxAI-User", tc.boxaiUser)
+			}
+			if tc.legacyUser != "" {
+				req.Header.Set("New-Api-User", tc.legacyUser)
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, tc.wantCode, rec.Code)
+		})
+	}
+}
+

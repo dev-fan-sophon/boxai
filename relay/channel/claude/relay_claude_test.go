@@ -532,3 +532,86 @@ func TestOpenAIChatRequestToClaudeMessages_ClaudeOpus48ThinkingUsesAdaptiveHighE
 	require.Nil(t, claudeRequest.TopP)
 	require.Nil(t, claudeRequest.TopK)
 }
+
+func TestClaudeThinkingTokensMapToReasoningTokens(t *testing.T) {
+	t.Run("non-stream response maps thinking_tokens bounded by output_tokens", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			output   int
+			thinking int
+			want     int
+		}{
+			{name: "normal breakdown", output: 120, thinking: 45, want: 45},
+			{name: "clamped to output_tokens", output: 50, thinking: 90, want: 50},
+			{name: "negative clamped to zero", output: 50, thinking: -3, want: 0},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				recorder := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(recorder)
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+				info := &relaycommon.RelayInfo{
+					RelayFormat: types.RelayFormatOpenAI,
+					ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "claude-sonnet-4-5"},
+				}
+				claudeInfo := &ClaudeResponseInfo{
+					ResponseId: "msg_1",
+					Model:      "claude-sonnet-4-5",
+					Usage:      &dto.Usage{},
+				}
+				payload := dto.ClaudeResponse{
+					Id:    "msg_1",
+					Type:  "message",
+					Role:  "assistant",
+					Model: "claude-sonnet-4-5",
+					Usage: &dto.ClaudeUsage{
+						InputTokens:         10,
+						OutputTokens:        tc.output,
+						OutputTokensDetails: &dto.ClaudeOutputTokensDetails{ThinkingTokens: tc.thinking},
+					},
+				}
+				raw, err := common.Marshal(payload)
+				require.NoError(t, err)
+
+				apiErr := HandleClaudeResponseData(c, info, claudeInfo, &http.Response{StatusCode: http.StatusOK}, raw)
+				require.Nil(t, apiErr)
+				assert.Equal(t, tc.want, claudeInfo.Usage.CompletionTokenDetails.ReasoningTokens)
+			})
+		}
+	})
+
+	t.Run("stream message_start and message_delta update ReasoningTokens cumulatively", func(t *testing.T) {
+		claudeInfo := &ClaudeResponseInfo{Usage: &dto.Usage{}}
+
+		relayconvert.FormatClaudeResponseInfo(&dto.ClaudeResponse{
+			Type: "message_start",
+			Message: &dto.ClaudeMediaMessage{
+				Id:    "msg_stream",
+				Model: "claude-sonnet-4-5",
+				Usage: &dto.ClaudeUsage{
+					InputTokens:         20,
+					OutputTokens:        15,
+					OutputTokensDetails: &dto.ClaudeOutputTokensDetails{ThinkingTokens: 10},
+				},
+			},
+		}, nil, claudeInfo)
+		assert.Equal(t, 10, claudeInfo.Usage.CompletionTokenDetails.ReasoningTokens)
+
+		relayconvert.FormatClaudeResponseInfo(&dto.ClaudeResponse{
+			Type: "message_delta",
+			Usage: &dto.ClaudeUsage{
+				OutputTokens:        80,
+				OutputTokensDetails: &dto.ClaudeOutputTokensDetails{ThinkingTokens: 60},
+			},
+		}, nil, claudeInfo)
+		assert.Equal(t, 60, claudeInfo.Usage.CompletionTokenDetails.ReasoningTokens)
+
+		// Absent breakdown on a subsequent message_delta preserves previous count.
+		relayconvert.FormatClaudeResponseInfo(&dto.ClaudeResponse{
+			Type:  "message_delta",
+			Usage: &dto.ClaudeUsage{OutputTokens: 85},
+		}, nil, claudeInfo)
+		assert.Equal(t, 60, claudeInfo.Usage.CompletionTokenDetails.ReasoningTokens)
+	})
+}
+

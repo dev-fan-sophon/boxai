@@ -317,3 +317,63 @@ func TestUserCriticalRateLimitUsesUserIdentityAcrossIPs(t *testing.T) {
 		})
 	}
 }
+
+func TestRedisRateLimiterHandlesCanceledContextWith499(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	server := useRateLimitMiniRedis(t)
+
+	canceledCtx := func() context.Context {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return ctx
+	}
+	expiredCtx := func() context.Context {
+		ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+		t.Cleanup(cancel)
+		return ctx
+	}
+
+	router := gin.New()
+	router.GET("/ip", func(c *gin.Context) {
+		redisRateLimiter(c, 5, 60, "CANCEL_IP")
+		if !c.IsAborted() {
+			c.Status(http.StatusNoContent)
+		}
+	})
+	router.GET("/user", func(c *gin.Context) {
+		userRedisRateLimiter(c, 5, 60, redisUserRateLimitKey("CANCEL_USER", 99))
+		if !c.IsAborted() {
+			c.Status(http.StatusNoContent)
+		}
+	})
+
+	for _, path := range []string{"/ip", "/user"} {
+		t.Run(path+" canceled context returns 499", func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, path, nil).WithContext(canceledCtx())
+			req.RemoteAddr = "192.0.2.50:1234"
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, statusClientClosedRequest, rec.Code)
+		})
+
+		t.Run(path+" deadline exceeded returns 500", func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, path, nil).WithContext(expiredCtx())
+			req.RemoteAddr = "192.0.2.50:1234"
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		})
+	}
+
+	server.Close()
+	for _, path := range []string{"/ip", "/user"} {
+		t.Run(path+" redis error returns 500", func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.RemoteAddr = "192.0.2.50:1234"
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		})
+	}
+}
+

@@ -18,7 +18,7 @@ func CORS() gin.HandlerFunc {
 
 func Version() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("X-New-Api-Version", common.Version)
+		c.Header("X-BoxAI-Version", common.Version)
 		c.Next()
 	}
 }

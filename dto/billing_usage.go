@@ -117,11 +117,30 @@ func NewEstimatedGeminiChatBillingUsage(usage *Usage) *BillingUsage {
 	if totalTokens == 0 {
 		totalTokens = usage.PromptTokens + usage.CompletionTokens
 	}
+	var candidatesDetails []GeminiPromptTokensDetails
+	if usage.CompletionTokenDetails.AudioTokens > 0 {
+		candidatesDetails = []GeminiPromptTokensDetails{{Modality: "AUDIO", TokenCount: usage.CompletionTokenDetails.AudioTokens}}
+	}
 	return newGeminiChatBillingUsage(&GeminiUsageMetadata{
-		PromptTokenCount:     usage.PromptTokens,
-		CandidatesTokenCount: usage.CompletionTokens,
-		TotalTokenCount:      totalTokens,
+		PromptTokenCount:        usage.PromptTokens,
+		CandidatesTokenCount:    usage.CompletionTokens,
+		TotalTokenCount:         totalTokens,
+		CandidatesTokensDetails: candidatesDetails,
 	}, true)
+}
+
+func CloneBillingUsageWithEstimatedCompletion(usage *BillingUsage, completionTokens int) *BillingUsage {
+	clone := CloneBillingUsage(usage)
+	if clone == nil || clone.GeminiUsageMetadata == nil {
+		return clone
+	}
+	clone.Estimated = true
+	clone.GeminiUsageMetadata.CandidatesTokenCount = completionTokens
+	clone.GeminiUsageMetadata.TotalTokenCount = clone.GeminiUsageMetadata.PromptTokenCount +
+		clone.GeminiUsageMetadata.ToolUsePromptTokenCount +
+		clone.GeminiUsageMetadata.CandidatesTokenCount +
+		clone.GeminiUsageMetadata.ThoughtsTokenCount
+	return clone
 }
 
 func newGeminiChatBillingUsage(metadata *GeminiUsageMetadata, estimated bool) *BillingUsage {
@@ -178,6 +197,10 @@ func cloneClaudeUsage(usage *ClaudeUsage) *ClaudeUsage {
 	if usage.ServerToolUse != nil {
 		serverToolUse := *usage.ServerToolUse
 		clone.ServerToolUse = &serverToolUse
+	}
+	if usage.OutputTokensDetails != nil {
+		outputTokensDetails := *usage.OutputTokensDetails
+		clone.OutputTokensDetails = &outputTokensDetails
 	}
 	return &clone
 }

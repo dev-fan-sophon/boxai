@@ -388,3 +388,53 @@ func TestUserTaskBillingAndHeldQuota(t *testing.T) {
 		{TaskID: "refunded", Status: TaskStatusFailure, Quota: 0, PreConsumedQuota: 500, BillingSettled: true},
 	}, views)
 }
+
+func TestUnfinishedTaskQueriesStatusMatrix(t *testing.T) {
+	truncateTables(t)
+	assert.False(t, HasUnfinishedSyncTasks())
+
+	const cutoff int64 = 1_800_000_000
+	ctx := context.Background()
+	statuses := []TaskStatus{
+		"",
+		TaskStatusNotStart,
+		TaskStatusSubmitted,
+		TaskStatusQueued,
+		TaskStatusInProgress,
+		TaskStatusUnknown,
+		TaskStatusSuccess,
+		TaskStatusFailure,
+	}
+	for _, status := range statuses {
+		for _, progress := range []string{"99%", "100%"} {
+			t.Run(string(status)+"/"+progress, func(t *testing.T) {
+				require.NoError(t, DB.Exec("DELETE FROM tasks").Error)
+				task := &Task{
+					TaskID:     "query_candidate",
+					Status:     status,
+					Progress:   progress,
+					SubmitTime: cutoff - 1,
+					Platform:   "kling",
+				}
+				insertTask(t, task)
+
+				wantUnfinished := status != TaskStatusSuccess && status != TaskStatusFailure
+				assert.Equal(t, wantUnfinished, HasUnfinishedSyncTasks())
+
+				due, err := GetDueSyncTasks(ctx, cutoff, 10)
+				require.NoError(t, err)
+				timedOut := GetTimedOutUnfinishedTasks(cutoff, 10)
+				if wantUnfinished {
+					require.Len(t, due, 1)
+					assert.Equal(t, task.ID, due[0].ID)
+					require.Len(t, timedOut, 1)
+					assert.Equal(t, task.ID, timedOut[0].ID)
+				} else {
+					assert.Empty(t, due)
+					assert.Empty(t, timedOut)
+				}
+			})
+		}
+	}
+}
+

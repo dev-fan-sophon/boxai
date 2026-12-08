@@ -80,7 +80,7 @@ func (*StripeAdaptor) RequestPay(c *gin.Context, req *StripePayRequest) {
 	id := c.GetInt("id")
 	user, _ := model.GetUserById(id, false)
 
-	reference := fmt.Sprintf("new-api-ref-%d-%d-%s", user.Id, time.Now().UnixMilli(), common.GetRandomString(4))
+	reference := fmt.Sprintf("boxai-ref-%d-%d-%s", user.Id, time.Now().UnixMilli(), common.GetRandomString(4))
 	referenceId := "ref_" + common.Sha1([]byte(reference))
 
 	payLink, err := genStripeLink(referenceId, user.StripeCustomer, user.Email, quote, req.SuccessURL, req.CancelURL)

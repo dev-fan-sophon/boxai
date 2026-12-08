@@ -27,6 +27,7 @@ func TestMediaProxyStreamsWithoutCredentialsOrStorage(t *testing.T) {
 	client.Transport = mediaProxyTransport(func(r *http.Request) (*http.Response, error) {
 		assert.Empty(t, r.Header.Get("Authorization"))
 		assert.Empty(t, r.Header.Get("Cookie"))
+		assert.Empty(t, r.Header.Get("BoxAI-User"))
 		assert.Empty(t, r.Header.Get("New-Api-User"))
 		assert.Equal(t, "https://cdn.example/result.png", r.URL.String())
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"image/png"}, "Set-Cookie": {"secret=upstream"}}, Body: io.NopCloser(strings.NewReader(payload)), ContentLength: int64(len(payload))}, nil
@@ -37,6 +38,8 @@ func TestMediaProxyStreamsWithoutCredentialsOrStorage(t *testing.T) {
 	c.Request = httptest.NewRequest("GET", "/?kind=image&url="+url.QueryEscape("https://cdn.example/result.png"), nil)
 	c.Request.Header.Set("Authorization", "Bearer user-secret")
 	c.Request.Header.Set("Cookie", "session=private")
+	c.Request.Header.Set("BoxAI-User", "12")
+	c.Request.Header.Set("New-Api-User", "12")
 	GetPlaygroundMediaProxy(c)
 	require.Equal(t, 200, w.Code)
 	assert.Equal(t, payload, w.Body.String())

@@ -1,5 +1,5 @@
 [Unit]
-Description=BoxAI (new-api) application
+Description=BoxAI application
 Documentation=https://github.com/dev-fan-sophon/boxai
 After=network-online.target docker.service
 Wants=network-online.target

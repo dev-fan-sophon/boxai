@@ -215,9 +215,8 @@ func StreamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse) (*d
 			appended++
 			lastWasText = text
 		}
-		isTools := false
 		isThought := false
-		if candidate.FinishReason != nil {
+		if candidate.FinishReason != nil && *candidate.FinishReason != "" && *candidate.FinishReason != "FINISH_REASON_UNSPECIFIED" {
 			switch *candidate.FinishReason {
 			case "STOP":
 				choice.FinishReason = &constant.FinishReasonStop
@@ -240,7 +239,6 @@ func StreamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse) (*d
 					content.WriteByte(')')
 				}
 			} else if part.FunctionCall != nil {
-				isTools = true
 				if call := geminiResponseToolCall(&part); call != nil {
 					call.SetIndex(len(choice.Delta.ToolCalls))
 					choice.Delta.ToolCalls = append(choice.Delta.ToolCalls, *call)
@@ -269,12 +267,11 @@ func StreamResponseGeminiChat2OpenAI(geminiResponse *dto.GeminiChatResponse) (*d
 			}
 		}
 		if isThought {
-			choice.Delta.SetReasoningContent(content.String())
-		} else {
+			if content.Len() > 0 {
+				choice.Delta.SetReasoningContent(content.String())
+			}
+		} else if content.Len() > 0 {
 			choice.Delta.SetContentString(content.String())
-		}
-		if isTools {
-			choice.FinishReason = &constant.FinishReasonToolCalls
 		}
 		choices = append(choices, choice)
 	}
@@ -318,13 +315,6 @@ func (s *GeminiToChatStreamState) ConvertChunk(geminiResponse *dto.GeminiChatRes
 		s.model = model
 	}
 
-	hasNonStopFinish := false
-	for _, candidate := range geminiResponse.Candidates {
-		if candidate.FinishReason != nil && *candidate.FinishReason != "" && *candidate.FinishReason != "STOP" {
-			hasNonStopFinish = true
-			break
-		}
-	}
 	response, isStop := StreamResponseGeminiChat2OpenAI(geminiResponse)
 	if response == nil {
 		return nil
@@ -334,29 +324,36 @@ func (s *GeminiToChatStreamState) ConvertChunk(geminiResponse *dto.GeminiChatRes
 	response.Model = s.model
 	response.Usage = usage
 
-	if response.IsToolCall() {
-		s.sawToolCall = true
-		if !hasNonStopFinish {
-			for i := range response.Choices {
-				if response.Choices[i].FinishReason != nil && *response.Choices[i].FinishReason == constant.FinishReasonToolCalls {
-					response.Choices[i].FinishReason = nil
-				}
-			}
-		}
-	}
-	if usage != nil {
-		s.latestUsage = usage
-	}
-	for _, choice := range response.Choices {
+	nonStopFinishReason := ""
+	hasPayload := len(response.Choices) == 0 && usage != nil
+	for i := range response.Choices {
+		choice := &response.Choices[i]
 		if choice.FinishReason != nil && *choice.FinishReason != "" {
-			s.finishEmitted = true
-			break
+			if nonStopFinishReason == "" {
+				nonStopFinishReason = *choice.FinishReason
+			}
+			choice.FinishReason = nil
+		}
+		if len(choice.Delta.ToolCalls) > 0 {
+			s.sawToolCall = true
+		}
+		if choice.Delta.GetContentString() != "" ||
+			choice.Delta.GetReasoningContent() != "" ||
+			len(choice.Delta.ToolCalls) > 0 {
+			hasPayload = true
 		}
 	}
 
-	responses := []*dto.ChatCompletionsStreamResponse{response}
-	if isStop && !s.finishEmitted {
-		responses = append(responses, s.terminalChunk())
+	if usage != nil {
+		s.latestUsage = usage
+	}
+
+	responses := make([]*dto.ChatCompletionsStreamResponse, 0, 2)
+	if hasPayload && (!s.finishEmitted || len(response.Choices) == 0) {
+		responses = append(responses, response)
+	}
+	if (isStop || nonStopFinishReason != "") && !s.finishEmitted {
+		responses = append(responses, s.terminalChunk(nonStopFinishReason))
 	}
 	return responses
 }
@@ -365,7 +362,7 @@ func (s *GeminiToChatStreamState) Finalize() []*dto.ChatCompletionsStreamRespons
 	if s == nil || s.finishEmitted {
 		return nil
 	}
-	return []*dto.ChatCompletionsStreamResponse{s.terminalChunk()}
+	return []*dto.ChatCompletionsStreamResponse{s.terminalChunk("")}
 }
 
 func (s *GeminiToChatStreamState) Usage() *dto.Usage {
@@ -375,10 +372,12 @@ func (s *GeminiToChatStreamState) Usage() *dto.Usage {
 	return s.latestUsage
 }
 
-func (s *GeminiToChatStreamState) terminalChunk() *dto.ChatCompletionsStreamResponse {
-	finishReason := constant.FinishReasonStop
-	if s.sawToolCall {
-		finishReason = constant.FinishReasonToolCalls
+func (s *GeminiToChatStreamState) terminalChunk(finishReason string) *dto.ChatCompletionsStreamResponse {
+	if finishReason == "" {
+		finishReason = constant.FinishReasonStop
+		if s.sawToolCall {
+			finishReason = constant.FinishReasonToolCalls
+		}
 	}
 	s.finishEmitted = true
 	return &dto.ChatCompletionsStreamResponse{

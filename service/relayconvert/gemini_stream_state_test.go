@@ -146,3 +146,34 @@ func geminiStreamFinishedChunks(t *testing.T, results []ResponseResult) []*dto.C
 	}
 	return finished
 }
+
+func TestGeminiToOpenAIToolCallStreamOmitsFinishReasonAndEmptyContentOnPayloadChunks(t *testing.T) {
+	state, err := NewResponseStreamState(types.RelayFormatGemini, types.RelayFormatOpenAI, ResponseStreamOptions{
+		ID:      "chatcmpl-tool",
+		Model:   "gemini-test",
+		Created: 1700000000,
+	})
+	require.NoError(t, err)
+
+	toolResults, err := ConvertStreamResponseChunk(nil, nil, state, geminiStreamTestChunk("", "", true))
+	require.NoError(t, err)
+	require.Len(t, toolResults, 1)
+	toolChunk, ok := toolResults[0].Value.(*dto.ChatCompletionsStreamResponse)
+	require.True(t, ok)
+	require.Len(t, toolChunk.Choices, 1)
+	assert.Nil(t, toolChunk.Choices[0].FinishReason)
+	assert.Nil(t, toolChunk.Choices[0].Delta.Content)
+	require.Len(t, toolChunk.Choices[0].Delta.ToolCalls, 1)
+
+	stopResults, err := ConvertStreamResponseChunk(nil, nil, state, geminiStreamTestChunk("", "STOP", false))
+	require.NoError(t, err)
+	require.Len(t, stopResults, 1)
+	stopChunk, ok := stopResults[0].Value.(*dto.ChatCompletionsStreamResponse)
+	require.True(t, ok)
+	require.Len(t, stopChunk.Choices, 1)
+	require.NotNil(t, stopChunk.Choices[0].FinishReason)
+	assert.Equal(t, "tool_calls", *stopChunk.Choices[0].FinishReason)
+	assert.Nil(t, stopChunk.Choices[0].Delta.Content)
+	assert.Empty(t, stopChunk.Choices[0].Delta.ToolCalls)
+}
+

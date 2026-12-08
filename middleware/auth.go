@@ -126,8 +126,11 @@ func authHelper(c *gin.Context, minRole int) {
 		status = user.Status
 		group = user.Group
 	}
-	// get header New-Api-User
-	apiUserIdStr := c.Request.Header.Get("New-Api-User")
+	// Prefer BoxAI-User and fall back to legacy New-Api-User during transition.
+	apiUserIdStr := c.Request.Header.Get("BoxAI-User")
+	if apiUserIdStr == "" {
+		apiUserIdStr = c.Request.Header.Get("New-Api-User")
+	}
 	if apiUserIdStr == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{
 			"success": false,

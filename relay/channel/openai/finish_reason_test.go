@@ -2,12 +2,18 @@ package openai
 
 import (
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dev-fan-sophon/boxai/constant"
+	"github.com/dev-fan-sophon/boxai/dto"
+	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	relayconstant "github.com/dev-fan-sophon/boxai/relay/constant"
 	"github.com/dev-fan-sophon/boxai/types"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,3 +77,57 @@ func TestOaiStreamHandlerFinishReason(t *testing.T) {
 		}
 	}
 }
+
+func TestHasOpenAIStreamOutput(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want bool
+	}{
+		{name: "role only", data: `{"choices":[{"index":0,"delta":{"role":"assistant"}}]}`, want: false},
+		{name: "empty content", data: `{"choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}`, want: false},
+		{name: "usage only empty choices", data: `{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":0}}`, want: false},
+		{name: "empty tool_calls array", data: `{"choices":[{"index":0,"delta":{"tool_calls":[]}}]}`, want: false},
+		{name: "invalid json", data: `{not-json`, want: false},
+		{name: "text content", data: `{"choices":[{"index":0,"delta":{"content":"hi"}}]}`, want: true},
+		{name: "reasoning content", data: `{"choices":[{"index":0,"delta":{"reasoning_content":"hmm"}}]}`, want: true},
+		{name: "tool calls", data: `{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0}]}}]}`, want: true},
+		{name: "legacy completions text", data: `{"choices":[{"index":0,"text":"ok"}]}`, want: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, hasOpenAIStreamOutput(tc.data))
+		})
+	}
+}
+
+func TestOaiStreamHandler_ZeroOutputDoesNotSetFirstResponseTime(t *testing.T) {
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+
+	body := strings.Join([]string{
+		`data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1700000005,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}`,
+		`data: {"id":"chatcmpl-2","object":"chat.completion.chunk","created":1700000000,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":""},"finish_reason":"content_filter"}],"usage":{"prompt_tokens":100,"completion_tokens":0,"total_tokens":100}}`,
+		`data: [DONE]`,
+		``,
+	}, "\n\n")
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+
+	stream := true
+	info, err := relaycommon.GenRelayInfo(c, types.RelayFormatOpenAI, &dto.GeneralOpenAIRequest{Model: "gpt-4o-mini", Stream: &stream}, nil)
+	require.NoError(t, err)
+	info.ChannelMeta = &relaycommon.ChannelMeta{UpstreamModelName: "gpt-4o-mini"}
+	info.DisablePing = true
+
+	usage, apiErr := OaiStreamHandler(c, info, &http.Response{Body: io.NopCloser(strings.NewReader(body))})
+	require.Nil(t, apiErr)
+	require.NotNil(t, usage)
+	assert.Equal(t, 0, usage.CompletionTokens)
+	assert.False(t, info.HasSendResponse())
+	assert.True(t, info.IsFirstResponsePending())
+}
+

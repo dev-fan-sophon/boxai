@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,8 +53,8 @@ var (
 const RenewalTradeNoPrefix = "sub_inv_"
 
 const (
-	subscriptionPlanCacheNamespace     = "new-api:subscription_plan:v1"
-	subscriptionPlanInfoCacheNamespace = "new-api:subscription_plan_info:v1"
+	subscriptionPlanCacheNamespace     = "boxai:subscription_plan:v1"
+	subscriptionPlanInfoCacheNamespace = "boxai:subscription_plan_info:v1"
 )
 
 var (
@@ -1864,4 +1865,50 @@ func postConsumeUserSubscriptionDeltaTx(tx *gorm.DB, userSubscriptionId int, usa
 	}
 	sub.AmountUsed = newUsed
 	return tx.Save(&sub).Error
+}
+
+// SettleUserSubscriptionDelta commits a post-consume settlement delta to a
+// subscription without failing on overrun. Positive deltas cap at AmountTotal
+// (or math.MaxInt64 for unlimited plans), negative deltas floor at zero, and
+// stale usageGeneration values are ignored safely. Returns the applied delta.
+func SettleUserSubscriptionDelta(userSubscriptionId int, usageGeneration int64, delta int64) (applied int64, err error) {
+	if userSubscriptionId <= 0 {
+		return 0, errors.New("invalid userSubscriptionId")
+	}
+	if usageGeneration <= 0 {
+		return 0, errors.New("invalid subscription usage generation")
+	}
+	if delta == 0 {
+		return 0, nil
+	}
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		var sub UserSubscription
+		if err := lockForUpdate(tx).Unscoped().Where("id = ?", userSubscriptionId).First(&sub).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if sub.UsageGeneration != usageGeneration {
+			return nil
+		}
+		charge := delta
+		if charge > 0 {
+			limit := int64(math.MaxInt64)
+			if sub.AmountTotal > 0 {
+				limit = sub.AmountTotal
+			}
+			charge = min(charge, max(limit-max(sub.AmountUsed, 0), 0))
+		}
+		newUsed := max(sub.AmountUsed+charge, 0)
+		applied = newUsed - sub.AmountUsed
+		sub.AmountUsed = newUsed
+		return tx.Save(&sub).Error
+	})
+	if err != nil {
+		return 0, err
+	}
+	if delta > 0 && applied < delta {
+		common.SysLog(fmt.Sprintf("subscription %d exhausted at settlement, %d quota of the final delta uncovered", userSubscriptionId, delta-applied))
+	}
+	return applied, nil
 }

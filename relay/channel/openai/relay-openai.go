@@ -159,7 +159,7 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 				sr.Error(err)
 			}
 		}
-	})
+	}, helper.WithFirstResponsePredicate(hasOpenAIStreamOutput))
 
 	// Earlier chunks may already be committed; leave error emission to the caller
 	// and do not finalize the stream or return successful, billable usage.

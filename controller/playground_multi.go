@@ -198,6 +198,9 @@ func playgroundAuthHeaders(src *gin.Context) http.Header {
 	if auth := src.GetHeader("Authorization"); auth != "" {
 		h.Set("Authorization", auth)
 	}
+	if rid := src.GetHeader("BoxAI-User"); rid != "" {
+		h.Set("BoxAI-User", rid)
+	}
 	if rid := src.GetHeader("New-Api-User"); rid != "" {
 		h.Set("New-Api-User", rid)
 	}

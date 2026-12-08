@@ -421,10 +421,18 @@ func TaskGetAllTasks(startIdx int, num int, queryParams SyncTaskQueryParams) []*
 	return tasks
 }
 
+// unfinishedTasks keeps tasks whose status is neither FAILURE nor SUCCESS.
+// Writing the filter as ranges around the two terminal statuses (FAILURE sorts
+// before SUCCESS) lets PostgreSQL, MySQL, and SQLite satisfy it from the
+// idx_tasks_status index rather than scanning every finished row.
+func unfinishedTasks(tx *gorm.DB) *gorm.DB {
+	return tx.Where("status < ? OR (status > ? AND status < ?) OR status > ?",
+		TaskStatusFailure, TaskStatusFailure, TaskStatusSuccess, TaskStatusSuccess)
+}
+
 func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
 	var tasks []*Task
-	err := DB.Where("progress != ?", "100%").
-		Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess}).
+	err := DB.Scopes(unfinishedTasks).
 		Where("submit_time < ?", cutoffUnix).
 		Order("submit_time").
 		Limit(limit).
@@ -439,8 +447,8 @@ func GetTimedOutUnfinishedTasks(cutoffUnix int64, limit int) []*Task {
 // long-running tasks cannot permanently hide newer work. NULL handles upgrades.
 func GetDueSyncTasks(ctx context.Context, now int64, limit int) ([]*Task, error) {
 	var tasks []*Task
-	err := DB.WithContext(ctx).Where("progress != ?", "100%").
-		Where("status NOT IN ?", []string{TaskStatusFailure, TaskStatusSuccess}).
+	// Upstream progress can reach 100% before the task enters a terminal state.
+	err := DB.WithContext(ctx).Scopes(unfinishedTasks).
 		Where("platform != ?", constant.TaskPlatformMidjourney).
 		Where("next_poll_at IS NULL OR next_poll_at <= ?", now).
 		Order("next_poll_at").Order("id").Limit(limit).Find(&tasks).Error
@@ -482,9 +490,7 @@ func (t *Task) ScheduleNextPoll(ctx context.Context, now int64, failed bool) err
 func HasUnfinishedSyncTasks() bool {
 	var id int64
 	err := DB.Model(&Task{}).
-		Where("progress != ?", "100%").
-		Where("status != ?", TaskStatusFailure).
-		Where("status != ?", TaskStatusSuccess).
+		Scopes(unfinishedTasks).
 		Limit(1).
 		Pluck("id", &id).Error
 	return err == nil && id != 0

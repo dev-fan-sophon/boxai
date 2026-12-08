@@ -750,7 +750,7 @@ func copyNativeRequestHeaders(c *gin.Context, req *http.Request) {
 func shouldSkipNativeRequestHeader(name string) bool {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "", "host", "content-length", "accept-encoding", "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade", "authorization", "x-api-key", "xi-api-key", "cookie",
-		"new-api-user", "x-playground-group", "origin", "referer":
+		"boxai-user", "new-api-user", "x-playground-group", "origin", "referer":
 		return true
 	default:
 		return false
