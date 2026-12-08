@@ -279,7 +279,9 @@ func TestEstimatePlaygroundCost_TieredExpr(t *testing.T) {
 		}))
 	})
 
-	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
+	// A per-call price must not shadow the expression: relay pricing checks
+	// tiered_expr first, so the estimate must too.
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"pg-test-tiered": 9}`))
 	modeBytes, err := common.Marshal(map[string]string{
 		"pg-test-tiered":         billing_setting.BillingModeTieredExpr,
 		"gemini-3.1-flash-image": billing_setting.BillingModeTieredExpr,

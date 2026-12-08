@@ -27,6 +27,16 @@ export function buildPriceHint(
 
   const resolvedGroupRatio = groupRatio ?? model.group_ratio?.[group]
 
+  // Relay billing prices a tiered_expr model by its expression before any
+  // per-request price, so the catalog price must not be shown as a run price.
+  if (model.billing_mode === 'tiered_expr') {
+    return {
+      kind: 'token',
+      labelKey: 'Token billing',
+      groupRatio: resolvedGroupRatio,
+    }
+  }
+
   // quota_type 1 is typically fixed / per-request pricing in this codebase.
   // Per-second video models wait for the duration×resolution server estimate
   // instead of showing the 480p/sec base as a full run price.

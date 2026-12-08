@@ -84,8 +84,35 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 		duration = float64(relaycommon.MaxTaskDurationSeconds)
 	}
 
+	promptTokens := req.PromptTokens
+	assumedPrompt := false
+	if promptTokens <= 0 {
+		promptTokens = 500
+		if req.Modality == "image" || req.Modality == "video" || req.Modality == "audio" {
+			promptTokens = 1000
+		}
+		assumedPrompt = true
+	}
+	maxTokens := req.MaxTokens
+	if maxTokens < 0 {
+		maxTokens = 0
+	}
+	if maxTokens > 128000 {
+		maxTokens = 128000
+	}
+
+	// Same order as relay pricing: token relays (chat, image, audio) bill a
+	// tiered_expr model by its expression before any price or ratio; video
+	// tasks are priced per call and never use expressions.
+	if req.Modality != "video" {
+		if tiered, ok := estimateTieredExprCost(req, modelName, groupRatio, n, promptTokens, maxTokens); ok {
+			return tiered
+		}
+	}
+
 	price, usePrice := ratio_setting.GetModelPrice(modelName, false)
-	if !usePrice && relaycommon.IsSeedanceModel(modelName) {
+	_, configuredPrice := ratio_setting.GetModelPriceCopy()[ratio_setting.FormatMatchingModelName(modelName)]
+	if !configuredPrice && relaycommon.IsSeedanceModel(modelName) {
 		if ratio, ok := configuredModelRatio(modelName); ok {
 			// Native Seedance settles on actual video tokens. Quote the same
 			// usage estimate relay pre-consume reserves, so the studio price,
@@ -113,12 +140,6 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 			result.AmountLabel = formatAmountLabel(amount)
 			result.Message = "estimated video tokens; final charge settles on actual usage"
 			return result
-		}
-	}
-	if !usePrice {
-		if fallback, ok := ratio_setting.GetDefaultSeedanceModelPrice(modelName); ok {
-			price = fallback
-			usePrice = true
 		}
 	}
 	if usePrice && price >= 0 {
@@ -172,27 +193,6 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 		return result
 	}
 
-	promptTokens := req.PromptTokens
-	assumedPrompt := false
-	if promptTokens <= 0 {
-		promptTokens = 500
-		if req.Modality == "image" || req.Modality == "video" || req.Modality == "audio" {
-			promptTokens = 1000
-		}
-		assumedPrompt = true
-	}
-	maxTokens := req.MaxTokens
-	if maxTokens < 0 {
-		maxTokens = 0
-	}
-	if maxTokens > 128000 {
-		maxTokens = 128000
-	}
-
-	if tiered, ok := estimateTieredExprCost(req, modelName, groupRatio, n, promptTokens, maxTokens); ok {
-		return tiered
-	}
-
 	// Token ratio: only when model is explicitly in the ratio map (no self-use default)
 	modelRatio, ok := configuredModelRatio(modelName)
 	if !ok {
@@ -239,19 +239,11 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 }
 
 func estimateTieredExprCost(req PlaygroundEstimateRequest, modelName string, groupRatio float64, n, promptTokens, maxTokens int) (PlaygroundEstimateResult, bool) {
-	mode := billing_setting.GetBillingMode(modelName)
-	exprName := modelName
-	if mode != billing_setting.BillingModeTieredExpr {
-		alt := ratio_setting.FormatMatchingModelName(modelName)
-		if alt != "" && alt != modelName && billing_setting.GetBillingMode(alt) == billing_setting.BillingModeTieredExpr {
-			mode = billing_setting.BillingModeTieredExpr
-			exprName = alt
-		}
-	}
-	if mode != billing_setting.BillingModeTieredExpr {
+	// Relay pricing looks the expression up by the exact model name.
+	if billing_setting.GetBillingMode(modelName) != billing_setting.BillingModeTieredExpr {
 		return PlaygroundEstimateResult{}, false
 	}
-	exprStr, ok := billing_setting.GetBillingExpr(exprName)
+	exprStr, ok := billing_setting.GetBillingExpr(modelName)
 	if !ok || strings.TrimSpace(exprStr) == "" {
 		return PlaygroundEstimateResult{}, false
 	}
