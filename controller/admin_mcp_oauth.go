@@ -67,7 +67,7 @@ func RegisterAdminMCPOAuthClient(c *gin.Context) {
 	clientID, client, err := service.RegisterAdminMCPClient(request.ClientName, request.RedirectURIs)
 	if err != nil {
 		code := "invalid_redirect_uri"
-		if !errors.Is(err, service.ErrAdminMCPInvalidClient) {
+		if !errors.Is(err, service.ErrMCPInvalidClient) {
 			code = "server_error"
 		}
 		oauthError(c, http.StatusBadRequest, code, "redirect_uris must be https, loopback http, or an app scheme")
@@ -92,7 +92,7 @@ func StartAdminMCPOAuthAuthorization(c *gin.Context) {
 	}
 	method := c.DefaultQuery("code_challenge_method", "S256")
 	a, err := service.CreateAdminMCPAuthorization(c.Query("client_id"), c.Query("redirect_uri"), c.Query("code_challenge"), method, c.Query("state"))
-	if errors.Is(err, service.ErrAdminMCPInvalidClient) {
+	if errors.Is(err, service.ErrMCPInvalidClient) {
 		oauthError(c, http.StatusBadRequest, "invalid_client", "unknown client or unregistered redirect_uri; register the client again")
 		return
 	}
@@ -117,54 +117,11 @@ func StartAdminMCPOAuthAuthorization(c *gin.Context) {
 }
 
 func GetAdminMCPOAuthAuthorization(c *gin.Context) {
-	a, err := service.GetAdminMCPAuthorization(c.Param("id"))
-	if err != nil {
-		oauthError(c, http.StatusNotFound, "invalid_request", "authorization request not found")
-		return
-	}
-	redirectHost := a.RedirectURI
-	if u, err := url.Parse(a.RedirectURI); err == nil {
-		redirectHost = u.Scheme + "://" + u.Host
-	}
-	oauthNoStore(c)
-	c.JSON(http.StatusOK, gin.H{"id": a.ID, "client_id": "boxai-admin-mcp", "client_name": a.ClientName, "redirect_uri": redirectHost, "status": a.Status, "expires_at": a.ExpiresAt})
+	getOAuthAuthorizationRequest(c, service.OAuthAudienceAdminMCP, "boxai-admin-mcp")
 }
 
 func DecideAdminMCPOAuthAuthorization(c *gin.Context) {
-	var request struct {
-		Approve *bool `json:"approve"`
-	}
-	if c.ShouldBindJSON(&request) != nil || request.Approve == nil {
-		oauthError(c, http.StatusBadRequest, "invalid_request", "approve is required")
-		return
-	}
-	code, a, err := service.DecideAdminMCPAuthorization(c.Param("id"), c.GetInt("id"), *request.Approve)
-	if errors.Is(err, service.ErrAdminMCPNotAdmin) {
-		oauthError(c, http.StatusForbidden, "access_denied", "Admin MCP needs an administrator account")
-		return
-	}
-	if err != nil {
-		oauthError(c, http.StatusConflict, "invalid_request", "request already decided or expired")
-		return
-	}
-	u, err := url.Parse(a.RedirectURI)
-	if err != nil {
-		oauthError(c, http.StatusBadRequest, "invalid_request", "invalid redirect_uri")
-		return
-	}
-	q := u.Query()
-	if a.State != "" {
-		q.Set("state", a.State)
-	}
-	if *request.Approve {
-		q.Set("code", code)
-		q.Set("iss", adminMCPIssuer(c))
-	} else {
-		q.Set("error", "access_denied")
-	}
-	u.RawQuery = q.Encode()
-	oauthNoStore(c)
-	c.JSON(http.StatusOK, gin.H{"status": a.Status, "redirect_uri": u.String()})
+	decideOAuthAuthorizationRequest(c, service.OAuthAudienceAdminMCP, adminMCPIssuer(c))
 }
 
 func ExchangeAdminMCPOAuthToken(c *gin.Context) {

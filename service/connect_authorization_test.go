@@ -17,8 +17,8 @@ func setupConnectAuthorizationTest(t *testing.T) *model.User {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
-	// Deliberately no connector tables or signing configuration.
-	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.ConnectAuthorization{}))
+	// Deliberately no connector session tables or signing configuration.
+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.OAuthAuthorization{}))
 	old := model.DB
 	model.DB = db
 	t.Cleanup(func() { model.DB = old })
@@ -34,12 +34,12 @@ func TestConnectGrantExchange(t *testing.T) {
 	const redirect = "http://127.0.0.1:49152/callback"
 	a, err := CreateConnectAuthorization(redirect, challenge, "S256", connectorTestState, "Laptop")
 	require.NoError(t, err)
-	_, _, err = DecideConnectAuthorization(a.ID, 0, true)
-	require.ErrorIs(t, err, ErrConnectInvalidGrant)
-	code, _, err := DecideConnectAuthorization(a.ID, user.Id, true)
+	_, _, err = DecideOAuthAuthorization(OAuthAudienceConnect, a.ID, 0, true)
+	require.ErrorIs(t, err, ErrOAuthInvalidGrant)
+	code, _, err := DecideOAuthAuthorization(OAuthAudienceConnect, a.ID, user.Id, true)
 	require.NoError(t, err)
-	_, _, err = DecideConnectAuthorization(a.ID, user.Id, true)
-	assert.ErrorIs(t, err, ErrConnectInvalidGrant)
+	_, _, err = DecideOAuthAuthorization(OAuthAudienceConnect, a.ID, user.Id, true)
+	assert.ErrorIs(t, err, ErrOAuthInvalidGrant)
 	for _, input := range []struct{ code, verifier, redirect string }{
 		{strings.Repeat("x", 43), verifier, redirect},
 		{code, verifier + "x", redirect},
@@ -47,7 +47,7 @@ func TestConnectGrantExchange(t *testing.T) {
 		{code, verifier, "http://127.0.0.1:49153/callback"},
 	} {
 		_, err = ExchangeConnectCode(input.code, input.verifier, input.redirect)
-		assert.ErrorIs(t, err, ErrConnectInvalidGrant)
+		assert.ErrorIs(t, err, ErrOAuthInvalidGrant)
 	}
 	key, err := ExchangeConnectCode(code, verifier, redirect)
 	require.NoError(t, err)
@@ -62,7 +62,7 @@ func TestConnectGrantExchange(t *testing.T) {
 	assert.Equal(t, int64(-1), tokens[0].ExpiredTime)
 	assert.True(t, tokens[0].UnlimitedQuota)
 	_, err = ExchangeConnectCode(code, verifier, redirect)
-	assert.ErrorIs(t, err, ErrConnectInvalidGrant)
+	assert.ErrorIs(t, err, ErrOAuthInvalidGrant)
 }
 
 func TestConnectGrantRejectsExpiredDeniedAndDisabledUsers(t *testing.T) {
@@ -73,7 +73,7 @@ func TestConnectGrantRejectsExpiredDeniedAndDisabledUsers(t *testing.T) {
 			redirect := "http://127.0.0.1:4321/auth/callback"
 			a, err := CreateConnectAuthorization(redirect, pkce(verifier), "S256", connectorTestState, "")
 			require.NoError(t, err)
-			code, _, err := DecideConnectAuthorization(a.ID, user.Id, scenario != "denied")
+			code, _, err := DecideOAuthAuthorization(OAuthAudienceConnect, a.ID, user.Id, scenario != "denied")
 			require.NoError(t, err)
 			switch scenario {
 			case "expired":
@@ -84,7 +84,7 @@ func TestConnectGrantRejectsExpiredDeniedAndDisabledUsers(t *testing.T) {
 				require.NoError(t, model.DB.Delete(user).Error)
 			}
 			_, err = ExchangeConnectCode(code, verifier, redirect)
-			assert.ErrorIs(t, err, ErrConnectInvalidGrant)
+			assert.ErrorIs(t, err, ErrOAuthInvalidGrant)
 			var count int64
 			require.NoError(t, model.DB.Model(&model.Token{}).Count(&count).Error)
 			assert.Zero(t, count)
@@ -101,6 +101,6 @@ func TestConnectAuthorizationValidation(t *testing.T) {
 		{"http://127.0.0.1:4321/callback", pkce(strings.Repeat("a", 43)), "S256", "short"},
 	} {
 		_, err := CreateConnectAuthorization(input.redirect, input.challenge, input.method, input.state, "")
-		assert.ErrorIs(t, err, ErrConnectInvalidGrant)
+		assert.ErrorIs(t, err, ErrOAuthInvalidGrant)
 	}
 }

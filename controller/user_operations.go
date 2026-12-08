@@ -13,6 +13,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/i18n"
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/model"
+	"github.com/dev-fan-sophon/boxai/service/authz"
 
 	"github.com/gin-gonic/gin"
 )
@@ -58,6 +59,15 @@ func QueryAdminUsers(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	// Contact details are gated by the same permission as the CSV export, so
+	// paging the directory cannot be used to harvest them.
+	if !authz.Can(c.GetInt("id"), c.GetInt("role"), authz.UserOperationsExport) {
+		for _, row := range rows {
+			if row.User != nil && row.Email != "" {
+				row.Email = common.MaskEmail(row.Email)
+			}
+		}
+	}
 	common.ApiSuccess(c, gin.H{
 		"items":     rows,
 		"total":     total,
@@ -70,6 +80,15 @@ func GetAdminUserProfile(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		return
+	}
+	target, err := model.GetUserById(id, false)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if !canManageTargetRole(c.GetInt("role"), target.Role) {
+		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
 		return
 	}
 	profile, err := model.GetUserProfile(id)
@@ -152,6 +171,24 @@ func BulkUserAction(c *gin.Context) {
 		return
 	}
 
+	// Every bulk action applies the single-user privilege rule to each target;
+	// one target outside the operator's reach refuses the whole run.
+	var targetRoles []model.User
+	if err := model.DB.Select("id", "role").Where("id IN ?", targets).Find(&targetRoles).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	for _, target := range targetRoles {
+		if !canManageTargetRole(c.GetInt("role"), target.Role) {
+			common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
+			return
+		}
+		if req.Action == "disable" && target.Role == common.RoleRootUser {
+			common.ApiErrorI18n(c, i18n.MsgUserCannotDisableRootUser)
+			return
+		}
+	}
+
 	operatorID := c.GetInt("id")
 	applied := 0
 	switch req.Action {
@@ -198,15 +235,7 @@ func BulkUserAction(c *gin.Context) {
 		if req.Action == "disable" {
 			status = common.UserStatusDisabled
 		}
-		// Mirror ManageUser's privilege rule: an operator may never flip the
-		// status of a peer or a higher-privileged account in bulk.
-		query := model.DB.Model(&model.User{}).Where("id IN ?", targets)
-		if c.GetInt("role") != common.RoleRootUser {
-			query = query.Where("role < ?", c.GetInt("role"))
-		} else {
-			query = query.Where("role < ?", common.RoleRootUser)
-		}
-		result := query.Update("status", status)
+		result := model.DB.Model(&model.User{}).Where("id IN ?", targets).Update("status", status)
 		if result.Error != nil {
 			common.ApiError(c, result.Error)
 			return

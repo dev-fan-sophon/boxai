@@ -155,18 +155,18 @@ func SetApiRouter(router *gin.Engine) {
 		}
 
 		// TokenAuth, not UserSessionAuth: a BoxAI Connect install holds the sk-
-		// relay key its authorization minted, never a portal session.
+		// relay key its Connect authorization minted, never a portal session.
 		apiRouter.GET("/connect/provisioning", middleware.TokenAuthReadOnly(), controller.GetConnectProvisioning)
 
+		// Released native Connect builds (1.0.x) still sign in here. These are
+		// aliases of the /api/connect flow above, not a second implementation.
 		connectorRoute := apiRouter.Group("/v1/connector")
 		{
 			connectorRoute.GET("/manifest", controller.GetConnectorManifest)
-			connectorRoute.GET("/authorize", middleware.CriticalRateLimit(), controller.StartConnectorAuthorization)
-			connectorRoute.POST("/token", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ExchangeConnectorToken)
-			connectorRoute.GET("/authorization-requests/:id", middleware.UserSessionAuth(), controller.GetConnectorAuthorization)
-			connectorRoute.POST("/authorization-requests/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideConnectorAuthorization)
-			connectorRoute.GET("/provisioning", middleware.ConnectorAuth(), controller.GetConnectorProvisioning)
-			connectorRoute.POST("/revoke", middleware.ConnectorRevokeAuth(), controller.RevokeConnectorSession)
+			connectorRoute.GET("/authorize", middleware.CriticalRateLimit(), controller.StartConnectAuthorization)
+			connectorRoute.POST("/token", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, controller.ExchangeConnectToken)
+			connectorRoute.GET("/provisioning", middleware.TokenAuthReadOnly(), controller.GetConnectorProvisioning)
+			connectorRoute.POST("/revoke", middleware.TokenAuthReadOnly(), controller.RevokeConnectorSession)
 		}
 
 		connectorAdminRoute := apiRouter.Group("/admin/connector")

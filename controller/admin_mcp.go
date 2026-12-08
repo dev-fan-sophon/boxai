@@ -20,6 +20,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/service"
+	"github.com/dev-fan-sophon/boxai/service/authz"
 )
 
 // BoxAI Admin MCP is a Streamable HTTP endpoint at /admin-mcp, separate from
@@ -62,6 +63,8 @@ type adminMCPOperation struct {
 	Role       string   `json:"role"`
 	Tool       string   `json:"tool"`
 	PathParams []string `json:"path_params,omitempty"`
+	// Permission is the RequirePermission the console route enforces, if any.
+	Permission *authz.Permission `json:"-"`
 }
 
 var (
@@ -98,9 +101,10 @@ func adminMCPOperations() ([]adminMCPOperation, map[string]adminMCPOperation) {
 				continue
 			}
 			role, secure := "", false
+			probe := probeAdminMCPRoute(route.Method, route.Path)
 			// The compiler may inline these constructors, naming the closure
 			// after its caller (router.registerChannelRoutes.AdminAuth.func1).
-			for _, name := range probeAdminMCPRoute(route.Method, route.Path) {
+			for _, name := range probe.Names {
 				switch {
 				case strings.Contains(name, ".RootAuth."):
 					role = "root"
@@ -116,6 +120,9 @@ func adminMCPOperations() ([]adminMCPOperation, map[string]adminMCPOperation) {
 				continue
 			}
 			op := adminMCPOperation{Method: route.Method, Path: route.Path, Role: role, Handler: route.Handler}
+			if probe.Permission {
+				op.Permission = &authz.Permission{Resource: probe.Resource, Action: probe.Action}
+			}
 			for _, segment := range strings.Split(route.Path, "/") {
 				if strings.HasPrefix(segment, ":") || strings.HasPrefix(segment, "*") {
 					op.PathParams = append(op.PathParams, segment[1:])
@@ -142,18 +149,18 @@ func adminMCPOperations() ([]adminMCPOperation, map[string]adminMCPOperation) {
 	return adminMCPCatalog, adminMCPCatalogMap
 }
 
-func probeAdminMCPRoute(method, routePath string) []string {
+func probeAdminMCPRoute(method, routePath string) *common.AdminMCPRouteProbe {
 	segments := strings.Split(routePath, "/")
 	for i, segment := range segments {
 		if strings.HasPrefix(segment, ":") || strings.HasPrefix(segment, "*") {
 			segments[i] = "1"
 		}
 	}
-	var names []string
+	probe := &common.AdminMCPRouteProbe{}
 	request := httptest.NewRequest(method, strings.Join(segments, "/"), nil)
-	request = request.WithContext(common.WithAdminMCPProbe(request.Context(), &names))
+	request = request.WithContext(common.WithAdminMCPProbe(request.Context(), probe))
 	adminMCPEngine.ServeHTTP(httptest.NewRecorder(), request)
-	return names
+	return probe
 }
 
 // adminMCPRisk sorts a route into the tool that may run it. Destructive,
@@ -209,8 +216,14 @@ func adminMCPPathName(method, routePath string) string {
 	return strings.TrimSuffix(b.String(), "_")
 }
 
+// adminMCPCanUse lists and runs only operations the caller could use in the
+// console: the route's role and, when it has one, the same RequirePermission
+// check (authz.Can) the REST route applies.
 func adminMCPCanUse(c *gin.Context, op adminMCPOperation) bool {
-	return op.Role != "root" || c.GetInt("role") >= common.RoleRootUser
+	if op.Role == "root" && c.GetInt("role") < common.RoleRootUser {
+		return false
+	}
+	return op.Permission == nil || authz.Can(c.GetInt("id"), c.GetInt("role"), *op.Permission)
 }
 
 // HandleAdminMCP serves the Admin MCP endpoint (Streamable HTTP, stateless).

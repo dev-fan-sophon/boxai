@@ -13,15 +13,24 @@ import (
 // AdminMCPCatalogProbe must be the first route middleware. For a probe
 // request it reports the matched route's handler chain and stops, so Admin
 // MCP can tell which console routes need AdminAuth or RootAuth without
-// running any of them.
+// running any of them. A route guarded by RequirePermission is walked on to
+// it, with authentication skipped, so the permission is reported too;
+// RequirePermission then ends the probe before any handler runs.
 func AdminMCPCatalogProbe() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if names := common.AdminMCPProbe(c.Request.Context()); names != nil {
-			*names = c.HandlerNames()
-			c.AbortWithStatus(http.StatusNoContent)
+		probe := common.AdminMCPProbe(c.Request.Context())
+		if probe == nil {
+			c.Next()
 			return
 		}
-		c.Next()
+		probe.Names = c.HandlerNames()
+		for _, name := range probe.Names {
+			if strings.Contains(name, ".RequirePermission.") {
+				c.Next()
+				break
+			}
+		}
+		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
 

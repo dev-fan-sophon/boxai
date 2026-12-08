@@ -21,39 +21,11 @@ func StartConnectAuthorization(c *gin.Context) {
 }
 
 func GetConnectAuthorization(c *gin.Context) {
-	a, err := service.GetConnectAuthorization(c.Param("id"))
-	if err != nil {
-		oauthError(c, 404, "invalid_request", "authorization request not found")
-		return
-	}
-	oauthNoStore(c)
-	c.JSON(200, gin.H{"id": a.ID, "client_id": "boxai-connect", "client_name": a.ClientName, "redirect_uri": a.RedirectURI, "status": a.Status, "expires_at": a.ExpiresAt})
+	getOAuthAuthorizationRequest(c, service.OAuthAudienceConnect, "boxai-connect")
 }
 
 func DecideConnectAuthorization(c *gin.Context) {
-	var request struct {
-		Approve *bool `json:"approve"`
-	}
-	if c.ShouldBindJSON(&request) != nil || request.Approve == nil {
-		oauthError(c, 400, "invalid_request", "approve is required")
-		return
-	}
-	code, a, err := service.DecideConnectAuthorization(c.Param("id"), c.GetInt("id"), *request.Approve)
-	if err != nil {
-		oauthError(c, 409, "invalid_request", "request already decided or expired")
-		return
-	}
-	u, _ := url.Parse(a.RedirectURI)
-	q := u.Query()
-	q.Set("state", a.State)
-	if *request.Approve {
-		q.Set("code", code)
-	} else {
-		q.Set("error", "access_denied")
-	}
-	u.RawQuery = q.Encode()
-	oauthNoStore(c)
-	c.JSON(200, gin.H{"status": a.Status, "redirect_uri": u.String()})
+	decideOAuthAuthorizationRequest(c, service.OAuthAudienceConnect, publicOrigin(c))
 }
 
 func ExchangeConnectToken(c *gin.Context) {

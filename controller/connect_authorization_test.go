@@ -20,7 +20,7 @@ import (
 
 func TestConnectApprovalRequiresWebsiteSession(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.ConnectAuthorization{}, &model.Token{}))
+	require.NoError(t, db.AutoMigrate(&model.OAuthAuthorization{}, &model.Token{}))
 	r := gin.New()
 	r.Use(sessions.Sessions("session", cookie.NewStore([]byte("connect-test-session"))))
 	r.GET("/requests/:id", middleware.UserSessionAuth(), GetConnectAuthorization)
@@ -42,12 +42,12 @@ func TestConnectTokenResponseHasOnlyOrdinaryCredential(t *testing.T) {
 	system_setting.ServerAddress = "https://you-box.com"
 	t.Cleanup(func() { system_setting.ServerAddress = originalAddress })
 	db := setupModelListControllerTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.ConnectAuthorization{}, &model.Token{}))
+	require.NoError(t, db.AutoMigrate(&model.OAuthAuthorization{}, &model.Token{}))
 	user := model.User{Username: "connect-token", Status: common.UserStatusEnabled}
 	require.NoError(t, db.Create(&user).Error)
 	a, err := service.CreateConnectAuthorization("http://127.0.0.1:4321/callback", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "S256", "0123456789012345678901", "Laptop")
 	require.NoError(t, err)
-	code, _, err := service.DecideConnectAuthorization(a.ID, user.Id, true)
+	code, _, err := service.DecideOAuthAuthorization(service.OAuthAudienceConnect, a.ID, user.Id, true)
 	require.NoError(t, err)
 	body, err := common.Marshal(gin.H{"code": code, "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", "redirect_uri": a.RedirectURI})
 	require.NoError(t, err)

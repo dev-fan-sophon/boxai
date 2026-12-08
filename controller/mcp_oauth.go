@@ -121,50 +121,11 @@ func StartMCPOAuthAuthorization(c *gin.Context) {
 }
 
 func GetMCPOAuthAuthorization(c *gin.Context) {
-	a, err := service.GetMCPAuthorization(c.Param("id"))
-	if err != nil {
-		oauthError(c, http.StatusNotFound, "invalid_request", "authorization request not found")
-		return
-	}
-	redirectHost := a.RedirectURI
-	if u, err := url.Parse(a.RedirectURI); err == nil {
-		redirectHost = u.Scheme + "://" + u.Host
-	}
-	oauthNoStore(c)
-	c.JSON(http.StatusOK, gin.H{"id": a.ID, "client_id": "boxai-mcp", "client_name": a.ClientName, "redirect_uri": redirectHost, "status": a.Status, "expires_at": a.ExpiresAt})
+	getOAuthAuthorizationRequest(c, service.OAuthAudienceMCP, "boxai-mcp")
 }
 
 func DecideMCPOAuthAuthorization(c *gin.Context) {
-	var request struct {
-		Approve *bool `json:"approve"`
-	}
-	if c.ShouldBindJSON(&request) != nil || request.Approve == nil {
-		oauthError(c, http.StatusBadRequest, "invalid_request", "approve is required")
-		return
-	}
-	code, a, err := service.DecideMCPAuthorization(c.Param("id"), c.GetInt("id"), *request.Approve)
-	if err != nil {
-		oauthError(c, http.StatusConflict, "invalid_request", "request already decided or expired")
-		return
-	}
-	u, err := url.Parse(a.RedirectURI)
-	if err != nil {
-		oauthError(c, http.StatusBadRequest, "invalid_request", "invalid redirect_uri")
-		return
-	}
-	q := u.Query()
-	if a.State != "" {
-		q.Set("state", a.State)
-	}
-	if *request.Approve {
-		q.Set("code", code)
-		q.Set("iss", publicOrigin(c))
-	} else {
-		q.Set("error", "access_denied")
-	}
-	u.RawQuery = q.Encode()
-	oauthNoStore(c)
-	c.JSON(http.StatusOK, gin.H{"status": a.Status, "redirect_uri": u.String()})
+	decideOAuthAuthorizationRequest(c, service.OAuthAudienceMCP, publicOrigin(c))
 }
 
 // ExchangeMCPOAuthToken is the token endpoint. Clients send a form body as

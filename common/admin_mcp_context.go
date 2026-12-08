@@ -20,14 +20,23 @@ func AdminMCPActor(ctx context.Context) (int, bool) {
 	return userID, ok && userID > 0
 }
 
-// WithAdminMCPProbe marks a request that only reports its route's handler
-// chain into names; no handler of the route runs.
-func WithAdminMCPProbe(ctx context.Context, names *[]string) context.Context {
-	return context.WithValue(ctx, adminMCPProbeKey{}, names)
+// AdminMCPRouteProbe is what a probe request learns about its route: the
+// handler chain, and the permission its RequirePermission demands, if any.
+type AdminMCPRouteProbe struct {
+	Names      []string
+	Resource   string
+	Action     string
+	Permission bool
 }
 
-// AdminMCPProbe returns where a probe request reports its handler chain.
-func AdminMCPProbe(ctx context.Context) *[]string {
-	names, _ := ctx.Value(adminMCPProbeKey{}).(*[]string)
-	return names
+// WithAdminMCPProbe marks a request that only reports its route into probe;
+// no handler of the route runs.
+func WithAdminMCPProbe(ctx context.Context, probe *AdminMCPRouteProbe) context.Context {
+	return context.WithValue(ctx, adminMCPProbeKey{}, probe)
+}
+
+// AdminMCPProbe returns where a probe request reports its route.
+func AdminMCPProbe(ctx context.Context) *AdminMCPRouteProbe {
+	probe, _ := ctx.Value(adminMCPProbeKey{}).(*AdminMCPRouteProbe)
+	return probe
 }

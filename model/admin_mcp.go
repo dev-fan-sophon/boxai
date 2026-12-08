@@ -7,22 +7,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// Admin MCP is separate from the user MCP at /mcp: its own OAuth requests,
+// Admin MCP is separate from the user MCP at /mcp: its own OAuth audience,
 // its own grants (never relay keys) and its own call log.
-
-// AdminMCPAuthorization is one pending browser approval of an admin MCP client.
-type AdminMCPAuthorization struct {
-	ID            string  `gorm:"type:varchar(64);primaryKey"`
-	ClientIDHash  string  `gorm:"type:varchar(64);not null"`
-	ClientName    string  `gorm:"type:varchar(100)"`
-	RedirectURI   string  `gorm:"type:varchar(512);not null"`
-	CodeChallenge string  `gorm:"type:varchar(64);not null"`
-	State         string  `gorm:"type:varchar(512)"`
-	Status        string  `gorm:"type:varchar(16);not null"`
-	UserID        int     `gorm:"index"`
-	CodeHash      *string `gorm:"type:varchar(64);uniqueIndex"`
-	ExpiresAt     int64   `gorm:"index"`
-}
 
 // AdminMCPGrant is an approved admin MCP client. Only the token hash is kept.
 type AdminMCPGrant struct {
