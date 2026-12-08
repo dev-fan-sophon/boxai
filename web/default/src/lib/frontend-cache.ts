@@ -1,4 +1,5 @@
-const FRONTEND_CACHE_VERSION = 'default-v1'
+// Bump to clear UI state that browsers saved under an older frontend.
+const FRONTEND_CACHE_VERSION = 'default-v2'
 const FRONTEND_CACHE_VERSION_KEY = 'boxai:default:cache-version'
 const LEGACY_FRONTEND_CACHE_VERSION_KEY = 'newapi:default:cache-version'
 const PRESERVED_LOCAL_STORAGE_KEYS = new Set([
@@ -40,7 +41,8 @@ export function initializeFrontendCache(): void {
   }
 }
 
-function clearLocalUiCache(): void {
+// Keeps the signed-in user; everything else the UI saved is dropped.
+export function clearLocalUiCache(): void {
   const keysToRemove: string[] = []
   for (let index = 0; index < window.localStorage.length; index += 1) {
     const key = window.localStorage.key(index)

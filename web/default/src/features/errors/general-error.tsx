@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { ServerCrash, Timer } from '@/components/icons'
 import { Button } from '@/components/ui/button'
+import { clearLocalUiCache } from '@/lib/frontend-cache'
 
 import { isChunkLoadError } from './chunk-load-error'
 import { ErrorPage } from './error-page'
@@ -41,6 +42,9 @@ export function GeneralError({
   const description = isRateLimited
     ? t('Please wait a moment before trying again.')
     : t('We ran into an unexpected problem. Please try again in a moment.')
+  let errorMessage = ''
+  if (error instanceof Error) errorMessage = error.message
+  else if (error) errorMessage = String(error)
 
   useEffect(() => {
     if (!chunkLoadError) return
@@ -80,7 +84,21 @@ export function GeneralError({
       iconTone={isRateLimited ? 'warning' : 'destructive'}
       title={title}
       className={className}
-      description={description}
+      description={
+        <>
+          {description}
+          {errorMessage && (
+            <details className='mt-4 text-left'>
+              <summary className='cursor-pointer text-center text-xs'>
+                {t('Details')}
+              </summary>
+              <pre className='bg-muted mt-2 max-h-40 overflow-auto rounded-md p-3 text-xs break-all whitespace-pre-wrap'>
+                {errorMessage}
+              </pre>
+            </details>
+          )}
+        </>
+      }
       actions={
         <>
           <Button variant='outline' onClick={() => history.go(-1)}>
@@ -88,6 +106,15 @@ export function GeneralError({
           </Button>
           <Button variant='outline' onClick={() => window.location.reload()}>
             {t('Try again')}
+          </Button>
+          <Button
+            variant='outline'
+            onClick={() => {
+              clearLocalUiCache()
+              window.location.reload()
+            }}
+          >
+            {t('Reset local data')}
           </Button>
           <Button onClick={() => navigate({ to: '/' })}>
             {t('Back to Home')}
