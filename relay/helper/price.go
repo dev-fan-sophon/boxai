@@ -227,42 +227,31 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 func ModelPriceHelperPerCall(c *gin.Context, info *relaycommon.RelayInfo) (types.PriceData, error) {
 	groupRatioInfo := HandleGroupRatio(c, info)
 
-	modelPrice, success := ratio_setting.GetModelPrice(info.OriginModelName, true)
-	usePrice := success
+	modelPrice, usePrice := ratio_setting.GetModelPrice(info.OriginModelName, true)
 	var modelRatio float64
+	nativeTokenPrice := false
 
 	// Native Seedance can report token usage. An explicit token price wins
 	// over compiled USD/s defaults, but never over an explicit ModelPrice.
-	if !success && info.ChannelMeta != nil && info.ChannelType == constant.ChannelTypeDoubaoVideo && relaycommon.IsSeedanceModel(info.OriginModelName) {
-		modelRatio, success = ratio_setting.GetModelRatioCopy()[ratio_setting.FormatMatchingModelName(info.OriginModelName)]
+	_, configuredPrice := ratio_setting.GetModelPriceCopy()[ratio_setting.FormatMatchingModelName(info.OriginModelName)]
+	if !configuredPrice && info.ChannelMeta != nil && info.ChannelType == constant.ChannelTypeDoubaoVideo && relaycommon.IsSeedanceModel(info.OriginModelName) {
+		if ratio, ok := ratio_setting.GetModelRatioCopy()[ratio_setting.FormatMatchingModelName(info.OriginModelName)]; ok {
+			modelRatio, usePrice, nativeTokenPrice = ratio, false, true
+		}
 	}
 
-	if !success {
-		defaultPrice, ok := ratio_setting.GetDefaultModelPriceMap()[info.OriginModelName]
-		if !ok {
-			// Public Seedance aliases (dreamina-seedance-2-5) and upstream
-			// ids (doubao-seedance-2-0-260128) share one per-second table.
-			defaultPrice, ok = ratio_setting.GetDefaultSeedanceModelPrice(info.OriginModelName)
-		}
-		if ok {
-			modelPrice = defaultPrice
-			usePrice = true
-		} else if relaycommon.SeedanceRequiresPerSecondPrice(info.OriginModelName) {
+	if !usePrice && !nativeTokenPrice {
+		if relaycommon.SeedanceRequiresPerSecondPrice(info.OriginModelName) {
 			// Seedance OtherRatios multiply a USD/s ModelPrice. Falling back
 			// to ModelRatio/2 treats the token multiplier as dollars-per-call
 			// and overcharges by an order of magnitude (e.g. 4.9 → $2.45/s).
 			return types.PriceData{}, modelPriceNotConfiguredError(info.OriginModelName, info.UserId)
-		} else {
-			var ratioSuccess bool
-			var matchName string
-			modelRatio, ratioSuccess, matchName = ratio_setting.GetModelRatio(info.OriginModelName)
-			acceptUnsetRatio := false
-			if info.UserSetting.AcceptUnsetRatioModel {
-				acceptUnsetRatio = true
-			}
-			if !ratioSuccess && !acceptUnsetRatio {
-				return types.PriceData{}, modelPriceNotConfiguredError(matchName, info.UserId)
-			}
+		}
+		var ratioSuccess bool
+		var matchName string
+		modelRatio, ratioSuccess, matchName = ratio_setting.GetModelRatio(info.OriginModelName)
+		if !ratioSuccess && !info.UserSetting.AcceptUnsetRatioModel {
+			return types.PriceData{}, modelPriceNotConfiguredError(matchName, info.UserId)
 		}
 	}
 

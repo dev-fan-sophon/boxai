@@ -9,6 +9,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/dto"
+	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -739,4 +740,34 @@ func TestCacheUpdateChannelSyncsAdvancedCustomConfig(t *testing.T) {
 	CacheUpdateChannel(channel)
 
 	assert.Nil(t, channel2advancedCustomConfig[401])
+}
+
+// A model whose price comes from the compiled defaults (absent from the
+// configured ModelPrice option) is published with the same per-call price that
+// relay billing charges, not as a ratio-priced model.
+func TestPricingPublishesCompiledDefaultPriceThatRuntimeCharges(t *testing.T) {
+	resetPricingEndpointTestTables(t)
+	savedPrices := ratio_setting.ModelPrice2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedPrices))
+		InvalidatePricingCache()
+	})
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
+	insertPricingEndpointChannel(t, 9301, constant.ChannelTypeOpenAI, dto.ChannelOtherSettings{})
+	insertPricingEndpointAbility(t, 9301, "sora-2")
+	InitChannelCache()
+	InvalidatePricingCache()
+
+	charged, ok := ratio_setting.GetModelPrice("sora-2", false)
+	require.True(t, ok)
+	assert.Equal(t, 0.3, charged)
+	for _, pricing := range GetPricing() {
+		if pricing.ModelName != "sora-2" {
+			continue
+		}
+		assert.Equal(t, 1, pricing.QuotaType)
+		assert.Equal(t, charged, pricing.ModelPrice)
+		return
+	}
+	t.Fatal("sora-2 missing from pricing")
 }
