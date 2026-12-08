@@ -47,7 +47,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	delta := actualQuota - s.preConsumedQuota
 	if s.relayInfo.ForcePreConsume {
 		if delta != 0 {
-			operation, _, err := s.applyDurableOperation(s.operationInput(
+			operation, _, err := model.ApplyBillingOperation(s.operationInput(
 				model.BillingOperationSettle,
 				fmt.Sprintf("%s:settle:%d", s.operationKey(), actualQuota),
 				delta,
@@ -108,7 +108,7 @@ func (s *BillingSession) Refund(c *gin.Context) {
 	s.refunded = true
 	s.mu.Unlock()
 	if s.relayInfo.ForcePreConsume {
-		operation, _, err := s.applyDurableOperation(s.operationInput(
+		operation, _, err := model.ApplyBillingOperation(s.operationInput(
 			model.BillingOperationRefund,
 			s.operationKey()+":refund",
 			-s.preConsumedQuota,
@@ -198,7 +198,7 @@ func (s *BillingSession) Reserve(targetQuota int) error {
 		return nil
 	}
 	if s.relayInfo.ForcePreConsume {
-		operation, _, err := s.applyDurableOperation(s.operationInput(
+		operation, _, err := model.ApplyBillingOperation(s.operationInput(
 			model.BillingOperationReserve,
 			fmt.Sprintf("%s:reserve:%d", s.operationKey(), targetQuota),
 			delta,
@@ -241,7 +241,7 @@ func (s *BillingSession) Reserve(targetQuota int) error {
 func (s *BillingSession) preConsume(c *gin.Context, quota int) *types.NewAPIError {
 	effectiveQuota := quota
 	if s.relayInfo.ForcePreConsume {
-		operation, _, err := s.applyDurableOperation(s.operationInput(
+		operation, _, err := model.ApplyBillingOperation(s.operationInput(
 			model.BillingOperationInitial,
 			s.operationKey()+":initial",
 			effectiveQuota,
@@ -313,17 +313,6 @@ func (s *BillingSession) operationInput(kind, key string, delta, charged int) mo
 		SetChargeToTarget: kind != model.BillingOperationInitial}
 }
 
-func (s *BillingSession) applyDurableOperation(input model.BillingOperationInput) (*model.BillingOperation, bool, error) {
-	if err := model.FlushBillingQuotaBatches(s.relayInfo.UserId, s.relayInfo.TokenId); err != nil {
-		return nil, false, err
-	}
-	operation, applied, err := model.ApplyBillingOperation(input)
-	if err != nil || !applied {
-		return operation, applied, err
-	}
-	return operation, true, nil
-}
-
 func (s *BillingSession) applyOperation(operation *model.BillingOperation) {
 	if operation == nil {
 		return
@@ -359,7 +348,7 @@ func (s *BillingSession) reserveFunding(delta int) error {
 		// Keep the same arrears semantics as settlement: reserve the full
 		// retry delta even if it makes the wallet balance negative. This keeps
 		// the recorded reservation reconciled with the actual balance change.
-		if err := model.DecreaseUserQuota(funding.userId, delta, false); err != nil {
+		if err := model.DecreaseUserQuota(funding.userId, delta); err != nil {
 			return types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
 		}
 		funding.consumed += delta
@@ -378,7 +367,7 @@ func (s *BillingSession) reserveFunding(delta int) error {
 func (s *BillingSession) rollbackFundingReserve(delta int) {
 	switch funding := s.funding.(type) {
 	case *WalletFunding:
-		if err := model.IncreaseUserQuota(funding.userId, delta, false); err != nil {
+		if err := model.IncreaseUserQuota(funding.userId, delta); err != nil {
 			common.SysLog("error rolling back wallet funding reserve: " + err.Error())
 		} else {
 			funding.consumed -= delta
@@ -422,7 +411,7 @@ func (s *BillingSession) shouldTrust(c *gin.Context) bool {
 
 	switch s.funding.Source() {
 	case BillingSourceWallet:
-		userQuota, err := model.GetUserQuota(s.relayInfo.UserId, true)
+		userQuota, err := model.GetUserQuota(s.relayInfo.UserId)
 		return err == nil && userQuota > trustQuota
 	case BillingSourceSubscription:
 		// 订阅不能启用信任旁路。原因：
@@ -478,7 +467,7 @@ func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preCons
 
 	// 钱包路径需要先检查用户额度。overageSubscriptionId > 0 时本次消费计入该订阅周期的额外用量。
 	tryWallet := func(overageSubscriptionId int, overageUsageGeneration int64) (*BillingSession, *types.NewAPIError) {
-		userQuota, err := model.GetUserQuota(relayInfo.UserId, false)
+		userQuota, err := model.GetUserQuota(relayInfo.UserId)
 		if err != nil {
 			return nil, billingDataError(err, types.ErrorCodeQueryDataError)
 		}

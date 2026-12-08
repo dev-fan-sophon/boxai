@@ -76,13 +76,13 @@ func (w *WalletFunding) Settle(delta int) error {
 		return nil
 	}
 	if delta > 0 {
-		if err := model.DecreaseUserQuota(w.userId, delta, false); err != nil {
+		if err := model.DecreaseUserQuota(w.userId, delta); err != nil {
 			return err
 		}
 		w.trackOverage(delta)
 		return nil
 	}
-	if err := model.IncreaseUserQuota(w.userId, -delta, false); err != nil {
+	if err := model.IncreaseUserQuota(w.userId, -delta); err != nil {
 		return err
 	}
 	w.trackOverage(delta)
@@ -95,7 +95,7 @@ func (w *WalletFunding) Refund() error {
 	}
 	// IncreaseUserQuota 是 quota += N 的非幂等操作，不能重试，否则会多退额度。
 	// 订阅的 RefundSubscriptionPreConsume 有 requestId 幂等保护所以可以重试。
-	if err := model.IncreaseUserQuota(w.userId, w.consumed, false); err != nil {
+	if err := model.IncreaseUserQuota(w.userId, w.consumed); err != nil {
 		return err
 	}
 	w.trackOverage(-w.consumed)

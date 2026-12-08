@@ -35,7 +35,7 @@ func TryReserveUserQuota(id int, quota int) (bool, error) {
 // TryReserveTokenQuota atomically checks and deducts token quota in the
 // database. The database's unlimited flag remains authoritative even when a
 // caller obtained token metadata from Redis before a concurrent update.
-func TryReserveTokenQuota(id int, key string, quota int, _ bool) (bool, error) {
+func TryReserveTokenQuota(id int, key string, quota int) (bool, error) {
 	if quota < 0 {
 		return false, errors.New("quota 不能为负数！")
 	}

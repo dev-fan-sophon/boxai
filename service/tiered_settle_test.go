@@ -420,7 +420,7 @@ func TestPrepareTieredBillingForSelectedGroupStartsBillingAfterFreeGroup(t *test
 	assert.False(t, relayInfo.PriceData.FreeModel)
 	assert.Equal(t, 100_000, relayInfo.FinalPreConsumedQuota)
 	assert.Equal(t, 100_000, relayInfo.TieredBillingSnapshot.EstimatedQuotaAfterGroup)
-	userQuota, err := model.GetUserQuota(userID, false)
+	userQuota, err := model.GetUserQuota(userID)
 	require.NoError(t, err)
 	assert.Equal(t, 400_000, userQuota)
 }
@@ -456,12 +456,12 @@ func TestPrepareTieredBillingForSelectedGroupWalletReserveAndRefund(t *testing.T
 	require.Nil(t, PreConsumeBilling(ctx, 50_000, relayInfo))
 	relayInfo.PriceData.GroupRatioInfo.GroupRatio = 0.20
 	require.Nil(t, PrepareTieredBillingForSelectedGroup(ctx, relayInfo))
-	userQuota, err := model.GetUserQuota(userID, false)
+	userQuota, err := model.GetUserQuota(userID)
 	require.NoError(t, err)
 	assert.Equal(t, 400_000, userQuota)
 
 	relayInfo.Billing.Refund(ctx)
-	userQuota, err = model.GetUserQuota(userID, false)
+	userQuota, err = model.GetUserQuota(userID)
 	require.NoError(t, err)
 	assert.Equal(t, 500_000, userQuota)
 }
@@ -490,7 +490,7 @@ func TestPrepareTieredBillingForSelectedGroupWalletArrearsTracksOverage(t *testi
 
 	require.Nil(t, PrepareTieredBillingForSelectedGroup(nil, relayInfo))
 	assert.Equal(t, 100_000, session.GetPreConsumedQuota())
-	userQuota, err := model.GetUserQuota(userID, false)
+	userQuota, err := model.GetUserQuota(userID)
 	require.NoError(t, err)
 	assert.Equal(t, -30_000, userQuota)
 	var subscription model.UserSubscription
