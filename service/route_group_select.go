@@ -213,14 +213,11 @@ type RouteTierPreview struct {
 	Members []RouteMemberPreview `json:"members"`
 }
 
-// PreviewRouteGroup resolves a route group with the resolver runtime
-// selection uses, for a request of any group, so an administrator sees what
-// traffic would do: which tier serves, each member's share and its rest.
-func PreviewRouteGroup(group *model.RouteGroup) []RouteTierPreview {
-	modelName := ""
-	if len(group.Models) > 0 {
-		modelName = group.Models[0]
-	}
+// PreviewRouteGroup resolves a route group for modelName with the resolver
+// runtime selection uses, for a request of any group, so an administrator
+// sees what traffic would do: which tier serves, each member's share and its
+// rest. The route editor preview and the monitor routing tree both show it.
+func PreviewRouteGroup(group *model.RouteGroup, modelName string) []RouteTierPreview {
 	activeFound := false
 	previews := make([]RouteTierPreview, 0, len(group.Tiers))
 	for index, tier := range resolveRouteTiers(group, modelName, nil, "", nil) {

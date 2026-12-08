@@ -273,12 +273,32 @@ func TestMonitorModelDetailFollowsModelRoute(t *testing.T) {
 	assert.True(t, detail.Routed)
 	require.Len(t, detail.Tiers, 3)
 	assert.Equal(t, []string{"T1", "T2", MonitorTierUnrouted}, []string{detail.Tiers[0].Tier, detail.Tiers[1].Tier, detail.Tiers[2].Tier})
+	assert.Equal(t, []bool{true, false, false}, []bool{detail.Tiers[0].Active, detail.Tiers[1].Active, detail.Tiers[2].Active})
 	assert.Equal(t, 6701, detail.Tiers[0].Channels[0].ChannelId)
-	require.NotNil(t, detail.Tiers[0].Channels[0].Weight)
-	assert.Equal(t, 7, *detail.Tiers[0].Channels[0].Weight)
+	require.NotNil(t, detail.Tiers[0].Channels[0].Route)
+	assert.Equal(t, 7, detail.Tiers[0].Channels[0].Route.Weight)
+	assert.True(t, detail.Tiers[0].Channels[0].Route.Routable)
+	assert.Equal(t, 1.0, detail.Tiers[0].Channels[0].Route.Share)
 	assert.Equal(t, 6703, detail.Tiers[1].Channels[0].ChannelId)
 	assert.Equal(t, 6702, detail.Tiers[2].Channels[0].ChannelId)
-	assert.Nil(t, detail.Tiers[2].Channels[0].Weight)
+	assert.Nil(t, detail.Tiers[2].Channels[0].Route)
+
+	// The tree shows the resolver's tiers: while the first tier rests, the
+	// backup tier is the active one, exactly as the route preview says.
+	keyhealth.Default.RecordFailure(keyhealth.Failure{ChannelID: 6701, Model: "rm", Class: keyhealth.ClassServer})
+	detail, err = GetMonitorModelDetail("rm", ParseMonitorWindow("1h"), time.Now())
+	require.NoError(t, err)
+	preview := PreviewRouteGroup(model.RouteGroupForModel("rm"), "rm")
+	require.Len(t, preview, 2)
+	for i, tier := range preview {
+		assert.Equal(t, tier.Active, detail.Tiers[i].Active)
+		require.Len(t, detail.Tiers[i].Channels, len(tier.Members))
+		for j, member := range tier.Members {
+			assert.Equal(t, member, *detail.Tiers[i].Channels[j].Route)
+		}
+	}
+	assert.False(t, detail.Tiers[0].Active)
+	assert.True(t, detail.Tiers[1].Active)
 }
 
 func TestMonitorChannelDetailListsRouteModels(t *testing.T) {
@@ -352,7 +372,7 @@ func TestPreviewRouteGroupMatchesRuntimeSelection(t *testing.T) {
 
 	previewShares := func() map[int]float64 {
 		shares := map[int]float64{}
-		for _, tier := range PreviewRouteGroup(route) {
+		for _, tier := range PreviewRouteGroup(route, routed) {
 			for _, member := range tier.Members {
 				if tier.Active {
 					shares[member.ChannelID] = member.Share

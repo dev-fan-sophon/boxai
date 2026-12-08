@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
-import { getCommonHeaders } from '@/lib/api'
+import { readServerSentEvents } from '@/lib/sse'
 
-import { parseMonitorStreamBlock } from '../lib/monitor'
+import { parseMonitorChanges } from '../lib/monitor'
 
 /**
  * Subscribes to /api/monitor/stream and refreshes monitor queries whenever the
@@ -20,29 +20,18 @@ export function useMonitorStream(): boolean {
 
     const connect = async () => {
       try {
-        const response = await fetch('/api/monitor/stream', {
-          credentials: 'include',
-          headers: { ...getCommonHeaders(), Accept: 'text/event-stream' },
+        await readServerSentEvents('/api/monitor/stream', {
           signal: controller.signal,
-        })
-        if (!response.ok || !response.body) throw new Error('stream failed')
-        setConnected(true)
-        const reader = response.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buffer += decoder.decode(value, { stream: true })
-          const blocks = buffer.split('\n\n')
-          buffer = blocks.pop() ?? ''
-          for (const block of blocks) {
-            const message = parseMonitorStreamBlock(block)
-            if (message?.event === 'changes' && message.changes.length > 0) {
+          onOpen: () => setConnected(true),
+          onEvent: (message) => {
+            if (
+              message.event === 'changes' &&
+              parseMonitorChanges(message.data).length > 0
+            ) {
               void queryClient.invalidateQueries({ queryKey: ['monitor'] })
             }
-          }
-        }
+          },
+        })
       } catch {
         // Aborted or failed: polling covers the gap until reconnect.
       }

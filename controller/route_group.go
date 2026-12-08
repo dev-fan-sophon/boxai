@@ -139,9 +139,13 @@ func PreviewRouteGroup(c *gin.Context) {
 		common.ApiErrorMsg(c, "invalid request body")
 		return
 	}
+	modelName := ""
+	if len(group.Models) > 0 {
+		modelName = group.Models[0]
+	}
 	common.ApiSuccess(c, gin.H{
 		"problems": model.ValidateRouteGroup(&group),
-		"tiers":    service.PreviewRouteGroup(&group),
+		"tiers":    service.PreviewRouteGroup(&group, modelName),
 	})
 }
 

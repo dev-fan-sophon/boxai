@@ -24,7 +24,7 @@ export function formatModelsArray(models: string[]): string {
 /**
  * Normalize model name
  */
-export function normalizeModelName(model: string): string {
+function normalizeModelName(model: string): string {
   return typeof model === 'string' ? model.trim() : ''
 }
 
@@ -48,31 +48,6 @@ export function extractMappingSourceModels(modelMapping: string): string[] {
       .filter(Boolean)
 
     return [...new Set(keys)]
-  } catch {
-    return []
-  }
-}
-
-/**
- * Extract redirect models from model_mapping JSON
- */
-export function extractRedirectModels(modelMapping: string): string[] {
-  const mapping = modelMapping
-  if (typeof mapping !== 'string') return []
-  const trimmed = mapping.trim()
-  if (!trimmed) return []
-
-  try {
-    const parsed = JSON.parse(trimmed)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return []
-    }
-
-    const values = Object.values(parsed)
-      .map((value) => (typeof value === 'string' ? value.trim() : undefined))
-      .filter((value): value is string => Boolean(value))
-
-    return [...new Set(values)]
   } catch {
     return []
   }
@@ -174,23 +149,4 @@ export function validateModelMappingJson(modelMapping: string): {
       error: 'Model mapping must be valid JSON format',
     }
   }
-}
-
-/**
- * Get redirect models that are also in the models list
- * (These should be removed from models list to keep /v1/models clean)
- */
-export function findExposedTargetModels(
-  modelMapping: string,
-  currentModels: string[]
-): string[] {
-  const redirectModels = extractRedirectModels(modelMapping)
-  if (redirectModels.length === 0) return []
-
-  const normalizedModels = currentModels.map((m) => normalizeModelName(m))
-  const modelSet = new Set(normalizedModels)
-
-  return redirectModels.filter((model) =>
-    modelSet.has(normalizeModelName(model))
-  )
 }

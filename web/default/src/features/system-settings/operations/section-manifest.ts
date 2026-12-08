@@ -28,17 +28,16 @@ export type OperationsSectionId = (typeof OPERATIONS_SECTION_IDS)[number]
 
 export const OPERATIONS_DEFAULT_SECTION: OperationsSectionId = 'behavior'
 
-export const OPERATIONS_NAV_ITEMS: readonly SectionNavMeta<OperationsSectionId>[] =
-  [
-    { id: 'connect', titleKey: 'Connect' },
-    { id: 'behavior', titleKey: 'System Behavior' },
-    { id: 'alerts', titleKey: 'Monitoring & Alerts' },
-    { id: 'email', titleKey: 'SMTP Email' },
-    { id: 'worker', titleKey: 'Worker Proxy' },
-    { id: 'logs', titleKey: 'Log Maintenance' },
-    { id: 'performance', titleKey: 'Performance' },
-    { id: 'system-info', titleKey: 'System Info' },
-  ] as const
+const OPERATIONS_NAV_ITEMS: readonly SectionNavMeta<OperationsSectionId>[] = [
+  { id: 'connect', titleKey: 'Connect' },
+  { id: 'behavior', titleKey: 'System Behavior' },
+  { id: 'alerts', titleKey: 'Monitoring & Alerts' },
+  { id: 'email', titleKey: 'SMTP Email' },
+  { id: 'worker', titleKey: 'Worker Proxy' },
+  { id: 'logs', titleKey: 'Log Maintenance' },
+  { id: 'performance', titleKey: 'Performance' },
+  { id: 'system-info', titleKey: 'System Info' },
+] as const
 
 export function getOperationsSectionNavItems(t: TFunction) {
   return buildSectionNavItems(

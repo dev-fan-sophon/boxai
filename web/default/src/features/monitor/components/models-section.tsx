@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
+import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -245,6 +246,15 @@ function ModelCard(props: {
                     {t('{{share}} of traffic', {
                       share: formatPercent(tier.traffic_share * 100, 1),
                     })}
+                    {tier.active && (
+                      <StatusBadge
+                        className='ml-2'
+                        label={t('Active')}
+                        variant='success'
+                        size='sm'
+                        copyable={false}
+                      />
+                    )}
                   </p>
                   <ul className='flex flex-col gap-2'>
                     {tier.channels.map((channel) => (
@@ -293,6 +303,7 @@ function Metric(props: { label: string; value: string; warning?: boolean }) {
 function ChannelNode(props: { channel: MonitorChannelNode }) {
   const { t } = useTranslation()
   const channel = props.channel
+  const route = channel.route
   const keys = channel.keys ?? []
   return (
     <li className='border-border/60 rounded-xl border p-3'>
@@ -307,8 +318,12 @@ function ChannelNode(props: { channel: MonitorChannelNode }) {
           #{channel.channel_id} {channel.name}
         </Link>
         <span className='text-muted-foreground text-xs tabular-nums'>
-          {channel.weight !== undefined &&
-            `${t('Weight {{weight}}', { weight: channel.weight })} · `}
+          {route && !route.routable && `${t('Unavailable')} · `}
+          {route &&
+            `${t('Weight {{weight}}', { weight: route.weight })} · ${t(
+              '{{share}} planned',
+              { share: formatPercent(route.share * 100, 0) }
+            )} · `}
           {formatPercent(channel.stats.attempt_availability)} ·{' '}
           {formatMs(channel.stats.latency_p95_ms)} ·{' '}
           {t('{{share}} of traffic', {

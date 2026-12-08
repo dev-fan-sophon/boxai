@@ -1,16 +1,6 @@
 import type { StatusVariant } from '@/components/status-badge'
 
-import type { KeyHealthStatus, KeyHealthSummary } from '../types'
-
-export const KEY_HEALTH_STATUS_CONFIG: Record<
-  KeyHealthStatus,
-  { labelKey: string; variant: StatusVariant }
-> = {
-  healthy: { labelKey: 'Healthy', variant: 'success' },
-  resting: { labelKey: 'Resting', variant: 'warning' },
-  disabled: { labelKey: 'Disabled', variant: 'danger' },
-  probing: { labelKey: 'Probing', variant: 'info' },
-}
+import type { KeyHealthSummary } from '../types'
 
 /** Failure classes reported by the backend, mapped to i18n keys. */
 export const KEY_REST_REASON_KEYS: Record<string, string> = {

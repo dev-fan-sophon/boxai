@@ -75,28 +75,13 @@ export function formatCountdown(seconds: number): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
-/**
- * Parses one SSE message block of the monitor stream into its event name and
- * change list. Comment-only blocks (pings) return null.
- */
-export function parseMonitorStreamBlock(
-  block: string
-): { event: string; changes: MonitorStreamEvent[] } | null {
-  let event = 'message'
-  const data: string[] = []
-  for (const line of block.split('\n')) {
-    if (line.startsWith('event:')) event = line.slice(6).trim()
-    else if (line.startsWith('data:')) data.push(line.slice(5).trim())
-  }
-  if (data.length === 0) return null
+/** Parses the data of a monitor stream event into its change list. */
+export function parseMonitorChanges(data: string): MonitorStreamEvent[] {
   try {
-    const parsed: unknown = JSON.parse(data.join('\n'))
-    return {
-      event,
-      changes: Array.isArray(parsed) ? (parsed as MonitorStreamEvent[]) : [],
-    }
+    const parsed: unknown = JSON.parse(data)
+    return Array.isArray(parsed) ? (parsed as MonitorStreamEvent[]) : []
   } catch {
-    return null
+    return []
   }
 }
 

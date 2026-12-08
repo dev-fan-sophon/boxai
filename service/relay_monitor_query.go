@@ -288,20 +288,23 @@ type MonitorChannelNode struct {
 	Stats        HealthStats          `json:"stats"`
 	Series       []MonitorSeriesPoint `json:"series"`
 	Keys         []MonitorKeyNode     `json:"keys"`
-	// Weight is the channel's route weight within its tier.
-	Weight *int `json:"weight,omitempty"`
+	// Route is the channel's resolved route member (weight, routable, share,
+	// rest), the same PreviewRouteGroup shows; nil outside a model route.
+	Route *RouteMemberPreview `json:"route,omitempty"`
 }
 
 // MonitorTierUnrouted holds channels that serve a routed model but are not in
 // its route, so they receive none of its traffic.
 const MonitorTierUnrouted = "unrouted"
 
-// MonitorTierNode groups channels by model route tier ("T1", "T2", ...,
-// then MonitorTierUnrouted) or, for a model without a route, by channel
-// priority ("P<priority>"). Tiers are tried in descending Priority.
+// MonitorTierNode groups channels by resolved model route tier ("T1", "T2",
+// ..., then MonitorTierUnrouted) or, for a model without a route, by channel
+// priority ("P<priority>"), in the order routing tries them. Active marks the
+// route tier that serves traffic now.
 type MonitorTierNode struct {
 	Tier         string               `json:"tier"`
 	Priority     int64                `json:"priority"`
+	Active       bool                 `json:"active"`
 	TrafficShare float64              `json:"traffic_share"`
 	Channels     []MonitorChannelNode `json:"channels"`
 }
@@ -444,8 +447,10 @@ func GetMonitorModelDetail(modelName string, window MonitorWindow, now time.Time
 		groups[ability.ChannelId] = append(groups[ability.ChannelId], ability.Group)
 	}
 	route := model.RouteGroupForModel(modelName)
+	var routeTiers []RouteTierPreview
 	if route != nil {
-		for _, tier := range route.Tiers {
+		routeTiers = PreviewRouteGroup(route, modelName)
+		for _, tier := range routeTiers {
 			for _, member := range tier.Members {
 				if _, ok := priorities[member.ChannelID]; !ok && !slices.Contains(ids, member.ChannelID) {
 					ids = append(ids, member.ChannelID)
@@ -472,48 +477,53 @@ func GetMonitorModelDetail(modelName string, window MonitorWindow, now time.Time
 		ModelName: modelName, Window: window, Targets: targets, Stats: SummarizeHealth(total, targets),
 		Series: buildMonitorSeries(buckets, from, to, window.BucketSeconds, targets, false), Routed: route != nil,
 	}
+	// A routed model shows its resolved route tiers in member order, then the
+	// serving channels the route leaves out; any other model is grouped by
+	// channel priority.
+	placed := map[int]bool{}
+	for _, tier := range routeTiers {
+		tierNode := MonitorTierNode{Tier: "T" + strconv.Itoa(tier.Tier), Active: tier.Active, Channels: []MonitorChannelNode{}}
+		for _, member := range tier.Members {
+			node, ok := nodes[member.ChannelID]
+			if !ok {
+				continue
+			}
+			placed[member.ChannelID] = true
+			node.Route = &member
+			tierNode.TrafficShare += node.TrafficShare
+			tierNode.Channels = append(tierNode.Channels, node)
+		}
+		detail.Tiers = append(detail.Tiers, tierNode)
+	}
 	tiers := map[string]*MonitorTierNode{}
-	place := func(name string, priority int64, node MonitorChannelNode) {
+	var others []*MonitorTierNode
+	for _, channel := range channels {
+		if placed[channel.Id] {
+			continue
+		}
+		name, priority := MonitorTierUnrouted, int64(-1)
+		if route == nil {
+			var ok bool
+			if priority, ok = priorities[channel.Id]; !ok && channel.Priority != nil {
+				priority = *channel.Priority
+			}
+			name = "P" + strconv.FormatInt(priority, 10)
+		}
 		tier := tiers[name]
 		if tier == nil {
 			tier = &MonitorTierNode{Tier: name, Priority: priority}
 			tiers[name] = tier
+			others = append(others, tier)
 		}
+		node := nodes[channel.Id]
 		tier.TrafficShare += node.TrafficShare
 		tier.Channels = append(tier.Channels, node)
 	}
-	if route != nil {
-		placed := map[int]bool{}
-		for index, tier := range route.Tiers {
-			for _, member := range tier.Members {
-				node, ok := nodes[member.ChannelID]
-				if !ok || placed[member.ChannelID] {
-					continue
-				}
-				placed[member.ChannelID] = true
-				node.Weight = &member.Weight
-				place("T"+strconv.Itoa(index+1), int64(len(route.Tiers)-index), node)
-			}
-		}
-		for _, channel := range channels {
-			if !placed[channel.Id] {
-				place(MonitorTierUnrouted, -1, nodes[channel.Id])
-			}
-		}
-	} else {
-		for _, channel := range channels {
-			priority, ok := priorities[channel.Id]
-			if !ok && channel.Priority != nil {
-				priority = *channel.Priority
-			}
-			place("P"+strconv.FormatInt(priority, 10), priority, nodes[channel.Id])
-		}
-	}
-	for _, tier := range tiers {
+	sort.SliceStable(others, func(i, j int) bool { return others[i].Priority > others[j].Priority })
+	for _, tier := range others {
 		sort.SliceStable(tier.Channels, func(i, j int) bool { return tier.Channels[i].TrafficShare > tier.Channels[j].TrafficShare })
 		detail.Tiers = append(detail.Tiers, *tier)
 	}
-	sort.Slice(detail.Tiers, func(i, j int) bool { return detail.Tiers[i].Priority > detail.Tiers[j].Priority })
 	detail.Incidents, err = model.GetMonitorIncidents(from, to, modelName, 0, 50)
 	return detail, err
 }

@@ -57,6 +57,5 @@ const billingRegistry = createSectionRegistry<
   urlStyle: 'path',
 })
 
-export const getBillingSectionNavItems = billingRegistry.getSectionNavItems
 export const getBillingSectionContent = billingRegistry.getSectionContent
 export const getBillingSectionMeta = billingRegistry.getSectionMeta

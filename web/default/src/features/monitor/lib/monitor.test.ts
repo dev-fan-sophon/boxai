@@ -7,7 +7,7 @@ import {
   formatCountdown,
   formatMs,
   formatPercent,
-  parseMonitorStreamBlock,
+  parseMonitorChanges,
   recentMonths,
   restingSecondsLeft,
   sparklineData,
@@ -49,18 +49,16 @@ describe('monitor helpers', () => {
     expect(formatCountdown(5)).toBe('0:05')
   })
 
-  it('parses stream change blocks and ignores pings', () => {
-    expect(parseMonitorStreamBlock(': ping 1')).toBeNull()
-    const parsed = parseMonitorStreamBlock(
-      'event: changes\ndata: [{"type":"status","model_name":"m","from":"healthy","to":"down"}]'
-    )
-    expect(parsed?.event).toBe('changes')
-    expect(parsed?.changes).toEqual([
+  it('parses stream change lists', () => {
+    expect(
+      parseMonitorChanges(
+        '[{"type":"status","model_name":"m","from":"healthy","to":"down"}]'
+      )
+    ).toEqual([
       { type: 'status', model_name: 'm', from: 'healthy', to: 'down' },
     ])
-    expect(
-      parseMonitorStreamBlock('event: snapshot\ndata: {"ts":1}')?.changes
-    ).toEqual([])
+    expect(parseMonitorChanges('{"ts":1}')).toEqual([])
+    expect(parseMonitorChanges('not json')).toEqual([])
   })
 
   it('lists months across a year boundary', () => {

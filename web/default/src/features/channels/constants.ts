@@ -136,15 +136,6 @@ export const CHANNEL_STATUS_CONFIG = {
   },
 }
 
-// ============================================================================
-// Multi-Key Modes
-// ============================================================================
-
-export const MULTI_KEY_MODES = [
-  { value: 'random', label: 'Random' },
-  { value: 'polling', label: 'Polling' },
-] as const
-
 export const ADD_MODE_OPTIONS = [
   { value: 'single', label: 'Single Key' },
   { value: 'batch', label: 'Batch Add (one key per line)' },
@@ -168,15 +159,6 @@ export const MULTI_KEY_CONFIRM_MESSAGES = {
   DELETE_DISABLED:
     'Are you sure you want to delete all auto-disabled keys? This action cannot be undone.',
 } as const
-
-// ============================================================================
-// Auto Ban Options
-// ============================================================================
-
-export const AUTO_BAN_OPTIONS = [
-  { value: 1, label: 'Enabled' },
-  { value: 0, label: 'Disabled' },
-] as const
 
 // ============================================================================
 // Error / Success Messages (i18n keys: use t(ERROR_MESSAGES.xxx) when displaying)
@@ -217,20 +199,6 @@ export const SUCCESS_MESSAGES = {
 // ============================================================================
 
 export const DEFAULT_PAGE_SIZE = 20
-
-export const DEFAULT_CHANNEL_VALUES = {
-  name: '',
-  type: 0,
-  base_url: '',
-  key: '',
-  models: '',
-  group: 'default',
-  status: CHANNEL_STATUS.ENABLED,
-  priority: 0,
-  weight: 0,
-  auto_ban: 1,
-  remark: '',
-} as const
 
 // Public names on the Volcengine edge gateway (volcengine-aigc). The channel
 // model_mapping sends these to the gateway's cdance* ids.
@@ -275,33 +243,6 @@ export const ELEVENLABS_DEFAULT_MODELS = [
   'elevenlabs-audio-isolation',
   'elevenlabs-forced-alignment',
 ] as const
-
-// ============================================================================
-// Table Configuration
-// ============================================================================
-
-export const CHANNELS_TABLE_PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
-
-// ============================================================================
-// Sort Options (label values are i18n keys)
-// ============================================================================
-
-export const SORT_OPTIONS = [
-  { value: 'priority', label: 'Priority (Default)' },
-  { value: 'id', label: 'ID' },
-  { value: 'name', label: 'Name' },
-  { value: 'balance', label: 'Balance' },
-] as const
-
-// ============================================================================
-// Balance Display
-// ============================================================================
-
-export const BALANCE_THRESHOLDS = {
-  LOW: 1,
-  MEDIUM: 10,
-  HIGH: 100,
-} as const
 
 // ============================================================================
 // Field Hints and Placeholders (i18n keys; use t() when displaying)

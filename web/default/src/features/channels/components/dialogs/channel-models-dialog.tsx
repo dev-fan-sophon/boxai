@@ -60,7 +60,7 @@ import {
 } from '@/components/ui/tooltip'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { getCommonHeaders } from '@/lib/api'
+import { readServerSentEvents } from '@/lib/sse'
 
 import { deleteOllamaModel } from '../../api'
 import { ROUTE_POSITION_OPTIONS } from '../../constants'
@@ -648,34 +648,17 @@ function ChannelModelsDialogContent({
     setPullProgress({ status: 'starting', completed: 0, total: 0 })
     let pulled = false
     try {
-      const response = await fetch('/api/channel/ollama/pull/stream', {
+      await readServerSentEvents('/api/channel/ollama/pull/stream', {
         method: 'POST',
-        credentials: 'include',
-        headers: { ...getCommonHeaders(), Accept: 'text/event-stream' },
         body: JSON.stringify({ channel_id: channelId, model_name: name }),
         signal: controller.signal,
-      })
-      if (!response.ok || !response.body) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-      }
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() || ''
-        for (const line of lines) {
-          if (!line.startsWith('data: ')) continue
-          const eventData = line.slice(6)
-          if (!eventData || eventData === '[DONE]') continue
+        onEvent: (message) => {
+          if (!message.data || message.data === '[DONE]') return
           let data: PullProgress & { error?: unknown; message?: unknown }
           try {
-            data = JSON.parse(eventData)
+            data = JSON.parse(message.data)
           } catch {
-            continue
+            return
           }
           if (data.error) throw new Error(String(data.error))
           if (data.message) {
@@ -684,8 +667,8 @@ function ChannelModelsDialogContent({
           } else if (data.status) {
             setPullProgress(data)
           }
-        }
-      }
+        },
+      })
       if (pulled) {
         setPullName('')
         setIncluded((prev) => new Set(prev).add(name))

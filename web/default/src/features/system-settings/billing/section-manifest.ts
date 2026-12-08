@@ -18,7 +18,7 @@ export type BillingSectionId = (typeof BILLING_SECTION_IDS)[number]
 
 export const BILLING_DEFAULT_SECTION: BillingSectionId = 'quota'
 
-export const BILLING_NAV_ITEMS: readonly SectionNavMeta<BillingSectionId>[] = [
+const BILLING_NAV_ITEMS: readonly SectionNavMeta<BillingSectionId>[] = [
   { id: 'quota', titleKey: 'Quota Settings' },
   { id: 'checkin', titleKey: 'Check-in Rewards' },
 ] as const

@@ -1,3 +1,5 @@
+import type { RouteMemberPreview } from '@/features/route-groups/types'
+
 export type MonitorWindowName = '1h' | '24h' | '7d' | '30d'
 
 export type MonitorStatus =
@@ -115,13 +117,15 @@ export type MonitorChannelNode = {
   stats: HealthStats
   series: MonitorSeriesPoint[]
   keys: MonitorKeyNode[] | null
-  /** Route weight within its tier; absent outside a model route. */
-  weight?: number
+  /** Resolved route member, as the route preview shows it; absent outside a model route. */
+  route?: RouteMemberPreview
 }
 
 export type MonitorTierNode = {
   tier: string
   priority: number
+  /** The route tier that serves traffic now. */
+  active: boolean
   traffic_share: number
   channels: MonitorChannelNode[]
 }
