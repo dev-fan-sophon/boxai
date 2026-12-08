@@ -1,28 +1,31 @@
 [Unit]
-Description=BoxAI application
+Description=BoxAI gateway on port %i
 Documentation=https://github.com/dev-fan-sophon/boxai
 After=network-online.target docker.service
 Wants=network-online.target
-# Postgres/Redis are Docker services; wait a moment after docker starts.
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
+# Rolling deploys run two instances, boxai@3000 and boxai@3001. nginx's
+# boxai_gateway upstream names the live one; scripts/deploy-prod.sh starts the
+# idle port, switches nginx after its health check passes, then stops the old.
 [Service]
 Type=simple
 User=root
 Group=root
 WorkingDirectory=/opt/boxai/data
 EnvironmentFile=/opt/boxai/.env
-# Host-local data plane (published by docker-compose.infra.yml)
 Environment=GIN_MODE=release
 Environment=TZ=Asia/Shanghai
 # On-disk SPA (symlink flipped by deploy-web / full deploy). Embed is fallback.
 Environment=WEB_DIST_DIR=/opt/boxai/web
-ExecStart=/opt/boxai/bin/new-api --port 3000 --log-dir /opt/boxai/logs
+# PORT from .env would override --port, so the instance port is forced here.
+ExecStart=/usr/bin/env PORT=%i /opt/boxai/bin/new-api-%i --port %i --log-dir /opt/boxai/logs
 Restart=on-failure
 RestartSec=3
+# Stopping drains in-flight streams for up to SHUTDOWN_TIMEOUT_SECONDS (120s).
+TimeoutStopSec=150
 LimitNOFILE=1048576
-# Hardening (keep loose enough for outbound AI provider calls)
 NoNewPrivileges=true
 PrivateTmp=true
 

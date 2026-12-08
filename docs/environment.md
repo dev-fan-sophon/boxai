@@ -536,20 +536,21 @@ Protocol references: [webhook integration](https://developer.sepay.vn/vi/sepay-w
 
 ### On-disk SPA (`WEB_DIST_DIR`)
 
-Set on the **systemd unit** (`deploy/boxai.service`), not required in `.env`:
+Set on the **systemd unit** (`deploy/boxai@.service`), not required in `.env`:
 
 | Variable | Default (unit) | Purpose |
 |----------|----------------|---------|
 | `WEB_DIST_DIR` | `/opt/boxai/web` | Prefer SPA from this path (usually a symlink to `web-releases/<id>`). If missing/unusable, fall back to the binary-embedded build. |
 
 - Full deploy (`make deploy` / `build-native.sh`) publishes `web-releases/<release>` and flips the symlink.
-- UI-only deploy (`make deploy-web`) uploads a new web release and flips the same symlink **without** restarting `boxai.service`.
+- UI-only deploy (`make deploy-web`) uploads a new web release and flips the same symlink **without** restarting the gateway.
 - Details: [`deploy/README.md`](../deploy/README.md).
 
 ### boxai-chat (`/opt/boxai/chat.env`)
 
-Server-only env for the `boxai-chat.service` unit (Bun chat service on
-`127.0.0.1:3100`). This file is required: production deploys stop before
+Server-only env for the `boxai-chat@<port>` units (Bun chat service on
+`127.0.0.1:3100` or `3101`, whichever slot is live; the unit sets
+`CHAT_SERVICE_PORT` itself). This file is required: production deploys stop before
 cutover when it is absent or empty.
 
 | Variable | Purpose |

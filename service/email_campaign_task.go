@@ -18,6 +18,8 @@ import (
 const (
 	emailCampaignTickInterval = 10 * time.Second
 	emailCampaignBatchSize    = 20
+	// A claimed recipient whose worker died is retried after this lease.
+	emailCampaignClaimLeaseSeconds = 10 * 60
 	// EmailCampaignMaxAttempts bounds retries of a temporary delivery failure.
 	EmailCampaignMaxAttempts = 4
 	// emailCampaignPauseAfter consecutive failures with no success in between
@@ -131,6 +133,13 @@ func runEmailCampaign(campaign *model.UserCampaign) error {
 			return finishEmailCampaign(campaign.Id)
 		}
 		for _, recipient := range recipients {
+			claimed, err := model.ClaimCampaignRecipient(recipient, common.GetTimestamp()+emailCampaignClaimLeaseSeconds)
+			if err != nil {
+				return err
+			}
+			if !claimed {
+				continue
+			}
 			sendErr := deliverCampaignRecipient(content, recipient)
 			if err := model.UpdateCampaignRecipient(recipient); err != nil {
 				return err

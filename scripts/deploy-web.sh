@@ -2,7 +2,7 @@
 # Publish only the SPA to production disk (no Go rebuild, no systemctl restart).
 #
 # Requires the running gateway to have WEB_DIST_DIR=/opt/boxai/web (set in
-# deploy/boxai.service). Until the first successful full deploy that installs
+# deploy/boxai@.service). Until the first successful full deploy that installs
 # that unit + this layout, run a normal `make deploy` once.
 #
 # Usage:

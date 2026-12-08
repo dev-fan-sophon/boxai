@@ -112,7 +112,7 @@ Docs: [deploy/README.md](../../../deploy/README.md). Deployment environment: `BO
 Use `scripts/boxai-server` instead of hand-built SSH flags:
 
 ```bash
-.agents/skills/managing-boxai-platform/scripts/boxai-server 'systemctl status boxai --no-pager'
+.agents/skills/managing-boxai-platform/scripts/boxai-server "systemctl list-units 'boxai@*' 'boxai-chat@*' --no-pager"
 .agents/skills/managing-boxai-platform/scripts/boxai-server 'curl -fsS http://127.0.0.1:3000/api/status'
 .agents/skills/managing-boxai-platform/scripts/boxai-server 'cd /opt/boxai && docker compose -f docker-compose.infra.yml ps'
 ```

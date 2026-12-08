@@ -143,6 +143,40 @@ func TestEmailCampaignDeliversRetriesAndSuppressesBounces(t *testing.T) {
 	assert.Positive(t, current.FinishedAt)
 }
 
+// TestEmailCampaignSkipsRecipientClaimedByAnotherWorker covers rolling
+// deploys, where the old and new master both run the worker: a recipient
+// another process claims after this worker listed it must not be mailed twice.
+func TestEmailCampaignSkipsRecipientClaimedByAnotherWorker(t *testing.T) {
+	var campaignID int
+	sent := withCampaignSender(t, func(to string) error {
+		if to != "an@example.com" {
+			return nil
+		}
+		var other model.UserCampaignRecipient
+		require.NoError(t, model.DB.Where("campaign_id = ? AND email = ?", campaignID, "bob@example.com").First(&other).Error)
+		claimed, err := model.ClaimCampaignRecipient(&other, common.GetTimestamp()+600)
+		require.NoError(t, err)
+		require.True(t, claimed)
+		return nil
+	})
+	campaign := queueTestCampaign(t, model.CampaignStatusRunning, 0,
+		&model.UserCampaignRecipient{Email: "an@example.com", Name: "An"},
+		&model.UserCampaignRecipient{Email: "bob@example.com", Name: "Bob"},
+	)
+	campaignID = campaign.Id
+
+	RunEmailCampaignsOnce()
+
+	require.Len(t, *sent, 1)
+	assert.Equal(t, "an@example.com", (*sent)[0].to)
+	states := recipientStates(t, campaign.Id)
+	assert.Equal(t, model.RecipientStatusPending, states["bob@example.com"].Status)
+	assert.Zero(t, states["bob@example.com"].Attempts)
+	current, err := model.GetUserCampaignById(campaign.Id)
+	require.NoError(t, err)
+	assert.Equal(t, model.CampaignStatusRunning, current.Status)
+}
+
 // TestEmailCampaignPausesOnSenderFailure keeps a broken mail configuration
 // from failing an entire audience: after repeated failures with no success the
 // campaign pauses with its queue intact, and resuming delivers the rest.

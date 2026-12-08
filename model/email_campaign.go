@@ -276,6 +276,22 @@ func NextCampaignRecipients(campaignID int, now int64, limit int) ([]*UserCampai
 	return recipients, err
 }
 
+// ClaimCampaignRecipient leases a due recipient to the calling worker by
+// moving its next attempt to leaseUntil. During a rolling deploy two master
+// processes run the campaign worker at once; only the one whose conditional
+// update succeeds may send, so a recipient is never mailed twice. A worker
+// that dies mid-send leaves the lease to expire and the recipient is retried.
+func ClaimCampaignRecipient(recipient *UserCampaignRecipient, leaseUntil int64) (bool, error) {
+	result := DB.Model(&UserCampaignRecipient{}).
+		Where("id = ? AND status = ? AND next_attempt_at = ?", recipient.Id, RecipientStatusPending, recipient.NextAttemptAt).
+		Update("next_attempt_at", leaseUntil)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return false, result.Error
+	}
+	recipient.NextAttemptAt = leaseUntil
+	return true, nil
+}
+
 // UpdateCampaignRecipient stores the outcome of one delivery attempt.
 func UpdateCampaignRecipient(recipient *UserCampaignRecipient) error {
 	if len(recipient.Error) > 255 {

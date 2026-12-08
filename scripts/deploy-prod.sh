@@ -189,12 +189,13 @@ git archive --format=tar --prefix="${REF}/" "${REF}" | "${SSH[@]}" \
 scp -i "$KEY_FILE" -P "$PORT" \
   -o BatchMode=yes -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS" \
-  deploy/docker-compose.infra.yml deploy/boxai.service deploy/boxai-chat.service \
+  deploy/docker-compose.infra.yml deploy/boxai@.service deploy/boxai-chat@.service \
   "${BOXAI_SSH_USER}@${BOXAI_SSH_HOST}:${APP_ROOT}/releases/${REF}/deploy/"
 scp -i "$KEY_FILE" -P "$PORT" \
   -o BatchMode=yes -o IdentitiesOnly=yes \
   -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS" \
   scripts/server/bootstrap-toolchain.sh scripts/server/build-native.sh scripts/server/start-infra.sh \
+  scripts/server/health-backup.py \
   "${BOXAI_SSH_USER}@${BOXAI_SSH_HOST}:${APP_ROOT}/releases/${REF}/scripts/server/"
 "${SSH[@]}" "chmod +x '${APP_ROOT}/releases/${REF}/scripts/server/'*.sh"
 
@@ -253,15 +254,12 @@ for c in boxai boxai2; do
   fi
 done
 
-# Install systemd unit
-cp -f "${APP_ROOT}/releases/${REF}/deploy/boxai.service" "/etc/systemd/system/${SERVICE_NAME}.service"
-systemctl daemon-reload
-systemctl enable "${SERVICE_NAME}.service"
+# The release step below installs the boxai@ / boxai-chat@ slot units.
 echo "BOOTSTRAP_OK"
 REMOTE
 fi
 
-# 4) Build on server + restart service
+# 4) Build on server, start the idle slot, switch nginx, drain the old slot
 echo "==> remote build"
 "${SSH[@]}" bash -s -- "$REF" "$APP_ROOT" "$SERVICE_NAME" <<'REMOTE'
 set -euo pipefail
@@ -288,61 +286,177 @@ for c in boxai2-postgres boxai2-redis; do
   docker rm -f "$c" 2>/dev/null || true
 done
 bash "${APP_ROOT}/releases/${REF}/scripts/server/start-infra.sh"
-# Ensure systemd unit is current
-cp -f "${APP_ROOT}/releases/${REF}/deploy/boxai.service" "/etc/systemd/system/${SERVICE_NAME}.service"
+# Rolling release. Two slots alternate: gateway 3000 + chat 3100, or gateway
+# 3001 + chat 3101. nginx's managed upstream file names the live slot. The new
+# release starts on the idle slot and must pass its health checks before nginx
+# is switched; until then the live slot keeps serving and a failure leaves it
+# untouched. After the switch the old slot stops in the background and drains
+# its in-flight streams (systemd allows 150s for the gateway, 600s for chat).
+UNIT_DIR=/etc/systemd/system
+UPSTREAM_CONF=/etc/nginx/conf.d/00-boxai-upstream.conf
+SITE_CONF=/etc/nginx/conf.d/boxai.conf
+NGINX_BACKUPS="${APP_ROOT}/nginx-backups"
+cp -f "${APP_ROOT}/releases/${REF}/deploy/boxai@.service" "${APP_ROOT}/releases/${REF}/deploy/boxai-chat@.service" "$UNIT_DIR/"
+# The host heartbeat checks whichever slot is live, so install it before the
+# legacy single-instance units can go away.
+mkdir -p "${APP_ROOT}/ops"
+install -m 644 "${APP_ROOT}/releases/${REF}/scripts/server/health-backup.py" "${APP_ROOT}/ops/health-backup.py"
+LEGACY=0
+if [[ -f "$UPSTREAM_CONF" ]]; then
+  LIVE_GATEWAY="$(sed -n 's/^upstream boxai_gateway { server 127\.0\.0\.1:\([0-9]*\);.*/\1/p' "$UPSTREAM_CONF")"
+  LIVE_CHAT="$(sed -n 's/^upstream boxai_chat { server 127\.0\.0\.1:\([0-9]*\);.*/\1/p' "$UPSTREAM_CONF")"
+  # Legacy units are gone once a slot has been live for a full deploy.
+  for unit in "${SERVICE_NAME}.service" boxai-chat.service; do
+    if [[ -f "$UNIT_DIR/$unit" ]] && ! systemctl is-active --quiet "$unit"; then
+      systemctl disable "$unit" 2>/dev/null || true
+      rm -f "$UNIT_DIR/$unit"
+      echo "LEGACY_UNIT_REMOVED $unit"
+    fi
+  done
+  [[ -f "$UNIT_DIR/${SERVICE_NAME}.service" ]] || rm -f "${APP_ROOT}/bin/new-api"
+else
+  # First rolling deploy: boxai.service and boxai-chat.service own 3000/3100.
+  LEGACY=1
+  LIVE_GATEWAY=3000
+  LIVE_CHAT=3100
+fi
+if [[ -z "$LIVE_GATEWAY" || -z "$LIVE_CHAT" ]]; then
+  echo "cannot read the live slot from ${UPSTREAM_CONF}" >&2
+  exit 1
+fi
+if [[ "$LIVE_GATEWAY" == 3000 ]]; then NEW_GATEWAY=3001; NEW_CHAT=3101; else NEW_GATEWAY=3000; NEW_CHAT=3100; fi
 systemctl daemon-reload
-systemctl enable "${SERVICE_NAME}.service"
-# Build and stage web + go binary without flipping /opt/boxai/web prematurely
+echo "==> live slot gateway=${LIVE_GATEWAY} chat=${LIVE_CHAT}; new slot gateway=${NEW_GATEWAY} chat=${NEW_CHAT}"
+# Build and stage web + go binary without touching the live slot
 BOXAI_BUILD_VERSION="$REF" bash "${APP_ROOT}/releases/${REF}/scripts/server/build-native.sh" --stage-web-only "${APP_ROOT}/releases/${REF}"
-PREV_CURRENT="$(readlink -f "${APP_ROOT}/current" 2>/dev/null || true)"
-# Only expose a release to systemd after every build/install step succeeded.
-ln -sfn "${APP_ROOT}/releases/${REF}" "${APP_ROOT}/current"
-# Ensure docker app is not holding the port
+# Ensure docker app is not holding a port
 for c in boxai boxai2; do
   if docker ps -aq -f "name=^${c}$" | grep -q .; then
     docker stop "$c" 2>/dev/null || true
     docker rm -f "$c" 2>/dev/null || true
   fi
 done
-# Start and verify the new chat service before exposing the new frontend or gateway.
-# The previous gateway process keeps serving the old SPA until this readiness gate passes.
-cp -f "${APP_ROOT}/releases/${REF}/deploy/boxai-chat.service" /etc/systemd/system/boxai-chat.service
-systemctl daemon-reload
-systemctl enable boxai-chat.service
-systemctl restart boxai-chat.service
+# The idle slot may still be draining a release that was replaced minutes ago;
+# this waits for it to exit before reusing its ports.
+systemctl disable "boxai@${NEW_GATEWAY}.service" "boxai-chat@${NEW_CHAT}.service" 2>/dev/null || true
+systemctl stop "boxai@${NEW_GATEWAY}.service" "boxai-chat@${NEW_CHAT}.service"
+mv -f "${APP_ROOT}/bin/new-api.next" "${APP_ROOT}/bin/new-api-${NEW_GATEWAY}"
+ln -sfn "${APP_ROOT}/releases/${REF}/chat-service" "${APP_ROOT}/chat-${NEW_CHAT}"
+PREV_CURRENT="$(readlink -f "${APP_ROOT}/current" 2>/dev/null || true)"
+ln -sfn "${APP_ROOT}/releases/${REF}" "${APP_ROOT}/current"
+
+abandon_new_slot() {
+  echo "$1" >&2
+  journalctl -u "boxai@${NEW_GATEWAY}" -u "boxai-chat@${NEW_CHAT}" -n 60 --no-pager || true
+  systemctl stop --no-block "boxai@${NEW_GATEWAY}.service" "boxai-chat@${NEW_CHAT}.service" || true
+  if [[ -n "$PREV_CURRENT" && -d "$PREV_CURRENT" ]]; then
+    ln -sfn "$PREV_CURRENT" "${APP_ROOT}/current"
+  fi
+  echo "live slot gateway=${LIVE_GATEWAY} chat=${LIVE_CHAT} left unchanged" >&2
+  exit 1
+}
+
+systemctl start "boxai-chat@${NEW_CHAT}.service"
 chat_ready=0
-for _ in $(seq 1 20); do
-  if curl -fsS http://127.0.0.1:3100/readyz | grep -q '"ok"'; then
+for _ in $(seq 1 30); do
+  # Capture bodies before matching: grep -q exiting early makes curl fail
+  # with exit 23 under pipefail.
+  ready_body="$(curl -fsS "http://127.0.0.1:${NEW_CHAT}/readyz" 2>/dev/null || true)"
+  if grep -q '"ok"' <<<"$ready_body"; then
     chat_ready=1
     break
   fi
   sleep 1
 done
-if [[ "$chat_ready" -ne 1 ]]; then
-  echo "CHAT_READY_FAIL" >&2
-  journalctl -u boxai-chat -n 50 --no-pager || true
-  if [[ -n "$PREV_CURRENT" && -d "$PREV_CURRENT" ]]; then
-    ln -sfn "$PREV_CURRENT" "${APP_ROOT}/current"
-    systemctl restart boxai-chat.service || true
+[[ "$chat_ready" -eq 1 ]] || abandon_new_slot "CHAT_READY_FAIL"
+echo "CHAT_READY_OK ${NEW_CHAT}"
+
+systemctl start "boxai@${NEW_GATEWAY}.service"
+gateway_ready=0
+for _ in $(seq 1 120); do
+  status_body="$(curl -fsS "http://127.0.0.1:${NEW_GATEWAY}/api/status" 2>/dev/null || true)"
+  if grep -q '"success":true' <<<"$status_body" && grep -q "\"version\":\"${REF}\"" <<<"$status_body"; then
+    gateway_ready=1
+    break
   fi
-  exit 1
+  sleep 1
+done
+[[ "$gateway_ready" -eq 1 ]] || abandon_new_slot "HEALTH_FAIL gateway ${NEW_GATEWAY} did not report version ${REF}"
+echo "HEALTH_OK ${NEW_GATEWAY}"
+
+# Switch nginx. The site config is migrated once from fixed ports to the named
+# upstreams; both files are restored if the new configuration does not load.
+mkdir -p "$NGINX_BACKUPS"
+backup_stamp="$(date +%Y%m%d%H%M%S)"
+[[ -f "$UPSTREAM_CONF" ]] && cp -f "$UPSTREAM_CONF" "${NGINX_BACKUPS}/00-boxai-upstream.conf.${backup_stamp}"
+cp -f "$SITE_CONF" "${NGINX_BACKUPS}/boxai.conf.${backup_stamp}"
+restore_nginx() {
+  if [[ -f "${NGINX_BACKUPS}/00-boxai-upstream.conf.${backup_stamp}" ]]; then
+    cp -f "${NGINX_BACKUPS}/00-boxai-upstream.conf.${backup_stamp}" "$UPSTREAM_CONF"
+  else
+    rm -f "$UPSTREAM_CONF"
+  fi
+  cp -f "${NGINX_BACKUPS}/boxai.conf.${backup_stamp}" "$SITE_CONF"
+}
+cat >"${UPSTREAM_CONF}.next" <<CONF
+# Managed by scripts/deploy-prod.sh: the live BoxAI slot. Do not edit by hand.
+upstream boxai_gateway { server 127.0.0.1:${NEW_GATEWAY}; }
+upstream boxai_chat { server 127.0.0.1:${NEW_CHAT}; }
+CONF
+mv -f "${UPSTREAM_CONF}.next" "$UPSTREAM_CONF"
+sed -i \
+  -e 's#proxy_pass http://127\.0\.0\.1:3000;#proxy_pass http://boxai_gateway;#' \
+  -e 's#proxy_pass http://127\.0\.0\.1:3100/;#proxy_pass http://boxai_chat/;#' \
+  "$SITE_CONF"
+restorecon "$UPSTREAM_CONF" "$SITE_CONF" 2>/dev/null || true
+if ! nginx -t 2>&1; then
+  restore_nginx
+  abandon_new_slot "NGINX_CONFIG_FAIL"
 fi
-echo "CHAT_READY_OK"
-# Atomically promote staged SPA symlink alongside the already-built gateway binary
+# Keep the new SPA and the new gateway together: flip the shared SPA link at
+# the moment traffic moves.
 if [[ -f "${APP_ROOT}/web-releases/${REF}/index.html" ]]; then
+  PREV_WEB="$(readlink -f "${APP_ROOT}/web" 2>/dev/null || true)"
   tmp_web="${APP_ROOT}/web.next.$$"
   rm -f "$tmp_web"
   ln -s "${APP_ROOT}/web-releases/${REF}" "$tmp_web"
   mv -Tf "$tmp_web" "${APP_ROOT}/web"
-  echo "==> WEB_DIST ${APP_ROOT}/web → ${APP_ROOT}/web-releases/${REF}"
 fi
-# Publish the already-built gateway binary only after its required chat
-# service is healthy. Until this atomic rename, a crash or reboot still starts
-# the previous production gateway and embedded frontend.
-mv -f "${APP_ROOT}/bin/new-api.next" "${APP_ROOT}/bin/new-api"
-systemctl restart "${SERVICE_NAME}.service"
-sleep 2
-systemctl --no-pager --full status "${SERVICE_NAME}.service" | head -25
+# Reload keeps established connections on the old workers, so streams already
+# on the old slot finish there while new requests reach the new slot.
+systemctl reload nginx
+# api-direct bypasses the Cloudflare origin check, so it proves the public
+# route now reaches the new release.
+switched=0
+for _ in $(seq 1 15); do
+  direct_body="$(curl -fsS --resolve "api-direct.you-box.com:443:127.0.0.1" https://api-direct.you-box.com/api/status 2>/dev/null || true)"
+  if grep -q "\"version\":\"${REF}\"" <<<"$direct_body"; then
+    switched=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$switched" -ne 1 ]]; then
+  restore_nginx
+  if [[ -n "${PREV_WEB:-}" && -d "$PREV_WEB" ]]; then
+    ln -sfn "$PREV_WEB" "${APP_ROOT}/web.prev.$$" && mv -Tf "${APP_ROOT}/web.prev.$$" "${APP_ROOT}/web"
+  fi
+  nginx -t && systemctl reload nginx
+  abandon_new_slot "SWITCH_FAIL nginx does not route to ${NEW_GATEWAY}"
+fi
+echo "==> SWITCHED nginx → gateway ${NEW_GATEWAY}, chat ${NEW_CHAT}"
+systemctl enable "boxai@${NEW_GATEWAY}.service" "boxai-chat@${NEW_CHAT}.service"
+# Give old nginx workers a moment to hand off keepalive connections, then
+# drain the old slot in the background.
+sleep 5
+if [[ "$LEGACY" -eq 1 ]]; then
+  OLD_UNITS=("${SERVICE_NAME}.service" boxai-chat.service)
+else
+  OLD_UNITS=("boxai@${LIVE_GATEWAY}.service" "boxai-chat@${LIVE_CHAT}.service")
+fi
+systemctl disable "${OLD_UNITS[@]}" 2>/dev/null || true
+systemctl stop --no-block "${OLD_UNITS[@]}"
+echo "==> draining ${OLD_UNITS[*]}"
 # Prune old releases & web-releases (keep current + one previous)
 python3 - <<PY
 import shutil
@@ -374,17 +488,7 @@ while read -r img; do
   docker rmi -f "$img" 2>/dev/null || true
 done < <(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^boxai-local:|^boxai2-local:|^ghcr.io/.*/boxai:' || true)
 docker image prune -f >/dev/null 2>&1 || true
-# Health
-for i in $(seq 1 30); do
-  if curl -fsS http://127.0.0.1:3000/api/status | grep -q '"success"'; then
-    echo "HEALTH_OK"
-    exit 0
-  fi
-  sleep 1
-done
-echo "HEALTH_FAIL" >&2
-journalctl -u "${SERVICE_NAME}" -n 50 --no-pager || true
-exit 1
+echo "RELEASE_OK ${REF}"
 REMOTE
 
 echo "==> public health"
@@ -392,6 +496,10 @@ if [[ -n "${BOXAI_BASE_URL:-}" ]]; then
   # Read each full body before truncating: piping into `head -c` closes the
   # pipe early, so curl exits 23 and pipefail fails a successful deploy.
   status_body="$(curl -fsS "${BOXAI_BASE_URL%/}/api/status")"
+  if ! grep -q "\"version\":\"${REF}\"" <<<"$status_body"; then
+    echo "public /api/status does not report version ${REF}" >&2
+    exit 1
+  fi
   echo "${status_body:0:200}"
   chat_body="$(curl -fsS "${BOXAI_BASE_URL%/}/chat-api/readyz")"
   echo "${chat_body:0:200}"

@@ -168,7 +168,7 @@ Do NOT directly import or call `encoding/json` in business code. `json.RawMessag
 
 | Layer | Production | Local default |
 |-------|------------|---------------|
-| App (Go + embedded web) | Host binary + **systemd** `boxai.service` on `127.0.0.1:3000` | Optional `go run` / `make start-api` |
+| App (Go + embedded web) | Host binary + **systemd** blue-green slots `boxai@3000` / `boxai@3001` behind nginx (`make deploy` switches with no downtime) | Optional `go run` / `make start-api` |
 | Postgres / Redis | OVH managed PostgreSQL over private TLS; Docker Redis on `127.0.0.1:6379` (`BOXAI_POSTGRES_MODE=external`) | Optional `docker-compose.dev.yml` (infra only) |
 | TLS / reverse proxy | nginx → `127.0.0.1:3000` | n/a |
 | Edge / CDN / DNS / Workers / R2 / CF Email | Cloudflare **小 QQ** account (`you-box.com`) | Same account via `.env.cloudflare` |
@@ -207,9 +207,9 @@ for the user's explicit go-live confirmation before running deployment scripts.
 - Document or script `docker compose up` for the app service as the deploy path.
 - Copy production `.env` secrets into the repo or chat.
 
-**Canonical name:** `boxai` only (repo `dev-fan-sophon/boxai`, unit `boxai.service`, root `/opt/boxai`). Do not use `boxai2` for new work.
+**Canonical name:** `boxai` only (repo `dev-fan-sophon/boxai`, units `boxai@<port>` / `boxai-chat@<port>`, root `/opt/boxai`). Do not use `boxai2` for new work.
 
-**Ops paths on the server:** `/opt/boxai/` (`bin/new-api`, `current` → `releases/<id>`, `.env`, `docker-compose.infra.yml`, `logs/`, `data/`). Health: `curl -fsS http://127.0.0.1:3000/api/status` and `systemctl status boxai`.
+**Ops paths on the server:** `/opt/boxai/` (`bin/new-api-<port>`, `current` → `releases/<id>`, `.env`, `docker-compose.infra.yml`, `logs/`, `data/`). Live slot: `/etc/nginx/conf.d/00-boxai-upstream.conf`. Health: `curl -fsS http://127.0.0.1:<port>/api/status` and `systemctl list-units 'boxai@*'`.
 
 ### Environment files (agents & Amp orb)
 

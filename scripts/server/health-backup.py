@@ -84,7 +84,17 @@ def main():
                 old.unlink()
         return
     errors = []
-    for name in ('boxai', 'boxai-chat', 'nginx', 'docker'):
+    # Rolling deploys run the gateway and chat as boxai@<port> and
+    # boxai-chat@<port>; during the first switch the legacy units still serve.
+    for pattern in (('boxai.service', 'boxai@*.service'), ('boxai-chat.service', 'boxai-chat@*.service')):
+        try:
+            active = subprocess.run(['systemctl', 'list-units', '--type=service', '--state=active', '--no-legend', '--plain', *pattern],
+                                    capture_output=True, text=True, timeout=15)
+            if active.returncode or not active.stdout.strip():
+                errors.append(pattern[0].removesuffix('.service') + ' inactive')
+        except subprocess.TimeoutExpired:
+            errors.append(pattern[0].removesuffix('.service') + ' status timed out')
+    for name in ('nginx', 'docker'):
         try:
             if subprocess.run(['systemctl', 'is-active', '--quiet', name], timeout=15).returncode:
                 errors.append(name + ' inactive')

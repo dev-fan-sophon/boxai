@@ -66,7 +66,7 @@ deploy-bootstrap:
 	@bash ./scripts/deploy-prod.sh --bootstrap
 
 # Frontend-only production publish (disk SPA under /opt/boxai/web). Does not
-# rebuild Go or restart boxai.service. Requires WEB_DIST_DIR (set in unit).
+# rebuild Go or restart the gateway. Requires WEB_DIST_DIR (set in unit).
 deploy-web:
 	@bash ./scripts/deploy-web.sh
 

@@ -8,9 +8,9 @@ Canonical production and local ops for this repository.
 
 | Component | Production | Local default |
 |-----------|------------|---------------|
-| **App** (Go API + SEO shell) | Host binary + **systemd** `boxai.service` → `127.0.0.1:3000` | Optional `make start-api` (`go run`) |
+| **App** (Go API + SEO shell) | Host binary + **systemd** `boxai@3000` / `boxai@3001` (blue-green slots; nginx `boxai_gateway` upstream names the live one) | Optional `make start-api` (`go run`) |
 | **Web SPA** (disk, preferred) | `/opt/boxai/web` → `web-releases/<id>` (atomic symlink); `WEB_DIST_DIR` in unit | embed fallback / `make dev-web` |
-| **Chat service** (Bun/TypeScript, `chat-service/`) | **systemd** `boxai-chat.service` → `127.0.0.1:3100` | `cd chat-service && bun run dev` |
+| **Chat service** (Bun/TypeScript, `chat-service/`) | **systemd** `boxai-chat@3100` / `boxai-chat@3101` (nginx `boxai_chat` upstream) | `cd chat-service && bun run dev` |
 | **Postgres** | OVH managed PostgreSQL 18 over private network + verified TLS | Optional `docker-compose.dev.yml` |
 | **Redis** | Docker `boxai-redis` → `127.0.0.1:6379` | Optional `docker-compose.dev.yml` |
 | **TLS** | nginx → `http://127.0.0.1:3000`; `/chat-api/*` → `http://127.0.0.1:3100` (`deploy/nginx/chat-api.conf.example`) | n/a |
@@ -108,7 +108,7 @@ rollback target.
 
 | Layer | Path / process | How to publish | Restarts API? |
 |-------|----------------|----------------|---------------|
-| API / billing / OAuth / SEO injection | `bin/new-api` + `boxai.service` | `make deploy` | **yes** |
+| API / billing / OAuth / SEO injection | `bin/new-api-<port>` + `boxai@<port>` | `make deploy` (rolling, no downtime) | new slot, then old slot drains |
 | SPA (`index.html` + hashed `/static/*`) | `/opt/boxai/web` symlink | `make deploy-web` | **no** |
 | Hash assets on CDN (later) | still `you-box.com/static/...` URLs | sync only | no |
 
@@ -119,13 +119,36 @@ rollback target.
 
 **boxai-chat** owns the playground agent loop (`/chat-api/v1/chat`) and the
 migrated playground product routes. It runs from the release checkout
-(`/opt/boxai/current/chat-service`) with dependencies installed by
+(`/opt/boxai/chat-<port>` links to the release's `chat-service`) with dependencies installed by
 `scripts/server/build-native.sh`, and reads `/opt/boxai/chat.env`
 (gateway shares `INTERNAL_SERVICE_SECRET` in `/opt/boxai/.env`; see
 `docs/environment.md` § boxai-chat). Production deploys fail closed when
 `/opt/boxai/chat.env` is absent or the service/database readiness check fails.
-Liveness: `curl -fsS http://127.0.0.1:3100/healthz`. Readiness (including the
-shared Postgres connection): `curl -fsS http://127.0.0.1:3100/readyz`.
+Liveness: `curl -fsS http://127.0.0.1:<port>/healthz`. Readiness (including the
+shared Postgres connection): `curl -fsS http://127.0.0.1:<port>/readyz`, where
+`<port>` is the live chat slot from `/etc/nginx/conf.d/00-boxai-upstream.conf`.
+
+### Rolling deploys
+
+`make deploy` never restarts the serving process. Two slots alternate: gateway
+3000 with chat 3100, and gateway 3001 with chat 3101. The script builds on the
+host, starts the idle slot (`boxai@<port>`, `boxai-chat@<port>`), and waits until
+chat `readyz` passes and the gateway's `/api/status` reports the new version.
+Only then it rewrites `/etc/nginx/conf.d/00-boxai-upstream.conf`, flips the SPA
+link, runs `nginx -t` and reloads nginx, and confirms through `api-direct` that
+nginx reaches the new release. Reload keeps established connections on the old
+workers, so streams in flight finish on the old slot, which is then stopped in
+the background: the gateway drains for up to 120 s (`SHUTDOWN_TIMEOUT_SECONDS`,
+systemd allows 150 s) and chat for up to 600 s. If any check fails, the new slot
+is stopped and nginx keeps pointing at the old one. The first rolling deploy
+migrates the old fixed `127.0.0.1:3000/3100` `proxy_pass` lines to the named
+upstreams; nginx backups go to `/opt/boxai/nginx-backups/`.
+
+During the switch both slots run as master for a few seconds, so master-only
+background work must tolerate a second instance: database leases or
+conditional claims (system tasks, media transfers, email campaign recipients,
+subscription resets) and no Codex credential refresh at startup. Migrations
+must stay additive so the old slot keeps working while the new one migrates.
 The transferred data layer requires the production gateway to use PostgreSQL.
 
 **There is no application Docker container in steady state.**  
@@ -140,7 +163,7 @@ Use **boxai** everywhere. Do not introduce `boxai2` for new work.
 | GitHub repo | `dev-fan-sophon/boxai` |
 | Product | BoxAI |
 | Host app root | `/opt/boxai` |
-| systemd unit | `boxai.service` |
+| systemd units | `boxai@<port>.service`, `boxai-chat@<port>.service` |
 | Infra containers | `boxai-postgres`, `boxai-redis` |
 | Docker network | `boxai-network` |
 | SSH deploy user (preferred) | `boxai-deploy` |
@@ -207,7 +230,7 @@ make deploy-web
 ./scripts/deploy-web.sh --skip-build   # reuse local web/default/dist
 ```
 
-Requires production unit already shipping `WEB_DIST_DIR=/opt/boxai/web` (current `deploy/boxai.service`). After the first full deploy with that unit, pure UI work does not need `systemctl restart boxai`.
+Requires the production units to ship `WEB_DIST_DIR=/opt/boxai/web` (`deploy/boxai@.service` does), so pure UI work needs no gateway restart.
 
 ### Deployment credentials
 
@@ -255,7 +278,7 @@ make deploy-bootstrap
 | PR template / anti-slop check | yes (`.github/workflows/pr-check.yml`) — **not** a product test suite |
 | Main web app Playwright / Cypress E2E | **no** |
 | Staging / preview environment (`staging.you-box.com`) | **no** |
-| Production cutover (API) | single host; build `new-api.next` → chat `readyz` gate → `mv` + `systemctl restart`; keep previous `releases/` |
+| Production cutover (API) | single host blue-green: start idle slot → chat `readyz` + gateway version gate → nginx upstream switch + reload → old slot drains; keep previous `releases/` |
 | Production cutover (web) | atomic symlink `/opt/boxai/web` → `web-releases/<id>` (no API restart) |
 | Desktop GUI e2e | yes (`desktop/surfaces/gui` Playwright) — separate product |
 
@@ -328,9 +351,10 @@ cloud traffic allowance or production capacity number is implied by these bounds
 ### Ops
 
 ```bash
-systemctl status boxai
-journalctl -u boxai -f
-curl -fsS http://127.0.0.1:3000/api/status
+cat /etc/nginx/conf.d/00-boxai-upstream.conf   # live slot ports
+systemctl list-units 'boxai@*' 'boxai-chat@*'
+journalctl -u 'boxai@*' -f
+curl -fsS http://127.0.0.1:<port>/api/status
 cd /opt/boxai && docker compose -f docker-compose.infra.yml ps
 ```
 
@@ -516,8 +540,8 @@ REDIS_CONN_STRING='redis://127.0.0.1:6379/0'
 | Path | Role |
 |------|------|
 | `deploy/docker-compose.infra.yml` | Production PG/Redis |
-| `deploy/boxai.service` | systemd unit (`WEB_DIST_DIR=/opt/boxai/web`) |
-| `scripts/deploy-prod.sh` | Full upload + remote build + restart |
+| `deploy/boxai@.service`, `deploy/boxai-chat@.service` | systemd slot units (`WEB_DIST_DIR=/opt/boxai/web`) |
+| `scripts/deploy-prod.sh` | Full upload + remote build + rolling slot switch |
 | `scripts/deploy-web.sh` | SPA-only publish (no API restart) |
 | `scripts/server/bootstrap-toolchain.sh` | Install Go/Bun on host |
 | `scripts/server/build-native.sh` | Server-side web + disk SPA publish + go build |

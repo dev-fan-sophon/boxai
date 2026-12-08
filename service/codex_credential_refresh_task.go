@@ -40,7 +40,9 @@ func StartCodexCredentialAutoRefreshTask() {
 			ticker := time.NewTicker(codexCredentialRefreshTickInterval)
 			defer ticker.Stop()
 
-			runCodexCredentialAutoRefreshOnce()
+			// No pass at startup: during a rolling deploy the previous master is
+			// still running, and two processes refreshing one rotating refresh
+			// token at once can revoke it. The 24h threshold leaves ample slack.
 			for range ticker.C {
 				runCodexCredentialAutoRefreshOnce()
 			}

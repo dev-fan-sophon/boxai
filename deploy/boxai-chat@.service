@@ -1,0 +1,32 @@
+[Unit]
+Description=BoxAI chat service on port %i
+Documentation=https://github.com/dev-fan-sophon/boxai
+After=network-online.target
+Wants=network-online.target
+
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+# Rolling deploys run boxai-chat@3100 and boxai-chat@3101; nginx's boxai_chat
+# upstream names the live one. /opt/boxai/chat-<port> links to the release's
+# chat-service directory, so each instance keeps the code it started with.
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/boxai/chat-%i
+EnvironmentFile=/opt/boxai/chat.env
+Environment=NODE_ENV=production
+Environment=TZ=Asia/Shanghai
+# CHAT_SERVICE_PORT from chat.env would win over Environment=, so force it here.
+ExecStart=/usr/bin/env CHAT_SERVICE_PORT=%i /usr/local/bin/bun run src/index.ts
+Restart=on-failure
+RestartSec=3
+# SIGTERM stops accepting connections and lets chat streams finish.
+TimeoutStopSec=600
+LimitNOFILE=1048576
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

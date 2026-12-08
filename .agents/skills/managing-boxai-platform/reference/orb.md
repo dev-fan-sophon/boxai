@@ -163,9 +163,9 @@ Push to `main` validates code only; production release requires explicit user co
 make deploy
 ```
 
-Application deploys are native (build on host, restart systemd). Do not `docker compose build` the app.
+Application deploys are native (build on host, start the idle `boxai@<port>` slot, switch nginx, drain the old slot). Do not `docker compose build` the app.
 
 ## Canonical production names
 
-`boxai` only: repo `dev-fan-sophon/boxai`, `/opt/boxai`, `boxai.service`, containers `boxai-postgres`/`boxai-redis`. Do not target `boxai2`.
+`boxai` only: repo `dev-fan-sophon/boxai`, `/opt/boxai`, `boxai@<port>` / `boxai-chat@<port>`, containers `boxai-postgres`/`boxai-redis`. Do not target `boxai2`.
 

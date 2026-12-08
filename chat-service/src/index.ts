@@ -41,7 +41,7 @@ app.route('/api/playground/conversations', conversationsRoute)
 app.route('/api/playground/memories', memoriesRoute)
 app.route('/api/playground/personas', personasRoute)
 
-export default {
+const server = Bun.serve({
   port: config.port,
   hostname: config.host,
   // Tool calls can legitimately stay quiet for several minutes. Nginx owns
@@ -49,6 +49,14 @@ export default {
   // prevents a successful long-running tool from being truncated.
   idleTimeout: 0,
   fetch: app.fetch,
-}
+})
 
 console.log(`boxai-chat listening on ${config.host}:${config.port}`)
+
+// A rolling deploy moves traffic to the new instance first, then stops this
+// one: stop accepting connections and let in-flight chat streams finish.
+process.once('SIGTERM', async () => {
+  console.log('boxai-chat draining in-flight requests')
+  await server.stop()
+  process.exit(0)
+})
