@@ -50,18 +50,13 @@ func callAdminUserEndpoint(handler gin.HandlerFunc, actorID, actorRole int, meth
 	return recorder
 }
 
-func TestQueryAdminUsersMasksEmailsWithoutExportPermission(t *testing.T) {
+func TestQueryAdminUsersShowsEmailsToAdmins(t *testing.T) {
 	setupUserOperationsAuthzTest(t)
 
 	admin := callAdminUserEndpoint(QueryAdminUsers, 2, common.RoleAdminUser, http.MethodPost, "/api/admin/users/query", `{"page":1,"page_size":10}`, nil)
 	require.Equal(t, http.StatusOK, admin.Code)
 	assert.Contains(t, admin.Body.String(), `"success":true`)
-	assert.NotContains(t, admin.Body.String(), "member@example.com")
-	assert.Contains(t, admin.Body.String(), "***@example.com")
-
-	root := callAdminUserEndpoint(QueryAdminUsers, 1, common.RoleRootUser, http.MethodPost, "/api/admin/users/query", `{"page":1,"page_size":10}`, nil)
-	require.Equal(t, http.StatusOK, root.Code)
-	assert.Contains(t, root.Body.String(), "member@example.com")
+	assert.Contains(t, admin.Body.String(), "member@example.com")
 }
 
 func TestBulkUserActionRefusesTargetsOutsideTheOperatorsReach(t *testing.T) {

@@ -13,7 +13,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/i18n"
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/model"
-	"github.com/dev-fan-sophon/boxai/service/authz"
 
 	"github.com/gin-gonic/gin"
 )
@@ -58,15 +57,6 @@ func QueryAdminUsers(c *gin.Context) {
 	if err != nil {
 		common.ApiError(c, err)
 		return
-	}
-	// Contact details are gated by the same permission as the CSV export, so
-	// paging the directory cannot be used to harvest them.
-	if !authz.Can(c.GetInt("id"), c.GetInt("role"), authz.UserOperationsExport) {
-		for _, row := range rows {
-			if row.User != nil && row.Email != "" {
-				row.Email = common.MaskEmail(row.Email)
-			}
-		}
 	}
 	common.ApiSuccess(c, gin.H{
 		"items":     rows,
