@@ -9,7 +9,6 @@ import { useAuthStore } from '@/stores/auth-store'
 const monitorSearchSchema = z.object({
   model: z.string().optional(),
   channel: z.coerce.number().int().positive().optional().catch(undefined),
-  request: z.string().optional(),
 })
 
 function MonitorRoutePage() {
@@ -21,7 +20,6 @@ function MonitorRoutePage() {
       section={section}
       focusModel={search.model}
       focusChannel={search.channel}
-      requestId={search.request}
     />
   )
 }
@@ -31,6 +29,14 @@ export const Route = createFileRoute('/_authenticated/admin/monitor/$section')({
     const { auth } = useAuthStore.getState()
     if (!auth.user || auth.user.role < ROLE.ADMIN) {
       throw redirect({ to: '/403' })
+    }
+    // The requests section was replaced by errors; keep old links working.
+    if (params.section === 'requests') {
+      throw redirect({
+        to: '/admin/monitor/$section',
+        params: { section: 'errors' },
+        replace: true,
+      })
     }
     if (!isMonitorSection(params.section)) {
       throw redirect({

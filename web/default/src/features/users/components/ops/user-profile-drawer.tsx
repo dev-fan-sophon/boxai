@@ -48,6 +48,7 @@ import {
 import { buildDaySeriesChart } from '../../lib/ops'
 import type { AdminUserToken, UserProfileTopUp } from '../../types'
 import { UserBalanceSourcesSection } from './user-balance-sources'
+import { UserRequestsSection } from './user-requests-section'
 
 function KeyValueRow(props: { label: string; value: React.ReactNode }) {
   return (
@@ -322,6 +323,13 @@ export function UserProfileDrawer(props: {
                     />
                   </div>
                 </SideDrawerSection>
+
+                {userId != null && (
+                  <UserRequestsSection
+                    userId={userId}
+                    username={user?.username}
+                  />
+                )}
 
                 {data.balance_sources && (
                   <UserBalanceSourcesSection data={data.balance_sources} />

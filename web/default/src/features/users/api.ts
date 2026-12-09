@@ -27,6 +27,7 @@ import type {
   UserGrowthOverview,
   UserProfile,
   UserQueryFilter,
+  UserRequestSummary,
   UserRetentionCohort,
   UserSegment,
   UserTagCount,
@@ -457,6 +458,16 @@ export async function deleteAdminUserToken(
   tokenId: number
 ): Promise<ApiResponse> {
   const res = await api.delete(`/api/admin/users/${userId}/tokens/${tokenId}`)
+  return res.data
+}
+
+export async function getAdminUserRequestSummary(
+  userId: number,
+  hours = 24
+): Promise<ApiResponse<UserRequestSummary>> {
+  const res = await api.get(`/api/admin/users/${userId}/requests/summary`, {
+    params: { hours },
+  })
   return res.data
 }
 
