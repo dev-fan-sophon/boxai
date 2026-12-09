@@ -143,7 +143,7 @@ export function RequestTroubleshooting(props: {
             {t('Filter by this token')}
           </Button>
         )}
-        {props.log.username && (
+        {props.log.user_id > 0 && (
           <Button
             variant='outline'
             size='sm'
@@ -151,7 +151,10 @@ export function RequestTroubleshooting(props: {
               <Link
                 to='/users/$section'
                 params={{ section: 'directory' }}
-                search={{ filter: props.log.username }}
+                search={{
+                  filter: props.log.username,
+                  profile: props.log.user_id,
+                }}
               />
             }
           >

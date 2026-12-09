@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from '@tanstack/react-router'
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { lazy, Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -69,6 +69,7 @@ function UsersContent() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const params = useParams({ strict: false }) as { section?: string }
+  const search = useSearch({ strict: false }) as { profile?: number }
   const { open, setOpen, currentRow, profileUserId, setProfileUserId } =
     useUsers()
   const currentUser = useAuthStore((s) => s.auth.user)
@@ -179,9 +180,18 @@ function UsersContent() {
       />
       <UsersDeleteDialog />
       <UserProfileDrawer
-        userId={profileUserId}
+        userId={profileUserId ?? search.profile ?? null}
         onOpenChange={(isOpen) => {
-          if (!isOpen) setProfileUserId(null)
+          if (isOpen) return
+          setProfileUserId(null)
+          if (search.profile) {
+            void navigate({
+              to: '/users/$section',
+              params: { section: params.section ?? 'directory' },
+              search: (prev) => ({ ...prev, profile: undefined }),
+              replace: true,
+            })
+          }
         }}
       />
     </>

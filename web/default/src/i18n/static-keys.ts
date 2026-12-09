@@ -540,6 +540,8 @@ export const STATIC_I18N_KEYS = [
   'Flow Filters',
   'Filter the traffic flow view by time range and user.',
   'Requests',
+  'Errors',
+  'API requests',
   'Token Management',
   'API token management',
   'Usage Logs',

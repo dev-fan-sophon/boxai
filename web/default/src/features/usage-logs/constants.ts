@@ -84,7 +84,7 @@ export const LOG_TYPES = [
  * must not expose the display-only "Unknown" label for that value.
  */
 export const LOG_TYPE_FILTERS = [
-  { label: 'Requests', value: LOG_TYPE_REQUEST_VALUE },
+  { label: 'API requests', value: LOG_TYPE_REQUEST_VALUE },
   { label: 'All Types', value: LOG_TYPE_ALL_VALUE },
   ...LOG_TYPES.filter((type) => type.value !== LOG_TYPE_ENUM.UNKNOWN).map(
     (type) => ({
