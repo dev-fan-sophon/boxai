@@ -35,6 +35,7 @@ import {
   renderAuditContent,
 } from '../../lib/format'
 import { describeTaskSettlement } from '../../lib/task-charge'
+import { getRequestOutcome } from '../../lib/troubleshooting'
 import {
   isDisplayableLogType,
   isTimingLogType,
@@ -337,6 +338,50 @@ export function useCommonLogsColumns(isAdmin: boolean): ColumnDef<UsageLog>[] {
 
   if (isAdmin) {
     columns.push(
+      {
+        id: 'request_status',
+        header: t('Status'),
+        cell: ({ row }) => {
+          const outcome = getRequestOutcome(
+            row.original,
+            parseLogOther(row.original.other)
+          )
+          if (!outcome) return null
+          if (!outcome.failed) {
+            return (
+              <StatusBadge
+                label={t('Success')}
+                variant='green'
+                size='sm'
+                copyable={false}
+              />
+            )
+          }
+          const codes = [outcome.statusCode, outcome.errorCode]
+            .filter(Boolean)
+            .join(' ')
+          return (
+            <div className='flex min-w-0 flex-col gap-0.5'>
+              <StatusBadge
+                label={t('Failed')}
+                variant='red'
+                size='sm'
+                copyable={false}
+                className='w-fit'
+              />
+              {codes && (
+                <span
+                  className='text-destructive max-w-[120px] truncate font-mono text-xs'
+                  title={codes}
+                >
+                  {codes}
+                </span>
+              )}
+            </div>
+          )
+        },
+        size: 110,
+      },
       {
         id: 'channel',
         header: t('Channel'),

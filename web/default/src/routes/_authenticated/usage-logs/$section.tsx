@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import z from 'zod'
 
-const logTypeValues = ['0', '1', '2', '3', '4', '5', '6', '7'] as const
+const logTypeValues = ['-1', '0', '1', '2', '3', '4', '5', '6', '7'] as const
 const logTypeSearchSchema = z
   .preprocess((value) => {
     if (value == null || value === '') return undefined
@@ -20,6 +20,9 @@ export const usageLogsSearchSchema = z.object({
   group: z.string().optional().catch(''),
   username: z.string().optional().catch(''),
   userId: z.string().optional().catch(''),
+  tokenId: z.string().optional().catch(''),
+  ip: z.string().optional().catch(''),
+  status: z.enum(['success', 'failed']).optional().catch(undefined),
   requestId: z.string().optional().catch(''),
   upstreamRequestId: z.string().optional().catch(''),
   quotaSaturation: z.boolean().optional().catch(undefined),

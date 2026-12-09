@@ -45,6 +45,12 @@ export function buildSearchParams(
         ...(commonFilters.auditSuccess && {
           auditSuccess: commonFilters.auditSuccess,
         }),
+        ...(commonFilters.status && { status: commonFilters.status }),
+        ...(commonFilters.userId && { userId: commonFilters.userId.trim() }),
+        ...(commonFilters.tokenId && {
+          tokenId: commonFilters.tokenId.trim(),
+        }),
+        ...(commonFilters.ip && { ip: commonFilters.ip.trim() }),
       }
     }
     case 'task': {

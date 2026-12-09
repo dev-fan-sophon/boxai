@@ -11,6 +11,8 @@ import {
   LOG_TYPES,
   DISPLAYABLE_LOG_TYPES,
   TIMING_LOG_TYPES,
+  LOG_TYPE_ALL_VALUE,
+  LOG_TYPE_REQUEST_VALUE,
 } from '../constants'
 import type {
   GetLogsParams,
@@ -42,6 +44,14 @@ export function isTimingLogType(type: number): boolean {
  */
 export function getLogTypeConfig(type: number) {
   return LOG_TYPES.find((t) => t.value === type) || LOG_TYPES[0]
+}
+
+/**
+ * Log type applied when the URL has none: admins land on the request view
+ * (successes and failures), personal logs keep showing every type.
+ */
+export function getDefaultLogTypeValue(isAdmin: boolean): string {
+  return isAdmin ? LOG_TYPE_REQUEST_VALUE : LOG_TYPE_ALL_VALUE
 }
 
 /**
@@ -151,11 +161,15 @@ export function buildApiParams(config: {
     return undefined
   }
 
+  // The request view is admin-only; personal logs fall back to all types.
+  let type = processType(searchParams.type ?? getDefaultLogTypeValue(isAdmin))
+  if (!isAdmin && type === Number(LOG_TYPE_REQUEST_VALUE)) type = undefined
+
   // Build base params from search params
   const params: GetLogsParams = {
     p: page,
     page_size: pageSize,
-    ...(searchParams.type ? { type: processType(searchParams.type) } : {}),
+    ...(type !== undefined ? { type } : {}),
     ...(searchParams.model ? { model_name: String(searchParams.model) } : {}),
     ...(searchParams.token ? { token_name: String(searchParams.token) } : {}),
     ...(searchParams.group ? { group: String(searchParams.group) } : {}),
@@ -183,6 +197,17 @@ export function buildApiParams(config: {
     ...(isAdmin && searchParams.auditSuccess
       ? { audit_success: String(searchParams.auditSuccess) }
       : {}),
+    ...(isAdmin &&
+    (searchParams.status === 'success' || searchParams.status === 'failed')
+      ? { status: searchParams.status }
+      : {}),
+    ...(isAdmin && Number(searchParams.userId) > 0
+      ? { user_id: Number(searchParams.userId) }
+      : {}),
+    ...(isAdmin && Number(searchParams.tokenId) > 0
+      ? { token_id: Number(searchParams.tokenId) }
+      : {}),
+    ...(isAdmin && searchParams.ip ? { ip: String(searchParams.ip) } : {}),
     ...buildTimeRangeParams(searchParams),
   }
 

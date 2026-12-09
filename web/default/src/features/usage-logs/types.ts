@@ -41,7 +41,14 @@ export interface CommonLogFilters extends CommonFilters {
   auditAction?: string
   adminUsername?: string
   auditSuccess?: string
+  status?: RequestStatusFilter
+  userId?: string
+  tokenId?: string
+  ip?: string
 }
+
+/** Outcome filter of the admin request view. */
+export type RequestStatusFilter = 'success' | 'failed'
 
 /**
  * Task logs specific filters
@@ -210,6 +217,10 @@ export interface LogOtherData {
     errors?: string[]
   }
   // Violation fee fields
+  // Error log (type=5) outcome fields
+  status_code?: number
+  error_code?: string
+  error_type?: string
   violation_fee?: boolean
   violation_fee_code?: string
   violation_fee_marker?: string
@@ -239,6 +250,24 @@ export interface LogOtherData {
   subscription_consumed?: number
   subscription_remain?: number
   subscription_total?: number
+}
+
+/** One upstream attempt of a request (GET /api/monitor/attempts, admin). */
+export interface RequestAttempt {
+  id: number
+  request_id: string
+  channel_id: number
+  key_index: number
+  attempt: number
+  tier?: string | null
+  route_group?: string | null
+  status_code: number
+  error_code: string
+  error_class: string
+  latency_ms: number
+  ttft_ms: number
+  success: boolean
+  is_final: boolean
 }
 
 /**
@@ -317,6 +346,10 @@ export interface GetLogsParams {
   audit_action?: string
   admin_username?: string
   audit_success?: string
+  status?: RequestStatusFilter
+  user_id?: number
+  token_id?: number
+  ip?: string
 }
 
 export interface GetLogsResponse {

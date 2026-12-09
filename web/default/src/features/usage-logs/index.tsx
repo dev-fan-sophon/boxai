@@ -15,7 +15,7 @@ import {
   useUsageLogsContext,
 } from './components/usage-logs-provider'
 import { UsageLogsTable } from './components/usage-logs-table'
-import { LOG_TYPE_ALL_VALUE, LOG_TYPE_ENUM } from './constants'
+import { LOG_TYPE_ENUM, LOG_TYPE_REQUEST_VALUE } from './constants'
 import {
   isUsageLogsSectionId,
   USAGE_LOGS_DEFAULT_SECTION,
@@ -124,7 +124,7 @@ function UsageLogsContent() {
           section: 'common',
           search: {
             ...searchParams,
-            type: [LOG_TYPE_ALL_VALUE],
+            type: [LOG_TYPE_REQUEST_VALUE],
             auditAction: undefined,
             adminUsername: undefined,
             auditSuccess: undefined,

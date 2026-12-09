@@ -33,6 +33,9 @@ export type UsageLogsSearch = {
   group?: string
   username?: string
   userId?: string
+  tokenId?: string
+  ip?: string
+  status?: 'success' | 'failed'
   requestId?: string
   upstreamRequestId?: string
   quotaSaturation?: boolean

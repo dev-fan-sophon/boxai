@@ -52,6 +52,7 @@ import {
 } from '../../lib/utils'
 import { USAGE_BILLING_PATH, type LogOtherData } from '../../types'
 import { useLogsViewScope } from '../usage-logs-provider'
+import { RequestTroubleshooting } from './request-troubleshooting'
 
 // Maps a channel-update changed-field token (as recorded by the backend audit)
 // to its i18n label key for display in the audit details.
@@ -753,6 +754,15 @@ export function DetailsDialog(props: DetailsDialogProps) {
             />
           )}
         </div>
+
+        {/* Route chain and quick actions for relay requests (admin only) */}
+        {props.isAdmin && (isConsume || isError) && props.open && (
+          <RequestTroubleshooting
+            log={props.log}
+            other={other}
+            onNavigate={() => props.onOpenChange(false)}
+          />
+        )}
 
         {/* Request conversion (admin only, not for refund) */}
         {showConversion && (
