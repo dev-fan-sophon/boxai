@@ -1,10 +1,10 @@
 import { api } from '@/lib/api'
 
 import type {
-  MonitorAttemptChain,
-  MonitorAttemptsParams,
   MonitorChannelDetail,
   MonitorChannelSummary,
+  MonitorErrorHours,
+  MonitorErrorsReport,
   MonitorModelDetail,
   MonitorOverview,
   MonitorWindowName,
@@ -46,12 +46,13 @@ export async function getMonitorChannel(
   return res.data.data
 }
 
-export async function getMonitorAttempts(
-  params: MonitorAttemptsParams
-): Promise<{ items: MonitorAttemptChain[] | null; total: number }> {
-  const res = await api.get<
-    ApiResponse<{ items: MonitorAttemptChain[] | null; total: number }>
-  >('/api/monitor/attempts', { params })
+export async function getMonitorErrors(
+  hours: MonitorErrorHours
+): Promise<MonitorErrorsReport> {
+  const res = await api.get<ApiResponse<MonitorErrorsReport>>(
+    '/api/monitor/errors',
+    { params: { hours } }
+  )
   return res.data.data
 }
 

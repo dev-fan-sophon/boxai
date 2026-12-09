@@ -407,9 +407,12 @@ function ChannelDetail(props: {
                   {attempt.error_code}
                 </span>
                 <Link
-                  to='/admin/monitor/$section'
-                  params={{ section: 'requests' }}
-                  search={{ request: attempt.request_id }}
+                  to='/admin/usage-logs/$section'
+                  params={{ section: 'common' }}
+                  search={{
+                    requestId: attempt.request_id,
+                    startTime: (attempt.created_at - 3600) * 1000,
+                  }}
                   className='text-primary hover:underline'
                 >
                   {attempt.request_id.slice(0, 12)}

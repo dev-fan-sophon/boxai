@@ -548,3 +548,37 @@ export interface AdminUserHeldQuota {
   quota: number
   count: number
 }
+
+export interface UserRequestErrorCode {
+  status_code: number
+  error_code: string
+  class: string
+  excluded: boolean
+  count: number
+  share: number
+}
+
+export interface UserRequestFailure {
+  id: number
+  created_at: number
+  model_name: string
+  status_code: number
+  error_code: string
+  content: string
+  request_id: string
+}
+
+export interface UserRequestSummary {
+  hours: number
+  from: number
+  requests: number
+  successes: number
+  failures: number
+  success_rate: number | null
+  avg_use_time_ms: number
+  p95_use_time_ms: number
+  latency_sampled: number
+  errors_scanned: number
+  errors: UserRequestErrorCode[] | null
+  recent_failures: UserRequestFailure[] | null
+}

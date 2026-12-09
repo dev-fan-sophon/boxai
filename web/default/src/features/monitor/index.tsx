@@ -7,34 +7,35 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 import { ChannelsSection } from './components/channels-section'
+import { ErrorsSection } from './components/errors-section'
 import { ModelsSection } from './components/models-section'
 import { OverviewSection } from './components/overview-section'
-import { RequestsSection } from './components/requests-section'
 import { SLASection } from './components/sla-section'
 import { useMonitorStream } from './hooks/use-monitor-stream'
 import { MONITOR_SECTIONS, type MonitorSectionId } from './lib/monitor'
-import type { MonitorWindowName } from './types'
+import type { MonitorErrorHours, MonitorWindowName } from './types'
 
 const SECTION_TITLES: Record<MonitorSectionId, string> = {
   overview: 'Overview',
   models: 'Models',
   channels: 'Channels',
-  requests: 'Requests',
+  errors: 'Errors',
   sla: 'SLA',
 }
 
 const WINDOWS: readonly MonitorWindowName[] = ['1h', '24h', '7d', '30d']
+const ERROR_HOURS: readonly MonitorErrorHours[] = [1, 6, 24]
 
 export function MonitorPage(props: {
   section: MonitorSectionId
   focusModel?: string
   focusChannel?: number
-  requestId?: string
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const live = useMonitorStream()
   const [window, setWindow] = useState<MonitorWindowName>('24h')
+  const [errorHours, setErrorHours] = useState<MonitorErrorHours>(1)
   const showWindow =
     props.section === 'overview' ||
     props.section === 'models' ||
@@ -54,6 +55,22 @@ export function MonitorPage(props: {
             value={window}
             onValueChange={setWindow}
             options={WINDOWS.map((value) => ({ value, label: value }))}
+          />
+        </SectionPageLayout.Actions>
+      )}
+      {props.section === 'errors' && (
+        <SectionPageLayout.Actions>
+          <SegmentedControl
+            size='sm'
+            aria-label={t('Time window')}
+            value={String(errorHours)}
+            onValueChange={(value) =>
+              setErrorHours(Number(value) as MonitorErrorHours)
+            }
+            options={ERROR_HOURS.map((value) => ({
+              value: String(value),
+              label: `${value}h`,
+            }))}
           />
         </SectionPageLayout.Actions>
       )}
@@ -104,9 +121,7 @@ export function MonitorPage(props: {
               focusChannel={props.focusChannel}
             />
           )}
-          {props.section === 'requests' && (
-            <RequestsSection requestId={props.requestId} />
-          )}
+          {props.section === 'errors' && <ErrorsSection hours={errorHours} />}
           {props.section === 'sla' && <SLASection />}
         </div>
       </SectionPageLayout.Content>

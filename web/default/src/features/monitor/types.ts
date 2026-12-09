@@ -163,18 +163,6 @@ export type RelayAttempt = {
   is_stream: boolean
 }
 
-export type MonitorAttemptChain = {
-  request_id: string
-  model_name: string
-  created_at: number
-  success: boolean
-  error_class: string
-  status_code: number
-  latency_ms: number
-  ttft_ms: number
-  attempts: RelayAttempt[]
-}
-
 export type MonitorChannelSummary = {
   channel_id: number
   name: string
@@ -220,13 +208,40 @@ export type SLAReport = {
   rows: SLAReportRow[]
 }
 
-export type MonitorAttemptsParams = {
-  p: number
-  page_size: number
-  request_id?: string
-  model?: string
-  channel_id?: string
-  status?: string
+export type MonitorErrorHours = 1 | 6 | 24
+
+/** One (status_code, error_code) failure group; share is 0-1 of failures. */
+export type MonitorErrorCode = {
+  status_code: number
+  error_code: string
+  class: string
+  excluded: boolean
+  count: number
+  share: number
+}
+
+export type MonitorErrorGroup = {
+  model_name?: string
+  channel_id?: number
+  channel_name?: string
+  user_id?: number
+  username?: string
+  failures: number
+  share: number
+}
+
+export type MonitorErrorsReport = {
+  hours: number
+  from: number
+  requests: number
+  failures: number
+  excluded: number
+  errors_scanned: number
+  error_row_cap: number
+  error_codes: MonitorErrorCode[] | null
+  models: MonitorErrorGroup[] | null
+  channels: MonitorErrorGroup[] | null
+  users: MonitorErrorGroup[] | null
 }
 
 export type MonitorStreamEvent = {

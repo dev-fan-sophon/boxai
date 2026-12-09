@@ -497,6 +497,7 @@ func SetApiRouter(router *gin.Engine) {
 			userOpsRoute.POST("/:id/tokens/:tokenId/status", controller.UpdateAdminUserTokenStatus)
 			userOpsRoute.DELETE("/:id/tokens/:tokenId", controller.DeleteAdminUserToken)
 			userOpsRoute.GET("/:id/held-quota", controller.GetAdminUserHeldQuota)
+			userOpsRoute.GET("/:id/requests/summary", controller.GetAdminUserRequestSummary)
 			userOpsRoute.POST("/bulk", middleware.RequirePermission(authz.UserOperationsBulk), controller.BulkUserAction)
 			userOpsRoute.POST("/export", middleware.RequirePermission(authz.UserOperationsExport), controller.ExportAdminUsers)
 		}
@@ -551,6 +552,7 @@ func SetApiRouter(router *gin.Engine) {
 			monitorRoute.GET("/channels/summary", controller.GetMonitorChannelSummaries)
 			monitorRoute.GET("/channels/:id", controller.GetMonitorChannel)
 			monitorRoute.GET("/attempts", controller.GetMonitorAttempts)
+			monitorRoute.GET("/errors", controller.GetMonitorErrors)
 			monitorRoute.GET("/stream", controller.GetMonitorStream)
 			monitorRoute.GET("/sla_report", controller.GetMonitorSLAReport)
 			monitorRoute.GET("/slo", controller.GetMonitorSLO)

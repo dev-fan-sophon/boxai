@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { RelayAttempt } from '../types'
 import {
-  attemptsToPolicyEvents,
   budgetProgress,
   formatCountdown,
   formatMs,
@@ -75,57 +73,5 @@ describe('monitor helpers', () => {
       { index: 1, value: null },
       { index: 2, value: 50 },
     ])
-  })
-
-  it('rebuilds a failover chain as policy events', () => {
-    const base: RelayAttempt = {
-      id: 1,
-      created_at: 0,
-      request_id: 'r',
-      model_name: 'm',
-      upstream_model: '',
-      user_group: 'default',
-      channel_id: 1,
-      key_index: 0,
-      attempt: 1,
-      is_final: false,
-      success: false,
-      status_code: 502,
-      error_class: '5xx',
-      error_code: '',
-      latency_ms: 400,
-      elapsed_ms: 400,
-      ttft_ms: 0,
-      is_stream: false,
-    }
-    const events = attemptsToPolicyEvents([
-      base,
-      {
-        ...base,
-        id: 2,
-        channel_id: 2,
-        attempt: 2,
-        is_final: true,
-        success: true,
-        status_code: 0,
-        error_class: '',
-        latency_ms: 600,
-        elapsed_ms: 1010,
-      },
-    ])
-    expect(
-      events.map((e) => [
-        e.attempt,
-        e.channel_id,
-        e.decision.action,
-        e.elapsed_ms,
-      ])
-    ).toEqual([
-      [1, 1, 'attempt', 0],
-      [1, 1, 'failure', 400],
-      [2, 2, 'attempt', 410],
-      [2, 2, 'success', 1010],
-    ])
-    expect(events[1].status).toBe(502)
   })
 })

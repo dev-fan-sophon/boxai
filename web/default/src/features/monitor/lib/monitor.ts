@@ -1,13 +1,12 @@
-import type { PolicyEvent } from '@/features/system-settings/request-policies/api'
 import type { Tone } from '@/lib/tone'
 
-import type { MonitorStatus, MonitorStreamEvent, RelayAttempt } from '../types'
+import type { MonitorStatus, MonitorStreamEvent } from '../types'
 
 export const MONITOR_SECTIONS = [
   'overview',
   'models',
   'channels',
-  'requests',
+  'errors',
   'sla',
 ] as const
 export type MonitorSectionId = (typeof MONITOR_SECTIONS)[number]
@@ -103,53 +102,4 @@ export function sparklineData(values: number[] | null | undefined) {
     index,
     value: value < 0 ? null : value,
   }))
-}
-
-/**
- * Rebuilds a decision record from stored attempts so the request policy
- * timeline can render an attempt chain: each attempt becomes a channel
- * selection followed by its outcome.
- */
-export function attemptsToPolicyEvents(
-  attempts: RelayAttempt[]
-): PolicyEvent[] {
-  const events: PolicyEvent[] = []
-  for (const attempt of attempts) {
-    const start = Math.max(attempt.elapsed_ms - attempt.latency_ms, 0)
-    events.push({
-      attempt: attempt.attempt,
-      channel_id: attempt.channel_id,
-      group: attempt.user_group || undefined,
-      elapsed_ms: start,
-      decision: {
-        action: 'attempt',
-        reason: 'channel_selected',
-        source: 'routing',
-      },
-    })
-    if (attempt.success) {
-      events.push({
-        attempt: attempt.attempt,
-        channel_id: attempt.channel_id,
-        elapsed_ms: attempt.elapsed_ms,
-        decision: {
-          action: 'success',
-          reason: 'request_completed',
-          source: 'upstream',
-        },
-      })
-      continue
-    }
-    events.push({
-      attempt: attempt.attempt,
-      channel_id: attempt.channel_id,
-      status: attempt.status_code || undefined,
-      error_code: attempt.error_code || undefined,
-      elapsed_ms: attempt.elapsed_ms,
-      decision: attempt.is_final
-        ? { action: 'stop', reason: 'request_failed', source: 'system' }
-        : { action: 'failure', reason: 'upstream_failure', source: 'upstream' },
-    })
-  }
-  return events
 }
