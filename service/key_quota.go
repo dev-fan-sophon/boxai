@@ -556,6 +556,14 @@ func keyQuotaViewOf(row model.ChannelKeyQuota) KeyQuotaView {
 	if row.Balances != "" {
 		_ = common.UnmarshalJsonStr(row.Balances, &view.Balances)
 	}
+	// An upstream without meters or balances, such as OpenCode's balances,
+	// is stored as JSON null; clients read both as lists.
+	if view.Meters == nil {
+		view.Meters = []KeyQuotaMeter{}
+	}
+	if view.Balances == nil {
+		view.Balances = []KeyQuotaBalance{}
+	}
 	return view
 }
 

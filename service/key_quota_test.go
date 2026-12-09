@@ -267,6 +267,10 @@ func TestKeyQuotaRestsExhaustedKeyUntilResetAndAvailableReadClearsIt(t *testing.
 	assert.Equal(t, resetAt.Unix(), quotas[1].RestUntil)
 	require.NotNil(t, summary)
 	assert.Equal(t, KeyQuotaSummary{KeyIndex: 1, Meter: "weekly", UsedPercent: 100, RemainingPercent: 0, ResetsAt: resetAt.Unix(), Limited: true}, *summary)
+	// OpenCode reports no balances; clients still get a list.
+	encoded, err := common.Marshal(quotas[1])
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"balances":[]`)
 
 	// A read within 30 seconds is skipped, even when asked for by hand.
 	read, err = RefreshKeyQuota(context.Background(), channel, 1, true)
