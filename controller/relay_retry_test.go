@@ -36,7 +36,7 @@ func TestRelayRetryUsesOriginalFailure(t *testing.T) {
 		status int
 		retry  bool
 	}{
-		{400, false}, {413, false}, {422, false}, {429, true},
+		{413, false}, {422, false}, {429, true},
 		{401, true}, {502, true}, {504, false}, {524, false},
 	} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -47,7 +47,15 @@ func TestRelayRetryUsesOriginalFailure(t *testing.T) {
 		assert.False(t, shouldRetry(c, fault, 0), "budget exhausted")
 	}
 
+	// An upstream 400 gets one other channel, never a replay across every tier.
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+	badRequest := types.NewOpenAIError(errors.New("private upstream detail"), types.ErrorCodeBadResponseStatusCode, 400)
+	service.NormalizeRelayServiceFault(badRequest)
+	assert.True(t, shouldRetry(c, badRequest, 3), "first upstream 400 tries another channel")
+	assert.False(t, shouldRetry(c, badRequest, 3), "second upstream 400 stops")
+
+	c, _ = gin.CreateTestContext(httptest.NewRecorder())
 	ctx, cancel := context.WithCancel(context.Background())
 	c.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil).WithContext(ctx)
 	fault := types.NewError(errors.New("channel unavailable"), types.ErrorCodeChannelNoAvailableKey)
@@ -84,7 +92,7 @@ func TestRelayHTTPFailureDoesNotReplayExhaustedChannels(t *testing.T) {
 		require.NoError(t, sqlDB.Close())
 	})
 	service.InitHttpClient()
-	for _, tc := range []struct{ status, calls int }{{400, 1}, {503, 2}, {429, 2}, {499, 1}} {
+	for _, tc := range []struct{ status, calls int }{{400, 2}, {503, 2}, {429, 2}, {499, 1}} {
 		ctx, cancel := context.WithCancel(context.Background())
 		var calls atomic.Int32
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

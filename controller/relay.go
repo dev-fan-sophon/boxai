@@ -429,6 +429,8 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 	return channel, nil
 }
 
+const relayUpstream400RetriedKey = "relay_upstream_400_retried"
+
 func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) bool {
 	return decideRelayRetry(c, openaiErr, retryTimes).Action == "retry"
 }
@@ -462,6 +464,15 @@ func decideRelayRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes i
 		}
 		return stop("strict_session", source)
 	case types.IsSkipRetryError(openaiErr):
+		// An upstream 400 is usually a bad payload, but a misconfigured channel
+		// rejects every request with 400 too. One other channel tells them
+		// apart without replaying a truly bad request across every tier.
+		_, pinned := c.Get("specific_channel_id")
+		if !pinned && openaiErr.Diagnostic() != nil && openaiErr.OriginalStatusCode() == http.StatusBadRequest &&
+			openaiErr.PublicCode() == "invalid_request_error" && !c.GetBool(relayUpstream400RetriedKey) {
+			c.Set(relayUpstream400RetriedKey, true)
+			return retry("upstream_400_second_channel", "system")
+		}
 		return stop("non_retryable_error", "system")
 	}
 	if _, ok := c.Get("specific_channel_id"); ok {

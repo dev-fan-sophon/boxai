@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dev-fan-sophon/boxai/dto"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	"github.com/dev-fan-sophon/boxai/service"
 	"github.com/gin-gonic/gin"
@@ -240,4 +241,46 @@ func TestProcessHeaderOverrideWithoutClientRequestKeepsStaticValues(t *testing.T
 	headers, err := processHeaderOverride(info, nil)
 	require.NoError(t, err, "background requests have no client headers to copy")
 	require.Equal(t, map[string]string{"x-api-key": "polling-key", "x-static": "static"}, headers)
+}
+
+func TestApplyHeaderOverrideGivesOpenCodeAStableSession(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	send := func(baseURL string, clientHeaders map[string]string, override map[string]any, messages ...string) http.Header {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		for name, value := range clientHeaders {
+			ctx.Request.Header.Set(name, value)
+		}
+		request := &dto.GeneralOpenAIRequest{}
+		for i, content := range messages {
+			role := "user"
+			if i%2 == 1 {
+				role = "assistant"
+			}
+			request.Messages = append(request.Messages, dto.Message{Role: role, Content: content})
+		}
+		info := &relaycommon.RelayInfo{TokenId: 7, Request: request, ChannelMeta: &relaycommon.ChannelMeta{ChannelBaseUrl: baseURL, HeadersOverride: override}}
+		upstream := httptest.NewRequest(http.MethodPost, baseURL+"/v1/chat/completions", nil)
+		require.NoError(t, ApplyHeaderOverride(info, ctx, upstream))
+		return upstream.Header
+	}
+	const openCode = "https://opencode.ai/inference/go/openai"
+
+	firstTurn := send(openCode, nil, nil, "fix the build")
+	laterTurn := send(openCode, nil, nil, "fix the build", "done", "now add a test")
+	otherChat := send(openCode, nil, nil, "write a poem")
+	session := firstTurn.Get("x-opencode-session")
+	assert.NotEmpty(t, session)
+	assert.Equal(t, session, laterTurn.Get("x-opencode-session"), "one conversation keeps one session across turns")
+	assert.NotEqual(t, session, otherChat.Get("x-opencode-session"))
+	assert.NotEmpty(t, firstTurn.Get("User-Agent"))
+
+	claudeCode := send(openCode, map[string]string{"X-Claude-Code-Session-Id": "cc-123", "User-Agent": "claude-cli/2.1"}, nil, "fix the build")
+	assert.Equal(t, "cc-123", claudeCode.Get("x-opencode-session"))
+	assert.Equal(t, "claude-cli/2.1", claudeCode.Get("User-Agent"))
+
+	configured := send(openCode, nil, map[string]any{"x-opencode-session": "fixed"}, "fix the build")
+	assert.Equal(t, "fixed", configured.Get("x-opencode-session"), "a channel header override still wins")
+
+	assert.Empty(t, send("https://api.openai.com", nil, nil, "fix the build").Get("x-opencode-session"))
 }

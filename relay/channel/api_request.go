@@ -293,6 +293,9 @@ func ResolveHeaderOverride(info *common.RelayInfo, c *gin.Context) (map[string]s
 // so configured values win. Without a client request, only static values and
 // {api_key} are resolved.
 func ApplyHeaderOverride(info *common.RelayInfo, c *gin.Context, req *http.Request) error {
+	if info != nil && req != nil {
+		applyOpenCodeSession(info, c, req)
+	}
 	headers, err := processHeaderOverride(info, c)
 	if err != nil {
 		return err
