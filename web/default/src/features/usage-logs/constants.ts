@@ -50,6 +50,12 @@ export const LOG_TYPE_ENUM = {
  */
 export const LOG_TYPE_ALL_VALUE = '0' as const
 
+/**
+ * Admin-only request view: the backend treats type=-1 as consume (success)
+ * plus error (failure) logs. It is the default type of the admin log page.
+ */
+export const LOG_TYPE_REQUEST_VALUE = '-1' as const
+
 // ============================================================================
 // Time Range Presets
 // ============================================================================
@@ -78,6 +84,7 @@ export const LOG_TYPES = [
  * must not expose the display-only "Unknown" label for that value.
  */
 export const LOG_TYPE_FILTERS = [
+  { label: 'Requests', value: LOG_TYPE_REQUEST_VALUE },
   { label: 'All Types', value: LOG_TYPE_ALL_VALUE },
   ...LOG_TYPES.filter((type) => type.value !== LOG_TYPE_ENUM.UNKNOWN).map(
     (type) => ({

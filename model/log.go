@@ -92,6 +92,16 @@ const (
 	LogTypeLogin   = 7
 )
 
+// LogTypeRequest is a query-only sentinel for the admin request view: it
+// selects relay requests (LogTypeConsume successes and LogTypeError failures)
+// and is never stored on a row.
+const LogTypeRequest = -1
+
+const (
+	LogRequestStatusSuccess = "success"
+	LogRequestStatusFailed  = "failed"
+)
+
 func ensureLogRequestId(log *Log) {
 	if log != nil && log.RequestId == "" {
 		log.RequestId = common.NewRequestId()
@@ -484,6 +494,12 @@ type LogAdminFilter struct {
 	AuditAction     string
 	AdminUsername   string
 	AuditSuccess    string
+	// RequestStatus narrows to successful (consume) or failed (error) requests:
+	// LogRequestStatusSuccess or LogRequestStatusFailed.
+	RequestStatus string
+	UserId        int
+	TokenId       int
+	Ip            string
 }
 
 func applyLogOtherContains(tx *gorm.DB, literal string) *gorm.DB {
@@ -504,10 +520,28 @@ func GetAllLogs(logType int, startTimestamp int64, endTimestamp int64, modelName
 
 func GetAllLogsFiltered(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, startIdx int, num int, channel int, group string, requestId string, upstreamRequestId string, extra LogAdminFilter) (logs []*Log, total int64, err error) {
 	var tx *gorm.DB
-	if logType == LogTypeUnknown {
+	switch logType {
+	case LogTypeUnknown:
 		tx = LOG_DB
-	} else {
+	case LogTypeRequest:
+		tx = LOG_DB.Where("logs.type IN ?", []int{LogTypeConsume, LogTypeError})
+	default:
 		tx = LOG_DB.Where("logs.type = ?", logType)
+	}
+	switch extra.RequestStatus {
+	case LogRequestStatusSuccess:
+		tx = tx.Where("logs.type = ?", LogTypeConsume)
+	case LogRequestStatusFailed:
+		tx = tx.Where("logs.type = ?", LogTypeError)
+	}
+	if extra.UserId != 0 {
+		tx = tx.Where("logs.user_id = ?", extra.UserId)
+	}
+	if extra.TokenId != 0 {
+		tx = tx.Where("logs.token_id = ?", extra.TokenId)
+	}
+	if ip := strings.TrimSpace(extra.Ip); ip != "" {
+		tx = tx.Where("logs.ip = ?", ip)
 	}
 
 	if tx, err = applyExplicitLogTextFilter(tx, "logs.model_name", modelName); err != nil {

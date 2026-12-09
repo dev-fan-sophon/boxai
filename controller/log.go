@@ -27,6 +27,16 @@ func GetAllLogs(c *gin.Context) {
 		AuditAction:     c.Query("audit_action"),
 		AdminUsername:   c.Query("admin_username"),
 		AuditSuccess:    c.Query("audit_success"),
+		RequestStatus:   c.Query("status"),
+		Ip:              c.Query("ip"),
+	}
+	extra.UserId, _ = strconv.Atoi(c.Query("user_id"))
+	extra.TokenId, _ = strconv.Atoi(c.Query("token_id"))
+	switch extra.RequestStatus {
+	case "", model.LogRequestStatusSuccess, model.LogRequestStatusFailed:
+	default:
+		common.ApiErrorMsg(c, "invalid status")
+		return
 	}
 	logs, total, err := model.GetAllLogsFiltered(logType, startTimestamp, endTimestamp, modelName, username, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), channel, group, requestId, upstreamRequestId, extra)
 	if err != nil {

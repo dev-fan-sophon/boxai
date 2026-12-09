@@ -8,6 +8,7 @@ import type {
   GetLogStatsResponse,
   GetTaskLogsParams,
   HeldTaskQuota,
+  RequestAttempt,
   TaskBillingView,
   UserInfo,
 } from './types'
@@ -72,6 +73,25 @@ export async function getUserInfo(
 ): Promise<{ success: boolean; message?: string; data?: UserInfo }> {
   const res = await api.get(`/api/user/${userId}`)
   return res.data
+}
+
+/**
+ * Upstream attempts of one request, in attempt order (admin only). Attempts
+ * are kept for 14 days, so older requests return an empty list.
+ */
+export async function getRequestAttempts(
+  requestId: string
+): Promise<RequestAttempt[]> {
+  const res = await api.get<{
+    success: boolean
+    message?: string
+    data?: { items: Array<{ attempts: RequestAttempt[] | null }> | null }
+  }>('/api/monitor/attempts', {
+    params: { request_id: requestId, p: 1, page_size: 1 },
+  })
+  if (!res.data.success) throw new Error(res.data.message || 'Request failed')
+  const attempts = res.data.data?.items?.[0]?.attempts ?? []
+  return [...attempts].sort((a, b) => a.attempt - b.attempt)
 }
 
 // ============================================================================

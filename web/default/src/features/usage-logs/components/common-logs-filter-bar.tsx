@@ -24,10 +24,11 @@ import {
   LOG_TYPE_ALL_VALUE,
   LOG_TYPE_ENUM,
   LOG_TYPE_FILTERS,
+  LOG_TYPE_REQUEST_VALUE,
 } from '../constants'
 import { buildSearchParams } from '../lib/filter'
-import { getDefaultTimeRange } from '../lib/utils'
-import type { CommonLogFilters } from '../types'
+import { getDefaultLogTypeValue, getDefaultTimeRange } from '../lib/utils'
+import type { CommonLogFilters, RequestStatusFilter } from '../types'
 import { CommonLogsStats } from './common-logs-stats'
 import { CompactDateTimeRangePicker } from './compact-date-time-range-picker'
 import {
@@ -52,13 +53,23 @@ function isLogTypeValue(value: string): value is LogTypeValue {
   return logTypeValueSet.has(value)
 }
 
-function getLogTypeValue(value: unknown): LogTypeValue {
-  return Array.isArray(value) &&
+function getLogTypeValue(value: unknown, isAdmin: boolean): LogTypeValue {
+  const fallback = getDefaultLogTypeValue(isAdmin) as LogTypeValue
+  if (value == null) return fallback
+  if (
+    Array.isArray(value) &&
     value.length === 1 &&
     typeof value[0] === 'string' &&
-    isLogTypeValue(value[0])
-    ? value[0]
-    : LOG_TYPE_ALL_VALUE
+    isLogTypeValue(value[0]) &&
+    (isAdmin || value[0] !== LOG_TYPE_REQUEST_VALUE)
+  ) {
+    return value[0]
+  }
+  return LOG_TYPE_ALL_VALUE
+}
+
+function isRequestStatus(value: unknown): value is RequestStatusFilter {
+  return value === 'success' || value === 'failed'
 }
 
 function buildSearchSourceKey(values: {
@@ -75,6 +86,10 @@ function buildSearchSourceKey(values: {
   auditAction?: unknown
   adminUsername?: unknown
   auditSuccess?: unknown
+  status?: unknown
+  userId?: unknown
+  tokenId?: unknown
+  ip?: unknown
   type?: unknown
 }) {
   return [
@@ -91,6 +106,10 @@ function buildSearchSourceKey(values: {
     values.auditAction,
     values.adminUsername,
     values.auditSuccess,
+    values.status,
+    values.userId,
+    values.tokenId,
+    values.ip,
     Array.isArray(values.type) ? values.type.join(',') : values.type,
   ]
     .map((value) => String(value ?? ''))
@@ -127,6 +146,10 @@ export function CommonLogsFilterBar<TData>(
       auditAction: searchParams.auditAction,
       adminUsername: searchParams.adminUsername,
       auditSuccess: searchParams.auditSuccess,
+      status: searchParams.status,
+      userId: searchParams.userId,
+      tokenId: searchParams.tokenId,
+      ip: searchParams.ip,
       type: searchParams.type,
     }
     const filters: CommonLogFilters = {
@@ -145,11 +168,15 @@ export function CommonLogsFilterBar<TData>(
       auditAction: searchParams.auditAction || undefined,
       adminUsername: searchParams.adminUsername || undefined,
       auditSuccess: searchParams.auditSuccess || undefined,
+      status: searchParams.status || undefined,
+      userId: searchParams.userId || undefined,
+      tokenId: searchParams.tokenId || undefined,
+      ip: searchParams.ip || undefined,
     }
     return {
       sourceKey: buildSearchSourceKey(sourceValues),
       filters,
-      logType: getLogTypeValue(searchParams.type),
+      logType: getLogTypeValue(searchParams.type, isAdmin),
     }
   }, [
     searchParams.startTime,
@@ -165,7 +192,12 @@ export function CommonLogsFilterBar<TData>(
     searchParams.auditAction,
     searchParams.adminUsername,
     searchParams.auditSuccess,
+    searchParams.status,
+    searchParams.userId,
+    searchParams.tokenId,
+    searchParams.ip,
     searchParams.type,
+    isAdmin,
   ])
   const [draft, setDraft] = useState<CommonLogDraft>(() => searchState)
   const activeDraft =
@@ -191,8 +223,14 @@ export function CommonLogsFilterBar<TData>(
     [searchState]
   )
 
+  const isRequestView = isAdmin && logType === LOG_TYPE_REQUEST_VALUE
+
   const handleApply = useCallback(() => {
-    const filterParams = buildSearchParams(filters, 'common')
+    // The outcome filter only applies to the request view.
+    const filterParams = buildSearchParams(
+      isRequestView ? filters : { ...filters, status: undefined },
+      'common'
+    )
     navigateLogs({
       section: 'common',
       search: {
@@ -203,20 +241,21 @@ export function CommonLogsFilterBar<TData>(
     })
     queryClient.invalidateQueries({ queryKey: ['logs'] })
     queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
-  }, [filters, logType, navigateLogs, queryClient])
+  }, [filters, isRequestView, logType, navigateLogs, queryClient])
 
   const handleReset = useCallback(() => {
     const { start, end } = getDefaultTimeRange()
     const resetFilters: CommonLogFilters = { startTime: start, endTime: end }
+    const defaultLogType = getDefaultLogTypeValue(isAdmin) as LogTypeValue
     const resetSearch = {
-      type: [LOG_TYPE_ALL_VALUE],
+      type: [defaultLogType],
       startTime: start.getTime(),
       endTime: end.getTime(),
     }
     setDraft({
       sourceKey: buildSearchSourceKey(resetSearch),
       filters: resetFilters,
-      logType: LOG_TYPE_ALL_VALUE,
+      logType: defaultLogType,
     })
 
     navigateLogs({
@@ -228,7 +267,7 @@ export function CommonLogsFilterBar<TData>(
     })
     queryClient.invalidateQueries({ queryKey: ['logs'] })
     queryClient.invalidateQueries({ queryKey: ['usage-logs-stats'] })
-  }, [navigateLogs, queryClient])
+  }, [isAdmin, navigateLogs, queryClient])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -253,11 +292,18 @@ export function CommonLogsFilterBar<TData>(
     !!filters.quotaSaturation ||
     !!filters.auditAction ||
     !!filters.adminUsername ||
-    !!filters.auditSuccess
+    !!filters.auditSuccess ||
+    !!filters.userId ||
+    !!filters.tokenId ||
+    !!filters.ip
 
-  const hasTypeFilter = logType !== LOG_TYPE_ALL_VALUE
+  const hasTypeFilter = logType !== getDefaultLogTypeValue(isAdmin)
   const hasAdditionalFilters =
-    !!filters.model || !!filters.group || hasTypeFilter || hasExpandedFilters
+    !!filters.model ||
+    !!filters.group ||
+    hasTypeFilter ||
+    (isRequestView && !!filters.status) ||
+    hasExpandedFilters
 
   const expandedFilterCount = [
     filters.token,
@@ -269,15 +315,20 @@ export function CommonLogsFilterBar<TData>(
     isAdmin ? filters.auditAction : undefined,
     isAdmin ? filters.adminUsername : undefined,
     isAdmin ? filters.auditSuccess : undefined,
+    isAdmin ? filters.userId : undefined,
+    isAdmin ? filters.tokenId : undefined,
+    isAdmin ? filters.ip : undefined,
   ].filter(Boolean).length
   const sensitiveType = sensitiveVisible ? 'text' : 'password'
   const logTypeItems = useMemo(
     () =>
-      LOG_TYPE_FILTERS.map((type) => ({
+      LOG_TYPE_FILTERS.filter(
+        (type) => isAdmin || type.value !== LOG_TYPE_REQUEST_VALUE
+      ).map((type) => ({
         value: type.value,
         label: t(type.label),
       })),
-    [t]
+    [isAdmin, t]
   )
   const logTypeLabel =
     logTypeItems.find((type) => type.value === logType)?.label ?? t('All Types')
@@ -367,9 +418,9 @@ export function CommonLogsFilterBar<TData>(
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false}>
           <SelectGroup>
-            {LOG_TYPE_FILTERS.map((type) => (
+            {logTypeItems.map((type) => (
               <SelectItem key={type.value} value={type.value}>
-                {t(type.label)}
+                {type.label}
               </SelectItem>
             ))}
           </SelectGroup>
@@ -395,6 +446,39 @@ export function CommonLogsFilterBar<TData>(
             type={sensitiveType}
             value={filters.username || ''}
             onChange={(e) => handleChange('username', e.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+        </LogsFilterField>
+      )}
+      {isAdmin && (
+        <LogsFilterField>
+          <LogsFilterInput
+            placeholder={t('User ID')}
+            inputMode='numeric'
+            value={filters.userId || ''}
+            onChange={(e) => handleChange('userId', e.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+        </LogsFilterField>
+      )}
+      {isAdmin && (
+        <LogsFilterField>
+          <LogsFilterInput
+            placeholder={t('Token ID')}
+            inputMode='numeric'
+            value={filters.tokenId || ''}
+            onChange={(e) => handleChange('tokenId', e.target.value)}
+            onKeyDown={handleKeyDown}
+          />
+        </LogsFilterField>
+      )}
+      {isAdmin && (
+        <LogsFilterField>
+          <LogsFilterInput
+            placeholder={t('IP Address')}
+            type={sensitiveType}
+            value={filters.ip || ''}
+            onChange={(e) => handleChange('ip', e.target.value)}
             onKeyDown={handleKeyDown}
           />
         </LogsFilterField>
@@ -444,6 +528,34 @@ export function CommonLogsFilterBar<TData>(
       )}
     </>
   )
+
+  let requestStatusLabel = t('All statuses')
+  if (filters.status === 'success') {
+    requestStatusLabel = t('Success')
+  } else if (filters.status === 'failed') {
+    requestStatusLabel = t('Failed')
+  }
+  const requestStatusFilter = isRequestView ? (
+    <LogsFilterField>
+      <Select
+        value={filters.status || 'all'}
+        onValueChange={(value) =>
+          handleChange('status', isRequestStatus(value) ? value : undefined)
+        }
+      >
+        <SelectTrigger aria-label={t('Status')}>
+          <SelectValue>{requestStatusLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false}>
+          <SelectGroup>
+            <SelectItem value='all'>{t('All statuses')}</SelectItem>
+            <SelectItem value='success'>{t('Success')}</SelectItem>
+            <SelectItem value='failed'>{t('Failed')}</SelectItem>
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </LogsFilterField>
+  ) : null
 
   let auditStatusLabel = t('All results')
   if (filters.auditSuccess === 'true') {
@@ -506,6 +618,7 @@ export function CommonLogsFilterBar<TData>(
           {modelFilter}
           {(MULTI_GROUP_ENABLED || isAdmin) && groupFilter}
           {typeFilter}
+          {requestStatusFilter}
           {auditFilters}
         </>
       }
@@ -516,13 +629,18 @@ export function CommonLogsFilterBar<TData>(
           {modelFilter}
           {(MULTI_GROUP_ENABLED || isAdmin) && groupFilter}
           {typeFilter}
+          {requestStatusFilter}
           {auditFilters}
           {advancedFilters}
         </>
       }
       mobileFilterCount={
-        [filters.model, filters.group, hasTypeFilter].filter(Boolean).length +
-        expandedFilterCount
+        [
+          filters.model,
+          filters.group,
+          hasTypeFilter,
+          isRequestView && filters.status,
+        ].filter(Boolean).length + expandedFilterCount
       }
       hasAdvancedActiveFilters={hasExpandedFilters}
       advancedFilterCount={expandedFilterCount}
