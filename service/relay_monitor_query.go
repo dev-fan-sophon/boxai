@@ -609,6 +609,8 @@ type MonitorChannelSummary struct {
 	KeysAlive    int       `json:"keys_alive"`
 	KeysTotal    int       `json:"keys_total"`
 	Sparkline    []float64 `json:"sparkline"` // availability per 5 minutes, -1 = no traffic
+	// Quota is the lowest remaining upstream quota meter of the channel's keys.
+	Quota *KeyQuotaSummary `json:"quota,omitempty"`
 }
 
 // GetMonitorChannelSummaries returns the last hour of the given channels, or
@@ -632,6 +634,7 @@ func GetMonitorChannelSummaries(ids []int, now time.Time) ([]MonitorChannelSumma
 		summary := MonitorChannelSummary{
 			ChannelId: channel.Id, Name: node.Name, Type: node.Type, Availability: node.Stats.AttemptAvailability, LatencyP95Ms: node.Stats.LatencyP95Ms,
 			Attempts: node.Stats.Attempts, Status: node.Status, KeysTotal: len(node.Keys),
+			Quota: CachedKeyQuotaSummary(channel.Id),
 		}
 		for _, key := range node.Keys {
 			if key.Status != MonitorStatusDisabled && key.Status != MonitorStatusResting {

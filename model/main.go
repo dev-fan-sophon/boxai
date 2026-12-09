@@ -285,6 +285,7 @@ func migrateDB() error {
 		&UserOAuthBinding{},
 		&RelayAttempt{},
 		&RelayHealthMinute{},
+		&ChannelKeyQuota{},
 		&MonitorIncident{},
 		&SystemInstance{},
 		&SystemTask{},

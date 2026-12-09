@@ -214,6 +214,31 @@ func (t *Tracker) RestUntil(channelID, keyIndex int, model string) (time.Time, C
 	return until, class, !until.IsZero()
 }
 
+// RestForQuota rests a key until until because a quota meter the upstream
+// reported is used up. A longer rest of another class stays.
+func (t *Tracker) RestForQuota(channelID, keyIndex int, until time.Time, message string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	state := t.state(keyID{channelID, keyIndex})
+	if state.rest.until.After(until) && state.rest.class != ClassQuota {
+		return
+	}
+	if state.rest.class != ClassQuota {
+		state.lastError, state.lastErrorAt = message, t.now()
+	}
+	state.rest = rest{until: until, class: ClassQuota, streak: 1}
+}
+
+// ClearQuotaRest ends a key's rest when it rests for an exhausted quota, once
+// the upstream reports quota available again. Rests of other classes stay.
+func (t *Tracker) ClearQuotaRest(channelID, keyIndex int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if state := t.keys[keyID{channelID, keyIndex}]; state != nil && state.rest.class == ClassQuota {
+		state.rest = rest{}
+	}
+}
+
 // Clear ends the rests of one key, or of every key of the channel when
 // keyIndex is negative. Counters and probe schedules stay.
 func (t *Tracker) Clear(channelID, keyIndex int) {

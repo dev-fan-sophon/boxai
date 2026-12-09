@@ -474,6 +474,16 @@ async function manageMultiKeys(
 }
 
 /**
+ * Read the upstream quota of every key of a channel now. Keys read in the
+ * last 30 seconds are skipped.
+ */
+export async function refreshChannelKeyQuota(
+  channelId: number
+): Promise<{ success: boolean; message?: string }> {
+  return manageMultiKeys({ channel_id: channelId, action: 'refresh_quota' })
+}
+
+/**
  * Get key status for multi-key channel
  */
 export async function getMultiKeyStatus(

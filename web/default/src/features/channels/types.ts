@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import type { KeyQuotaSummary } from '@/features/monitor/types'
+
 // ============================================================================
 // Channel Schema & Types
 // ============================================================================
@@ -180,6 +182,36 @@ export interface KeyStatus {
   disabled_time?: number
   reason?: string
   key_preview?: string
+  /** Latest upstream quota snapshot, for channels whose upstream reports it. */
+  quota?: KeyQuota
+}
+
+export type { KeyQuotaSummary }
+
+export type KeyQuotaMeter = {
+  name: string
+  used_percent: number
+  remaining_percent: number
+  resets_at?: number
+  limited: boolean
+}
+
+export type KeyQuotaBalance = {
+  name: string
+  amount_usd: number
+}
+
+export type KeyQuota = {
+  provider: string
+  account?: string
+  plan?: string
+  state?: string
+  error?: string
+  meters: KeyQuotaMeter[]
+  balances: KeyQuotaBalance[]
+  fetched_at?: number
+  checked_at?: number
+  rest_until?: number
 }
 
 export type MultiKeyConfirmAction = {
@@ -208,6 +240,9 @@ export interface MultiKeyStatusResponse {
     enabled_count: number
     manual_disabled_count: number
     auto_disabled_count: number
+    /** Whether the channel's upstream reports per-key quota. */
+    quota_supported?: boolean
+    quota_summary?: KeyQuotaSummary
   }
 }
 
@@ -260,6 +295,7 @@ export interface MultiKeyManageParams {
     | 'disable_all_keys'
     | 'delete_key'
     | 'delete_disabled_keys'
+    | 'refresh_quota'
   key_index?: number
   page?: number
   page_size?: number
@@ -334,6 +370,7 @@ export type KeyHealth = {
 export type KeyHealthSummary = {
   alive: number
   total: number
+  quota?: KeyQuotaSummary
 }
 
 export type ChannelKeyHealth = {

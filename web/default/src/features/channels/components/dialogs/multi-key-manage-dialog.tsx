@@ -8,6 +8,7 @@ import { Dialog } from '@/components/dialog'
 import {
   Activity,
   Eraser,
+  Gauge,
   Loader2,
   Plus,
   Power,
@@ -41,6 +42,7 @@ import {
   getChannelKeyHealth,
   getMultiKeyStatus,
   probeChannelKey,
+  refreshChannelKeyQuota,
   updateChannel,
 } from '../../api'
 import {
@@ -52,6 +54,7 @@ import {
 import { formatRestCountdown, KEY_REST_REASON_KEYS } from '../../lib/key-health'
 import type { KeyHealth, KeyStatus, MultiKeyConfirmAction } from '../../types'
 import { useChannels } from '../channels-provider'
+import { KeyQuotaDetails } from './key-quota-details'
 
 type MultiKeyManageDialogProps = {
   open: boolean
@@ -119,6 +122,7 @@ export function MultiKeyManageDialog({
     'random' | 'polling' | null
   >(null)
   const [savingStrategy, setSavingStrategy] = useState(false)
+  const [refreshingQuota, setRefreshingQuota] = useState(false)
 
   const statusQuery = useQuery({
     queryKey: [...channelsQueryKeys.all, 'multi-key-status', channelId],
@@ -190,6 +194,7 @@ export function MultiKeyManageDialog({
     strategyDraft ??
     (statusQuery.data?.multi_key_mode === 'random' ? 'random' : 'polling')
   const channelStats = trafficQuery.data?.channel.stats
+  const quotaSupported = statusQuery.data?.quota_supported ?? false
 
   const refreshAll = async () => {
     await Promise.all([
@@ -242,6 +247,23 @@ export function MultiKeyManageDialog({
       await clearChannelKeyRest(channelId, keyIndex)
       toast.success(t('Rest cleared'))
     })
+
+  const refreshQuota = async () => {
+    setRefreshingQuota(true)
+    try {
+      const response = await refreshChannelKeyQuota(channelId)
+      if (!response.success) {
+        throw new Error(response.message || t('Operation failed'))
+      }
+      await refreshAll()
+    } catch (error: unknown) {
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
+    } finally {
+      setRefreshingQuota(false)
+    }
+  }
 
   const changeStrategy = async (next: 'random' | 'polling') => {
     setStrategyDraft(next)
@@ -473,6 +495,13 @@ export function MultiKeyManageDialog({
                     })}
                   </p>
                 ))}
+                {quotaSupported && (
+                  <KeyQuotaDetails
+                    quota={key.quota}
+                    nowMs={nowMs}
+                    locale={locale}
+                  />
+                )}
               </div>
 
               <div className='col-span-3 min-w-0 space-y-1 text-xs md:col-span-1'>
@@ -682,6 +711,22 @@ export function MultiKeyManageDialog({
               ]}
             />
             <div className='flex flex-wrap items-center gap-2'>
+              {quotaSupported && (
+                <Button
+                  variant='outline'
+                  size='sm'
+                  onClick={refreshQuota}
+                  disabled={refreshingQuota}
+                  title={t("Read every key's upstream quota now")}
+                >
+                  {refreshingQuota ? (
+                    <Loader2 className='mr-1.5 h-4 w-4 animate-spin' />
+                  ) : (
+                    <Gauge className='mr-1.5 h-4 w-4' />
+                  )}
+                  {t('Refresh quota')}
+                </Button>
+              )}
               <Button
                 variant='outline'
                 size='sm'

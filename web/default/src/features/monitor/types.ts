@@ -174,6 +174,17 @@ export type MonitorChannelSummary = {
   keys_alive: number
   keys_total: number
   sparkline: number[] | null
+  quota?: KeyQuotaSummary
+}
+
+/** The lowest remaining upstream quota meter across a channel's keys. */
+export type KeyQuotaSummary = {
+  key_index: number
+  meter: string
+  used_percent: number
+  remaining_percent: number
+  resets_at?: number
+  limited: boolean
 }
 
 export type MonitorChannelDetail = {

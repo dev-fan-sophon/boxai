@@ -376,11 +376,14 @@ func keyDisabled(channel *model.Channel, index int) (bool, string) {
 type KeyHealthSummary struct {
 	Alive int `json:"alive"`
 	Total int `json:"total"`
+	// Quota is the lowest remaining upstream quota meter of the keys, for
+	// channels whose upstream reports it.
+	Quota *KeyQuotaSummary `json:"quota,omitempty"`
 }
 
 func ChannelKeyHealthSummary(channel *model.Channel) KeyHealthSummary {
 	views := ChannelKeyHealth(channel)
-	summary := KeyHealthSummary{Total: len(views)}
+	summary := KeyHealthSummary{Total: len(views), Quota: CachedKeyQuotaSummary(channel.Id)}
 	for _, view := range views {
 		if view.Status == KeyStatusHealthy {
 			summary.Alive++
@@ -390,7 +393,7 @@ func ChannelKeyHealthSummary(channel *model.Channel) KeyHealthSummary {
 }
 
 // RemapChannelKeys moves everything kept per key index — rests in the key
-// tracker and monitor history — after a channel's key list changed. mapping
+// tracker, monitor history and upstream quota snapshots — after a channel's key list changed. mapping
 // gives each old index its new one, or a negative index for a removed key.
 // The persisted per-key status is rewritten by the caller with the keys.
 func RemapChannelKeys(channelID int, mapping map[int]int) {
@@ -398,4 +401,15 @@ func RemapChannelKeys(channelID int, mapping map[int]int) {
 	if err := model.RemapRelayKeyIndexes(channelID, mapping); err != nil {
 		common.SysError(fmt.Sprintf("remap monitor key indexes of channel %d failed: %v", channelID, err))
 	}
+	if err := model.RemapChannelKeyQuotas(channelID, mapping); err != nil {
+		common.SysError(fmt.Sprintf("remap key quota snapshots of channel %d failed: %v", channelID, err))
+	}
+	keyQuotaCache.Lock()
+	for id := range keyQuotaCache.applied {
+		if id[0] == channelID {
+			delete(keyQuotaCache.applied, id)
+		}
+	}
+	keyQuotaCache.Unlock()
+	SyncKeyQuotas()
 }

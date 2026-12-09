@@ -120,3 +120,23 @@ func TestTrackerRemapFollowsKeysAfterDelete(t *testing.T) {
 	_, _, resting = tracker.RestUntil(8, 1, "")
 	assert.True(t, resting, "other channels are untouched")
 }
+
+func TestQuotaRestEndsOnlyQuotaRests(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	tracker := New(func() time.Time { return now })
+	resetAt := now.Add(48 * time.Hour)
+	tracker.RestForQuota(1, 0, resetAt, "quota used up")
+	until, class, resting := tracker.RestUntil(1, 0, "")
+	require.True(t, resting)
+	assert.Equal(t, ClassQuota, class)
+	assert.Equal(t, resetAt, until)
+	tracker.ClearQuotaRest(1, 0)
+	_, _, resting = tracker.RestUntil(1, 0, "")
+	assert.False(t, resting)
+
+	tracker.RecordFailure(Failure{ChannelID: 1, KeyIndex: 1, Class: ClassServer})
+	tracker.ClearQuotaRest(1, 1)
+	_, class, resting = tracker.RestUntil(1, 1, "")
+	assert.True(t, resting)
+	assert.Equal(t, ClassServer, class)
+}

@@ -21,6 +21,7 @@ import type {
   MonitorWindowName,
 } from '../types'
 import { IncidentList } from './incident-list'
+import { KeyQuotaChip } from './key-quota-chip'
 import { KeyChip } from './models-section'
 import {
   AvailabilitySparkline,
@@ -145,7 +146,7 @@ function ChannelTable(props: { live: boolean }) {
             <li key={channel.channel_id}>
               <button
                 type='button'
-                className='hover:bg-muted/50 grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left sm:grid-cols-[minmax(0,1fr)_7rem_5rem_5rem_4rem_8rem]'
+                className='hover:bg-muted/50 grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-2.5 text-left sm:grid-cols-[minmax(0,1fr)_7rem_5rem_5rem_7rem_8rem]'
                 onClick={() =>
                   void navigate({
                     to: '/admin/monitor/$section',
@@ -172,10 +173,13 @@ function ChannelTable(props: { live: boolean }) {
                   label={t('Non-stream p95')}
                   value={formatMs(channel.latency_p95_ms)}
                 />
-                <ChannelMetric
-                  label={t('Keys')}
-                  value={`${channel.keys_alive}/${channel.keys_total}`}
-                />
+                <span className='hidden items-center gap-1.5 sm:flex'>
+                  <ChannelMetric
+                    label={t('Keys')}
+                    value={`${channel.keys_alive}/${channel.keys_total}`}
+                  />
+                  <KeyQuotaChip summary={channel.quota} />
+                </span>
                 <ChannelSpark channel={channel} />
               </button>
             </li>

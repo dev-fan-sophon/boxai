@@ -1587,7 +1587,7 @@ func CopyChannel(c *gin.Context) {
 // MultiKeyManageRequest represents the request for multi-key management operations
 type MultiKeyManageRequest struct {
 	ChannelId int    `json:"channel_id"`
-	Action    string `json:"action"`              // "disable_key", "enable_key", "delete_key", "delete_disabled_keys", "get_key_status"
+	Action    string `json:"action"`              // "disable_key", "enable_key", "delete_key", "delete_disabled_keys", "get_key_status", "refresh_quota"
 	KeyIndex  *int   `json:"key_index,omitempty"` // for disable_key, enable_key, and delete_key actions
 	Page      int    `json:"page,omitempty"`      // for get_key_status pagination
 	PageSize  int    `json:"page_size,omitempty"` // for get_key_status pagination
@@ -1608,6 +1608,10 @@ type MultiKeyStatusResponse struct {
 	EnabledCount        int `json:"enabled_count"`
 	ManualDisabledCount int `json:"manual_disabled_count"`
 	AutoDisabledCount   int `json:"auto_disabled_count"`
+	// QuotaSupported reports whether the channel's upstream reports key
+	// quota; QuotaSummary is the lowest remaining meter across its keys.
+	QuotaSupported bool                     `json:"quota_supported"`
+	QuotaSummary   *service.KeyQuotaSummary `json:"quota_summary,omitempty"`
 }
 
 type KeyStatus struct {
@@ -1616,6 +1620,8 @@ type KeyStatus struct {
 	DisabledTime int64  `json:"disabled_time,omitempty"`
 	Reason       string `json:"reason,omitempty"`
 	KeyPreview   string `json:"key_preview"` // first 10 chars of key for identification
+	// Quota is the key's latest upstream quota snapshot, when read.
+	Quota *service.KeyQuotaView `json:"quota,omitempty"`
 }
 
 // ManageMultiKeys handles multi-key management operations
@@ -1638,7 +1644,7 @@ func ManageMultiKeys(c *gin.Context) {
 
 	// A single-key channel can be read as a one-key list; changing keys
 	// one by one needs multi-key mode, which appending a key turns on.
-	if !channel.ChannelInfo.IsMultiKey && request.Action != "get_key_status" {
+	if !channel.ChannelInfo.IsMultiKey && request.Action != "get_key_status" && request.Action != "refresh_quota" {
 		c.JSON(http.StatusOK, gin.H{
 			"success": false,
 			"message": "该渠道不是多密钥模式",
@@ -1661,6 +1667,23 @@ func ManageMultiKeys(c *gin.Context) {
 		})
 	}
 
+	// Reading upstream quota takes seconds, so it runs without the key lock.
+	if request.Action == "refresh_quota" {
+		if service.KeyQuotaProvider(channel) == "" {
+			common.ApiErrorMsg(c, "this channel's upstream does not report key quota")
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
+		defer cancel()
+		read, err := service.RefreshChannelKeyQuotas(ctx, channel)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		common.ApiSuccess(c, gin.H{"refreshed": read})
+		return
+	}
+
 	lock := model.GetChannelPollingLock(channel.Id)
 	lock.Lock()
 	defer lock.Unlock()
@@ -1668,6 +1691,16 @@ func ManageMultiKeys(c *gin.Context) {
 	switch request.Action {
 	case "get_key_status":
 		keys := channel.GetKeys()
+		quotaSupported := service.KeyQuotaProvider(channel) != ""
+		var quotas map[int]service.KeyQuotaView
+		var quotaSummary *service.KeyQuotaSummary
+		if quotaSupported {
+			quotas, quotaSummary, err = service.ChannelKeyQuotas(channel)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+		}
 
 		// Default pagination parameters
 		page := request.Page
@@ -1730,13 +1763,17 @@ func ManageMultiKeys(c *gin.Context) {
 				keyPreview = key[:10] + "..."
 			}
 
-			allKeyStatusList = append(allKeyStatusList, KeyStatus{
+			keyStatus := KeyStatus{
 				Index:        i,
 				Status:       status,
 				DisabledTime: disabledTime,
 				Reason:       reason,
 				KeyPreview:   keyPreview,
-			})
+			}
+			if quota, ok := quotas[i]; ok {
+				keyStatus.Quota = &quota
+			}
+			allKeyStatusList = append(allKeyStatusList, keyStatus)
 		}
 
 		// Apply status filter if specified
@@ -1788,6 +1825,8 @@ func ManageMultiKeys(c *gin.Context) {
 				EnabledCount:        enabledCount,        // Overall statistics
 				ManualDisabledCount: manualDisabledCount, // Overall statistics
 				AutoDisabledCount:   autoDisabledCount,   // Overall statistics
+				QuotaSupported:      quotaSupported,
+				QuotaSummary:        quotaSummary,
 			},
 		})
 		return
