@@ -109,7 +109,7 @@ export function RequestTroubleshooting(props: {
               copyable={false}
               className='shrink-0'
             />
-            <span className='min-w-0 break-all'>
+            <span className='min-w-0 break-words'>
               {formatAttemptLine(attempt, channelNames, t)}
             </span>
           </li>
