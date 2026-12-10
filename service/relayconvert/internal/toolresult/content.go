@@ -42,6 +42,18 @@ func Content(value any, responses bool) ([]dto.ClaudeMediaMessage, error) {
 			parts = append(parts, dto.ClaudeMediaMessage{Type: "text", Text: &text})
 			continue
 		}
+		// Claude tool search answers with references that load deferred tools.
+		// Converted requests send every tool already, so the model only needs
+		// to read which ones the search found.
+		if !responses && kind == "tool_reference" {
+			name, _ := block["tool_name"].(string)
+			if name == "" {
+				return nil, fmt.Errorf("tool reference needs a tool_name")
+			}
+			text := "Tool loaded: " + name + "\n"
+			parts = append(parts, dto.ClaudeMediaMessage{Type: "text", Text: &text})
+			continue
+		}
 		var source dto.ClaudeMessageSource
 		if responses && kind == "input_image" {
 			imageURL, _ := block["image_url"].(string)

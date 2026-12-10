@@ -107,6 +107,28 @@ func TestToolResultUnsupportedMediaFails(t *testing.T) {
 	}
 }
 
+func TestClaudeToolSearchReferencesBecomeText(t *testing.T) {
+	var request dto.ClaudeRequest
+	require.NoError(t, common.UnmarshalJsonStr(`{"model":"m","messages":[
+	{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"ToolSearch","input":{"query":"bash"}}]},
+	{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"tool_reference","tool_name":"Bash"},{"type":"tool_reference","tool_name":"mcp__fs__read"}]}]}]}`, &request))
+	chat, err := claudemessages.ClaudeMessagesRequestToOpenAIChat(request, nil)
+	require.NoError(t, err)
+	var tool *dto.Message
+	for i := range chat.Messages {
+		if chat.Messages[i].Role == "tool" {
+			tool = &chat.Messages[i]
+		}
+	}
+	require.NotNil(t, tool)
+	assert.Equal(t, "a", tool.ToolCallId)
+	assert.Equal(t, "Tool loaded: Bash\nTool loaded: mcp__fs__read\n", tool.Content)
+
+	require.NoError(t, common.UnmarshalJsonStr(`{"model":"m","messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"tool_reference"}]}]}]}`, &request))
+	_, err = claudemessages.ClaudeMessagesRequestToOpenAIChat(request, nil)
+	require.Error(t, err)
+}
+
 func TestToolResultTextAndTrailingImage(t *testing.T) {
 	for _, output := range []string{`"plain"`, `[{"type":"input_text","text":"plain"}]`, `[]`, `null`} {
 		chat, err := oairesponses.ResponsesRequestToChatCompletionsRequest(&dto.OpenAIResponsesRequest{
