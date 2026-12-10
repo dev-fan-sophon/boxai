@@ -100,7 +100,9 @@ func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayIn
 	} else {
 		c.Set("request_model", request.Model)
 	}
-	claude.OmitUnsupportedSampling(request)
+	if err := claude.ApplyModernClaudeRules(request); err != nil {
+		return nil, err
+	}
 	vertexClaudeReq := copyRequest(request, anthropicVersion)
 	return vertexClaudeReq, nil
 }

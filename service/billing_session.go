@@ -481,7 +481,16 @@ func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preCons
 			return nil, types.NewFundingError(ErrInsufficientWalletQuota, types.ErrorCodeInsufficientUserQuota)
 		}
 		if userQuota-preConsumedQuota < 0 {
-			return nil, types.NewFundingError(ErrInsufficientWalletQuota, types.ErrorCodeInsufficientUserQuota)
+			// A synchronous request is billed by what it uses, and the estimate
+			// charges a cached context and max_tokens in full, so it can far
+			// exceed the real cost. Reserving the remaining balance lets the
+			// request run and refuses the next one until the user tops up.
+			// Async tasks must reserve their full price, and a saturated
+			// estimate (a request that could never be paid) is still refused.
+			if relayInfo.ForcePreConsume || relayInfo.QuotaClamp != nil || preConsumedQuota >= common.MaxQuota {
+				return nil, types.NewFundingError(ErrInsufficientWalletQuota, types.ErrorCodeInsufficientUserQuota)
+			}
+			preConsumedQuota = userQuota
 		}
 		relayInfo.UserQuota = userQuota
 

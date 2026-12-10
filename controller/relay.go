@@ -231,6 +231,11 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	} else {
 		newAPIError = service.PreConsumeBilling(c, priceData.QuotaToPreConsume, relayInfo)
 		if newAPIError != nil {
+			// Refused before any channel attempt, such as for an empty
+			// wallet: write the error log the request would otherwise lack,
+			// so support sees why the user's call failed.
+			service.RecordRequestPolicyTermination(c, newAPIError)
+			processChannelError(c, *types.NewChannelError(c.GetInt("channel_id"), c.GetInt("channel_type"), c.GetString("channel_name"), common.GetContextKeyBool(c, constant.ContextKeyChannelIsMultiKey), common.GetContextKeyString(c, constant.ContextKeyChannelKey), c.GetBool("auto_ban")), newAPIError)
 			return
 		}
 	}

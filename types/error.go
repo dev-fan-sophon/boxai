@@ -111,7 +111,7 @@ func NewFundingError(err error, code ErrorCode) *NewAPIError {
 	default:
 		panic("unsupported funding error code")
 	}
-	fault := NewErrorWithStatusCode(err, code, http.StatusForbidden, ErrOptionWithSkipRetry(), ErrOptionWithNoRecordErrorLog())
+	fault := NewErrorWithStatusCode(err, code, http.StatusForbidden, ErrOptionWithSkipRetry())
 	fault.SetPublicFault(code, message, http.StatusForbidden)
 	return fault
 }

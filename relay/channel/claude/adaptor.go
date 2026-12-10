@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/relay/channel"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
@@ -23,27 +24,68 @@ type Adaptor struct {
 }
 
 func (a *Adaptor) ConvertClaudeRequest(c *gin.Context, info *relaycommon.RelayInfo, request *dto.ClaudeRequest) (any, error) {
-	OmitUnsupportedSampling(request)
+	if err := ApplyModernClaudeRules(request); err != nil {
+		return nil, err
+	}
 	return request, nil
 }
 
-// OmitUnsupportedSampling drops temperature, top_p and top_k for Claude models
-// that reject custom sampling (Opus 4.7 and later, and the Sonnet, Opus, Fable
-// and Mythos 5 families). Those models answer any value, including one a
-// client sends by default, with a 400. Older models keep explicit values.
-func OmitUnsupportedSampling(request *dto.ClaudeRequest) {
+// ApplyModernClaudeRules fits a request to the Claude models that reject
+// custom sampling and manual thinking budgets (Opus 4.7 and later, and the
+// Sonnet, Opus, Fable and Mythos 5 families). Those models answer
+// temperature, top_p, top_k or thinking.type=enabled with a 400, even when a
+// client sends them by default. Sampling is dropped, and manual thinking
+// becomes adaptive thinking at the effort its budget asked for: under 2048
+// tokens is low, under 4096 medium, otherwise high. An effort the client set
+// stays. Older models keep the request as sent.
+func ApplyModernClaudeRules(request *dto.ClaudeRequest) error {
 	model := strings.ToLower(request.Model)
 	if i := strings.Index(model, "claude-"); i >= 0 {
 		model = model[i:]
 	}
+	modern := false
 	for _, prefix := range []string{"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-mythos"} {
-		if strings.HasPrefix(model, prefix) {
-			request.Temperature = nil
-			request.TopP = nil
-			request.TopK = nil
-			return
+		modern = modern || strings.HasPrefix(model, prefix)
+	}
+	if !modern {
+		return nil
+	}
+	request.Temperature = nil
+	request.TopP = nil
+	request.TopK = nil
+	if request.Thinking == nil || request.Thinking.Type != "enabled" {
+		return nil
+	}
+	budget := request.Thinking.GetBudgetTokens()
+	request.Thinking.Type = "adaptive"
+	request.Thinking.BudgetTokens = nil
+	if request.Thinking.Display == "" {
+		// Manual thinking returned its text; keep it visible.
+		request.Thinking.Display = "summarized"
+	}
+	outputConfig := map[string]any{}
+	if len(request.OutputConfig) > 0 && common.GetJsonType(request.OutputConfig) == "object" {
+		if err := common.Unmarshal(request.OutputConfig, &outputConfig); err != nil {
+			return fmt.Errorf("invalid output_config: %w", err)
 		}
 	}
+	if _, set := outputConfig["effort"]; set {
+		return nil
+	}
+	switch {
+	case budget < 2048:
+		outputConfig["effort"] = "low"
+	case budget < 4096:
+		outputConfig["effort"] = "medium"
+	default:
+		outputConfig["effort"] = "high"
+	}
+	encoded, err := common.Marshal(outputConfig)
+	if err != nil {
+		return err
+	}
+	request.OutputConfig = encoded
+	return nil
 }
 
 func (a *Adaptor) Init(info *relaycommon.RelayInfo) {

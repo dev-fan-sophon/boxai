@@ -116,6 +116,11 @@ func TestBillingFundingFailureContracts(t *testing.T) {
 			{"overage wallet empty", 0, 100, true, true, true, 0, types.ErrorCodeInsufficientUserQuota},
 			{"subscription token short", 100, 1, true, true, true, 0, types.ErrorCodePreConsumeTokenQuotaFailed},
 		} {
+			if tc.name == "wallet short" && !durable {
+				// A synchronous request runs on a balance below its estimate;
+				// see TestWalletEstimateAboveBalanceReservesRemainingBalance.
+				continue
+			}
 			t.Run(fmt.Sprintf("%s/durable=%t", tc.name, durable), func(t *testing.T) {
 				truncate(t)
 				seedUser(t, 7401, tc.wallet)
@@ -137,7 +142,7 @@ func TestBillingFundingFailureContracts(t *testing.T) {
 				assert.Equal(t, tc.code, fault.PublicCode())
 				assert.Equal(t, 403, fault.StatusCode)
 				assert.True(t, types.IsSkipRetryError(fault))
-				assert.False(t, types.IsRecordErrorLog(fault))
+				assert.True(t, types.IsRecordErrorLog(fault), "support sees refused requests in the usage log")
 				assert.Contains(t, fault.PublicMessage(), "BoxAI Web")
 				NormalizeRelayServiceFault(fault)
 				assert.Nil(t, fault.Diagnostic(), "local funding must not become a channel diagnostic")
@@ -217,4 +222,48 @@ func TestTaskRetryReservationIsBalanceCheckedAndFullyRefunded(t *testing.T) {
 	wallet, token = walletAndToken()
 	assert.Equal(t, 100, wallet, "refund returns the first reservation and the retry top-up")
 	assert.Equal(t, 1000, token)
+}
+
+func TestWalletEstimateAboveBalanceReservesRemainingBalance(t *testing.T) {
+	truncate(t)
+	oldRedisEnabled, oldBatchEnabled := common.RedisEnabled, common.BatchUpdateEnabled
+	common.RedisEnabled = false
+	common.BatchUpdateEnabled = false
+	t.Cleanup(func() {
+		common.RedisEnabled = oldRedisEnabled
+		common.BatchUpdateEnabled = oldBatchEnabled
+	})
+
+	const userID, tokenID = 7321, 7322
+	seedUser(t, userID, 100)
+	seedToken(t, tokenID, userID, "estimate-above-balance", 10_000)
+	newInfo := func() *relaycommon.RelayInfo {
+		return &relaycommon.RelayInfo{UserId: userID, TokenId: tokenID, TokenKey: "estimate-above-balance"}
+	}
+	userQuota := func() int {
+		var user model.User
+		require.NoError(t, model.DB.First(&user, userID).Error)
+		return int(user.Quota)
+	}
+
+	// The estimate is above the balance: the request runs on the balance.
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	session, apiErr := NewBillingSession(ctx, newInfo(), 1000)
+	require.Nil(t, apiErr)
+	assert.Equal(t, 100, session.GetPreConsumedQuota())
+	assert.Equal(t, 0, userQuota())
+
+	// With the balance spent, the next request is refused.
+	_, apiErr = NewBillingSession(ctx, newInfo(), 1000)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, types.ErrorCodeInsufficientUserQuota, apiErr.GetErrorCode())
+
+	// An async task must reserve its full price.
+	require.NoError(t, model.DB.Model(&model.User{}).Where("id = ?", userID).Update("quota", 100).Error)
+	task := newInfo()
+	task.ForcePreConsume = true
+	_, apiErr = NewBillingSession(ctx, task, 1000)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, types.ErrorCodeInsufficientUserQuota, apiErr.GetErrorCode())
+	assert.Equal(t, 100, userQuota())
 }

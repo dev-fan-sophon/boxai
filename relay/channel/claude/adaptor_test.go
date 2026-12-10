@@ -45,6 +45,43 @@ func TestClaudeOmitsSamplingOnModelsThatRejectIt(t *testing.T) {
 	}
 }
 
+func TestClaudeManualThinkingBecomesAdaptiveOnModelsThatRequireIt(t *testing.T) {
+	cases := []struct {
+		name, body string
+		thinking   map[string]any
+		effort     any
+	}{
+		{"native budget", `{"model":"claude-opus-5-5","max_tokens":8000,"thinking":{"type":"enabled","budget_tokens":1500},"messages":[{"role":"user","content":"hi"}]}`,
+			map[string]any{"type": "adaptive", "display": "summarized"}, "low"},
+		{"client effort stays", `{"model":"claude-sonnet-5-5","max_tokens":8000,"thinking":{"type":"enabled","budget_tokens":6000},"output_config":{"effort":"max"},"messages":[{"role":"user","content":"hi"}]}`,
+			map[string]any{"type": "adaptive", "display": "summarized"}, "max"},
+		{"older model keeps budget", `{"model":"claude-sonnet-4-6","max_tokens":8000,"thinking":{"type":"enabled","budget_tokens":3000},"messages":[{"role":"user","content":"hi"}]}`,
+			map[string]any{"type": "enabled", "budget_tokens": 3000.0}, nil},
+	}
+	for _, tc := range cases {
+		upstream := convertNativeClaudeRequestForTest(t, tc.body)
+		assert.Equal(t, tc.thinking, upstream["thinking"], tc.name)
+		if tc.effort == nil {
+			assert.NotContains(t, upstream, "output_config", tc.name)
+		} else {
+			assert.Equal(t, map[string]any{"effort": tc.effort}, upstream["output_config"], tc.name)
+		}
+	}
+
+	// An OpenAI client's reasoning_effort reaches Opus 5.5 as adaptive thinking.
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &relaycommon.RelayInfo{OriginModelName: "claude-opus-5-5", ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "claude-opus-5-5"}}
+	converted, err := (&Adaptor{}).ConvertOpenAIRequest(c, info, &dto.GeneralOpenAIRequest{Model: "claude-opus-5-5", ReasoningEffort: "medium",
+		Messages: []dto.Message{{Role: "user", Content: "hi"}}})
+	require.NoError(t, err)
+	encoded, err := common.Marshal(converted)
+	require.NoError(t, err)
+	var upstream map[string]any
+	require.NoError(t, common.Unmarshal(encoded, &upstream))
+	assert.Equal(t, map[string]any{"type": "adaptive", "display": "summarized"}, upstream["thinking"])
+	assert.Equal(t, map[string]any{"effort": "medium"}, upstream["output_config"])
+}
+
 func convertNativeClaudeRequestForTest(t *testing.T, body string) map[string]any {
 	t.Helper()
 	var req dto.ClaudeRequest
