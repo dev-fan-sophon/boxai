@@ -151,7 +151,7 @@ Expected signals:
 
 - Public API status returns JSON with `success: true`.
 - Authenticated user request succeeds without exposing the token.
-- SSH host-key verification succeeds; `boxai` systemd unit is `active`; on OVH production, `docker compose -f docker-compose.infra.yml --env-file .env ps` shows healthy **redis** (managed PostgreSQL runs externally via `BOXAI_POSTGRES_MODE=external`; local environments also run `postgres`).
+- SSH host-key verification succeeds; `boxai` systemd unit is `active`; on OVH production, `docker compose -f docker-compose.infra.yml --env-file .env ps` shows healthy **postgres** and **redis** (`BOXAI_POSTGRES_MODE=local`).
 - CF token verify returns `success: true` / active; account name is `123592844@qq.com's Account`.
 - Sub2API admin groups list returns `code: 0` (do not print `SUB2API_ADMIN_API_KEY`).
 

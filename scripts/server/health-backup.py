@@ -42,7 +42,7 @@ def main():
     config = parse_env_file(ROOT / 'backup.env')
     client = boto3.client('s3', endpoint_url=config['S3_ENDPOINT'], region_name='auto', aws_access_key_id=config['S3_ACCESS_KEY_ID'], aws_secret_access_key=config['S3_SECRET_ACCESS_KEY'])
     bucket = config['S3_BUCKET']
-    pg = ['docker', 'run', '--rm', '--network', 'host', '--env-file', str(ROOT / 'postgres-client.env'), '-v', f'{ROOT}/ovh-postgres-ca.pem:{ROOT}/ovh-postgres-ca.pem:ro,z', 'postgres:18-alpine']
+    pg = ['docker', 'run', '--rm', '--network', 'host', '--env-file', str(ROOT / 'postgres-client.env'), 'postgres:18-alpine']
     backups_dir = ROOT / 'backups'
     backups_dir.mkdir(parents=True, exist_ok=True)
     if mode == 'backup':
@@ -57,7 +57,7 @@ def main():
         try:
             with open_private(settings) as output:
                 with tarfile.open(fileobj=output, mode='w:gz') as archive:
-                    for filename in ('.env', 'chat.env', 'ovh-postgres-ca.pem', 'postgres-client.env'):
+                    for filename in ('.env', 'chat.env', 'postgres-client.env'):
                         archive.add(ROOT / filename, arcname='opt/boxai/' + filename)
                     archive.add('/etc/nginx', arcname='etc/nginx')
                     archive.add('/etc/letsencrypt', arcname='etc/letsencrypt')
@@ -126,8 +126,9 @@ def main():
         last_success = int(marker.read_text().strip()) if marker.exists() else None
     except ValueError:
         last_success = None
-    if last_success is None or time.time() - last_success > 26 * 3600:
-        errors.append('Verified backup older than 26 hours')
+    # Backups run every six hours; allow one missed run.
+    if last_success is None or time.time() - last_success > 13 * 3600:
+        errors.append('Verified backup older than 13 hours')
     data = {'timestamp': int(time.time()), 'errors': errors, 'disk_free_bytes': disk.free, 'memory_available_kib': memory['MemAvailable'], 'load5': load}
     client.put_object(Bucket=bucket, Key='ovh/monitor/heartbeat.json', Body=json.dumps(data).encode(), ContentType='application/json')
     print('HEALTH_PUBLISHED', 'healthy' if not errors else ', '.join(errors))

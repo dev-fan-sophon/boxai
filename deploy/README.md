@@ -11,7 +11,7 @@ Canonical production and local ops for this repository.
 | **App** (Go API + SEO shell) | Host binary + **systemd** `boxai@3000` / `boxai@3001` (blue-green slots; nginx `boxai_gateway` upstream names the live one) | Optional `make start-api` (`go run`) |
 | **Web SPA** (disk, preferred) | `/opt/boxai/web` → `web-releases/<id>` (atomic symlink); `WEB_DIST_DIR` in unit | embed fallback / `make dev-web` |
 | **Chat service** (Bun/TypeScript, `chat-service/`) | **systemd** `boxai-chat@3100` / `boxai-chat@3101` (nginx `boxai_chat` upstream) | `cd chat-service && bun run dev` |
-| **Postgres** | OVH managed PostgreSQL 18 over private network + verified TLS | Optional `docker-compose.dev.yml` |
+| **Postgres** | Docker `boxai-postgres` (PostgreSQL 18) → `127.0.0.1:5432`, data in `/opt/boxai/postgres_data` | Optional `docker-compose.dev.yml` |
 | **Redis** | Docker `boxai-redis` → `127.0.0.1:6379` | Optional `docker-compose.dev.yml` |
 | **TLS** | nginx → `http://127.0.0.1:3000`; `/chat-api/*` → `http://127.0.0.1:3100` (`deploy/nginx/chat-api.conf.example`) | n/a |
 
@@ -28,20 +28,22 @@ set -a; source deploy/production.env; set +a
 ```
 
 The target is the `boxai` Public Cloud project, SGP1, one `b3-16` instance
-(4 vCPU, 16 GiB, 100 GB), with local Redis and an independent managed PostgreSQL
-Discovery service. This is **not** an HA application deployment.
+(4 vCPU, 16 GiB, 100 GB), with Redis and PostgreSQL in Docker on the same host.
+This is **not** an HA deployment: the host is a single point of failure, and the
+R2 backups below are the recovery path.
 
-Set `BOXAI_POSTGRES_MODE=external` in `/opt/boxai/.env`. Releases run
-`scripts/server/start-infra.sh`, which starts **only Redis** in external mode and
-refuses a localhost PostgreSQL DSN. Without this setting it preserves the local
-PostgreSQL + Redis deployment. Do not run an unqualified `docker compose up` on
-the OVH host: the compose file still contains the optional local PostgreSQL.
+`/opt/boxai/.env` sets `BOXAI_POSTGRES_MODE=local`. Releases run
+`scripts/server/start-infra.sh`, which starts `boxai-postgres` and `boxai-redis`
+from `docker-compose.infra.yml`. Both listen only on `127.0.0.1`. PostgreSQL data
+lives in `/opt/boxai/postgres_data`; its memory settings are sized in the compose
+file for this 16 GiB host.
 
-Gateway `SQL_DSN` uses `sslmode=verify-full` and
-`sslrootcert=/opt/boxai/ovh-postgres-ca.pem`. Chat uses the same database with
-`sslmode=verify-full` and `NODE_EXTRA_CA_CERTS` pointing to that CA. The application
-user owns its database, not the entire managed service. Access is restricted to
-the application's private IP. Database deletion protection is enabled.
+Gateway `SQL_DSN`, Chat `DATABASE_URL` and `postgres-client.env` point to
+`127.0.0.1:5432` without TLS, as user `boxai` (the `POSTGRES_*` values in `.env`).
+
+The managed OVH PostgreSQL Discovery service was retired on 2026-12-10 after a
+logical-replication cutover; table counts, row hashes and sequences matched. Its
+final dump is kept in R2 at `ovh/managed-final/`, outside the 30-day lifecycle.
 
 AlmaLinux keeps SELinux enforcing. Bun's executable at `/root/.bun/bin/bun` needs
 a persistent `bin_t` file-context rule and `restorecon`; nginx needs
@@ -55,13 +57,14 @@ Python environment with boto3. Root-only `backup.env` contains S3 credentials
 scoped to **only `boxai-backup`**; `postgres-client.env` holds the application
 database connection. Never commit either file.
 
-- `boxai-backup.timer`: daily PostgreSQL custom-format dump, R2 upload and full
+- `boxai-backup.timer`: every six hours (01, 07, 13, 19 UTC), PostgreSQL
+  custom-format dump, R2 upload and full
   download SHA-256 verification, plus a private runtime configuration/TLS archive.
   Local backups retain seven days. R2 lifecycle expires **only `ovh/postgres/`
   and `ovh/config/`** after 30 days; other prefixes are untouched.
 - `boxai-health.timer`: every two minutes, publish a private heartbeat with
   service, PostgreSQL, Redis, free disk, available memory, load and backup-age
-  checks. Backup freshness requires a verified success within 26 hours.
+  checks. Backup freshness requires a verified success within 13 hours.
 - `boxai-certbot.timer`: twice-daily renewal checks using the existing webroot
   configuration; reload nginx only after a certificate is renewed.
 - `workers/health-monitor`: runs outside OVH on the canonical Cloudflare account.
