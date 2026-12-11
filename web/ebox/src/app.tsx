@@ -1,4 +1,5 @@
-import { Kanban, List, Trash } from '@phosphor-icons/react'
+import { CaretDown, Kanban, List, Trash } from '@phosphor-icons/react'
+import { Select, SelectContent, SelectItem, SelectList, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -19,7 +20,6 @@ import {
   GlassDialogTitle,
 } from './components/liquid-glass/glass-dialog'
 import { GlassStyles } from './components/liquid-glass/glass-layer'
-import { GlassSelect } from './components/liquid-glass/glass-select'
 import { GlassToaster, toast } from './components/liquid-glass/glass-toast'
 import { Sidebar } from './components/sidebar'
 import { SpaceForm, SpacePage } from './components/space'
@@ -371,13 +371,34 @@ export function App() {
             {team ? t('Team') : spaceId ? t('Space') : (thread?.title ?? '')}
           </h1>
           {!team && spaceId !== 'new' && modelOptions.length > 0 && (
-            <GlassSelect
-              label={<span className='sr-only'>{t('Model')}</span>}
-              options={modelOptions}
-              value={model}
-              onValueChange={chooseModel}
-              className='!w-40 !gap-0 sm:!w-56 [&_button]:!h-10 [&_button]:!pl-4 [&_button]:!pr-3 [&_button]:text-[14px] [&_button>span]:truncate [&_button]:whitespace-nowrap'
-            />
+            // Flat frosted glass: the liquid capsule reads as a heavy pill in the header.
+            <Select value={model} onValueChange={(next: unknown) => chooseModel((next as string | null) ?? null)}>
+              <SelectTrigger
+                aria-label={t('Model')}
+                className='flex h-9 w-40 cursor-pointer items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white/55 pr-2.5 pl-3 text-[14px] font-medium text-neutral-900 shadow-[0_1px_2px_rgb(0_0_0/0.04)] backdrop-blur-xl backdrop-saturate-150 outline-none select-none hover:bg-white/75 focus-visible:ring-2 focus-visible:ring-[#0a7cff] sm:w-56 aria-expanded:bg-white/80'
+              >
+                <span className='min-w-0 flex-1 truncate text-left'>
+                  <SelectValue />
+                </span>
+                <CaretDown size={14} className='shrink-0 opacity-60' />
+              </SelectTrigger>
+              <SelectContent
+                sideOffset={6}
+                className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-black/[0.08] bg-white/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:-translate-y-1 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0'
+              >
+                <SelectList className='max-h-72 overflow-y-auto outline-none'>
+                  {modelOptions.map((option) => (
+                    <SelectItem
+                      key={option.value}
+                      value={option.value}
+                      className='flex h-9 cursor-pointer items-center rounded-lg px-3 outline-none select-none data-[highlighted]:bg-black/[0.05] data-[selected]:font-semibold'
+                    >
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectList>
+              </SelectContent>
+            </Select>
           )}
           {boxSpace && (
             <button
