@@ -767,7 +767,7 @@ export function SpaceSection(props: {
         )}
       </Card>
     )
-  return <div className='@container grid gap-3 px-3 pb-6'>{body}</div>
+  return <div className='@container grid grid-cols-[minmax(0,1fr)] gap-3 px-3 pb-6'>{body}</div>
 }
 
 /** A Space: its tasks as the conversation, and a composer to start the next one. The rest lives in its Box. */
