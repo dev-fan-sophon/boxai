@@ -32,6 +32,22 @@ describe("build request validation", () => {
     await expectRejected(buildBody({ inputs: [{ path: "/etc/passwd", r2_key: "k" }] }), "path is malformed");
   });
 
+  // A previous artifact keeps the name its build gave it, which is often Chinese or Vietnamese.
+  // The malformed r2_key makes validation stop right after the path check.
+  it("accepts a previous artifact named in the user's language", async () => {
+    await expectRejected(
+      buildBody({ previous: [{ path: "HRBP转正答辩汇报-张英.pptx", r2_key: "/k" }] }),
+      "previous r2_key is malformed",
+    );
+  });
+
+  it("rejects a previous artifact path that escapes its directory", async () => {
+    await expectRejected(
+      buildBody({ previous: [{ path: "../báo cáo.docx", r2_key: "k" }] }),
+      "path is malformed",
+    );
+  });
+
   it("rejects more input files than a build can plausibly need", async () => {
     const inputs = Array.from({ length: 21 }, (_, index) => ({ path: `f${index}.csv`, r2_key: "k" }));
     await expectRejected(buildBody({ inputs }), "inputs holds too many entries");

@@ -347,7 +347,9 @@ func documentInputName(asset *model.PlaygroundAsset) string {
 			return '_'
 		}
 	}, name)
-	if safe == "" || strings.HasPrefix(safe, ".") {
+	// The sandbox only accepts input names that start with a letter or digit, and a name that
+	// began with CJK or Vietnamese characters now starts with "_".
+	if safe == "" || safe[0] == '.' || safe[0] == '_' || safe[0] == '-' {
 		safe = "input" + safe
 	}
 	return safe

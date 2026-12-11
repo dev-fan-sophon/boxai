@@ -424,7 +424,10 @@ function parseFileRefs(body: Record<string, unknown>, key: string): FileRef[] {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) badRequest(`${key} entries must be objects`);
     const record = entry as Record<string, unknown>;
     const path = required(record, "path");
-    if (!isSafeRelativePath(path)) badRequest("path is malformed");
+    // A previous file carries the name an earlier build gave its output, so it gets the same
+    // check that admitted it, which allows names in the user's own language.
+    const valid = key === "previous" ? artifactNameProblem(path) === "" : isSafeRelativePath(path);
+    if (!valid) badRequest("path is malformed");
     const r2Key = required(record, "r2_key");
     if (!isSafeR2Key(r2Key)) badRequest(`${key} r2_key is malformed`);
     return { path, r2Key };
