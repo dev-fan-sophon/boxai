@@ -6,6 +6,7 @@ import { LogSettingsSection } from '../maintenance/log-settings-section'
 import { PerformanceSection } from '../maintenance/performance-section'
 import type { OperationsSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
+import { AgentSettingsSection } from './agent-settings-section'
 import { ConnectSettingsSection } from './connect-settings-section'
 import {
   OPERATIONS_DEFAULT_SECTION,
@@ -20,6 +21,13 @@ const OPERATIONS_SECTIONS = [
     titleKey: 'Connect',
     build: (settings: OperationsSettings) => (
       <ConnectSettingsSection defaultValues={settings} />
+    ),
+  },
+  {
+    id: 'agent',
+    titleKey: 'BoxAI Agent',
+    build: (settings: OperationsSettings) => (
+      <AgentSettingsSection defaultValues={settings} />
     ),
   },
   {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
+	"github.com/dev-fan-sophon/boxai/setting/system_setting"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
@@ -44,5 +45,8 @@ func ValidateInternalSession(c *gin.Context) {
 		"username": user.Username,
 		"role":     user.Role,
 		"group":    user.Group,
+		// Sibling services decide their own access from this, so the
+		// admin console's BoxAI Agent allowlist applies without a restart.
+		"agent_allowed": system_setting.AgentAllowed(user.Id, user.Role),
 	})
 }

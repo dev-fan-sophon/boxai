@@ -14,6 +14,8 @@ const defaultOperationsSettings: OperationsSettings = {
   'connect.min_version': '',
   'connect.token_name': 'BoxAI Connect',
   'connect.agent_policies': '{}',
+  'agent.open_to_all': false,
+  'agent.allowed_user_ids': '',
   DemoSiteEnabled: false,
   SelfUseModeEnabled: false,
   QuotaRemindThreshold: '',

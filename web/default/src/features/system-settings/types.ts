@@ -309,6 +309,8 @@ export type OperationsSettings = {
   'connect.min_version': string
   'connect.token_name': string
   'connect.agent_policies': string
+  'agent.open_to_all': boolean
+  'agent.allowed_user_ids': string
   DemoSiteEnabled: boolean
   SelfUseModeEnabled: boolean
   QuotaRemindThreshold: string

@@ -15,6 +15,7 @@ import {
 export const OPERATIONS_SECTION_IDS = [
   'behavior',
   'connect',
+  'agent',
   'alerts',
   'email',
   'worker',
@@ -30,6 +31,7 @@ export const OPERATIONS_DEFAULT_SECTION: OperationsSectionId = 'behavior'
 
 const OPERATIONS_NAV_ITEMS: readonly SectionNavMeta<OperationsSectionId>[] = [
   { id: 'connect', titleKey: 'Connect' },
+  { id: 'agent', titleKey: 'BoxAI Agent' },
   { id: 'behavior', titleKey: 'System Behavior' },
   { id: 'alerts', titleKey: 'Monitoring & Alerts' },
   { id: 'email', titleKey: 'SMTP Email' },
