@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import i18n from '../i18n'
 import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
 import { Button } from './button'
@@ -23,6 +24,7 @@ const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.
 /** What a Box shows in words: the labels its definition declares, the actions offered, and task titles. */
 function labelsOf(state: BoxState): string[] {
   const { definition } = state
+  // Built-in labels have their own translations in the locale files.
   return [
     definition.title,
     ...definition.stages.map((stage) => stage.label),
@@ -31,11 +33,12 @@ function labelsOf(state: BoxState): string[] {
     ...definition.actions.map((action) => action.label),
     ...definition.views.map((view) => view.title),
     ...state.tasks.flatMap((task) => [task.title, ...task.actions.map((action) => action.label)]),
-  ]
+  ].filter((label) => !i18n.exists(label))
 }
 
-function localized(state: BoxState, tr: (text: string) => string): BoxState {
+function localized(state: BoxState, translate: (text: string) => string): BoxState {
   const { definition } = state
+  const tr = (label: string) => (i18n.exists(label) ? label : translate(label))
   return {
     ...state,
     definition: {
@@ -464,7 +467,7 @@ function TaskDetail(props: {
       </button>
       <div>
         <p className='text-[12px] text-neutral-400'>#{task.number}</p>
-        <h3 className='text-[16px] font-semibold text-neutral-900'>{task.title || t('Untitled task')}</h3>
+        <h3 className='text-[16px] font-semibold text-neutral-900'>{task.title ? <TranslatedText text={task.title} /> : t('Untitled task')}</h3>
         <button type='button' onClick={() => props.onOpenThread(task.thread_id)} className='mt-0.5 text-[13px] text-[#0a7cff]'>
           {t('Open the conversation')}
         </button>
@@ -553,7 +556,9 @@ function TaskDetail(props: {
               <li key={key}>{definition.fields.find((field) => field.id === key)?.label ?? key}: {String(value)}</li>
             ))}
           </ul>
-          <p className='mt-1 text-violet-700'>{suggestion.reason}</p>
+          <p className='mt-1 text-violet-700'>
+            <TranslatedText text={suggestion.reason} />
+          </p>
           <p className='mt-1 text-[12px] text-violet-600'>{t('Nothing changes until a person accepts.')}</p>
           <div className='mt-2 flex gap-2'>
             <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, true, task.version))}>
@@ -586,7 +591,7 @@ function TaskDetail(props: {
                 disabled={busy || (action.note && !note.trim())}
                 onClick={() => void run(() => boxApi.act(props.spaceId, task.thread_id, action.id, task.version, note))}
               >
-                {t(action.label)}
+                {i18n.exists(action.label) ? t(action.label) : <TranslatedText text={action.label} />}
               </Button>
             ))}
           </div>
@@ -602,7 +607,12 @@ function TaskDetail(props: {
               <span className='font-medium text-neutral-800'>{event.actor_name}</span>
               {event.via === 'agent' && <span className='text-violet-600'> ({t('via Ebox')})</span>}{' '}
               {t(definition.actions.find((action) => action.id === event.action)?.label ?? event.action)}
-              {event.detail && <span className='text-neutral-500'> · {event.detail}</span>}
+              {event.detail && (
+                <span className='text-neutral-500'>
+                  {' · '}
+                  <TranslatedText text={event.detail} />
+                </span>
+              )}
             </li>
           ))}
         </ol>
