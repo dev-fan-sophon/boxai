@@ -142,7 +142,7 @@ export type SpaceFile = {
 }
 export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string; version: number; old: boolean }
 export type SpaceInput = { name: string; goal: string; visibility: SpaceVisibility; members: number[]; template?: string; lang?: 'vi' | 'en' }
-export type SpaceTemplate = { id: string; name: string; summary: string; goal: string; stages: string[] }
+export type SpaceTemplate = { id: string; name: string; summary: string; goal: string; flow: string }
 
 export type TextPart = { type: 'text'; text: string }
 export type ThinkingPart = { type: 'thinking'; thinking: string }

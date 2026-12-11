@@ -212,7 +212,8 @@ export function templateList(lang: Lang) {
       name: template.name[lang],
       summary: template.summary[lang],
       goal: template.goal[lang],
-      stages: box.stages.map((stage) => stage.label),
+      /** The way a task goes, ending in one of the final stages: "New → Doing → Done / Cancelled". */
+      flow: `${box.stages.filter((stage) => !stage.final).map((stage) => stage.label).join(' → ')} → ${box.stages.filter((stage) => stage.final).map((stage) => stage.label).join(' / ')}`,
     }
   })
 }

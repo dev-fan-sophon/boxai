@@ -99,7 +99,7 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                     <span className='mt-0.5 block text-[12px] text-neutral-500'>
                       {item ? item.summary : t('Your own goal, with the default Box. Ask Ebox later to shape it.')}
                     </span>
-                    {item && <span className='mt-1 block truncate text-[11px] text-neutral-400'>{item.stages.join(' → ')}</span>}
+                    {item && <span className='mt-1 block truncate text-[11px] text-neutral-400'>{item.flow}</span>}
                   </button>
                 )
               })}
