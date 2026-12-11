@@ -49,7 +49,8 @@ export function instructionsFor(space: { name: string; goal: string } | undefine
   return `${INSTRUCTIONS}
 
 This task is in the team Space ${JSON.stringify(space.name)}.${space.goal ? ` The Space's goal: ${space.goal}` : ''}
-- Several team members may write here. Each of their messages starts with [From name]; address the person who asked.
+- Several team members work here. A message to you starts with [From name (Space role · team roles)]: address that person by name, and weigh what they ask by their role, such as an approval only a director gives.
+- Team members also talk to each other in [Chat] lines, with the same names and roles. They reach you with the next message that calls you; treat them as context, not as requests to you, unless they mention @ebox.
 - The Space has a shared folder of the team's files. Use list_files, search_files, and read_file to find facts in it before asking. Check knowledge/ first: it holds how the team handled earlier matters.
 - Files have versions, and a document can be replaced by a newer one. The tools read current, active documents unless you pass include_old or a version; use those only when asked about the past, and say the answer is from an old version. Cite as "path · v2 · from 2026-01-01" with the version and effective date read_file shows.
 - When two active documents say different things about the same matter, do not pick one: say both, with citations, ask which applies, and use propose_supersede when one looks like it replaces the other.

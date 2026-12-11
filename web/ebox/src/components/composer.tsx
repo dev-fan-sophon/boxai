@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api, attachmentUrl } from '../api'
 import type { Attachment } from '../api'
+import { nameColor } from './name-color'
 import { GlassButton } from './liquid-glass/glass-button'
 import { GlassCard } from './liquid-glass/glass-card'
 import { toast } from './liquid-glass/glass-toast'
@@ -31,20 +32,29 @@ export function Composer({
   onSend,
   onStop,
   model,
+  people,
+  placeholder,
 }: {
   running: boolean
   disabled?: boolean
   autoFocus?: boolean
-  onSend: (text: string, attachments: string[]) => Promise<boolean>
+  onSend: (text: string, attachments: string[], mentions: number[]) => Promise<boolean>
   onStop: () => void
   /** The model the next message runs on, picked beside the send button. */
   model?: { value: string; options: string[]; onChange: (value: string) => void }
+  /** In a Space: people to @mention, offered with Ebox as you type @. */
+  people?: { id: number; name: string }[]
+  placeholder?: string
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Pending[]>([])
   const [sending, setSending] = useState(false)
   const [dragging, setDragging] = useState(false)
+  // The @word being typed before the caret, and which suggestion is highlighted.
+  const [query, setQuery] = useState<string | null>(null)
+  const [highlight, setHighlight] = useState(0)
+  const [mentioned, setMentioned] = useState<{ id: number; name: string }[]>([])
   const box = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
@@ -99,21 +109,67 @@ export function Composer({
     }
   }
 
+  const suggestions =
+    people && query !== null
+      ? [{ id: 0, name: 'Ebox' }, ...people].filter((person) => person.name.toLowerCase().startsWith(query.toLowerCase())).slice(0, 6)
+      : []
+
+  const typed = (value: string, caret: number) => {
+    setText(value)
+    const match = people ? /(?:^|\s)@([^\s@]*)$/.exec(value.slice(0, caret)) : null
+    setQuery(match ? match[1] : null)
+    setHighlight(0)
+  }
+
+  const pick = (person: { id: number; name: string }) => {
+    const element = box.current
+    const caret = element?.selectionStart ?? text.length
+    const start = text.slice(0, caret).lastIndexOf('@')
+    const next = `${text.slice(0, start)}@${person.name} ${text.slice(caret)}`
+    setText(next)
+    setQuery(null)
+    if (person.id !== 0) setMentioned((list) => (list.some((item) => item.id === person.id) ? list : [...list, person]))
+    requestAnimationFrame(() => {
+      const position = start + person.name.length + 2
+      element?.focus()
+      element?.setSelectionRange(position, position)
+    })
+  }
+
   const send = async () => {
     if (!canSend) return
     setSending(true)
+    const message = text.trim()
     const sent = await onSend(
-      text.trim(),
-      ready.map((file) => file.attachment!.id)
+      message,
+      ready.map((file) => file.attachment!.id),
+      mentioned.filter((person) => message.includes(`@${person.name}`)).map((person) => person.id)
     )
     setSending(false)
     if (!sent) return
     setText('')
     setFiles([])
+    setMentioned([])
     box.current?.focus()
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (suggestions.length > 0) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        setHighlight((index) => (index + (event.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length)
+        return
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.nativeEvent.isComposing) {
+        event.preventDefault()
+        pick(suggestions[Math.min(highlight, suggestions.length - 1)])
+        return
+      }
+      if (event.key === 'Escape') {
+        setQuery(null)
+        return
+      }
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
     if (coarsePointer()) return
     event.preventDefault()
@@ -178,6 +234,26 @@ export function Composer({
             })}
           </ul>
         )}
+        {suggestions.length > 0 && (
+          <ul role='listbox' aria-label={t('Mention')} className='mb-1 px-1 pt-1'>
+            {suggestions.map((person, index) => (
+              <li key={person.id} role='option' aria-selected={index === highlight}>
+                <button
+                  type='button'
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => pick(person)}
+                  onMouseEnter={() => setHighlight(index)}
+                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[14px] ${index === highlight ? 'bg-black/[0.05]' : ''}`}
+                >
+                  <span className='font-semibold' style={{ color: person.id === 0 ? '#0a7cff' : nameColor(person.id) }}>
+                    @{person.name}
+                  </span>
+                  <span className='text-[12px] text-neutral-500'>{person.id === 0 ? t('Ask the agent') : t('Send to this person')}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <label className='sr-only' htmlFor='agent-message'>
           {t('Message')}
         </label>
@@ -187,10 +263,11 @@ export function Composer({
           value={text}
           rows={1}
           autoFocus={autoFocus}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => typed(event.target.value, event.target.selectionStart)}
+          onBlur={() => setQuery(null)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          placeholder={running ? t('Add to the current task…') : t('Describe a task…')}
+          placeholder={placeholder ?? (running ? t('Add to the current task…') : t('Describe a task…'))}
           className='field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-2.5 py-2 leading-6 text-neutral-900 outline-none placeholder:text-neutral-400'
         />
         <div className='flex items-center gap-1'>

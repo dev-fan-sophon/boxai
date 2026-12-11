@@ -1,6 +1,7 @@
 import type { GatewayUser } from './gateway.ts'
 import { canSee, spaceRole } from './spaces.ts'
 import type { Space } from './spaces.ts'
+import { memberTeamRoles } from './roles.ts'
 import { db, participants } from './store.ts'
 import type { Thread } from './store.ts'
 
@@ -401,6 +402,12 @@ export function boxRoles(spaceId: string): { role: string; user_id: number }[] {
   return store().prepare('SELECT role, user_id FROM box_roles WHERE space_id = ?').all(spaceId) as { role: string; user_id: number }[]
 }
 
+/** The roles one person plays in a Space: the team roles they hold, and the ones its managers gave them there. */
+export function rolesIn(space: { id: string; workspace_id: number }, userId: number): string[] {
+  const own = boxRoles(space.id).filter((row) => row.user_id === userId).map((row) => row.role)
+  return [...new Set([...memberTeamRoles(space.workspace_id, userId), ...own])]
+}
+
 export function setBoxRoles(spaceId: string, userId: number, roles: string[]): void {
   const database = store()
   database.prepare('DELETE FROM box_roles WHERE space_id = ? AND user_id = ?').run(spaceId, userId)
@@ -532,7 +539,7 @@ function principals(user: GatewayUser, space: Space, task: Task): Set<string> {
   if (task.requester_id === user.id) result.add('requester')
   if (task.assignee_id === user.id) result.add('assignee')
   if (role === 'manager') result.add('manager')
-  for (const row of boxRoles(space.id)) if (row.user_id === user.id) result.add(`role:${row.role}`)
+  for (const id of rolesIn(space, user.id)) result.add(`role:${id}`)
   return result
 }
 

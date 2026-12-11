@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, ApiError, setGatewayUser, spaceApi, watchThread } from './api'
-import type { Entry, Me, Space, Thread, ThreadInfo, View } from './api'
+import type { ChatMessage, Entry, Me, Space, Thread, ThreadInfo, View } from './api'
 import { BoxPanel } from './components/box'
 import { Button } from './components/button'
 import { Composer } from './components/composer'
@@ -71,6 +71,8 @@ export function App() {
   const [threadInfo, setThreadInfo] = useState<ThreadInfo | null>(null)
   const [joinCode] = useState(joinCodeFromPath)
   const [view, setView] = useState<View | null>(null)
+  const [chat, setChat] = useState<ChatMessage[]>([])
+  const [people, setPeople] = useState<{ id: number; name: string }[]>([])
   const [earlier, setEarlier] = useState<Entry[]>([])
   const [noMoreEarlier, setNoMoreEarlier] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -165,16 +167,37 @@ export function App() {
   // Joining or leaving a team changes access and the team name: start over.
   const reload = useCallback(() => window.location.assign(window.location.pathname), [])
 
+  // Chat arrives from the event stream and from our own sends: keep each message once, in order.
+  const addChat = useCallback((messages: ChatMessage[]) => {
+    setChat((list) => {
+      const byId = new Map(list.map((message) => [message.id, message]))
+      for (const message of messages) byId.set(message.id, message)
+      return [...byId.values()].sort((a, b) => a.id - b.id)
+    })
+  }, [])
+
   useEffect(() => {
     setView(null)
+    setChat([])
     setEarlier([])
     setNoMoreEarlier(false)
     stickToBottom.current = true
     setThreadInfo(null)
     if (!threadId) return
     api.thread(threadId).then(setThreadInfo, () => setThreadInfo(null))
-    return watchThread(threadId, setView)
-  }, [threadId])
+    return watchThread(threadId, setView, addChat)
+  }, [threadId, addChat])
+
+  // In a Space task, the people you can @mention.
+  const taskSpace = threadInfo?.space?.id
+  useEffect(() => {
+    setPeople([])
+    if (!taskSpace) return
+    spaceApi.people(taskSpace).then(
+      (list) => setPeople(list.filter((person) => person.user_id !== me?.id).map((person) => ({ id: person.user_id, name: person.name }))),
+      () => setPeople([])
+    )
+  }, [taskSpace, me?.id])
 
   const running = Boolean(view?.live.run)
   useEffect(() => {
@@ -202,7 +225,7 @@ export function App() {
     localStorage.setItem(MODEL_KEY, value)
   }
 
-  const send = async (text: string, attachments: string[] = []): Promise<boolean> => {
+  const send = async (text: string, attachments: string[] = [], mentions: number[] = []): Promise<boolean> => {
     if (!model) {
       toast.error(t('No model is available for your account.'))
       return false
@@ -210,7 +233,8 @@ export function App() {
     stickToBottom.current = true
     try {
       if (threadId) {
-        await api.send(threadId, text, attachments, model)
+        const sent = await api.send(threadId, text, attachments, model, mentions)
+        if (sent?.chat) addChat([sent.chat])
       } else {
         const created = await api.createThread(text, attachments, model)
         setThreads((list) => [created, ...list])
@@ -471,7 +495,7 @@ export function App() {
                   </div>
                 )}
                 {view ? (
-                  <Transcript threadId={threadId} entries={entries} live={view.live} />
+                  <Transcript threadId={threadId} entries={entries} live={view.live} chat={chat} me={me ?? undefined} />
                 ) : (
                   <p className='text-[13px] text-neutral-400'>{t('Loading…')}</p>
                 )}
@@ -479,7 +503,14 @@ export function App() {
             </div>
             <div className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
               <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
-                <Composer running={running} onSend={send} onStop={() => void stop()} model={modelPicker} />
+                <Composer
+                  running={running}
+                  onSend={send}
+                  onStop={() => void stop()}
+                  model={modelPicker}
+                  people={taskSpace ? people : undefined}
+                  placeholder={taskSpace ? t('Message the team; @Ebox asks the agent') : undefined}
+                />
               </div>
             </div>
           </>

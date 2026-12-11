@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { inviteLink, workspaceApi } from '../api'
+import { inviteLink, teamRolesApi, workspaceApi } from '../api'
 import type {
   Me,
+  TeamRoles as TeamRolesData,
   Workspace,
   WorkspaceAuditEvent,
   WorkspaceInvite,
@@ -16,6 +17,7 @@ import type {
   WorkspaceUsageRow,
 } from '../api'
 import { Button } from './button'
+import { nameColor } from './name-color'
 import { toast } from './liquid-glass/glass-toast'
 
 const field =
@@ -500,6 +502,130 @@ function Audit(props: { perUnit: number }) {
 }
 
 /** The team page at /ebox/team: create a team, or manage the one you are in. */
+/**
+ * The team's roles, such as Director or Accounting: admins define them once
+ * and give them to members, and every Space whose Box uses a role with the
+ * same id lets its holders act in it.
+ */
+function TeamRoles(props: { admin: boolean }) {
+  const { t, i18n } = useTranslation()
+  const [data, setData] = useState<TeamRolesData | null>(null)
+  const [members, setMembers] = useState<WorkspaceMember[]>([])
+  const [custom, setCustom] = useState('')
+  const lang = i18n.language.startsWith('vi') ? 'vi' : 'en'
+  const load = useCallback(() => {
+    teamRolesApi.get(lang).then(setData, (error: unknown) => toast.error(t(message(error))))
+    workspaceApi.members().then(setMembers, () => setMembers([]))
+  }, [lang, t])
+  useEffect(load, [load])
+
+  const run = async (action: () => Promise<unknown>) => {
+    try {
+      await action()
+      load()
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+  if (!data) return null
+  const defined = new Set(data.roles.map((role) => role.id))
+  const presets = data.presets.filter((role) => !defined.has(role.id))
+  const held = (userId: number) => data.holders.filter((row) => row.user_id === userId).map((row) => row.role)
+
+  return (
+    <Section
+      title={t('Team roles')}
+      description={t('Give people roles once, such as Director or Accounting. Every space whose Box uses a role lets its holders act there.')}
+    >
+      <div className='flex flex-wrap gap-1.5'>
+        {data.roles.length === 0 && <p className='text-[13px] text-neutral-500'>{t('No roles yet.')}</p>}
+        {data.roles.map((role) => (
+          <span key={role.id} className='flex items-center gap-1 rounded-full bg-neutral-100 py-1 pr-1.5 pl-3 text-[13px] text-neutral-800'>
+            {role.label}
+            {props.admin && (
+              <button
+                type='button'
+                aria-label={t('Remove {{name}}', { name: role.label })}
+                className='rounded-full p-0.5 text-neutral-400 hover:bg-black/[0.06] hover:text-neutral-700'
+                onClick={() => void run(() => teamRolesApi.set(data.roles.filter((item) => item.id !== role.id)))}
+              >
+                <Trash size={12} />
+              </button>
+            )}
+          </span>
+        ))}
+      </div>
+      {props.admin && (
+        <div className='mt-3 grid gap-2'>
+          {presets.length > 0 && (
+            <div className='flex flex-wrap items-center gap-1.5'>
+              <span className='text-[12px] text-neutral-500'>{t('Common roles')}</span>
+              {presets.map((role) => (
+                <button
+                  key={role.id}
+                  type='button'
+                  onClick={() => void run(() => teamRolesApi.set([...data.roles, role]))}
+                  className='rounded-full border border-dashed border-black/[0.15] px-3 py-1 text-[13px] text-neutral-600 hover:border-[#0a7cff] hover:text-[#0a7cff]'
+                >
+                  + {role.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <form
+            className='flex gap-2'
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault()
+              const label = custom.trim()
+              if (!label) return
+              void run(() => teamRolesApi.set([...data.roles, { id: '', label }])).then(() => setCustom(''))
+            }}
+          >
+            <input className={field} value={custom} maxLength={40} placeholder={t('A role of your own, such as Warehouse')} onChange={(event) => setCustom(event.target.value)} />
+            <Button type='submit' disabled={!custom.trim()}>
+              {t('Add')}
+            </Button>
+          </form>
+        </div>
+      )}
+      {data.roles.length > 0 && (
+        <ul className='mt-4 divide-y divide-black/[0.06]'>
+          {members.map((member) => {
+            const mine = held(member.user_id)
+            return (
+              <li key={member.user_id} className='flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2'>
+                <span className='min-w-0 flex-1 truncate text-[14px] font-medium' style={{ color: nameColor(member.user_id) }}>
+                  {member.display_name || member.username}
+                </span>
+                <span className='flex flex-wrap gap-1'>
+                  {data.roles.map((role) => {
+                    const on = mine.includes(role.id)
+                    if (!props.admin && !on) return null
+                    return (
+                      <button
+                        key={role.id}
+                        type='button'
+                        aria-pressed={on}
+                        disabled={!props.admin}
+                        onClick={() =>
+                          void run(() => teamRolesApi.setMember(member.user_id, on ? mine.filter((id) => id !== role.id) : [...mine, role.id]))
+                        }
+                        className={`rounded-full px-2.5 py-0.5 text-[12px] ${on ? 'bg-[#0a7cff] text-white' : 'border border-black/[0.1] text-neutral-500 hover:text-neutral-800'}`}
+                      >
+                        {role.label}
+                      </button>
+                    )
+                  })}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
 export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => void }) {
   const { t } = useTranslation()
   const [workspace, setWorkspace] = useState<Workspace | null | undefined>(undefined)
@@ -597,6 +723,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
               )}
             </Section>
             <Members me={props.me} admin={admin} perUnit={perUnit} onLeft={changed} />
+            <TeamRoles admin={admin} />
             {admin && <Invites />}
             {admin && <Usage perUnit={perUnit} />}
             {admin && <ServiceAccounts perUnit={perUnit} />}

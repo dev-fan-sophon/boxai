@@ -16,11 +16,13 @@ import {
   Wrench,
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
-import { createContext, useContext } from 'react'
+import { createContext, Fragment, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { attachmentUrl } from '../api'
+import { nameColor } from './name-color'
 import type {
+  ChatMessage,
   AnswerEntryData,
   ArtifactDetails,
   AssistantMessage,
@@ -251,13 +253,42 @@ function Assistant({
   )
 }
 
-/** The conversation as the user sees it: their messages, and each answer with its tool calls inline. */
-function UserBubble({ text, attachments, author }: { text: string; attachments: UserEntryData['attachments']; author?: string }) {
+/** Text with its @mentions in bold. */
+function Mentions({ text }: { text: string }) {
+  return text.split(/(@[^\s@.,!?;:]+)/).map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : part))
+}
+
+type Bubble = {
+  text: string
+  attachments: { id: string; name: string; mime: string }[]
+  /** Someone else's message in a Space: shown on the left with their colored name. */
+  from?: { id: number; name: string; badge?: string }
+  /** Chat between people, which the agent reads later; messages to the agent are solid blue. */
+  chat?: boolean
+}
+
+/** One person's message: the viewer's on the right, everyone else's on the left under their name. */
+function UserBubble({ text, attachments, from, chat }: Bubble) {
+  const mine = !from
+  const tone = mine
+    ? chat
+      ? 'rounded-br-lg bg-[#0a7cff]/12 text-neutral-900'
+      : 'rounded-br-lg bg-[#0a7cff] text-white'
+    : chat
+      ? 'rounded-bl-lg border border-black/[0.06] bg-white text-neutral-900'
+      : 'rounded-bl-lg bg-neutral-800 text-white'
   return (
-    <div className='flex flex-col items-end gap-1.5'>
-      {author && <span className='px-1 text-[12px] text-neutral-500'>{author}</span>}
+    <div className={`flex flex-col gap-1.5 ${mine ? 'items-end' : 'items-start'}`}>
+      {from && (
+        <span className='px-1 text-[12px]'>
+          <span className='font-semibold' style={{ color: nameColor(from.id) }}>
+            {from.name}
+          </span>
+          {from.badge && <span className='ml-1.5 text-neutral-400'>{from.badge}</span>}
+        </span>
+      )}
       {attachments.length > 0 && (
-        <div className='flex max-w-[85%] flex-wrap justify-end gap-1.5'>
+        <div className={`flex max-w-[85%] flex-wrap gap-1.5 ${mine ? 'justify-end' : ''}`}>
           {attachments.map((attachment) =>
             attachment.mime.startsWith('image/') ? (
               <a key={attachment.id} href={attachmentUrl(attachment.id)} target='_blank' rel='noopener noreferrer'>
@@ -277,15 +308,28 @@ function UserBubble({ text, attachments, author }: { text: string; attachments: 
         </div>
       )}
       {text && (
-        <div className='max-w-[85%] rounded-3xl rounded-br-lg bg-[#0a7cff] px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white'>
-          {text}
+        <div className={`max-w-[85%] rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap ${tone}`}>
+          <Mentions text={text} />
         </div>
       )}
     </div>
   )
 }
 
-export function Transcript({ threadId, entries, live }: { threadId: string; entries: Entry[]; live: Live }) {
+export function Transcript({
+  threadId,
+  entries,
+  live,
+  chat = [],
+  me,
+}: {
+  threadId: string
+  entries: Entry[]
+  live: Live
+  /** In a Space: what people said to each other, placed between the agent's entries. */
+  chat?: ChatMessage[]
+  me?: { id: number; username: string }
+}) {
   const { t } = useTranslation()
   const results = new Map<string, ToolResultMessage>()
   for (const entry of entries) {
@@ -297,39 +341,62 @@ export function Transcript({ threadId, entries, live }: { threadId: string; entr
   const running = Boolean(live.run)
 
   const revision = (entries.at(-1)?.id ?? 0) * 2 + (running ? 1 : 0)
+  let next = 0
+
+  const chatBubble = (message: ChatMessage) => (
+    <UserBubble
+      key={`chat-${message.id}`}
+      chat
+      text={message.text}
+      attachments={message.attachments}
+      from={message.user_id === me?.id ? undefined : { id: message.user_id, name: message.author, badge: message.badge }}
+    />
+  )
+
+  const entryNode = (entry: Entry) => {
+    const message = entry.model?.[0]
+    if (!message) return null
+    if (entry.kind === 'boxai.answer') {
+      const answer = entry.data as AnswerEntryData
+      return (
+        <div className='flex justify-end'>
+          <div className='flex max-w-[85%] items-start gap-2 rounded-3xl rounded-br-lg bg-[#0a7cff] px-4 py-2.5 text-[15px] leading-relaxed text-white'>
+            <ChatCircleText size={17} className='mt-1 shrink-0 opacity-80' />
+            <span>
+              <span className='block truncate text-[12px] opacity-80'>{answer.title}</span>
+              {answer.summary}
+            </span>
+          </div>
+        </div>
+      )
+    }
+    if (entry.kind === 'boxai.user') {
+      const data = entry.data as UserEntryData
+      // Older messages carry only the author's name.
+      const mine = data.author_id !== undefined ? data.author_id === me?.id : !data.author || data.author === me?.username
+      const from = mine ? undefined : { id: data.author_id ?? 0, name: data.author ?? '', badge: data.badge }
+      return <UserBubble text={data.text} attachments={data.attachments ?? []} from={from} />
+    }
+    if (message.role === 'user') return <UserBubble text={userText(message)} attachments={[]} />
+    if (message.role === 'assistant') return <Assistant message={message} results={results} live={liveTools} streaming={running} />
+    return null
+  }
 
   return (
     <ThreadContext.Provider value={{ id: threadId, revision }}>
     <div className='flex flex-col gap-5'>
       {entries.map((entry) => {
-        const message = entry.model?.[0]
-        if (!message) return null
-        if (entry.kind === 'boxai.answer') {
-          const answer = entry.data as AnswerEntryData
-          return (
-            <div key={entry.id} className='flex justify-end'>
-              <div className='flex max-w-[85%] items-start gap-2 rounded-3xl rounded-br-lg bg-[#0a7cff] px-4 py-2.5 text-[15px] leading-relaxed text-white'>
-                <ChatCircleText size={17} className='mt-1 shrink-0 opacity-80' />
-                <span>
-                  <span className='block truncate text-[12px] opacity-80'>{answer.title}</span>
-                  {answer.summary}
-                </span>
-              </div>
-            </div>
-          )
-        }
-        if (entry.kind === 'boxai.user') {
-          const data = entry.data as UserEntryData
-          return <UserBubble key={entry.id} text={data.text} attachments={data.attachments ?? []} author={data.author} />
-        }
-        if (message.role === 'user') {
-          return <UserBubble key={entry.id} text={userText(message)} attachments={[]} />
-        }
-        if (message.role === 'assistant') {
-          return <Assistant key={entry.id} message={message} results={results} live={liveTools} streaming={running} />
-        }
-        return null
+        // Chat sent after the previous entry goes before this one.
+        const before: ChatMessage[] = []
+        while (next < chat.length && chat[next].after_entry < entry.id) before.push(chat[next++])
+        return (
+          <Fragment key={entry.id}>
+            {before.map(chatBubble)}
+            {entryNode(entry)}
+          </Fragment>
+        )
       })}
+      {chat.slice(next).map(chatBubble)}
       {partial && partial.content.length > 0 && (
         <Assistant message={partial} results={results} live={liveTools} streaming />
       )}

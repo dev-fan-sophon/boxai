@@ -334,5 +334,17 @@
   "Goal and how to work": "Mục tiêu và cách làm việc",
   "Start from": "Bắt đầu từ",
   "Your own goal, with the default Box. Ask Ebox later to shape it.": "Mục tiêu của bạn, với Box mặc định. Sau đó nhờ Ebox điều chỉnh.",
-  "Start the first task below.": "Bắt đầu công việc đầu tiên ở dưới."
+  "Start the first task below.": "Bắt đầu công việc đầu tiên ở dưới.",
+  "Mention": "Nhắc đến",
+  "Ask the agent": "Hỏi trợ lý",
+  "Send to this person": "Gửi cho người này",
+  "Message the team; @Ebox asks the agent": "Nhắn cho nhóm; @Ebox để hỏi trợ lý",
+  "Given in the team settings": "Được giao trong cài đặt nhóm",
+  "Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.": "Quản lý thay đổi không gian và Box, thành viên làm việc trong đó, người xem chỉ đọc. Vai trò trong cài đặt nhóm áp dụng ở mọi không gian.",
+  "Team roles": "Vai trò trong nhóm",
+  "Give people roles once, such as Director or Accounting. Every space whose Box uses a role lets its holders act there.": "Giao vai trò một lần, như Giám đốc hay Kế toán. Mọi không gian có Box dùng vai trò đó đều cho người giữ vai trò thao tác.",
+  "No roles yet.": "Chưa có vai trò nào.",
+  "Common roles": "Vai trò phổ biến",
+  "A role of your own, such as Warehouse": "Vai trò riêng, ví dụ Kho",
+  "Add": "Thêm"
 }

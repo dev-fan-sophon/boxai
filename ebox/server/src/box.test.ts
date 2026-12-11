@@ -167,3 +167,51 @@ test('every Space template is a valid Box in both languages, with a goal a Space
     }
   }
 })
+
+test('a team role plays in every Space whose Box declares it, and only in that team', async () => {
+  const roles = await import('./roles.ts')
+  const admin = person(1, 60, 'admin')
+  const space = spaces.createSpace(admin, { name: 'Expenses' })
+  const definition = box.validateBox({
+    title: 'Expenses',
+    stages: [{ id: 'submitted', label: 'Submitted' }, { id: 'paid', label: 'Paid', final: true }],
+    roles: [{ id: 'accounting', label: 'Accounting' }],
+    actions: [{ id: 'pay', label: 'Pay', from: ['submitted'], to: 'paid', by: ['role:accounting'] }],
+    views: [{ id: 'all', title: 'All', type: 'list' }],
+  })
+  box.decideBox(admin, space, box.draftBox(space.id, definition, { name: 'u1', via: 'user' }).version, true)
+  roles.setTeamRoles(60, [{ id: 'accounting', label: 'Kế toán' }, { label: 'Giám đốc' }])
+  assert.deepEqual(roles.teamRoles(60).map((role) => role.id), ['accounting', 'giam_doc'])
+  roles.setMemberTeamRoles(61, 5, [])
+  assert.throws(() => roles.setMemberTeamRoles(60, 5, ['ceo']), roles.RoleProblem, 'only roles the team defines')
+  roles.setMemberTeamRoles(60, 5, ['accounting'])
+  const task = newTask(space, person(2, 60))
+  assert.deepEqual(box.allowedActions(person(5, 60), space, task).map((action) => action.id), ['pay'])
+  assert.deepEqual(box.allowedActions(person(6, 60), space, task).map((action) => action.id), [], 'without the role')
+  roles.setTeamRoles(60, [{ id: 'giam_doc', label: 'Giám đốc' }])
+  assert.deepEqual(box.allowedActions(person(5, 60), space, task).map((action) => action.id), [], 'a removed team role is gone from its holders')
+})
+
+test('templates use the preset team roles, so a team that adds them can run the template', async () => {
+  const { SPACE_TEMPLATES } = await import('./templates.ts')
+  const { PRESET_ROLES } = await import('./roles.ts')
+  const presets = new Set(PRESET_ROLES.map((role) => role.id))
+  for (const template of SPACE_TEMPLATES) {
+    for (const role of template.box('en').roles) assert.ok(presets.has(role.id), `${template.id} role ${role.id} is a preset`)
+  }
+})
+
+test('only @ebox or @boxai calls the agent, and it reads each chat message once', async () => {
+  const chat = await import('./chat.ts')
+  for (const text of ['@ebox check this', 'please @Ebox', 'hi\n@boxai?']) assert.ok(chat.callsAgent(text), text)
+  for (const text of ['@an check this', 'mail an@ebox.vn', '@eboxer', 'ebox please']) assert.ok(!chat.callsAgent(text), text)
+  const base = { user_id: 2, author: 'u2', badge: 'member', attachments: [], mentions: [], after_entry: 3 }
+  chat.addChat({ ...base, thread_id: 'chat-a', text: 'one' })
+  chat.addChat({ ...base, thread_id: 'chat-b', text: 'other thread' })
+  chat.addChat({ ...base, thread_id: 'chat-a', text: 'two' })
+  assert.deepEqual(chat.unseenChat('chat-a').map((message) => message.text), ['one', 'two'])
+  assert.deepEqual(chat.unseenChat('chat-a'), [], 'read once')
+  chat.addChat({ ...base, thread_id: 'chat-a', text: 'three' })
+  assert.deepEqual(chat.unseenChat('chat-a').map((message) => message.text), ['three'])
+  assert.deepEqual(chat.threadChat('chat-a').map((message) => message.text), ['one', 'two', 'three'], 'the transcript keeps all of it')
+})

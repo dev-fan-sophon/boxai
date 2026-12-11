@@ -13,6 +13,7 @@ import {
   taskEvents,
 } from '../box.ts'
 import type { Task } from '../box.ts'
+import { teamRoles } from '../roles.ts'
 import { createThread, db } from '../store.ts'
 import type { Space } from '../spaces.ts'
 
@@ -167,7 +168,11 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     replay: 'safe',
     execute: async () => {
       const { version, definition } = boxOf(thread.space_id)
-      return text(`Version ${version}${version === 0 ? ' (the default)' : ''}:\n${JSON.stringify(definition, null, 2)}`)
+      const team = teamRoles(space().workspace_id)
+      const roles = team.length > 0 ? team.map((role) => `${role.id} (${role.label})`).join(', ') : 'none yet'
+      return text(
+        `Version ${version}${version === 0 ? ' (the default)' : ''}:\n${JSON.stringify(definition, null, 2)}\n\nThe team's roles: ${roles}. Declare a team role in roles with the same id, and everyone who holds it in the team plays it here.`
+      )
     },
   })
 
@@ -177,7 +182,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
 { title, privacy: "space" | "own" (own: members see only their own tasks),
   stages: [{ id, label, final? }] (the first is where tasks start; at least one final),
   fields: [{ id, label, type: "text" | "number" | "date" }],
-  roles: [{ id, label }] (managers assign people to them),
+  roles: [{ id, label }] (reuse a team role's id from read_box so its holders play it; other roles managers assign in the Space),
   actions: [{ id, label, from: [stage], to: stage, by: ["requester" | "assignee" | "manager" | "role:<id>"], note?: true, if?: { field, op: "gt"|"gte"|"lt"|"lte", value } }],
   views: [{ id, title, type: "overview" | "list" | "board" | "due" | "calendar" | "stats" | "files", stages?, mine?: "assigned" | "requested", days?, field? (stats: a number field to sum), by?: "stage" | "month" | "assignee" (stats) }] (overview first: counts and a chart by stage; files: recent file versions and what changed),
   remind_days: [days before due] }

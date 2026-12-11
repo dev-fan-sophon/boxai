@@ -14,6 +14,7 @@ import { waitingArtifacts } from './artifacts.ts'
 type EntryQuery = Parameters<Conversation['entries']>[0]
 import { chatRegistry, instructionsFor } from './tools/index.ts'
 import { unseenEvents } from './box.ts'
+import { unseenChat } from './chat.ts'
 
 /**
  * One open pi-durable Harness per active conversation. A conversation's file
@@ -180,7 +181,14 @@ export async function submit(thread: Thread, input: SubmitInput, authorId = thre
   const runtime = await runtimeFor(thread)
   // What people did in the Box since the agent's last turn reaches it with the next message.
   const boxLines = thread.space_id
-    ? unseenEvents(thread.id).map((event) => `[Box] ${event.actor_name}: ${event.action}${event.detail ? ` (${event.detail})` : ''}`)
+    ? [
+        ...unseenEvents(thread.id).map((event) => `[Box] ${event.actor_name}: ${event.action}${event.detail ? ` (${event.detail})` : ''}`),
+        // What people said to each other since the agent's last turn.
+        ...unseenChat(thread.id).map((message) => {
+          const files = message.attachments.length > 0 ? ` [files: ${message.attachments.map((file) => file.name).join(', ')}]` : ''
+          return `[Chat] ${message.author}${message.badge ? ` (${message.badge})` : ''}: ${message.text}${files}`
+        }),
+      ]
     : []
   if (boxLines.length > 0) {
     const prefix = `${boxLines.join('\n')}\n\n`

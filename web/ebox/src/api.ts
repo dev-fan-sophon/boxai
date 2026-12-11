@@ -116,7 +116,21 @@ export type BoxState = {
   files: SpaceFile[]
 }
 export type SupersedeProposal = { id: string; old_path: string; new_path: string; reason: string; author_name: string; created_at: number }
-export type SpacePerson = { user_id: number; name: string; role: SpaceRole; creator: boolean; box_roles: string[] }
+export type SpacePerson = { user_id: number; name: string; role: SpaceRole; creator: boolean; box_roles: string[]; team_roles: string[] }
+export type TeamRole = { id: string; label: string }
+export type TeamRoles = { roles: TeamRole[]; holders: { role: string; user_id: number }[]; presets: TeamRole[] }
+/** A message between people in a Space task, placed after conversation entry `after_entry`. */
+export type ChatMessage = {
+  id: number
+  user_id: number
+  author: string
+  badge: string
+  text: string
+  attachments: { id: string; name: string; mime: string; size: number }[]
+  mentions: number[]
+  after_entry: number
+  created_at: number
+}
 export type InboxTask = BoxTask & { space_name: string }
 export type SpaceFile = {
   id: string
@@ -190,7 +204,7 @@ export type Attachment = {
   error: string | null
 }
 /** `author` is set on messages in a Space thread, where several people write. */
-export type UserEntryData = { text: string; attachments: Attachment[]; author?: string }
+export type UserEntryData = { text: string; attachments: Attachment[]; author?: string; author_id?: number; badge?: string }
 export type AnswerEntryData = { name: string; version: number; title: string; summary: string }
 
 export type ArtifactKind = 'report' | 'decision' | 'plan'
@@ -285,10 +299,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ content, attachments, model, requestId: requestId() }),
     }),
-  send: (id: string, content: string, attachments: string[], model: string) =>
-    request<void>(`/threads/${id}/messages`, {
+  /** In a Space, a message without @Ebox is chat between people and comes back as `chat`. */
+  send: (id: string, content: string, attachments: string[], model: string, mentions: number[] = []) =>
+    request<{ chat?: ChatMessage } | undefined>(`/threads/${id}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ content, attachments, model, requestId: requestId() }),
+      body: JSON.stringify({ content, attachments, model, mentions, requestId: requestId() }),
     }),
   upload: (file: File) => {
     const form = new FormData()
@@ -326,10 +341,10 @@ export const spaceApi = {
   create: (input: SpaceInput) => request<Space>('/spaces', { method: 'POST', body: JSON.stringify(input) }),
   update: (id: string, input: SpaceInput) => request<Space>(`/spaces/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
   archive: (id: string) => request<void>(`/spaces/${id}`, { method: 'DELETE' }),
-  startTask: (id: string, content: string, attachments: string[], model: string) =>
+  startTask: (id: string, content: string, attachments: string[], model: string, mentions: number[] = []) =>
     request<ThreadInfo>(`/spaces/${id}/threads`, {
       method: 'POST',
-      body: JSON.stringify({ content, attachments, model, requestId: requestId() }),
+      body: JSON.stringify({ content, attachments, model, mentions, requestId: requestId() }),
     }),
   artifacts: (id: string) => request<(ArtifactRecord & { thread_id: string; thread_title: string })[]>(`/spaces/${id}/artifacts`),
   files: (id: string) => request<SpaceFile[]>(`/spaces/${id}/files`),
@@ -354,6 +369,14 @@ export const spaceApi = {
     request<void>(`/spaces/${id}/people/${userId}`, { method: 'PUT', body: JSON.stringify(change) }),
 }
 
+/** The team's roles: admins define them once and give them to members; every Space's Box can use them. */
+export const teamRolesApi = {
+  get: (lang: 'vi' | 'en') => request<TeamRoles>(`/team/roles?lang=${lang}`),
+  set: (roles: TeamRole[]) => request<TeamRole[]>('/team/roles', { method: 'PUT', body: JSON.stringify({ roles }) }),
+  setMember: (userId: number, roles: string[]) =>
+    request<string[]>(`/team/roles/members/${userId}`, { method: 'PUT', body: JSON.stringify({ roles }) }),
+}
+
 export const boxApi = {
   get: (spaceId: string) => request<BoxState>(`/spaces/${spaceId}/box`),
   task: (spaceId: string, threadId: string) => request<BoxTask & { events: BoxEvent[] }>(`/spaces/${spaceId}/tasks/${threadId}`),
@@ -375,10 +398,13 @@ export const boxApi = {
 export const spaceFileUrl = (spaceId: string, fileId: string) => `/ebox-api/spaces/${spaceId}/files/${fileId}/content`
 
 /** Follows a thread's view; EventSource reconnects by itself after drops. */
-export function watchThread(id: string, onView: (view: View) => void): () => void {
+export function watchThread(id: string, onView: (view: View) => void, onChat: (messages: ChatMessage[]) => void): () => void {
   const source = new EventSource(`/ebox-api/threads/${id}/events`)
   source.addEventListener('view', (event) => {
     onView(JSON.parse((event as MessageEvent<string>).data) as View)
+  })
+  source.addEventListener('chat', (event) => {
+    onChat(JSON.parse((event as MessageEvent<string>).data) as ChatMessage[])
   })
   return () => source.close()
 }

@@ -611,7 +611,10 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
   if (!people || people.length === 0) return null
   const manage = props.space.can_manage
   return (
-    <Card title={t('People')} description={t('Managers change the space and its Box, members work in it, viewers only read.')}>
+    <Card
+      title={t('People')}
+      description={t('Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.')}
+    >
       <ul className='divide-y divide-black/[0.06]'>
         {people.map((person) => (
           <li key={person.user_id} className='flex flex-wrap items-center gap-2 py-2'>
@@ -631,11 +634,15 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
               <span className='text-[13px] text-neutral-500'>{t(person.role === 'manager' ? 'Manager' : person.role === 'viewer' ? 'Viewer' : 'Member')}</span>
             )}
             {props.boxRoles.map((role) => (
-              <label key={role.id} className='flex items-center gap-1 text-[13px] text-neutral-700'>
+              <label
+                key={role.id}
+                className='flex items-center gap-1 text-[13px] text-neutral-700'
+                title={person.team_roles.includes(role.id) ? t('Given in the team settings') : undefined}
+              >
                 <input
                   type='checkbox'
-                  disabled={!manage}
-                  checked={person.box_roles.includes(role.id)}
+                  disabled={!manage || person.team_roles.includes(role.id)}
+                  checked={person.box_roles.includes(role.id) || person.team_roles.includes(role.id)}
                   onChange={(event) =>
                     void change(person.user_id, {
                       box_roles: event.target.checked ? [...person.box_roles, role.id] : person.box_roles.filter((id) => id !== role.id),
@@ -779,13 +786,20 @@ export function SpacePage(props: {
 }) {
   const { t } = useTranslation()
   const { space } = useSpace(props.spaceId)
-  const start = async (text: string, attachments: string[]) => {
+  const [people, setPeople] = useState<{ id: number; name: string }[]>([])
+  useEffect(() => {
+    spaceApi.people(props.spaceId).then(
+      (list) => setPeople(list.filter((person) => person.user_id !== props.me.id).map((person) => ({ id: person.user_id, name: person.name }))),
+      () => setPeople([])
+    )
+  }, [props.spaceId, props.me.id])
+  const start = async (text: string, attachments: string[], mentions: number[]) => {
     if (!props.model.value) {
       toast.error(t('No model is available for your account.'))
       return false
     }
     try {
-      const created = await spaceApi.startTask(props.spaceId, text, attachments, props.model.value)
+      const created = await spaceApi.startTask(props.spaceId, text, attachments, props.model.value, mentions)
       props.onOpenThread(created.id)
       return true
     } catch (error) {
@@ -816,7 +830,7 @@ export function SpacePage(props: {
         {space.role === 'viewer' ? (
           <p className='px-1 text-[13px] text-neutral-500'>{t('You can view this space. Ask a manager to let you work in it.')}</p>
         ) : (
-          <Composer running={false} onSend={start} onStop={() => undefined} model={props.model} />
+          <Composer running={false} onSend={start} onStop={() => undefined} model={props.model} people={people} />
         )}
       </div>
     </div>

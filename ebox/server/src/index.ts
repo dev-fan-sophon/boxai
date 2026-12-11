@@ -98,6 +98,7 @@ import {
   boxOf,
   BoxProblem,
   boxRoles,
+  rolesIn,
   canEditTask,
   canSeeTask,
   confirmDraft,
@@ -121,6 +122,9 @@ import {
 import type { Task } from './box.ts'
 import { notifyUser } from './push.ts'
 import { teamMembers } from './gateway.ts'
+import { addChat, callsAgent, onChat, threadChat } from './chat.ts'
+import type { ChatAttachment } from './chat.ts'
+import { memberTeamRoles, PRESET_ROLES, RoleProblem, setMemberTeamRoles, setTeamRoles, teamRoleHolders, teamRoles } from './roles.ts'
 
 assertConfig()
 
@@ -128,7 +132,7 @@ const MAX_MESSAGE_CHARS = 100_000
 const MODEL_ID = /^[\w.:/@+-]{1,128}$/
 const REQUEST_ID = /^[\w-]{8,64}$/
 
-type Input = SubmitInput & { text: string }
+type Input = SubmitInput & { text: string; mentions?: unknown }
 
 /**
  * Reads a message: its text and the IDs of ready attachments it carries. A
@@ -147,7 +151,8 @@ async function readInput(c: Context<AuthEnv>): Promise<Input | string> {
   if (model !== undefined && !MODEL_ID.test(model)) return 'invalid model'
   const requestId = typeof body.requestId === 'string' ? body.requestId : ''
   if (!REQUEST_ID.test(requestId)) return 'invalid request id'
-  if (ids.length === 0) return { text, content: text, model, requestId }
+  const mentions = body.mentions
+  if (ids.length === 0) return { text, content: text, model, requestId, mentions }
   const attachments: Attachment[] = []
   for (const id of ids) {
     const attachment = typeof id === 'string' ? getAttachment(c.get('user').id, id) : undefined
@@ -160,6 +165,7 @@ async function readInput(c: Context<AuthEnv>): Promise<Input | string> {
     content: [{ type: 'text', text: text || 'See the attachments.' }, ...(await attachmentContent(attachments))],
     model,
     requestId,
+    mentions,
     entry: { kind: 'boxai.user', data: { text, attachments: attachments.map(viewOf) } },
   }
 }
@@ -200,15 +206,22 @@ function threadView(user: GatewayUser, thread: Thread) {
  * In a Space several people write in one thread: each message is recorded
  * with its author, and the model reads who said it.
  */
-function signed(input: Input, user: GatewayUser): Input {
+function signed(input: Input, user: GatewayUser, badge: string): Input {
   const author = user.username
-  const tag = `[From ${author}] `
+  const tag = `[From ${author}${badge ? ` (${badge})` : ''}] `
   const content =
     typeof input.content === 'string'
       ? tag + input.content
       : input.content.map((part, index) => (index === 0 && part.type === 'text' ? { ...part, text: tag + part.text } : part))
   const data = (input.entry?.data ?? { text: input.text, attachments: [] }) as Record<string, unknown>
-  return { ...input, content, entry: { kind: 'boxai.user', data: { ...data, author } } }
+  return { ...input, content, entry: { kind: 'boxai.user', data: { ...data, author, author_id: user.id, badge } } }
+}
+
+/** Who someone is in a Space, such as "manager · Accounting": their Space role and the roles they play there. */
+function badgeOf(user: GatewayUser, space: Space): string {
+  const labels = new Map([...teamRoles(space.workspace_id), ...boxOf(space.id).definition.roles].map((role) => [role.id, role.label]))
+  const roles = rolesIn(space, user.id).map((id) => labels.get(id) ?? id)
+  return [spaceRole(user, space) ?? '', ...roles].filter(Boolean).join(' · ')
 }
 
 /** Submits a user's message, recording them as a participant of a Space thread. */
@@ -216,7 +229,50 @@ async function submitAs(user: GatewayUser, thread: Thread, input: Input): Promis
   if (!thread.space_id) return submit(thread, input)
   addParticipant(thread.id, user.id, user.username)
   touchSpace(thread.space_id)
-  return submit(thread, signed(input, user), user.id)
+  return submit(thread, signed(input, user, badgeOf(user, getSpace(user, thread.space_id))), user.id)
+}
+
+/**
+ * The people a Space message mentions, who join the task and get a push.
+ * Mentions must be team members who can see the Space.
+ */
+async function mention(c: Context<AuthEnv>, thread: Thread, space: Space, mentionIds: unknown, body: string): Promise<number[]> {
+  const user = c.get('user')
+  const wanted = new Set(Array.isArray(mentionIds) ? mentionIds.map(Number).filter((id) => Number.isSafeInteger(id) && id !== user.id) : [])
+  if (wanted.size === 0) return []
+  const team = await teamMembers(c.req.header('cookie') ?? '', user.id)
+  const people = new Set(spacePeople(space.id).map((person) => person.user_id))
+  const mentioned = team
+    .filter((member) => wanted.has(member.user_id))
+    .filter((member) => space.visibility === 'workspace' || people.has(member.user_id) || member.user_id === space.created_by)
+  for (const person of mentioned) {
+    addParticipant(thread.id, person.user_id, person.username)
+    void notifyUser(person.user_id, { title: `${user.username} · ${thread.title}`, body, url: `/ebox/t/${thread.id}`, tag: `${thread.id}-chat` })
+  }
+  return mentioned.map((person) => person.user_id)
+}
+
+/** Posts chat between people in a Space task; the agent reads it when someone next calls it. */
+async function postChat(c: Context<AuthEnv>, thread: Thread & { space_id: string }, input: Input) {
+  const user = c.get('user')
+  const space = getSpace(user, thread.space_id)
+  const last = await entriesBefore(thread, Number.MAX_SAFE_INTEGER, 1)
+  const attachments = ((input.entry?.data as { attachments?: ChatAttachment[] } | undefined)?.attachments ?? []).map(
+    ({ id, name, mime, size }) => ({ id, name, mime, size })
+  )
+  addParticipant(thread.id, user.id, user.username)
+  touchSpace(space.id)
+  const body = Array.from(input.text || attachments.map((file) => file.name).join(', ')).slice(0, 140).join('')
+  return addChat({
+    thread_id: thread.id,
+    user_id: user.id,
+    author: user.username,
+    badge: badgeOf(user, space),
+    text: input.text,
+    attachments,
+    mentions: await mention(c, thread, space, input.mentions, body),
+    after_entry: last.at(-1)?.id ?? 0,
+  })
 }
 
 function spaceError(c: Context<AuthEnv>, error: unknown) {
@@ -262,6 +318,7 @@ function announce(task: Task, who: GatewayUser, body: string): void {
 
 function boxError(c: Context<AuthEnv>, error: unknown) {
   if (error instanceof BoxProblem) return c.json({ success: false, message: error.message }, error.status)
+  if (error instanceof RoleProblem) return c.json({ success: false, message: error.message }, error.status)
   return spaceError(c, error)
 }
 
@@ -398,9 +455,15 @@ api.post('/threads/:id/messages', async (c) => {
   if (readOnly(c.get('user'), thread)) return c.json({ success: false, message: 'you can only view this space' }, 403)
   const input = await readInput(c)
   if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
+  // In a Space, only a message that calls @ebox reaches the agent; the rest is chat between people.
+  if (thread.space_id && !callsAgent(input.text)) {
+    const chat = await postChat(c, { ...thread, space_id: thread.space_id }, input)
+    return c.json({ success: true, data: { chat } })
+  }
   const refused = await checkImages(input, input.model ?? thread.model)
   if (refused) return c.json({ success: false, message: refused }, 400)
   await submitAs(c.get('user'), thread, input)
+  if (thread.space_id) await mention(c, thread, getSpace(c.get('user'), thread.space_id), input.mentions, Array.from(input.text).slice(0, 140).join(''))
   return c.json({ success: true })
 })
 
@@ -525,8 +588,10 @@ api.get('/threads/:id/events', async (c) => {
     const aborted = new AbortController()
     stream.onAbort(() => aborted.abort())
     const { handle, release } = await watch(thread, aborted.signal)
+    const unsubscribe = onChat(thread.id, (message) => void stream.writeSSE({ event: 'chat', data: JSON.stringify([message]) }))
     try {
       await stream.writeSSE({ event: 'view', data: JSON.stringify(clientView(handle.value)) })
+      if (thread.space_id) await stream.writeSSE({ event: 'chat', data: JSON.stringify(threadChat(thread.id)) })
       handle.start(async (call) => {
         if (call.kind !== 'value') return
         await stream.writeSSE({ event: 'view', data: JSON.stringify(clientView(call.value)) })
@@ -535,9 +600,49 @@ api.get('/threads/:id/events', async (c) => {
       await handle.closed
       clearInterval(heartbeat)
     } finally {
+      unsubscribe()
       release()
     }
   })
+})
+
+/** The team's roles and who holds them; admins define and give them. */
+api.get('/team/roles', (c) => {
+  const workspace = c.get('user').workspace
+  if (!workspace || workspace.status !== 1) return c.json({ success: false, message: 'join a team first' }, 403)
+  const lang = c.req.query('lang') === 'vi' ? 'vi' : 'en'
+  const presets = PRESET_ROLES.map((role) => ({ id: role.id, label: role.label[lang] }))
+  return c.json({ success: true, data: { roles: teamRoles(workspace.id), holders: teamRoleHolders(workspace.id), presets } })
+})
+
+api.put('/team/roles', async (c) => {
+  const workspace = c.get('user').workspace
+  if (!workspace || workspace.status !== 1 || workspace.role !== 'admin') {
+    return c.json({ success: false, message: 'only the team’s admins define its roles' }, 403)
+  }
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as { roles?: unknown }
+  try {
+    return c.json({ success: true, data: setTeamRoles(workspace.id, body.roles) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.put('/team/roles/members/:userId', async (c) => {
+  const user = c.get('user')
+  const workspace = user.workspace
+  if (!workspace || workspace.status !== 1 || workspace.role !== 'admin') {
+    return c.json({ success: false, message: 'only the team’s admins give roles' }, 403)
+  }
+  const userId = Number(c.req.param('userId'))
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as { roles?: unknown }
+  try {
+    const team = await teamMembers(c.req.header('cookie') ?? '', user.id)
+    if (!team.some((member) => member.user_id === userId)) return c.json({ success: false, message: 'that person is not in your team' }, 400)
+    return c.json({ success: true, data: setMemberTeamRoles(workspace.id, userId, body.roles) })
+  } catch (error) {
+    return boxError(c, error)
+  }
 })
 
 api.get('/spaces', (c) => c.json({ success: true, data: listSpaces(c.get('user')) }))
@@ -618,6 +723,7 @@ api.post('/spaces/:id/threads', async (c) => {
   addParticipant(thread.id, c.get('user').id, c.get('user').username)
   startTask(thread, space, { id: c.get('user').id, name: c.get('user').username })
   await submitAs(c.get('user'), thread, input)
+  await mention(c, thread, space, input.mentions, Array.from(input.text).slice(0, 140).join(''))
   void nameThread(thread, input.text || names?.map((file) => file.name).join(', ') || '')
   return c.json({ success: true, data: threadView(c.get('user'), findThread(thread.id)!) })
 })
@@ -806,7 +912,7 @@ api.get('/spaces/:id/box', (c) => {
         version,
         definition,
         role: spaceRole(user, space),
-        my_roles: boxRoles(space.id).filter((row) => row.user_id === user.id).map((row) => row.role),
+        my_roles: rolesIn(space, user.id),
         tasks,
         draft: draft ?? null,
         history: manager ? boxHistory(space.id).map(({ definition: _d, ...rest }) => rest) : [],
@@ -837,6 +943,7 @@ api.get('/spaces/:id/people', async (c) => {
         role: member.user_id === space.created_by ? 'manager' : (people.get(member.user_id) ?? 'member'),
         creator: member.user_id === space.created_by,
         box_roles: roles.filter((row) => row.user_id === member.user_id).map((row) => row.role),
+        team_roles: memberTeamRoles(space.workspace_id, member.user_id),
       })),
     })
   } catch (error) {
