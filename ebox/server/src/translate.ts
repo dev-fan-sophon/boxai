@@ -92,21 +92,36 @@ Translate each string of the JSON array the user sends into ${NAMES[lang]}. Repl
 /** Translations under way, so two readers asking at once share one call. */
 const pending = new Map<string, Promise<string>>()
 
+/** The second model, used when the first is slow or fails: an upstream can stall for a minute. */
+export function fallbackModel(): string {
+  return process.env.EBOX_TRANSLATE_FALLBACK?.trim() || 'claude-haiku-4-5'
+}
+
 async function callModel(userId: number, lang: Language, texts: string[]): Promise<string[]> {
-  const id = translateModel()
-  const models = userModels(userId, [id])
-  const model = models.getModel(PROVIDER_ID, id)
-  if (!model) throw new Error(`translation model ${id} is not available`)
-  const answer = await models.complete(
-    model,
-    { systemPrompt: PROMPT(lang), messages: [{ role: 'user', content: JSON.stringify(texts), timestamp: Date.now() }] },
-    { maxTokens: 8000, signal: AbortSignal.timeout(90_000) }
-  )
-  if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
-  const raw = answer.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
-  const parsed = parseTranslations(raw, texts.length)
-  if (!parsed) throw new Error('the translation was not a JSON array of the same length')
-  return parsed
+  let last: unknown
+  for (const [id, seconds] of [
+    [translateModel(), 15],
+    [fallbackModel(), 45],
+  ] as const) {
+    try {
+      const models = userModels(userId, [id])
+      const model = models.getModel(PROVIDER_ID, id)
+      if (!model) throw new Error(`translation model ${id} is not available`)
+      const answer = await models.complete(
+        model,
+        { systemPrompt: PROMPT(lang), messages: [{ role: 'user', content: JSON.stringify(texts), timestamp: Date.now() }] },
+        { maxTokens: 8000, signal: AbortSignal.timeout(seconds * 1000) }
+      )
+      if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
+      const parsed = parseTranslations(answer.content.map((part) => (part.type === 'text' ? part.text : '')).join(''), texts.length)
+      if (!parsed) throw new Error('the translation was not a JSON array of the same length')
+      return parsed
+    } catch (error) {
+      console.error(`translation with ${id} failed:`, error instanceof Error ? error.message : error)
+      last = error
+    }
+  }
+  throw last
 }
 
 /** The model's array of strings, from a reply that may wrap it in a code fence; null when it does not fit. */
