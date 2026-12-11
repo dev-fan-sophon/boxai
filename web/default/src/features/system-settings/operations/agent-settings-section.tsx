@@ -48,9 +48,7 @@ export function AgentSettingsSection(props: {
         </CardHeader>
         <CardContent className='grid gap-4'>
           <div className='flex items-center justify-between gap-4'>
-            <Label htmlFor='agent-open-to-all'>
-              {t('Open to all users')}
-            </Label>
+            <Label htmlFor='agent-open-to-all'>{t('Open to all users')}</Label>
             <Switch
               id='agent-open-to-all'
               checked={openToAll}
