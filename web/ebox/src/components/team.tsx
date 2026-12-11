@@ -583,7 +583,7 @@ function TeamRoles(props: { admin: boolean }) {
             }}
           >
             <input className={field} value={custom} maxLength={40} placeholder={t('A role of your own, such as Warehouse')} onChange={(event) => setCustom(event.target.value)} />
-            <Button type='submit' disabled={!custom.trim()}>
+            <Button type='submit' className='shrink-0 whitespace-nowrap' disabled={!custom.trim()}>
               {t('Add')}
             </Button>
           </form>
