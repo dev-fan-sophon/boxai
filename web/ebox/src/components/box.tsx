@@ -16,6 +16,9 @@ const stageLabel = (definition: BoxDefinition, stage: string) =>
 
 const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
 
+/** Fired when the Box or the Space folder changes, so the other side of the page reloads. */
+export const SPACE_CHANGED = 'ebox-space-changed'
+
 const DAY = 24 * 60 * 60 * 1000
 /** The Box's dates are Vietnam days, like due dates. */
 const vnDay = (time: number) => new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
@@ -291,6 +294,7 @@ function SupersedeQueue(props: { spaceId: string; state: BoxState; onChanged: ()
     setBusy(true)
     try {
       await spaceApi.decideSupersede(props.spaceId, id, accept)
+      window.dispatchEvent(new Event(SPACE_CHANGED))
       props.onChanged()
     } catch (error) {
       toast.error(t(message(error)))
@@ -694,6 +698,10 @@ export function BoxPanel(props: {
     )
   }, [props.spaceId])
   useEffect(load, [load])
+  useEffect(() => {
+    window.addEventListener(SPACE_CHANGED, load)
+    return () => window.removeEventListener(SPACE_CHANGED, load)
+  }, [load])
   useEffect(() => setSelected(props.focus), [props.focus])
   // The Box stays current while it is open: other people act on tasks too.
   useEffect(() => {

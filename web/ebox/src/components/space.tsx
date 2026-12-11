@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { SpacePerson, SpaceRole } from '../api'
 import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
+import { SPACE_CHANGED } from './box'
 import { Button } from './button'
 import { Composer } from './composer'
 import { toast } from './liquid-glass/glass-toast'
@@ -188,6 +189,7 @@ function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFi
     try {
       await work()
       if (done) toast.success(done)
+      window.dispatchEvent(new Event(SPACE_CHANGED))
       props.onChanged()
     } catch (error) {
       toast.error(t(message(error)))
@@ -343,6 +345,10 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
     spaceApi.files(props.space.id).then(setFiles, (error: unknown) => toast.error(t(message(error))))
   }, [props.space.id, t])
   useEffect(load, [load])
+  useEffect(() => {
+    window.addEventListener(SPACE_CHANGED, load)
+    return () => window.removeEventListener(SPACE_CHANGED, load)
+  }, [load])
   // Documents are read and summarized in the background; refresh until they are.
   useEffect(() => {
     if (!files?.some((file) => file.status === 'processing' || (file.status === 'ready' && !file.summary && Date.now() - file.created_at < 5 * 60_000))) return
@@ -365,14 +371,14 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
         setUploading((count) => count - 1)
       }
     }
-    load()
+    window.dispatchEvent(new Event(SPACE_CHANGED))
   }
   const answer = async (question: { file: SpaceFile; old: SpaceFile }, replaces: boolean) => {
     setQuestions((items) => items.filter((item) => item !== question))
     if (!replaces) return
     try {
       await spaceApi.updateFile(props.space.id, question.old.id, { superseded_by: question.file.path })
-      load()
+      window.dispatchEvent(new Event(SPACE_CHANGED))
     } catch (error) {
       toast.error(t(message(error)))
     }
