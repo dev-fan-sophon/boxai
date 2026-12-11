@@ -144,7 +144,6 @@ export function processChartData(
   // renders, so axes and tooltips cannot disagree.
   const toDisplayQuota = (rawQuota: number) => {
     if (!rawQuota) return 0
-    if (meta.kind === 'tokens') return rawQuota
     return Number(((rawQuota / quotaPerUnit) * meta.exchangeRate).toFixed(4))
   }
 
@@ -409,7 +408,6 @@ export function processUserChartData(
   const quotaPerUnit = config.quotaPerUnit
   const toDisplayQuota = (rawQuota: number) => {
     if (!rawQuota) return 0
-    if (meta.kind === 'tokens') return rawQuota
     return Number(((rawQuota / quotaPerUnit) * meta.exchangeRate).toFixed(4))
   }
 

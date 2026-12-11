@@ -19,7 +19,10 @@ import { getSuccessRateColor } from '@/features/performance-metrics/lib/format'
 import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
-import type { LatencyTimePoint, UptimeDayPoint } from '../lib/mock-stats'
+import type {
+  LatencyTimePoint,
+  UptimeDayPoint,
+} from '../lib/performance-series'
 
 const CHART_FRAME_CLASS =
   'bg-card ring-border overflow-hidden rounded-xl p-3 ring-1'

@@ -12,17 +12,15 @@ interface AnimatedQuotaProps {
 }
 
 /**
- * Quota/balance figure that animates between values with NumberFlow when the
- * display currency is a real ISO currency; token and custom-symbol displays
- * fall back to the static `formatQuota` text so the output never diverges
- * from the rest of the app.
+ * Quota/balance figure that animates between values with NumberFlow in the
+ * viewer's display currency, matching `formatQuota`.
  */
 export function AnimatedQuota(props: AnimatedQuotaProps) {
   const text = formatQuota(props.quota)
   const { config, meta } = getCurrencyDisplay()
   const className = cn('font-sans tabular-nums', props.className)
 
-  if (meta.kind !== 'currency' || !Number.isFinite(props.quota)) {
+  if (!Number.isFinite(props.quota)) {
     return (
       <span className={className} title={text}>
         {text}

@@ -10,7 +10,15 @@ import {
 export const Route = createFileRoute(
   '/_authenticated/system-settings/billing/$section'
 )({
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, location }) => {
+    if (params.section === 'model-pricing') {
+      const model = (location.search as { model?: unknown }).model
+      throw redirect({
+        to: '/models/$section',
+        params: { section: 'metadata' },
+        search: typeof model === 'string' && model ? { model } : {},
+      })
+    }
     const movedTab = BILLING_MOVED_SECTIONS[params.section]
     if (movedTab) {
       throw redirect({

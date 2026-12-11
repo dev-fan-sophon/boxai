@@ -43,10 +43,8 @@ const FIELD_LABELS: Record<string, string> = {
   icon: 'Icon',
   tags: 'Tags',
   vendor: 'Vendor',
-  name_rule: 'Name Rule',
   status: 'Status',
   endpoints: 'Endpoints',
-  quota_types: 'Quota Types',
   enable_groups: 'Enable Groups',
 }
 

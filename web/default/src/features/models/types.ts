@@ -12,10 +12,71 @@ interface BoundChannel {
   type: number
 }
 
+/** `''` means the model has no price and cannot be sold. */
+export type BillingMode = '' | 'per_token' | 'per_request' | 'tiered'
+
+/**
+ * What a model sells for. Token prices are USD per 1M tokens; the request
+ * price is USD per call, or per second for video generation.
+ */
+export interface ModelPriceFields {
+  billing_mode: BillingMode
+  input_price: number | null
+  output_price: number | null
+  cache_read_price: number | null
+  cache_write_price: number | null
+  image_input_price: number | null
+  audio_input_price: number | null
+  audio_output_price: number | null
+  request_price: number | null
+  billing_expr: string
+}
+
+/** Body of `PUT /api/models/:id/pricing` (root only). */
+export type ModelPricingRequest = ModelPriceFields & {
+  /** JSON of an {@link OfficialPricingReference}; empty when none. */
+  official_pricing: string
+}
+
+export interface OfficialPriceRate {
+  category: string
+  unit: string
+  price: number
+  variant?: string
+  condition?: string
+  context_min_exclusive?: number
+  context_max_inclusive?: number
+}
+
+/** An official price; a manual override is stored as JSON of this shape. */
+export interface OfficialPricingReference {
+  currency?: string
+  source_url?: string
+  verified_at?: string
+  notes?: string
+  rates?: OfficialPriceRate[]
+  provider?: string
+  model_name?: string
+  input_price?: number
+  output_price?: number
+  cache_read_price?: number
+}
+
+export type OfficialPricingSource = 'manual' | 'provider' | ''
+
+export interface GetModelOfficialPricingResponse {
+  success: boolean
+  message?: string
+  data?: {
+    reference: OfficialPricingReference | null
+    source: OfficialPricingSource
+  }
+}
+
 /**
  * Model entity from API
  */
-export interface Model {
+export interface Model extends ModelPriceFields {
   id: number
   model_name: string
   description?: string
@@ -47,13 +108,11 @@ export interface Model {
   sync_official: number
   created_time: number
   updated_time: number
-  name_rule: number
+  /** JSON manual override of the official price; empty when none. */
+  official_pricing?: string
   // Runtime fields
   bound_channels?: BoundChannel[]
   enable_groups?: string[]
-  quota_types?: number[]
-  matched_models?: string[]
-  matched_count?: number
 }
 
 /**
@@ -119,8 +178,13 @@ export interface GetModelResponse {
   data?: Model
 }
 
-/** Model CRUD payload. Rich collection fields are JSON-encoded strings. */
-export type ModelMutationRequest = Partial<Model> & {
+/**
+ * Model CRUD payload. Rich collection fields are JSON-encoded strings. Prices
+ * are set through the pricing endpoint instead.
+ */
+export type ModelMutationRequest = Partial<
+  Omit<Model, keyof ModelPriceFields | 'official_pricing'>
+> & {
   model_name: string
   input_modalities?: string
   output_modalities?: string
@@ -224,11 +288,6 @@ export type PrefillGroupFormValues = z.infer<typeof prefillGroupFormSchema>
 // ============================================================================
 // Utility Types
 // ============================================================================
-
-/**
- * Name rule type
- */
-export type NameRule = 0 | 1 | 2 | 3 // exact, prefix, contains, suffix
 
 /**
  * Model status type

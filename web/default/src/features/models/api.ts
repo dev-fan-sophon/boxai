@@ -4,9 +4,11 @@ import type {
   GetModelsParams,
   GetModelsResponse,
   GetModelResponse,
+  GetModelOfficialPricingResponse,
   GetVendorsResponse,
   Model,
   ModelMutationRequest,
+  ModelPricingRequest,
   Vendor,
   SyncUpstreamResponse,
   PrefillGroupsResponse,
@@ -77,6 +79,29 @@ export async function deleteModel(
   id: number
 ): Promise<{ success: boolean; message?: string }> {
   const res = await api.delete(`/api/models/${id}`)
+  return res.data
+}
+
+/**
+ * Set or remove (`billing_mode: ''`) a model's price. Root only. Failures are
+ * returned, not toasted, so the price form can show them inline.
+ */
+export async function updateModelPricing(
+  id: number,
+  data: ModelPricingRequest
+): Promise<{ success: boolean; message?: string; data?: Model }> {
+  const res = await api.put(`/api/models/${id}/pricing`, data, {
+    skipBusinessError: true,
+    skipErrorHandler: true,
+  })
+  return res.data
+}
+
+/** The official price the model is compared with, and where it came from. */
+export async function getModelOfficialPricing(
+  id: number
+): Promise<GetModelOfficialPricingResponse> {
+  const res = await api.get(`/api/models/${id}/official-pricing`)
   return res.data
 }
 

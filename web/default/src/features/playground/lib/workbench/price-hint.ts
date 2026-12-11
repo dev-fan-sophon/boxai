@@ -12,8 +12,8 @@ export type PriceHint = {
 }
 
 /**
- * Build a non-invented price hint from catalog ratios.
- * - quota_type 1 + model_price → per-request style (currency-formatted)
+ * Build a non-invented price hint from the model's catalog price.
+ * - per_request + request_price → per-run price (currency-formatted)
  * - otherwise token billing; include group ratio when available
  */
 export function buildPriceHint(
@@ -27,9 +27,9 @@ export function buildPriceHint(
 
   const resolvedGroupRatio = groupRatio ?? model.group_ratio?.[group]
 
-  // Relay billing prices a tiered_expr model by its expression before any
-  // per-request price, so the catalog price must not be shown as a run price.
-  if (model.billing_mode === 'tiered_expr') {
+  // Relay billing prices a tiered model by its expression, so no single
+  // catalog price can be shown as a run price.
+  if (model.billing_mode === 'tiered') {
     return {
       kind: 'token',
       labelKey: 'Token billing',
@@ -37,15 +37,14 @@ export function buildPriceHint(
     }
   }
 
-  // quota_type 1 is typically fixed / per-request pricing in this codebase.
   // Per-second video models wait for the duration×resolution server estimate
   // instead of showing the 480p/sec base as a full run price.
   if (
-    model.quota_type === 1 &&
-    typeof model.model_price === 'number' &&
+    model.billing_mode === 'per_request' &&
+    typeof model.request_price === 'number' &&
     !isPerSecondVideoModel(model)
   ) {
-    const amount = model.model_price * (resolvedGroupRatio ?? 1)
+    const amount = model.request_price * (resolvedGroupRatio ?? 1)
     if (Number.isFinite(amount) && amount > 0) {
       return {
         kind: 'per_request',
@@ -60,7 +59,7 @@ export function buildPriceHint(
     }
   }
 
-  if (typeof model.model_ratio === 'number' && model.model_ratio > 0) {
+  if (model.billing_mode === 'per_token') {
     return {
       kind: 'token',
       labelKey: 'Token billing',

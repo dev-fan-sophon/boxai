@@ -59,16 +59,7 @@ export function parseQuotaFromDollars(amount: number): number {
   if (!Number.isFinite(amount)) return 0
 
   const { config, meta } = getCurrencyDisplay()
-
-  // Tokens-only or raw quota mode
-  if (meta.kind === 'tokens') {
-    return Math.round(amount)
-  }
-
-  const exchangeRate =
-    meta.kind === 'currency' || meta.kind === 'custom' ? meta.exchangeRate : 1
-
-  const usdAmount = exchangeRate > 0 ? amount / exchangeRate : amount
+  const usdAmount = amount / meta.exchangeRate
 
   return Math.round(usdAmount * config.quotaPerUnit)
 }
@@ -79,16 +70,7 @@ export function parseQuotaFromDollars(amount: number): number {
  */
 export function quotaUnitsToDollars(units: number): number {
   const { config, meta } = getCurrencyDisplay()
-
-  if (meta.kind === 'tokens') {
-    return units
-  }
-
-  const usdAmount = units / config.quotaPerUnit
-  const exchangeRate =
-    meta.kind === 'currency' || meta.kind === 'custom' ? meta.exchangeRate : 1
-
-  return usdAmount * exchangeRate
+  return (units / config.quotaPerUnit) * meta.exchangeRate
 }
 
 // ============================================================================

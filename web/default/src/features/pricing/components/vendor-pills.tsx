@@ -17,7 +17,7 @@ export interface VendorPillsProps {
 
 /**
  * One-row vendor quick filter: horizontally scrollable pills in the same
- * order as the card grid's vendor sections. Clicking the active pill
+ * preferred vendor order used across the app. Clicking the active pill
  * resets back to all vendors.
  */
 export function VendorPills(props: VendorPillsProps) {

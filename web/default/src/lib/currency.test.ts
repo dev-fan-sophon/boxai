@@ -1,57 +1,41 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { useDisplayCurrencyStore } from '@/stores/display-currency-store'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import {
   convertLocalAmountToUsd,
   convertUsdToLocalAmount,
+  formatCurrencyFromUSD,
+  formatQuotaWithCurrency,
   formatUSDAmount,
-  isNonUsdCurrencyDisplay,
 } from './currency'
 
-describe('USD display helpers', () => {
+const plain = { abbreviate: false, locale: 'en-US' } as const
+
+describe('display currency', () => {
   beforeEach(() => {
     useSystemConfigStore.getState().setConfig({
-      currency: {
-        quotaDisplayType: 'VND',
-        quotaPerUnit: 500000,
-        usdExchangeRate: 26000,
-        customCurrencySymbol: '¤',
-        customCurrencyExchangeRate: 1,
-      },
+      currency: { quotaPerUnit: 500000, usdExchangeRate: 26000 },
     })
+    useDisplayCurrencyStore.setState({ currency: 'VND' })
   })
 
-  it('formats a system USD amount without converting to VND', () => {
-    expect(
-      formatUSDAmount(2, {
-        digitsLarge: 2,
-        digitsSmall: 2,
-        abbreviate: false,
-        locale: 'en-US',
-      })
-    ).toBe('$2')
+  it('shows USD amounts in whole dong at the site rate by default', () => {
+    expect(formatCurrencyFromUSD(1.5, plain)).toBe('₫39,000')
+    expect(formatQuotaWithCurrency(250000, plain)).toBe('₫13,000')
   })
 
-  it('converts USD to VND and back at the configured rate', () => {
+  it('shows the same amounts in USD after switching', () => {
+    useDisplayCurrencyStore.setState({ currency: 'USD' })
+    expect(formatCurrencyFromUSD(1.5, plain)).toBe('$1.5')
+    expect(formatQuotaWithCurrency(250000, plain)).toBe('$0.5')
+  })
+
+  it('keeps payment conversion in VND whatever the viewer reads', () => {
+    useDisplayCurrencyStore.setState({ currency: 'USD' })
     expect(convertUsdToLocalAmount(2)).toBe(52000)
     expect(convertLocalAmountToUsd(52000)).toBe(2)
-    expect(isNonUsdCurrencyDisplay()).toBe(true)
-  })
-
-  it('does not convert when the site display currency is already USD', () => {
-    useSystemConfigStore.getState().setConfig({
-      currency: {
-        quotaDisplayType: 'USD',
-        quotaPerUnit: 500000,
-        usdExchangeRate: 26000,
-        customCurrencySymbol: '¤',
-        customCurrencyExchangeRate: 1,
-      },
-    })
-
-    expect(isNonUsdCurrencyDisplay()).toBe(false)
-    expect(convertUsdToLocalAmount(10)).toBeNull()
-    expect(convertLocalAmountToUsd(260000)).toBeNull()
+    expect(formatUSDAmount(2, plain)).toBe('$2')
   })
 })

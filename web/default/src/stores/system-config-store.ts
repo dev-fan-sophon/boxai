@@ -2,19 +2,11 @@ import { create } from 'zustand'
 
 import { DEFAULT_SYSTEM_NAME, DEFAULT_LOGO } from '@/lib/constants'
 
-export type CurrencyDisplayType = 'USD' | 'CNY' | 'VND' | 'TOKENS' | 'CUSTOM'
-
 export interface CurrencyConfig {
-  /** Currency presentation strategy configured by the admin */
-  quotaDisplayType: CurrencyDisplayType
   /** Number of quota units that equal one USD */
   quotaPerUnit: number
-  /** Exchange rate from USD to the configured local currency */
+  /** The site's current exchange rate: VND per 1 USD */
   usdExchangeRate: number
-  /** Custom currency symbol configured by the admin (used when type === CUSTOM) */
-  customCurrencySymbol: string
-  /** Exchange rate from USD to the custom currency (used when type === CUSTOM) */
-  customCurrencyExchangeRate: number
 }
 
 export interface SystemConfig {
@@ -43,11 +35,8 @@ export interface SystemConfig {
 const DEFAULT_BUSINESS_TIMEZONE = 'Asia/Ho_Chi_Minh'
 
 export const DEFAULT_CURRENCY_CONFIG: CurrencyConfig = {
-  quotaDisplayType: 'VND',
   quotaPerUnit: 500000,
   usdExchangeRate: 26000,
-  customCurrencySymbol: '¤',
-  customCurrencyExchangeRate: 1,
 }
 
 interface SystemConfigState {
@@ -97,11 +86,8 @@ interface StatusConfigData {
   footer_html?: string
   demo_site_enabled?: boolean
   display_token_stat_enabled?: boolean
-  quota_display_type?: string
   quota_per_unit?: number
   usd_exchange_rate?: number
-  custom_currency_symbol?: string
-  custom_currency_exchange_rate?: number
   business_timezone?: string
 }
 
@@ -123,9 +109,6 @@ export function mapStatusDataToConfig(
   if (!data) return {}
 
   const currency: CurrencyConfig = {
-    quotaDisplayType:
-      (data.quota_display_type as CurrencyDisplayType | undefined) ??
-      DEFAULT_CURRENCY_CONFIG.quotaDisplayType,
     quotaPerUnit: toNumber(
       data.quota_per_unit,
       DEFAULT_CURRENCY_CONFIG.quotaPerUnit
@@ -133,13 +116,6 @@ export function mapStatusDataToConfig(
     usdExchangeRate: toNumber(
       data.usd_exchange_rate,
       DEFAULT_CURRENCY_CONFIG.usdExchangeRate
-    ),
-    customCurrencySymbol:
-      data.custom_currency_symbol?.trim() ||
-      DEFAULT_CURRENCY_CONFIG.customCurrencySymbol,
-    customCurrencyExchangeRate: toNumber(
-      data.custom_currency_exchange_rate,
-      DEFAULT_CURRENCY_CONFIG.customCurrencyExchangeRate
     ),
   }
 

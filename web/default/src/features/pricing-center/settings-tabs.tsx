@@ -12,14 +12,12 @@ import {
 } from '@/features/system-settings/hooks/use-system-options'
 import { PaymentSettingsSection } from '@/features/system-settings/integrations/payment-settings-section'
 import { RatioSettingsCard } from '@/features/system-settings/models/ratio-settings-card'
-import { parseCurrencyDisplayType } from '@/lib/currency'
 
 import type { PricingCenterTab } from './tabs'
 
 export function PricingSettingsTab(props: {
   tab: Exclude<
     PricingCenterTab,
-    | 'models'
     | 'subscriptions'
     | 'redemption'
     | 'rewards'
@@ -78,21 +76,12 @@ export function PricingSettingsTab(props: {
     return (
       <PricingSection
         defaultValues={{
-          QuotaPerUnit: settings.QuotaPerUnit,
           USDExchangeRate: settings.USDExchangeRate,
           USDExchangeRateSource: settings.USDExchangeRateSource,
           USDExchangeRateQuotedAt: settings.USDExchangeRateQuotedAt,
           USDExchangeRateFetchedAt: settings.USDExchangeRateFetchedAt,
           DisplayTokenStatEnabled: settings.DisplayTokenStatEnabled,
-          ExposeRatioEnabled: settings.ExposeRatioEnabled,
           general_setting: {
-            quota_display_type: parseCurrencyDisplayType(
-              settings['general_setting.quota_display_type']
-            ),
-            custom_currency_symbol:
-              settings['general_setting.custom_currency_symbol'] ?? '¤',
-            custom_currency_exchange_rate:
-              settings['general_setting.custom_currency_exchange_rate'] ?? 1,
             business_timezone:
               settings['general_setting.business_timezone'] ??
               'Asia/Ho_Chi_Minh',

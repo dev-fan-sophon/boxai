@@ -1,76 +1,41 @@
-import {
-  SORT_OPTIONS,
-  FILTER_ALL,
-  QUOTA_TYPES,
-  QUOTA_TYPE_VALUES,
-  ENDPOINT_TYPES,
-} from '../constants'
+import { FILTER_ALL, SORT_OPTIONS } from '../constants'
 import type { IntegrationProfile, PricingModel } from '../types'
+import { getModelFeatures, type ModelFeature } from './capabilities'
+import { getBlendedPrice } from './price'
 
 // ----------------------------------------------------------------------------
 // Filter Utilities
 // ----------------------------------------------------------------------------
 
-/**
- * Filter models by search query
- */
-function filterBySearch(models: PricingModel[], query: string): PricingModel[] {
-  if (!query) return models
-
-  const lowerQuery = query.toLowerCase()
-  return models.filter(
-    (m) =>
-      m.model_name?.toLowerCase().includes(lowerQuery) ||
-      m.description?.toLowerCase().includes(lowerQuery) ||
-      m.tags?.toLowerCase().includes(lowerQuery) ||
-      m.vendor_name?.toLowerCase().includes(lowerQuery)
-  )
-}
-
-/**
- * Filter models by vendor
- */
-function filterByVendor(
-  models: PricingModel[],
+export type ModelFilters = {
+  search: string
   vendor: string
-): PricingModel[] {
-  if (vendor === FILTER_ALL) return models
-  return models.filter((m) => m.vendor_name === vendor)
+  capability: string
+  endpointType: string
+  integrationProfiles?: IntegrationProfile[]
+  tag: string
+  sortBy: string
+}
+
+function matchesSearch(model: PricingModel, query: string): boolean {
+  return [
+    model.model_name,
+    model.display_name,
+    model.description,
+    model.tags,
+    model.vendor_name,
+  ].some((value) => value?.toLowerCase().includes(query))
 }
 
 /**
- * Filter models by group
- */
-function filterByGroup(models: PricingModel[], group: string): PricingModel[] {
-  if (group === FILTER_ALL) return models
-  return models.filter((m) => m.enable_groups?.includes(group))
-}
-
-/**
- * Filter models by quota type
- */
-function filterByQuotaType(
-  models: PricingModel[],
-  quotaType: string
-): PricingModel[] {
-  if (quotaType === QUOTA_TYPES.ALL) return models
-  const targetType =
-    quotaType === QUOTA_TYPES.TOKEN
-      ? QUOTA_TYPE_VALUES.TOKEN
-      : QUOTA_TYPE_VALUES.REQUEST
-  return models.filter((m) => m.quota_type === targetType)
-}
-
-/**
- * Filter models by endpoint type
+ * Models with a verified, explicit integration for the given protocol.
  */
 export function filterByEndpointType(
   models: PricingModel[],
   endpointType: string,
-  integrationProfiles: IntegrationProfile[] = [],
-  group = FILTER_ALL
+  integrationProfiles: IntegrationProfile[] = []
 ): PricingModel[] {
-  if (endpointType === ENDPOINT_TYPES.ALL) return models
+  if (endpointType === FILTER_ALL) return models
   const profileIds = new Set(
     integrationProfiles
       .filter((profile) => profile.protocol === endpointType)
@@ -81,37 +46,69 @@ export function filterByEndpointType(
       (item) =>
         item.verified &&
         item.source === 'explicit' &&
-        profileIds.has(item.profile_id) &&
-        (group === FILTER_ALL || item.groups.includes(group))
+        profileIds.has(item.profile_id)
     )
   )
 }
 
-/**
- * Get model price for sorting
- */
-function getModelPrice(model: PricingModel): number {
-  return model.quota_type === 0 ? model.model_ratio : model.model_price || 0
+/** Ascending comparison that puts missing values last. */
+function compareNullableAsc(left: number | null, right: number | null) {
+  if (left == null && right == null) return 0
+  if (left == null) return 1
+  if (right == null) return -1
+  return left - right
 }
 
-/**
- * Sort models by specified option
- */
+function releaseTime(model: PricingModel): number | null {
+  const time = model.release_date ? Date.parse(model.release_date) : Number.NaN
+  return Number.isFinite(time) ? time : null
+}
+
 function sortModels(models: PricingModel[], sortBy: string): PricingModel[] {
+  const byName = (a: PricingModel, b: PricingModel) =>
+    (a.model_name || '').localeCompare(b.model_name || '')
   const sorted = [...models]
 
   switch (sortBy) {
-    case SORT_OPTIONS.NAME:
-      sorted.sort((a, b) =>
-        (a.model_name || '').localeCompare(b.model_name || '')
+    case SORT_OPTIONS.PRICE:
+      sorted.sort(
+        (a, b) =>
+          compareNullableAsc(getBlendedPrice(a), getBlendedPrice(b)) ||
+          byName(a, b)
       )
       break
-    case SORT_OPTIONS.PRICE_LOW:
-      sorted.sort((a, b) => getModelPrice(a) - getModelPrice(b))
+    case SORT_OPTIONS.SAVINGS:
+      sorted.sort(
+        (a, b) =>
+          compareNullableAsc(
+            a.savings_percent != null ? -a.savings_percent : null,
+            b.savings_percent != null ? -b.savings_percent : null
+          ) || byName(a, b)
+      )
       break
-    case SORT_OPTIONS.PRICE_HIGH:
-      sorted.sort((a, b) => getModelPrice(b) - getModelPrice(a))
+    case SORT_OPTIONS.CONTEXT:
+      sorted.sort(
+        (a, b) =>
+          compareNullableAsc(
+            a.context_length ? -a.context_length : null,
+            b.context_length ? -b.context_length : null
+          ) || byName(a, b)
+      )
       break
+    case SORT_OPTIONS.NEWEST:
+      sorted.sort((a, b) => {
+        const left = releaseTime(a)
+        const right = releaseTime(b)
+        return (
+          compareNullableAsc(
+            left != null ? -left : null,
+            right != null ? -right : null
+          ) || byName(a, b)
+        )
+      })
+      break
+    default:
+      sorted.sort(byName)
   }
 
   return sorted
@@ -122,31 +119,37 @@ function sortModels(models: PricingModel[], sortBy: string): PricingModel[] {
  */
 export function filterAndSortModels(
   models: PricingModel[],
-  filters: {
-    search: string
-    vendor: string
-    group: string
-    quotaType: string
-    endpointType: string
-    integrationProfiles?: IntegrationProfile[]
-    tag: string
-    sortBy: string
-  }
+  filters: ModelFilters
 ): PricingModel[] {
-  let result = filterBySearch(models, filters.search)
-  result = filterByVendor(result, filters.vendor)
-  result = filterByGroup(result, filters.group)
-  result = filterByQuotaType(result, filters.quotaType)
+  const query = filters.search.trim().toLowerCase()
+  const tag = filters.tag.toLowerCase()
+  let result = models.filter((model) => {
+    if (query && !matchesSearch(model, query)) return false
+    if (filters.vendor !== FILTER_ALL && model.vendor_name !== filters.vendor) {
+      return false
+    }
+    if (
+      filters.capability !== FILTER_ALL &&
+      !getModelFeatures(model).includes(filters.capability as ModelFeature)
+    ) {
+      return false
+    }
+    if (
+      filters.tag !== FILTER_ALL &&
+      !parseTags(model.tags)
+        .map((item) => item.toLowerCase())
+        .includes(tag)
+    ) {
+      return false
+    }
+    return true
+  })
   result = filterByEndpointType(
     result,
     filters.endpointType,
-    filters.integrationProfiles,
-    filters.group
+    filters.integrationProfiles
   )
-  result = filterByTag(result, filters.tag)
-  result = sortModels(result, filters.sortBy)
-
-  return result
+  return sortModels(result, filters.sortBy)
 }
 
 /**
@@ -165,29 +168,8 @@ export function parseTags(tagsString?: string): string[] {
  */
 export function extractAllTags(models: PricingModel[]): string[] {
   const tagSet = new Set<string>()
-
-  models.forEach((model) => {
-    if (model.tags) {
-      const tags = parseTags(model.tags)
-      tags.forEach((tag) => {
-        tagSet.add(tag.toLowerCase())
-      })
-    }
-  })
-
+  for (const model of models) {
+    for (const tag of parseTags(model.tags)) tagSet.add(tag.toLowerCase())
+  }
   return [...tagSet].sort((a, b) => a.localeCompare(b))
-}
-
-/**
- * Filter models by tag
- */
-function filterByTag(models: PricingModel[], tag: string): PricingModel[] {
-  if (tag === FILTER_ALL) return models
-
-  const tagLower = tag.toLowerCase()
-  return models.filter((m) => {
-    if (!m.tags) return false
-    const modelTags = parseTags(m.tags).map((t) => t.toLowerCase())
-    return modelTags.includes(tagLower)
-  })
 }

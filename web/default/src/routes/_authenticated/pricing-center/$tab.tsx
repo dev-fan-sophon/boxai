@@ -19,10 +19,19 @@ export const Route = createFileRoute('/_authenticated/pricing-center/$tab')({
     filter: z.string().optional().catch(''),
     status: z.array(z.enum(REDEMPTION_FILTER_VALUES)).optional().catch([]),
   }),
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, search }) => {
     const role = useAuthStore.getState().auth.user?.role
     if (role === undefined || role < ROLE.ADMIN) {
       throw redirect({ to: '/403' })
+    }
+
+    // Model pricing moved onto the model itself.
+    if (params.tab === 'models') {
+      throw redirect({
+        to: '/models/$section',
+        params: { section: 'metadata' },
+        search: search.model ? { model: search.model } : {},
+      })
     }
 
     if (!isPricingCenterTab(params.tab)) {
@@ -43,10 +52,9 @@ export const Route = createFileRoute('/_authenticated/pricing-center/$tab')({
 })
 
 function PricingCenterRoute() {
-  const search = Route.useSearch()
   const params = Route.useParams()
   const tab = isPricingCenterTab(params.tab)
     ? params.tab
     : defaultPricingCenterTab(useAuthStore.getState().auth.user?.role)
-  return <PricingCenter tab={tab} initialModelFilter={search.model} />
+  return <PricingCenter tab={tab} />
 }

@@ -2,15 +2,12 @@ import { api } from '@/lib/api'
 
 import type {
   BankQRSettings,
-  FetchUpstreamRatiosRequest,
   LogCleanupTask,
   SystemOptionsResponse,
   SystemTaskListResponse,
   SystemTaskResponse,
   UpdateOptionRequest,
   UpdateOptionResponse,
-  UpstreamChannelsResponse,
-  UpstreamRatiosResponse,
 } from './types'
 
 export async function getSystemOptions() {
@@ -85,21 +82,6 @@ export async function listSystemTasks(limit = 20) {
   const res = await api.get<SystemTaskListResponse>('/api/system-task/list', {
     params: { limit },
   })
-  return res.data
-}
-
-export async function getUpstreamChannels() {
-  const res = await api.get<UpstreamChannelsResponse>(
-    '/api/admin/pricing/references/channels'
-  )
-  return res.data
-}
-
-export async function fetchUpstreamRatios(request: FetchUpstreamRatiosRequest) {
-  const res = await api.post<UpstreamRatiosResponse>(
-    '/api/admin/pricing/references/preview',
-    request
-  )
   return res.data
 }
 

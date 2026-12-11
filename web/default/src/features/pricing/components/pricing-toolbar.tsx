@@ -1,19 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CurrencyToggle } from '@/components/currency-toggle'
 import {
   sideDrawerContentClassName,
   sideDrawerFormClassName,
   sideDrawerHeaderClassName,
 } from '@/components/drawer-layout'
-import {
-  ArrowUpDown,
-  Check,
-  Filter,
-  Grid2X2,
-  Table2,
-  X,
-} from '@/components/icons'
+import { ArrowUpDown, Check, Filter, X } from '@/components/icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,7 +21,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
   Sheet,
   SheetContent,
@@ -38,53 +31,27 @@ import {
 import { getCurrentIntlLocale } from '@/i18n/languages'
 import { cn } from '@/lib/utils'
 
+import { FILTER_ALL, getSortLabels, type SortOption } from '../constants'
 import {
-  VIEW_MODES,
-  getSortLabels,
-  type SortOption,
-  type ViewMode,
-} from '../constants'
-import type {
-  IntegrationProfile,
-  PricingModel,
-  PricingVendor,
-  TokenUnit,
-} from '../types'
-import { PricingSidebar } from './pricing-sidebar'
+  MODEL_FEATURE_LABEL_KEYS,
+  type ModelFeature,
+} from '../lib/capabilities'
+import { PricingSidebar, type PricingSidebarProps } from './pricing-sidebar'
 import { SearchBar } from './search-bar'
 import { VendorPills } from './vendor-pills'
 
-export interface PricingToolbarProps {
+export interface PricingToolbarProps extends Omit<
+  PricingSidebarProps,
+  'className'
+> {
   filteredCount: number
-  totalCount?: number
+  totalCount: number
   searchValue: string
   onSearchChange: (value: string) => void
   onSearchClear: () => void
   sortBy: string
   onSortChange: (value: string) => void
-  tokenUnit: TokenUnit
-  onTokenUnitChange: (value: TokenUnit) => void
-  viewMode: ViewMode
-  onViewModeChange: (value: ViewMode) => void
-  quotaTypeFilter: string
-  endpointTypeFilter: string
-  vendorFilter: string
-  groupFilter: string
-  tagFilter: string
-  onQuotaTypeChange: (value: string) => void
-  onEndpointTypeChange: (value: string) => void
-  onVendorChange: (value: string) => void
-  onGroupChange: (value: string) => void
-  onTagChange: (value: string) => void
-  vendors: PricingVendor[]
-  groups: string[]
-  groupRatios?: Record<string, number>
-  tags: string[]
-  models: PricingModel[]
-  integrationProfiles: IntegrationProfile[]
-  hasActiveFilters: boolean
   activeFilterCount: number
-  onClearFilters: () => void
 }
 
 export function PricingToolbar(props: PricingToolbarProps) {
@@ -92,38 +59,37 @@ export function PricingToolbar(props: PricingToolbarProps) {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const sortLabels = getSortLabels(t)
   const activeFilters = [
-    props.vendorFilter !== 'all' && {
+    props.vendorFilter !== FILTER_ALL && {
       label: `${t('Vendor')}: ${props.vendorFilter}`,
-      clear: () => props.onVendorChange('all'),
+      clear: () => props.onVendorChange(FILTER_ALL),
     },
-    props.groupFilter !== 'all' && {
-      label: `${t('Group')}: ${props.groupFilter}`,
-      clear: () => props.onGroupChange('all'),
+    props.capabilityFilter !== FILTER_ALL && {
+      label: t(
+        MODEL_FEATURE_LABEL_KEYS[props.capabilityFilter as ModelFeature] ??
+          props.capabilityFilter
+      ),
+      clear: () => props.onCapabilityChange(FILTER_ALL),
     },
-    props.tagFilter !== 'all' && {
-      label: `${t('Tag')}: ${props.tagFilter}`,
-      clear: () => props.onTagChange('all'),
-    },
-    props.quotaTypeFilter !== 'all' && {
-      label: `${t('Billing type')}: ${props.quotaTypeFilter}`,
-      clear: () => props.onQuotaTypeChange('all'),
-    },
-    props.endpointTypeFilter !== 'all' && {
+    props.endpointTypeFilter !== FILTER_ALL && {
       label: `${t('Protocol')}: ${props.endpointTypeFilter}`,
-      clear: () => props.onEndpointTypeChange('all'),
+      clear: () => props.onEndpointTypeChange(FILTER_ALL),
+    },
+    props.tagFilter !== FILTER_ALL && {
+      label: `${t('Tag')}: ${props.tagFilter}`,
+      clear: () => props.onTagChange(FILTER_ALL),
     },
   ].filter(Boolean) as Array<{ label: string; clear: () => void }>
-
-  const handleViewModeChange = useCallback(
-    (value: string) => props.onViewModeChange(value as ViewMode),
-    [props]
-  )
 
   const vendorsWithModels = props.vendors.filter((vendor) =>
     props.models.some((model) => model.vendor_name === vendor.name)
   )
   const showResultRow =
     activeFilters.length > 0 || props.searchValue.trim().length > 0
+  const filterBadge = props.activeFilterCount > 0 && (
+    <Badge className='text-3xs size-5 justify-center p-0'>
+      {props.activeFilterCount}
+    </Badge>
+  )
 
   return (
     <div className='flex flex-col gap-3'>
@@ -137,7 +103,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
           className='min-w-0 flex-1'
         />
 
-        <div className='flex shrink-0 items-center gap-2'>
+        <div className='flex shrink-0 flex-wrap items-center gap-2'>
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -145,15 +111,16 @@ export function PricingToolbar(props: PricingToolbarProps) {
                   type='button'
                   variant='outline'
                   size='sm'
-                  aria-label={t('Sort')}
-                  title={sortLabels[props.sortBy as SortOption] || t('Sort')}
-                  className='w-8 px-0'
+                  className='gap-1.5'
                 />
               }
             >
-              <ArrowUpDown className='size-3.5' />
+              <ArrowUpDown className='size-3.5' aria-hidden='true' />
+              <span className='max-w-40 truncate'>
+                {sortLabels[props.sortBy as SortOption] ?? t('Sort')}
+              </span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align='end' className='w-44'>
+            <DropdownMenuContent align='end' className='w-52'>
               {Object.entries(sortLabels).map(([value, label]) => (
                 <DropdownMenuItem
                   key={value}
@@ -181,11 +148,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
           >
             <Filter className='size-4' />
             {t('Filter')}
-            {props.activeFilterCount > 0 && (
-              <Badge className='text-3xs ml-0.5 size-5 justify-center p-0'>
-                {props.activeFilterCount}
-              </Badge>
-            )}
+            {filterBadge}
           </Button>
 
           <Popover>
@@ -201,11 +164,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
             >
               <Filter className='size-4' />
               {t('Filter')}
-              {props.activeFilterCount > 0 && (
-                <Badge className='text-3xs size-5 justify-center p-0'>
-                  {props.activeFilterCount}
-                </Badge>
-              )}
+              {filterBadge}
             </PopoverTrigger>
             <PopoverContent
               align='end'
@@ -215,25 +174,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
             </PopoverContent>
           </Popover>
 
-          <SegmentedControl
-            size='md'
-            options={[
-              {
-                value: VIEW_MODES.CARD,
-                label: <Grid2X2 className='size-3.5' aria-hidden='true' />,
-                'aria-label': t('Card view'),
-              },
-              {
-                value: VIEW_MODES.TABLE,
-                label: <Table2 className='size-3.5' aria-hidden='true' />,
-                'aria-label': t('Table view'),
-              },
-            ]}
-            value={props.viewMode}
-            onValueChange={handleViewModeChange}
-            aria-label={t('View mode')}
-            className='[&_[role=radio]]:px-2'
-          />
+          <CurrencyToggle />
         </div>
       </div>
 
@@ -277,9 +218,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
               {props.filteredCount.toLocaleString(getCurrentIntlLocale())}
             </span>
             {' / '}
-            {(props.totalCount ?? props.filteredCount).toLocaleString(
-              getCurrentIntlLocale()
-            )}{' '}
+            {props.totalCount.toLocaleString(getCurrentIntlLocale())}{' '}
             {props.filteredCount === 1 ? t('model') : t('models')}
           </span>
         </div>
@@ -293,31 +232,12 @@ export function PricingToolbar(props: PricingToolbarProps) {
           <SheetHeader className={sideDrawerHeaderClassName()}>
             <SheetTitle>{t('Filter')}</SheetTitle>
             <SheetDescription>
-              {t('Filter models by provider, type, endpoint, and tags.')}
+              {t('Filter models by provider, capability, protocol, and tags.')}
             </SheetDescription>
           </SheetHeader>
           <div className={sideDrawerFormClassName('gap-0')}>
             <PricingSidebar
-              quotaTypeFilter={props.quotaTypeFilter}
-              endpointTypeFilter={props.endpointTypeFilter}
-              vendorFilter={props.vendorFilter}
-              groupFilter={props.groupFilter}
-              tagFilter={props.tagFilter}
-              onQuotaTypeChange={props.onQuotaTypeChange}
-              onEndpointTypeChange={props.onEndpointTypeChange}
-              onVendorChange={props.onVendorChange}
-              onGroupChange={props.onGroupChange}
-              onTagChange={props.onTagChange}
-              tokenUnit={props.tokenUnit}
-              onTokenUnitChange={props.onTokenUnitChange}
-              vendors={props.vendors}
-              groups={props.groups}
-              groupRatios={props.groupRatios}
-              tags={props.tags}
-              models={props.models}
-              integrationProfiles={props.integrationProfiles}
-              hasActiveFilters={props.hasActiveFilters}
-              onClearFilters={props.onClearFilters}
+              {...props}
               className='border-0 bg-transparent p-0 shadow-none'
             />
           </div>

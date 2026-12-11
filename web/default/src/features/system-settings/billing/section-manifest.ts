@@ -34,12 +34,11 @@ export function getBillingSectionNavItems(t: TFunction) {
 
 /**
  * Legacy billing section URLs relocated to the Pricing Center. Old deep links
- * redirect to the target tab.
+ * redirect to the target tab. `model-pricing` redirects to the Models page.
  */
 export const BILLING_MOVED_SECTIONS: Record<string, string> = {
   currency: 'currency',
   'group-pricing': 'groups',
   'tool-pricing': 'groups',
   payment: 'payments',
-  'model-pricing': 'models',
 }

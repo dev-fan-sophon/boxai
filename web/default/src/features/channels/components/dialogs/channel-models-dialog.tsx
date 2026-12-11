@@ -1396,7 +1396,7 @@ function FailureResultContent({
             className='h-7 w-fit px-2 text-xs'
             onClick={() =>
               window.open(
-                `/pricing-center?model=${encodeURIComponent(model)}`,
+                `/models/metadata?model=${encodeURIComponent(model)}`,
                 '_blank'
               )
             }

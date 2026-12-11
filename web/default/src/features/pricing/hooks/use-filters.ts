@@ -1,78 +1,49 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useMemo, useCallback } from 'react'
 
-import { MULTI_GROUP_ENABLED } from '@/lib/multi-group'
-
-import {
-  FILTER_ALL,
-  SORT_OPTIONS,
-  QUOTA_TYPES,
-  ENDPOINT_TYPES,
-  DEFAULT_TOKEN_UNIT,
-  VIEW_MODES,
-  type ViewMode,
-} from '../constants'
+import { FILTER_ALL, SORT_OPTIONS } from '../constants'
 import { filterAndSortModels, extractAllTags } from '../lib/filters'
-import type { IntegrationProfile, PricingModel, TokenUnit } from '../types'
+import type { IntegrationProfile, PricingModel } from '../types'
 
-type FilterState = {
+export type PricingSearch = {
   search?: string
   sort?: string
   vendor?: string
-  group?: string
-  quotaType?: string
+  capability?: string
   endpointType?: string
   tag?: string
-  tokenUnit?: TokenUnit
-  view?: ViewMode
-}
-
-function normalizeViewMode(value: unknown): ViewMode {
-  if (value === VIEW_MODES.TABLE) {
-    return VIEW_MODES.TABLE
-  }
-  return VIEW_MODES.CARD
 }
 
 export function useFilters(
   models: PricingModel[],
   integrationProfiles: IntegrationProfile[] = []
 ) {
-  const search = useSearch({ from: '/_public/pricing/' })
+  const search: PricingSearch = useSearch({ from: '/_public/pricing/' })
   const navigate = useNavigate({ from: '/pricing/' })
-  const filterState = search
 
-  const searchInput = filterState.search || ''
-  const sortBy = filterState.sort || SORT_OPTIONS.NAME
-  const vendorFilter = filterState.vendor || FILTER_ALL
-  // A stale `?group=` link must not apply a filter the UI no longer shows.
-  const groupFilter = MULTI_GROUP_ENABLED
-    ? filterState.group || FILTER_ALL
-    : FILTER_ALL
-  const quotaTypeFilter = filterState.quotaType || QUOTA_TYPES.ALL
-  const endpointTypeFilter = filterState.endpointType || ENDPOINT_TYPES.ALL
-  const tagFilter = filterState.tag || FILTER_ALL
-  const tokenUnit: TokenUnit =
-    filterState.tokenUnit === 'K' || filterState.tokenUnit === 'M'
-      ? filterState.tokenUnit
-      : DEFAULT_TOKEN_UNIT
-  const viewMode = normalizeViewMode(filterState.view)
+  const searchInput = search.search || ''
+  const sortBy = search.sort || SORT_OPTIONS.NAME
+  const vendorFilter = search.vendor || FILTER_ALL
+  const capabilityFilter = search.capability || FILTER_ALL
+  const endpointTypeFilter = search.endpointType || FILTER_ALL
+  const tagFilter = search.tag || FILTER_ALL
 
   const updateFilters = useCallback(
-    (updates: Record<string, unknown>) => {
-      const next: Record<string, unknown> = { ...search, ...updates }
-      for (const key of Object.keys(next)) {
-        if (next[key] === undefined || next[key] === null) {
-          delete next[key]
-        }
+    (updates: PricingSearch) => {
+      const next: Record<string, string | undefined> = {
+        ...search,
+        ...updates,
       }
-      void navigate({ search: next as FilterState, replace: true })
+      for (const key of Object.keys(next)) {
+        if (!next[key] || next[key] === FILTER_ALL) delete next[key]
+      }
+      void navigate({ search: next as PricingSearch, replace: true })
     },
     [navigate, search]
   )
 
   const setSearchInput = useCallback(
-    (v: string) => updateFilters({ search: v || undefined }),
+    (v: string) => updateFilters({ search: v }),
     [updateFilters]
   )
   const setSortBy = useCallback(
@@ -81,95 +52,58 @@ export function useFilters(
     [updateFilters]
   )
   const setVendorFilter = useCallback(
-    (v: string) => updateFilters({ vendor: v === FILTER_ALL ? undefined : v }),
+    (v: string) => updateFilters({ vendor: v }),
     [updateFilters]
   )
-  const setGroupFilter = useCallback(
-    (v: string) => updateFilters({ group: v === FILTER_ALL ? undefined : v }),
-    [updateFilters]
-  )
-  const setQuotaTypeFilter = useCallback(
-    (v: string) =>
-      updateFilters({ quotaType: v === QUOTA_TYPES.ALL ? undefined : v }),
+  const setCapabilityFilter = useCallback(
+    (v: string) => updateFilters({ capability: v }),
     [updateFilters]
   )
   const setEndpointTypeFilter = useCallback(
-    (v: string) =>
-      updateFilters({
-        endpointType: v === ENDPOINT_TYPES.ALL ? undefined : v,
-      }),
+    (v: string) => updateFilters({ endpointType: v }),
     [updateFilters]
   )
   const setTagFilter = useCallback(
-    (v: string) => updateFilters({ tag: v === FILTER_ALL ? undefined : v }),
-    [updateFilters]
-  )
-  const setTokenUnit = useCallback(
-    (v: TokenUnit) =>
-      updateFilters({ tokenUnit: v === DEFAULT_TOKEN_UNIT ? undefined : v }),
-    [updateFilters]
-  )
-  const setViewMode = useCallback(
-    (v: ViewMode) =>
-      updateFilters({ view: v === VIEW_MODES.CARD ? undefined : v }),
+    (v: string) => updateFilters({ tag: v }),
     [updateFilters]
   )
 
-  const availableTags = useMemo(() => {
-    if (!models || models.length === 0) return []
-    return extractAllTags(models)
-  }, [models])
+  const availableTags = useMemo(() => extractAllTags(models), [models])
 
-  const filteredModels = useMemo(() => {
-    if (!models || models.length === 0) return []
-
-    return filterAndSortModels(models, {
-      search: searchInput,
-      vendor: vendorFilter,
-      group: groupFilter,
-      quotaType: quotaTypeFilter,
-      endpointType: endpointTypeFilter,
+  const filteredModels = useMemo(
+    () =>
+      filterAndSortModels(models, {
+        search: searchInput,
+        vendor: vendorFilter,
+        capability: capabilityFilter,
+        endpointType: endpointTypeFilter,
+        integrationProfiles,
+        tag: tagFilter,
+        sortBy,
+      }),
+    [
+      models,
+      searchInput,
+      vendorFilter,
+      capabilityFilter,
+      endpointTypeFilter,
       integrationProfiles,
-      tag: tagFilter,
+      tagFilter,
       sortBy,
-    })
-  }, [
-    models,
-    searchInput,
+    ]
+  )
+
+  const activeFilterCount = [
     vendorFilter,
-    groupFilter,
-    quotaTypeFilter,
+    capabilityFilter,
     endpointTypeFilter,
-    integrationProfiles,
     tagFilter,
-    sortBy,
-  ])
-
-  const hasActiveFilters = useMemo(
-    () =>
-      vendorFilter !== FILTER_ALL ||
-      groupFilter !== FILTER_ALL ||
-      quotaTypeFilter !== QUOTA_TYPES.ALL ||
-      endpointTypeFilter !== ENDPOINT_TYPES.ALL ||
-      tagFilter !== FILTER_ALL,
-    [vendorFilter, groupFilter, quotaTypeFilter, endpointTypeFilter, tagFilter]
-  )
-
-  const activeFilterCount = useMemo(
-    () =>
-      (vendorFilter !== FILTER_ALL ? 1 : 0) +
-      (groupFilter !== FILTER_ALL ? 1 : 0) +
-      (quotaTypeFilter !== QUOTA_TYPES.ALL ? 1 : 0) +
-      (endpointTypeFilter !== ENDPOINT_TYPES.ALL ? 1 : 0) +
-      (tagFilter !== FILTER_ALL ? 1 : 0),
-    [vendorFilter, groupFilter, quotaTypeFilter, endpointTypeFilter, tagFilter]
-  )
+  ].filter((value) => value !== FILTER_ALL).length
 
   const clearFilters = useCallback(() => {
     updateFilters({
       vendor: undefined,
-      group: undefined,
-      quotaType: undefined,
+      capability: undefined,
       endpointType: undefined,
       tag: undefined,
     })
@@ -180,26 +114,21 @@ export function useFilters(
   }, [updateFilters])
 
   return {
+    search,
     searchInput,
     sortBy,
     vendorFilter,
-    groupFilter,
-    quotaTypeFilter,
+    capabilityFilter,
     endpointTypeFilter,
     tagFilter,
-    tokenUnit,
-    viewMode,
     setSearchInput,
     setSortBy,
     setVendorFilter,
-    setGroupFilter,
-    setQuotaTypeFilter,
+    setCapabilityFilter,
     setEndpointTypeFilter,
     setTagFilter,
-    setTokenUnit,
-    setViewMode,
     filteredModels,
-    hasActiveFilters,
+    hasActiveFilters: activeFilterCount > 0,
     activeFilterCount,
     availableTags,
     clearFilters,

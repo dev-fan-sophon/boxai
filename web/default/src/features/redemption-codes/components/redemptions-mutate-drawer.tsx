@@ -32,7 +32,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
+import { getCurrencyLabel } from '@/lib/currency'
 import { formatQuota, parseQuotaFromDollars } from '@/lib/format'
 import { addTimeToDate } from '@/lib/time'
 
@@ -138,14 +138,11 @@ export function RedemptionsMutateDrawer({
     const newDate = addTimeToDate(months, days, hours)
     form.setValue('expired_time', newDate)
   }
-
-  const { meta: currencyMeta } = getCurrencyDisplay()
   const currencyLabel = getCurrencyLabel()
-  const tokensOnly = currencyMeta.kind === 'tokens'
   const quotaLabel = t('Quota ({{currency}})', { currency: currencyLabel })
-  const quotaPlaceholder = tokensOnly
-    ? t('Enter quota in tokens')
-    : t('Enter quota in {{currency}}', { currency: currencyLabel })
+  const quotaPlaceholder = t('Enter quota in {{currency}}', {
+    currency: currencyLabel,
+  })
 
   return (
     <Sheet
@@ -207,7 +204,7 @@ export function RedemptionsMutateDrawer({
                       <Input
                         {...field}
                         type='number'
-                        step={tokensOnly ? 1 : 0.01}
+                        step={0.01}
                         placeholder={quotaPlaceholder}
                         onChange={(e) =>
                           field.onChange(Number.parseFloat(e.target.value) || 0)
@@ -215,11 +212,9 @@ export function RedemptionsMutateDrawer({
                       />
                     </FormControl>
                     <FormDescription>
-                      {tokensOnly
-                        ? t('Enter the quota amount in tokens')
-                        : t('Enter the quota amount in {{currency}}', {
-                            currency: currencyLabel,
-                          })}
+                      {t('Enter the quota amount in {{currency}}', {
+                        currency: currencyLabel,
+                      })}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

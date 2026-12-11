@@ -214,8 +214,8 @@ function ModelCard(props: {
                 size='sm'
                 render={
                   <Link
-                    to='/pricing-center/$tab'
-                    params={{ tab: 'models' }}
+                    to='/models/$section'
+                    params={{ section: 'metadata' }}
                     search={{ model: props.summary.model_name }}
                   />
                 }

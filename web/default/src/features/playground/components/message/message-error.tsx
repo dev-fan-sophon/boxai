@@ -54,7 +54,14 @@ export function MessageError({
             <Button
               variant='outline'
               size='sm'
-              onClick={() => window.open(MODEL_PRICING_SETTINGS_PATH, '_blank')}
+              onClick={() =>
+                window.open(
+                  message.model
+                    ? `${MODEL_PRICING_SETTINGS_PATH}?model=${encodeURIComponent(message.model)}`
+                    : MODEL_PRICING_SETTINGS_PATH,
+                  '_blank'
+                )
+              }
             >
               <Settings className='mr-1 h-3.5 w-3.5' />
               {t('Go to Settings')}

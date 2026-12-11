@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { GroupBadge } from '@/components/group-badge'
-import { Power, Trash2 } from '@/components/icons'
+import { AlertTriangle, CheckCircle2, Power, Trash2 } from '@/components/icons'
 import {
   DetailEmpty,
   DetailPane,
@@ -24,26 +24,29 @@ import {
   routeGroupQueryKeys,
 } from '@/features/route-groups/api'
 import type { ModelRoute } from '@/features/route-groups/types'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
-import { getModels, getVendors } from '../api'
-import {
-  getModelStatusConfig,
-  getNameRuleConfig,
-  getQuotaTypeConfig,
-} from '../constants'
+import { getModelOfficialPricing, getModels, getVendors } from '../api'
+import { getBillingModeLabels, getModelStatusConfig } from '../constants'
 import {
   handleDeleteModel,
   handleToggleModelStatus,
+  missingModelChecks,
   modelsQueryKeys,
+  summarizeOfficialPrice,
   vendorsQueryKeys,
+  type ModelCheck,
 } from '../lib'
 import type { Model, Vendor } from '../types'
 import { ModelEditor } from './drawers/model-editor'
+import { ModelPriceSection } from './model-price-section'
+import { OfficialPriceSection } from './official-price-section'
 
 const route = getRouteApi('/_authenticated/models/$section')
 const PAGE_SIZE = 100
 
-type Filter = 'all' | 'unrouted' | 'disabled'
+type Filter = 'all' | 'unpriced' | 'unrouted' | 'incomplete' | 'disabled'
 
 /** Every model, read page by page (the API caps a page at 100). */
 async function getAllModels(): Promise<Model[]> {
@@ -109,20 +112,52 @@ export function ModelsWorkspace() {
   const select = (id: number | 'new' | undefined) =>
     void navigate({ search: (previous) => ({ ...previous, id }) })
 
+  // Old pricing links name the model; resolve the name to its ID once loaded.
+  const modelName = search.model
+  const loadedModels = modelsQuery.data
+  useEffect(() => {
+    if (!modelName || !loadedModels) return
+    const match = loadedModels.find((model) => model.model_name === modelName)
+    if (!match) {
+      // Leave the unknown name in the filter so the admin sees no match.
+      setQuery(modelName)
+    }
+    void navigate({
+      replace: true,
+      search: (previous) => ({
+        ...previous,
+        model: undefined,
+        id: match?.id ?? previous.id,
+      }),
+    })
+  }, [modelName, loadedModels, navigate])
+
   const needle = query.trim().toLowerCase()
-  const counts = { all: 0, unrouted: 0, disabled: 0 }
+  const counts = {
+    all: 0,
+    unpriced: 0,
+    unrouted: 0,
+    incomplete: 0,
+    disabled: 0,
+  }
   const isUnrouted = (model: Model) =>
-    model.status === 1 &&
-    model.name_rule === 0 &&
-    !routes.get(model.model_name)?.route
+    model.status === 1 && !routes.get(model.model_name)?.route
+  // The official price is loaded per model, so the list checks the rest.
+  const isIncomplete = (model: Model) =>
+    missingModelChecks(model, Boolean(routes.get(model.model_name)?.route))
+      .length > 0
   const visible = models.filter((model) => {
     if (needle && !model.model_name.toLowerCase().includes(needle)) {
       return false
     }
     counts.all++
+    if (!model.billing_mode) counts.unpriced++
     if (isUnrouted(model)) counts.unrouted++
+    if (isIncomplete(model)) counts.incomplete++
     if (model.status !== 1) counts.disabled++
+    if (filter === 'unpriced') return !model.billing_mode
     if (filter === 'unrouted') return isUnrouted(model)
+    if (filter === 'incomplete') return isIncomplete(model)
     if (filter === 'disabled') return model.status !== 1
     return true
   })
@@ -168,6 +203,9 @@ export function ModelsWorkspace() {
                 count: model.bound_channels?.length ?? 0,
               })}
             </span>
+            {!model.billing_mode && (
+              <span className='text-warning'>{t('Unpriced')}</span>
+            )}
             {isUnrouted(model) && (
               <span className='text-warning'>{t('No route')}</span>
             )}
@@ -220,23 +258,33 @@ export function ModelsWorkspace() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              <SegmentedControl<Filter>
-                size='sm'
-                aria-label={t('Filter models')}
-                value={filter}
-                onValueChange={setFilter}
-                options={[
-                  { value: 'all', label: `${t('All')} ${counts.all}` },
-                  {
-                    value: 'unrouted',
-                    label: `${t('No route')} ${counts.unrouted}`,
-                  },
-                  {
-                    value: 'disabled',
-                    label: `${t('Disabled')} ${counts.disabled}`,
-                  },
-                ]}
-              />
+              <div className='-mx-3 overflow-x-auto px-3'>
+                <SegmentedControl<Filter>
+                  size='sm'
+                  aria-label={t('Filter models')}
+                  value={filter}
+                  onValueChange={setFilter}
+                  options={[
+                    { value: 'all', label: `${t('All')} ${counts.all}` },
+                    {
+                      value: 'unpriced',
+                      label: `${t('Unpriced')} ${counts.unpriced}`,
+                    },
+                    {
+                      value: 'unrouted',
+                      label: `${t('No route')} ${counts.unrouted}`,
+                    },
+                    {
+                      value: 'incomplete',
+                      label: `${t('Incomplete')} ${counts.incomplete}`,
+                    },
+                    {
+                      value: 'disabled',
+                      label: `${t('Disabled')} ${counts.disabled}`,
+                    },
+                  ]}
+                />
+              </div>
             </>
           }
           footer={t('{{count}} models', { count: models.length })}
@@ -261,9 +309,30 @@ function ModelDetail(props: {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [toggling, setToggling] = useState(false)
   const statusConfig = getModelStatusConfig(t)[model.status === 1 ? 1 : 0]
-  const nameRule = getNameRuleConfig(t)[(model.name_rule ?? 0) as 0]
-  const quotaTypes = getQuotaTypeConfig(t)
+  const isRoot = useAuthStore((s) => s.auth.user?.role === ROLE.SUPER_ADMIN)
+  const officialQuery = useQuery({
+    queryKey: modelsQueryKeys.officialPricing(model.id),
+    queryFn: () => getModelOfficialPricing(model.id),
+  })
+  const officialReference = officialQuery.data?.data?.reference ?? null
+  const officialSummary = useMemo(
+    () =>
+      officialReference ? summarizeOfficialPrice(officialReference) : null,
+    [officialReference]
+  )
   const routeRow = props.route
+  const missing = missingModelChecks(
+    model,
+    Boolean(routeRow?.route),
+    officialQuery.isSuccess ? officialReference !== null : undefined
+  )
+  const checkLabels: Record<ModelCheck, string> = {
+    price: t('Price'),
+    route: t('Route'),
+    capabilities: t('Capabilities'),
+    context_length: t('Context length'),
+    official_price: t('Official price'),
+  }
   const channelNames = new Map(
     (routeRow?.channels ?? []).map((channel) => [channel.id, channel.name])
   )
@@ -327,6 +396,8 @@ function ModelDetail(props: {
         header={header}
         sections={[
           { id: 'overview', title: t('Overview') },
+          { id: 'price', title: t('Price') },
+          { id: 'official-price', title: t('Official price') },
           { id: 'route', title: t('Route') },
           { id: 'metadata', title: t('Metadata') },
         ]}
@@ -335,23 +406,50 @@ function ModelDetail(props: {
           <dl className='grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2'>
             <div>
               <dt className='text-muted-foreground text-xs'>
-                {t('Match Type')}
+                {t('Billing mode')}
               </dt>
-              <dd>
-                {nameRule?.label ?? '-'}
-                {model.name_rule !== 0 && model.matched_count
-                  ? ` (${model.matched_count})`
-                  : ''}
+              <dd className={model.billing_mode ? undefined : 'text-warning'}>
+                {getBillingModeLabels(t)[model.billing_mode ?? '']}
               </dd>
             </div>
-            <div>
-              <dt className='text-muted-foreground text-xs'>
-                {t('Quota Types')}
+            <div className='sm:col-span-2'>
+              <dt className='text-muted-foreground mb-1 text-xs'>
+                {t('Completeness')}
               </dt>
               <dd>
-                {(model.quota_types ?? [])
-                  .map((type) => quotaTypes[type]?.label ?? String(type))
-                  .join(', ') || '-'}
+                <ul className='flex flex-wrap gap-x-4 gap-y-1.5 text-sm'>
+                  {(Object.keys(checkLabels) as ModelCheck[]).map((check) => {
+                    const failed = missing.includes(check)
+                    return (
+                      <li
+                        key={check}
+                        className={
+                          failed
+                            ? 'text-warning flex items-center gap-1.5'
+                            : 'flex items-center gap-1.5'
+                        }
+                      >
+                        {failed ? (
+                          <AlertTriangle
+                            aria-hidden='true'
+                            className='size-4'
+                          />
+                        ) : (
+                          <CheckCircle2
+                            aria-hidden='true'
+                            className='text-success size-4'
+                          />
+                        )}
+                        <span>
+                          {checkLabels[check]}
+                          <span className='sr-only'>
+                            {failed ? ` (${t('Missing')})` : ''}
+                          </span>
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
               </dd>
             </div>
             <div className='sm:col-span-2'>
@@ -383,18 +481,22 @@ function ModelDetail(props: {
                     ))}
               </dd>
             </div>
-            {(model.matched_models ?? []).length > 0 && (
-              <div className='sm:col-span-2'>
-                <dt className='text-muted-foreground mb-1 text-xs'>
-                  {t('Matched models')}
-                </dt>
-                <dd className='flex flex-wrap gap-1.5 font-mono text-xs'>
-                  {(model.matched_models ?? []).join(', ')}
-                </dd>
-              </div>
-            )}
           </dl>
         </DetailSection>
+
+        <ModelPriceSection
+          model={model}
+          official={officialSummary}
+          canEdit={isRoot}
+        />
+
+        <OfficialPriceSection
+          model={model}
+          reference={officialReference}
+          source={officialQuery.data?.data?.source ?? ''}
+          loading={officialQuery.isLoading}
+          canEdit={isRoot}
+        />
 
         <DetailSection
           id='route'
@@ -448,11 +550,9 @@ function ModelDetail(props: {
             </ol>
           ) : (
             <p className='text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-sm'>
-              {model.name_rule === 0
-                ? t(
-                    'This model has no route, so its requests fail. Configure one in model routing.'
-                  )
-                : t('Routes are set per concrete model name.')}
+              {t(
+                'This model has no route, so its requests fail. Configure one in model routing.'
+              )}
             </p>
           )}
         </DetailSection>

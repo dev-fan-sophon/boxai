@@ -5,17 +5,14 @@ import { ModelDetails } from '@/features/pricing/components/model-details'
 import { getModuleAccess } from '@/lib/nav-modules'
 import { useAuthStore } from '@/stores/auth-store'
 
+// The list's filters ride along so "Back" restores the list as it was.
 const modelDetailsSearchSchema = z.object({
   search: z.string().optional(),
   sort: z.string().optional(),
   vendor: z.string().optional(),
-  group: z.string().optional(),
-  quotaType: z.string().optional(),
+  capability: z.string().optional(),
   endpointType: z.string().optional(),
   tag: z.string().optional(),
-  tokenUnit: z.enum(['M', 'K']).optional(),
-  view: z.enum(['card', 'table']).optional().catch(undefined),
-  tab: z.enum(['overview', 'pricing', 'performance', 'integration']).optional(),
 })
 
 export const Route = createFileRoute('/_public/pricing/$modelId/')({

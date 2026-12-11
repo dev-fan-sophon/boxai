@@ -63,7 +63,9 @@ describe('url-utils', () => {
       url: '/pricing-center',
       activeUrls: ['/pricing-center'],
     }
-    expect(checkIsActive('/pricing-center/models', pricingItem)).toBe(true)
+    expect(checkIsActive('/pricing-center/subscriptions', pricingItem)).toBe(
+      true
+    )
 
     const monitorItem = {
       title: 'Monitor',

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { EmptyState } from '@/components/empty-state'
@@ -9,16 +9,12 @@ import { Button } from '@/components/ui/button'
 import { BrandGlow } from '@/features/home/components/marketing'
 import { useSeo } from '@/hooks/use-page-seo'
 
-import {
-  LoadingSkeleton,
-  PricingTable,
-  PricingToolbar,
-  ModelCardGrid,
-  ModelDetailsDrawer,
-} from './components'
-import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
+import { LoadingSkeleton, ModelList, PricingToolbar } from './components'
 import { useFilters } from './hooks/use-filters'
 import { usePricingData } from './hooks/use-pricing-data'
+
+const PAGE_CLASS =
+  'relative mx-auto w-full max-w-[1800px] px-4 pt-24 pb-10 sm:px-6 sm:pt-28 sm:pb-16 xl:px-8'
 
 export function Pricing() {
   const { t } = useTranslation()
@@ -34,139 +30,31 @@ export function Pricing() {
       [t]
     )
   )
-  const [selectedModelName, setSelectedModelName] = useState<string | null>(
-    null
-  )
 
-  const {
-    models,
-    vendors,
-    groupRatio,
-    usableGroup,
-    endpointMap,
-    integrationProfiles,
-    autoGroups,
-    isLoading,
-  } = usePricingData()
-
-  const {
-    searchInput,
-    sortBy,
-    vendorFilter,
-    groupFilter,
-    quotaTypeFilter,
-    endpointTypeFilter,
-    tagFilter,
-    tokenUnit,
-    viewMode,
-    setSearchInput,
-    setSortBy,
-    setVendorFilter,
-    setGroupFilter,
-    setQuotaTypeFilter,
-    setEndpointTypeFilter,
-    setTagFilter,
-    setTokenUnit,
-    setViewMode,
-    filteredModels,
-    hasActiveFilters,
-    activeFilterCount,
-    availableTags,
-    clearFilters,
-    clearSearch,
-  } = useFilters(models || [], integrationProfiles)
-
-  const handleModelClick = useCallback((modelName: string) => {
-    setSelectedModelName(modelName)
-  }, [])
-
-  const selectedModel = useMemo(
-    () =>
-      selectedModelName
-        ? (models || []).find(
-            (model) => model.model_name === selectedModelName
-          ) || null
-        : null,
-    [models, selectedModelName]
-  )
+  const { models, vendors, integrationProfiles, isLoading } = usePricingData()
+  const filters = useFilters(models, integrationProfiles)
 
   const vendorCount = useMemo(
     () =>
-      new Set(
-        (models || []).map((model) => model.vendor_name?.trim()).filter(Boolean)
-      ).size,
+      new Set(models.map((model) => model.vendor_name?.trim()).filter(Boolean))
+        .size,
     [models]
   )
-
-  const availableGroups = useMemo(
-    () =>
-      Object.keys(usableGroup || {}).filter(
-        (g) => !EXCLUDED_GROUPS.includes(g)
-      ),
-    [usableGroup]
-  )
-
-  const handleClearAll = useCallback(() => {
-    clearFilters()
-    clearSearch()
-  }, [clearFilters, clearSearch])
-
-  const renderPricingContent = () => {
-    if (filteredModels.length === 0) {
-      const hasSearch = searchInput.trim().length > 0
-      return (
-        <EmptyState
-          className='min-h-[320px]'
-          icon={Search}
-          title={t('No models found')}
-          description={
-            hasSearch
-              ? t(
-                  'No results for "{{query}}". Try adjusting your search or filters.',
-                  { query: searchInput }
-                )
-              : t('No models match your current filters.')
-          }
-          action={
-            (hasActiveFilters || hasSearch) && (
-              <Button variant='outline' size='sm' onClick={handleClearAll}>
-                {t('Clear all filters')}
-              </Button>
-            )
-          }
-        />
-      )
-    }
-
-    if (viewMode === VIEW_MODES.CARD) {
-      return (
-        <ModelCardGrid
-          models={filteredModels}
-          onModelClick={handleModelClick}
-          tokenUnit={tokenUnit}
-          selectedGroup={groupFilter}
-        />
-      )
-    }
-
-    return (
-      <PricingTable
-        models={filteredModels}
-        tokenUnit={tokenUnit}
-        selectedGroup={groupFilter}
-        onModelClick={handleModelClick}
-      />
-    )
-  }
 
   if (isLoading) {
     return (
       <PublicLayout showMainContainer={false}>
-        <div className='mx-auto w-full max-w-[1800px] px-4 pt-24 pb-10 sm:px-6 sm:pt-28 sm:pb-16 xl:px-8'>
-          <LoadingSkeleton viewMode={viewMode} />
+        <div className={PAGE_CLASS}>
+          <LoadingSkeleton />
         </div>
       </PublicLayout>
     )
+  }
+
+  const hasSearch = filters.searchInput.trim().length > 0
+  const clearAll = () => {
+    filters.clearFilters()
+    filters.clearSearch()
   }
 
   return (
@@ -178,7 +66,7 @@ export function Pricing() {
         >
           <BrandGlow className='opacity-70' />
         </div>
-        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-4 pt-24 pb-10 sm:px-6 sm:pt-28 sm:pb-16 xl:px-8'>
+        <PageTransition className={PAGE_CLASS}>
           <main className='min-w-0 space-y-5'>
             <header className='flex flex-wrap items-end justify-between gap-x-8 gap-y-4 pb-2'>
               <div className='max-w-2xl min-w-0'>
@@ -187,18 +75,18 @@ export function Pricing() {
                 </h1>
                 <p className='text-muted-foreground mt-2 text-sm leading-relaxed text-pretty sm:text-base'>
                   {t(
-                    'Browse capabilities, pricing, and context length in Model Hub, then copy the model name to call.'
+                    'Compare each model with its official price, check what it can do, and see how to connect.'
                   )}
                 </p>
               </div>
-              {(models?.length ?? 0) > 0 && (
+              {models.length > 0 && (
                 <dl className='flex shrink-0 items-center gap-6'>
                   <div className='flex flex-col-reverse'>
                     <dt className='text-muted-foreground text-xs'>
                       {t('Models')}
                     </dt>
                     <dd className='text-xl font-semibold tracking-tight tabular-nums'>
-                      {models?.length}
+                      {models.length}
                     </dd>
                   </div>
                   <div className='flex flex-col-reverse'>
@@ -212,62 +100,62 @@ export function Pricing() {
                 </dl>
               )}
             </header>
+
             <PricingToolbar
-              filteredCount={filteredModels.length}
-              totalCount={models?.length}
-              searchValue={searchInput}
-              onSearchChange={setSearchInput}
-              onSearchClear={clearSearch}
-              sortBy={sortBy}
-              onSortChange={setSortBy}
-              tokenUnit={tokenUnit}
-              onTokenUnitChange={setTokenUnit}
-              viewMode={viewMode}
-              onViewModeChange={setViewMode}
-              quotaTypeFilter={quotaTypeFilter}
-              endpointTypeFilter={endpointTypeFilter}
-              vendorFilter={vendorFilter}
-              groupFilter={groupFilter}
-              tagFilter={tagFilter}
-              onQuotaTypeChange={setQuotaTypeFilter}
-              onEndpointTypeChange={setEndpointTypeFilter}
-              onVendorChange={setVendorFilter}
-              onGroupChange={setGroupFilter}
-              onTagChange={setTagFilter}
-              vendors={vendors || []}
-              groups={availableGroups}
-              groupRatios={groupRatio}
-              tags={availableTags}
-              models={models || []}
+              filteredCount={filters.filteredModels.length}
+              totalCount={models.length}
+              searchValue={filters.searchInput}
+              onSearchChange={filters.setSearchInput}
+              onSearchClear={filters.clearSearch}
+              sortBy={filters.sortBy}
+              onSortChange={filters.setSortBy}
+              vendorFilter={filters.vendorFilter}
+              capabilityFilter={filters.capabilityFilter}
+              endpointTypeFilter={filters.endpointTypeFilter}
+              tagFilter={filters.tagFilter}
+              onVendorChange={filters.setVendorFilter}
+              onCapabilityChange={filters.setCapabilityFilter}
+              onEndpointTypeChange={filters.setEndpointTypeFilter}
+              onTagChange={filters.setTagFilter}
+              vendors={vendors}
+              tags={filters.availableTags}
+              models={models}
               integrationProfiles={integrationProfiles}
-              hasActiveFilters={hasActiveFilters}
-              activeFilterCount={activeFilterCount}
-              onClearFilters={clearFilters}
+              hasActiveFilters={filters.hasActiveFilters}
+              activeFilterCount={filters.activeFilterCount}
+              onClearFilters={filters.clearFilters}
             />
 
-            {renderPricingContent()}
+            {filters.filteredModels.length === 0 ? (
+              <EmptyState
+                className='min-h-[320px]'
+                icon={Search}
+                title={t('No models found')}
+                description={
+                  hasSearch
+                    ? t(
+                        'No results for "{{query}}". Try adjusting your search or filters.',
+                        { query: filters.searchInput }
+                      )
+                    : t('No models match your current filters.')
+                }
+                action={
+                  (filters.hasActiveFilters || hasSearch) && (
+                    <Button variant='outline' size='sm' onClick={clearAll}>
+                      {t('Clear all filters')}
+                    </Button>
+                  )
+                }
+              />
+            ) : (
+              <ModelList
+                // Paging starts over whenever the filters or sort change.
+                key={JSON.stringify(filters.search)}
+                models={filters.filteredModels}
+                search={filters.search}
+              />
+            )}
           </main>
-
-          {selectedModel && (
-            <ModelDetailsDrawer
-              open={Boolean(selectedModel)}
-              onOpenChange={(open) => {
-                if (!open) setSelectedModelName(null)
-              }}
-              model={selectedModel}
-              groupRatio={groupRatio || {}}
-              usableGroup={usableGroup || {}}
-              endpointMap={
-                (endpointMap as Record<
-                  string,
-                  { path?: string; method?: string }
-                >) || {}
-              }
-              integrationProfiles={integrationProfiles}
-              autoGroups={autoGroups || []}
-              tokenUnit={tokenUnit}
-            />
-          )}
         </PageTransition>
       </div>
     </PublicLayout>

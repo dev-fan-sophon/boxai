@@ -1,12 +1,8 @@
 import {
-  convertUsdToLocalAmount,
-  formatCurrencyFromUSD,
+  convertLocalAmountToUsd,
   formatLocalCurrencyAmount,
   formatUSDAmount,
-  getCurrencyDisplay,
-  isCurrencyDisplayEnabled,
 } from '@/lib/currency'
-import { formatNumber } from '@/lib/format'
 
 export type CustomAmountUnit = 'local' | 'usd'
 
@@ -24,66 +20,33 @@ export function roundUsdCents(amountUsd: number): number {
   return Math.round(amountUsd * 100) / 100
 }
 
+// Top-up amounts are denominated in VND, the payment currency.
+
 export function formatPresetCredit(amount: number): string {
-  if (!isCurrencyDisplayEnabled()) {
-    return formatNumber(amount)
-  }
-  const { meta } = getCurrencyDisplay()
-  if (meta.kind === 'currency' && meta.currencyCode === 'VND') {
-    return formatLocalCurrencyAmount(amount, LOCAL_AMOUNT_FORMAT)
-  }
-  return formatCurrencyFromUSD(amount, LOCAL_AMOUNT_FORMAT)
+  return formatLocalCurrencyAmount(amount, LOCAL_AMOUNT_FORMAT)
 }
 
 export function formatPresetUsd(amount: number): string {
-  const { meta } = getCurrencyDisplay()
-  if (meta.kind === 'currency' && meta.currencyCode === 'VND') {
-    const usd = meta.exchangeRate > 0 ? amount / meta.exchangeRate : amount
-    return formatUSDAmount(usd, USD_AMOUNT_FORMAT)
-  }
-  return formatUSDAmount(amount, USD_AMOUNT_FORMAT)
+  return formatUSDAmount(convertLocalAmountToUsd(amount), USD_AMOUNT_FORMAT)
 }
 
 /**
- * Resolve HTML `min` and localized placeholder text for the custom top-up input.
- * VND sites treat `effectiveMin` as already denominated in VND; non-VND sites
- * store `effectiveMin` in system USD and convert when `local` unit is selected.
+ * Resolve HTML `min` and localized placeholder text for the custom top-up
+ * input. `effectiveMin` is in VND; the USD unit converts it.
  */
 export function resolveCustomAmountMinProps(params: {
   effectiveMin: number
-  showUsdUnit: boolean
   customUnit: CustomAmountUnit
 }): { min: number; placeholderAmount: string } {
-  const { effectiveMin, showUsdUnit, customUnit } = params
-  const { meta } = getCurrencyDisplay()
-
-  if (meta.kind === 'currency' && meta.currencyCode === 'VND') {
-    if (!showUsdUnit || customUnit === 'local') {
-      return {
-        min: effectiveMin,
-        placeholderAmount: formatPresetCredit(effectiveMin),
-      }
-    }
-    const minUsd =
-      meta.exchangeRate > 0 ? effectiveMin / meta.exchangeRate : effectiveMin
+  const { effectiveMin, customUnit } = params
+  if (customUnit === 'local') {
     return {
-      min: roundUsdCents(minUsd),
-      placeholderAmount: formatPresetUsd(effectiveMin),
+      min: effectiveMin,
+      placeholderAmount: formatPresetCredit(effectiveMin),
     }
   }
-
-  if (showUsdUnit && customUnit === 'local') {
-    return {
-      min: convertUsdToLocalAmount(effectiveMin) ?? effectiveMin,
-      placeholderAmount: formatCurrencyFromUSD(
-        effectiveMin,
-        LOCAL_AMOUNT_FORMAT
-      ),
-    }
-  }
-
   return {
-    min: effectiveMin,
-    placeholderAmount: formatUSDAmount(effectiveMin, USD_AMOUNT_FORMAT),
+    min: roundUsdCents(convertLocalAmountToUsd(effectiveMin) ?? 0),
+    placeholderAmount: formatPresetUsd(effectiveMin),
   }
 }

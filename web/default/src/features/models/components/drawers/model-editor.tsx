@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { useEffect, useState, useCallback } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -27,7 +26,6 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
   Select,
   SelectContent,
@@ -45,11 +43,9 @@ import type {
   Modality,
   ReasoningEffort,
 } from '@/features/pricing/types'
-import { ROLE } from '@/lib/roles'
-import { useAuthStore } from '@/stores/auth-store'
 
 import { createModel, updateModel, getModel, getVendors } from '../../api'
-import { getNameRuleOptions, ENDPOINT_TEMPLATES } from '../../constants'
+import { ENDPOINT_TEMPLATES } from '../../constants'
 import { modelsQueryKeys, vendorsQueryKeys, parseModelTags } from '../../lib'
 import type { Model } from '../../types'
 
@@ -196,7 +192,6 @@ const extendedModelFormSchema = z.object({
         ),
     })
   ),
-  name_rule: z.number(),
   status: z.boolean(),
   sync_official: z.boolean(),
 })
@@ -220,9 +215,6 @@ export function ModelEditor(props: ModelEditorProps) {
   const queryClient = useQueryClient()
   const currentModelId = currentRow?.id
   const isEditing = Boolean(currentModelId)
-  const isSuperAdmin = useAuthStore(
-    (s) => s.auth.user?.role === ROLE.SUPER_ADMIN
-  )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const { data: integrationProfiles = [], isLoading: profilesLoading } =
     useIntegrationProfiles(true)
@@ -268,7 +260,6 @@ export function ModelEditor(props: ModelEditorProps) {
       capabilities: [],
       reasoning_efforts: [],
       integrations: [],
-      name_rule: 0,
       status: true,
       sync_official: true,
     },
@@ -303,7 +294,6 @@ export function ModelEditor(props: ModelEditorProps) {
             groups: item.groups || [],
           })
         ),
-        name_rule: model.name_rule || 0,
         status: model.status === 1,
         sync_official: model.sync_official === 1,
       })
@@ -328,7 +318,6 @@ export function ModelEditor(props: ModelEditorProps) {
         capabilities: [],
         reasoning_efforts: [],
         integrations: [],
-        name_rule: 0,
         status: true,
         sync_official: true,
       })
@@ -824,52 +813,6 @@ export function ModelEditor(props: ModelEditorProps) {
             />
           </SideDrawerSection>
 
-          {/* Matching Configuration */}
-          <SideDrawerSection>
-            <h3 className='text-sm font-semibold'>{t('Matching Rules')}</h3>
-
-            <FormField
-              control={form.control}
-              name='name_rule'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Name Rule')}</FormLabel>
-                  <FormControl>
-                    <RadioGroup
-                      onValueChange={(value) =>
-                        field.onChange(Number.parseInt(value))
-                      }
-                      value={String(field.value)}
-                      className='grid grid-cols-2 gap-4'
-                    >
-                      {getNameRuleOptions(t).map((option) => (
-                        <div
-                          key={option.value}
-                          className='flex items-center space-x-2'
-                        >
-                          <RadioGroupItem
-                            value={String(option.value)}
-                            id={`rule-${option.value}`}
-                          />
-                          <Label
-                            htmlFor={`rule-${option.value}`}
-                            className='cursor-pointer font-normal'
-                          >
-                            {option.label}
-                          </Label>
-                        </div>
-                      ))}
-                    </RadioGroup>
-                  </FormControl>
-                  <FormDescription>
-                    {t('How this model name should match requests')}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </SideDrawerSection>
-
           {/* Endpoints Configuration */}
           <SideDrawerSection>
             <div className='flex items-center justify-between'>
@@ -929,31 +872,6 @@ export function ModelEditor(props: ModelEditorProps) {
                 </FormItem>
               )}
             />
-          </SideDrawerSection>
-
-          {/* Pricing is intentionally managed in one dedicated domain. */}
-          <SideDrawerSection>
-            <h3 className='text-sm font-semibold'>{t('Model pricing')}</h3>
-            <p className='text-muted-foreground text-sm'>
-              {t(
-                'Pricing is managed in Pricing Center and is bound to the exact model name used by clients.'
-              )}
-            </p>
-            {isEditing && isSuperAdmin && (
-              <Button
-                type='button'
-                variant='outline'
-                render={
-                  <Link
-                    to='/pricing-center/$tab'
-                    params={{ tab: 'models' }}
-                    search={{ model: modelData?.data?.model_name }}
-                  />
-                }
-              >
-                {t('Configure pricing')}
-              </Button>
-            )}
           </SideDrawerSection>
 
           {/* Status & Sync */}

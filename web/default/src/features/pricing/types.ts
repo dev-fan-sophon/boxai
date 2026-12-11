@@ -23,7 +23,57 @@ export type PricingVendor = {
   description?: string
 }
 
-export type PricingModel = {
+/** How a model is billed. The backend never publishes an unpriced model. */
+export type BillingMode = 'per_token' | 'per_request' | 'tiered'
+
+/**
+ * What a model sells for, in USD. Token prices are per 1M tokens; the request
+ * price is per call, or per second for video generation. This is the same
+ * shape the admin edits on the model, so every surface reads one set of
+ * numbers.
+ */
+export type ModelPrice = {
+  billing_mode: BillingMode
+  input_price: number | null
+  output_price: number | null
+  cache_read_price: number | null
+  cache_write_price: number | null
+  image_input_price: number | null
+  audio_input_price: number | null
+  audio_output_price: number | null
+  request_price: number | null
+  /** Tiered pricing expression; empty unless billing_mode is 'tiered'. */
+  billing_expr: string
+}
+
+export type OfficialPriceRate = {
+  category: string
+  unit: string
+  price: number
+  variant?: string
+  condition?: string
+  context_min_exclusive?: number
+  context_max_inclusive?: number
+}
+
+/**
+ * The provider's published price for the same model, in USD. Token prices
+ * are per 1M tokens; request_price is per request_unit.
+ */
+export type OfficialPrice = {
+  input_price?: number
+  output_price?: number
+  cache_read_price?: number
+  cache_write_price?: number
+  request_price?: number
+  request_unit?: 'second' | 'image' | 'request'
+  source_url?: string
+  verified_at?: string
+  /** Every published rate, including long-context and media rows. */
+  rates?: OfficialPriceRate[]
+}
+
+export type PricingModel = ModelPrice & {
   id: number
   model_name: string
   description?: string
@@ -32,30 +82,20 @@ export type PricingModel = {
   vendor_name?: string
   vendor_icon?: string
   vendor_description?: string
-  quota_type: number
-  model_ratio: number
-  completion_ratio: number
-  model_price?: number
-  cache_ratio?: number | null
-  create_cache_ratio?: number | null
-  image_ratio?: number | null
-  audio_ratio?: number | null
-  audio_completion_ratio?: number | null
+  official?: OfficialPrice
+  /**
+   * Percent cheaper than the official price, computed by the backend from
+   * both prices (3 parts input to 1 part output for token models).
+   */
+  savings_percent?: number
   enable_groups: string[]
   tags?: string
   supported_endpoint_types?: string[]
   display_name?: string
-  official_discount?: number
   integrations?: ModelIntegration[]
   usage_notes?: string
   key?: string
   group_ratio?: Record<string, number>
-  /** Billing mode (e.g. "tiered_expr") used to flag dynamic pricing */
-  billing_mode?: string
-  /** Raw expression describing dynamic / tiered billing */
-  billing_expr?: string
-  /** Pricing version returned by backend, useful for cache busting */
-  pricing_version?: string
   /**
    * Optional model metadata fields reserved for backend-provided catalog data.
    * Keep them data-driven; do not synthesize display values on the client.
@@ -156,14 +196,3 @@ export type PricingData = {
   auto_groups: string[]
   legacy_playground_catalog?: boolean
 }
-
-export type TokenUnit = 'M' | 'K'
-export type PriceType =
-  | 'input'
-  | 'output'
-  | 'cache'
-  | 'create_cache'
-  | 'image'
-  | 'audio_input'
-  | 'audio_output'
-// 0: token-based, 1: per-request

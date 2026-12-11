@@ -3,10 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getCurrentIntlLocale } from '@/i18n/languages'
 import {
+  convertLocalAmountToUsd,
   formatLocalCurrencyAmount,
   formatUSDAmount,
-  getCurrencyDisplay,
-  isNonUsdCurrencyDisplay,
 } from '@/lib/currency'
 
 import { formatCurrency, getPaymentIcon, isBankQRPayment } from '../lib'
@@ -33,9 +32,8 @@ export function PaymentReviewSummary(props: PaymentReviewSummaryProps) {
   const paymentAmount = props.paymentAmount
   const isBankQR = paymentMethod ? isBankQRPayment(paymentMethod.type) : false
   const isSePay = paymentMethod?.type === 'sepay'
-  const { meta } = getCurrencyDisplay()
-  const creditedUsd =
-    meta.kind === 'currency' ? topupAmount / meta.exchangeRate : topupAmount
+  // Top-up amounts are in VND, the payment currency.
+  const creditedUsd = convertLocalAmountToUsd(topupAmount)
   const formatPaymentAmount = (amount: number) =>
     isBankQR || isSePay
       ? new Intl.NumberFormat(getCurrentIntlLocale(), {
@@ -67,31 +65,24 @@ export function PaymentReviewSummary(props: PaymentReviewSummaryProps) {
                       })}
                 </span>
               )}
-              {!isSePay &&
-                (isNonUsdCurrencyDisplay() ? (
-                  <span className='flex flex-col items-end leading-tight'>
-                    <span>
-                      {formatLocalCurrencyAmount(topupAmount, {
-                        digitsLarge: 0,
-                        digitsSmall: 0,
-                        abbreviate: false,
-                      })}
-                    </span>
-                    <span className='text-muted-foreground text-xs font-medium tabular-nums'>
-                      {formatUSDAmount(creditedUsd, {
-                        digitsLarge: 2,
-                        digitsSmall: 2,
-                        abbreviate: false,
-                      })}
-                    </span>
+              {!isSePay && (
+                <span className='flex flex-col items-end leading-tight'>
+                  <span>
+                    {formatLocalCurrencyAmount(topupAmount, {
+                      digitsLarge: 0,
+                      digitsSmall: 0,
+                      abbreviate: false,
+                    })}
                   </span>
-                ) : (
-                  formatUSDAmount(topupAmount, {
-                    digitsLarge: 2,
-                    digitsSmall: 2,
-                    abbreviate: false,
-                  })
-                ))}
+                  <span className='text-muted-foreground text-xs font-medium tabular-nums'>
+                    {formatUSDAmount(creditedUsd, {
+                      digitsLarge: 2,
+                      digitsSmall: 2,
+                      abbreviate: false,
+                    })}
+                  </span>
+                </span>
+              )}
             </span>
           </div>
 

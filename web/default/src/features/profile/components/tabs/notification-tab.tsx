@@ -49,10 +49,7 @@ function formatThresholdDisplayValue(quotaUnits: number): string {
   const displayAmount = quotaUnitsToDollars(quotaUnits)
   if (!Number.isFinite(displayAmount) || displayAmount < 0) return '0'
   const { meta } = getCurrencyDisplay()
-  if (
-    meta.kind === 'tokens' ||
-    (meta.kind === 'currency' && meta.currencyCode === 'VND')
-  ) {
+  if (meta.currencyCode === 'VND') {
     return String(Math.round(displayAmount))
   }
   return String(Number(displayAmount.toFixed(4)))

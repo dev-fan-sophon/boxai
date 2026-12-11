@@ -8,7 +8,6 @@ import { ROLE } from '@/lib/roles'
  * configuration tabs stay root-only so a regular admin cannot edit rates.
  */
 export const PRICING_CENTER_TABS = [
-  'models',
   'subscriptions',
   'groups',
   'currency',
@@ -29,7 +28,7 @@ const PRICING_CENTER_ADMIN_TABS = [
   'topup-reviews',
 ] as const satisfies readonly PricingCenterTab[]
 
-const PRICING_CENTER_DEFAULT_TAB: PricingCenterTab = 'models'
+const PRICING_CENTER_DEFAULT_TAB: PricingCenterTab = 'subscriptions'
 
 const PRICING_CENTER_ADMIN_DEFAULT_TAB: PricingCenterTab = 'redemption'
 
@@ -57,7 +56,6 @@ export function defaultPricingCenterTab(
 }
 
 export const PRICING_CENTER_TAB_TITLE_KEYS: Record<PricingCenterTab, string> = {
-  models: 'Model Pricing',
   subscriptions: 'Subscriptions',
   groups: 'Groups & Tools',
   currency: 'Currency & Display',

@@ -48,11 +48,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
-import {
-  formatCurrencyFromUSD,
-  getCurrencyDisplay,
-  getCurrencyLabel,
-} from '@/lib/currency'
+import { formatCurrencyFromUSD, getCurrencyLabel } from '@/lib/currency'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -91,8 +87,6 @@ export function SubscriptionsMutateDrawer({
   const isRoot = useAuthStore(
     (s) => (s.auth.user?.role ?? 0) >= ROLE.SUPER_ADMIN
   )
-  const { meta: currencyMeta } = getCurrencyDisplay()
-  const tokensOnly = currencyMeta.kind === 'tokens'
   const currencyLabel = getCurrencyLabel()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [groupOptions, setGroupOptions] = useState<string[]>([])
@@ -106,8 +100,7 @@ export function SubscriptionsMutateDrawer({
     resolver: zodResolver(schema) as unknown as Resolver<PlanFormValues>,
     defaultValues: PLAN_FORM_DEFAULTS,
   })
-  const showLocalPricePreview =
-    currencyMeta.kind === 'currency' && currencyLabel !== 'USD'
+  const showLocalPricePreview = currencyLabel !== 'USD'
 
   useEffect(() => {
     if (open) {
@@ -368,14 +361,10 @@ export function SubscriptionsMutateDrawer({
                           {...field}
                           type='number'
                           min={0}
-                          step={tokensOnly ? 1 : 0.01}
-                          placeholder={
-                            tokensOnly
-                              ? t('Enter quota in tokens')
-                              : t('Enter quota in {{currency}}', {
-                                  currency: currencyLabel,
-                                })
-                          }
+                          step={0.01}
+                          placeholder={t('Enter quota in {{currency}}', {
+                            currency: currencyLabel,
+                          })}
                           onChange={(e) =>
                             field.onChange(
                               Number.parseFloat(e.target.value) || 0

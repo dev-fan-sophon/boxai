@@ -16,7 +16,6 @@ import {
   Gift,
   ListChecks,
   Repeat,
-  Tag,
   Trophy,
   Users,
   BadgePercent,
@@ -38,7 +37,6 @@ import {
 } from './tabs'
 
 const PRICING_CENTER_TAB_ICONS: Record<PricingCenterTab, IconComponent> = {
-  models: Tag,
   subscriptions: Repeat,
   groups: Users,
   currency: Coins,
@@ -56,7 +54,7 @@ const PRICING_CENTER_NAV_GROUPS: ReadonlyArray<{
 }> = [
   {
     labelKey: 'Rates & plans',
-    tabs: ['models', 'subscriptions', 'groups', 'currency'],
+    tabs: ['subscriptions', 'groups', 'currency'],
   },
   {
     labelKey: 'Payments',
@@ -64,12 +62,6 @@ const PRICING_CENTER_NAV_GROUPS: ReadonlyArray<{
   },
   { labelKey: 'Promotions', tabs: ['redemption', 'rewards'] },
 ]
-
-const ModelPricingTab = lazy(() =>
-  import('./model-pricing-tab').then((module) => ({
-    default: module.ModelPricingTab,
-  }))
-)
 
 const PricingSettingsTab = lazy(() =>
   import('./settings-tabs').then((module) => ({
@@ -103,10 +95,7 @@ const RewardsTab = lazy(() =>
   }))
 )
 
-export function PricingCenter(props: {
-  tab: PricingCenterTab
-  initialModelFilter?: string
-}) {
+export function PricingCenter(props: { tab: PricingCenterTab }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const role = useAuthStore((state) => state.auth.user?.role)
@@ -155,11 +144,7 @@ export function PricingCenter(props: {
   }
 
   let tabContent: ReactNode
-  if (props.tab === 'models') {
-    tabContent = (
-      <ModelPricingTab initialModelFilter={props.initialModelFilter} />
-    )
-  } else if (props.tab === 'subscriptions') {
+  if (props.tab === 'subscriptions') {
     tabContent = <SubscriptionsTab />
   } else if (props.tab === 'redemption') {
     tabContent = <RedemptionsTab embedded />
@@ -174,7 +159,6 @@ export function PricingCenter(props: {
   }
 
   const isFixed =
-    props.tab === 'models' ||
     props.tab === 'subscriptions' ||
     props.tab === 'redemption' ||
     props.tab === 'rewards' ||

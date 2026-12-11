@@ -1,37 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton'
 
-import { VIEW_MODES, type ViewMode } from '../constants'
-
-const CARD_SKELETON_IDS = [
-  'c1',
-  'c2',
-  'c3',
-  'c4',
-  'c5',
-  'c6',
-  'c7',
-  'c8',
-  'c9',
-] as const
-
-const FILTER_CHIP_SKELETONS = [
-  { id: 'f1', width: 80 },
-  { id: 'f2', width: 90 },
-  { id: 'f3', width: 75 },
-  { id: 'f4', width: 85 },
-  { id: 'f5', width: 70 },
-] as const
-
-const TABLE_COLUMN_SKELETONS = [
-  { id: 'col-model', width: 200 },
-  { id: 'col-provider', width: 100 },
-  { id: 'col-input', width: 100 },
-  { id: 'col-output', width: 100 },
-  { id: 'col-tags', width: 80 },
-  { id: 'col-actions', width: 100 },
-] as const
-
-const TABLE_ROW_SKELETON_IDS = [
+const ROW_SKELETON_IDS = [
   'r1',
   'r2',
   'r3',
@@ -44,119 +13,39 @@ const TABLE_ROW_SKELETON_IDS = [
   'r10',
 ] as const
 
-const PAGINATION_SKELETON_IDS = ['p1', 'p2', 'p3', 'p4'] as const
+const PILL_SKELETON_IDS = ['p1', 'p2', 'p3', 'p4', 'p5'] as const
 
-export interface LoadingSkeletonProps {
-  viewMode?: ViewMode
-}
-
-export function LoadingSkeleton(props: LoadingSkeletonProps) {
-  const viewMode = props.viewMode ?? VIEW_MODES.CARD
-
+/** Placeholder for the toolbar and the comparison list while prices load. */
+export function LoadingSkeleton() {
   return (
     <div className='space-y-5'>
-      <FilterBarSkeleton />
-      {viewMode === VIEW_MODES.TABLE ? (
-        <TableContentSkeleton />
-      ) : (
-        <CardContentSkeleton />
-      )}
-    </div>
-  )
-}
-
-function CardContentSkeleton() {
-  return (
-    <div className='grid grid-cols-[repeat(auto-fill,minmax(min(270px,100%),1fr))] gap-3.5 sm:gap-4'>
-      {CARD_SKELETON_IDS.map((id) => (
-        <div key={id} className='rounded-xl border p-4'>
-          <div className='flex items-start gap-2.5'>
-            <Skeleton className='size-9 shrink-0 rounded-lg' />
+      <div className='space-y-2'>
+        <Skeleton className='h-8 w-56' />
+        <Skeleton className='h-4 w-full max-w-md' />
+      </div>
+      <div className='flex flex-col gap-2 sm:flex-row'>
+        <Skeleton className='h-8 flex-1' />
+        <Skeleton className='h-8 w-60' />
+      </div>
+      <div className='flex gap-2 overflow-hidden'>
+        {PILL_SKELETON_IDS.map((id) => (
+          <Skeleton key={id} className='h-7 w-20 shrink-0 rounded-full' />
+        ))}
+      </div>
+      <div className='ring-border divide-border/70 divide-y overflow-hidden rounded-2xl ring-1'>
+        {ROW_SKELETON_IDS.map((id) => (
+          <div key={id} className='flex items-center gap-3 px-4 py-3'>
+            <Skeleton className='size-8 shrink-0 rounded-lg' />
             <div className='min-w-0 flex-1 space-y-1.5'>
-              <Skeleton className='h-4 w-32' />
-              <Skeleton className='h-3 w-40' />
+              <Skeleton className='h-4 w-40 max-w-full' />
+              <Skeleton className='h-3 w-56 max-w-full' />
             </div>
-          </div>
-          <div className='mt-3 flex items-center gap-1.5'>
-            <Skeleton className='h-5 w-14 rounded-md' />
-            <Skeleton className='h-5 w-16 rounded-md' />
-            <Skeleton className='h-5 w-14 rounded-md' />
-          </div>
-          <div className='mt-3 flex items-center justify-between gap-2 border-t pt-2.5'>
-            <Skeleton className='h-4 w-36' />
-            <Skeleton className='h-6 w-14 rounded-md' />
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function FilterBarSkeleton() {
-  return (
-    <div className='flex flex-col gap-3'>
-      <div className='space-y-1.5'>
-        <Skeleton className='h-7 w-40' />
-        <Skeleton className='h-4 w-72 max-w-full' />
-      </div>
-      <div className='flex flex-col gap-2 sm:flex-row sm:items-center'>
-        <Skeleton className='h-8 min-w-0 flex-1 rounded-lg' />
-        <div className='flex items-center gap-2'>
-          <Skeleton className='size-8 rounded-lg' />
-          <Skeleton className='h-8 w-20 rounded-lg' />
-          <Skeleton className='h-8 w-16 rounded-lg' />
-        </div>
-      </div>
-      <div className='flex items-center gap-1.5 overflow-hidden'>
-        {FILTER_CHIP_SKELETONS.map((chip) => (
-          <Skeleton
-            key={chip.id}
-            className='h-7 shrink-0 rounded-full'
-            style={{ width: `${chip.width}px` }}
-          />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function TableContentSkeleton() {
-  return (
-    <div className='space-y-4'>
-      <div className='overflow-hidden rounded-lg border'>
-        <div className='bg-muted/30 border-b px-4 py-3'>
-          <div className='flex items-center gap-4'>
-            {TABLE_COLUMN_SKELETONS.map((col) => (
-              <Skeleton
-                key={col.id}
-                className='h-4'
-                style={{ width: `${col.width}px` }}
-              />
-            ))}
-          </div>
-        </div>
-        {TABLE_ROW_SKELETON_IDS.map((rowId) => (
-          <div
-            key={rowId}
-            className='flex items-center gap-4 border-b px-4 py-3 last:border-b-0'
-          >
-            {TABLE_COLUMN_SKELETONS.map((col) => (
-              <Skeleton
-                key={col.id}
-                className='h-5'
-                style={{ width: `${col.width}px` }}
-              />
-            ))}
+            <Skeleton className='hidden h-4 w-40 lg:block' />
+            <Skeleton className='hidden h-4 w-24 sm:block' />
+            <Skeleton className='hidden h-4 w-24 sm:block' />
+            <Skeleton className='h-4 w-10' />
           </div>
         ))}
-      </div>
-      <div className='flex items-center justify-between'>
-        <Skeleton className='h-5 w-32' />
-        <div className='flex items-center gap-2'>
-          {PAGINATION_SKELETON_IDS.map((id) => (
-            <Skeleton key={id} className='size-8' />
-          ))}
-        </div>
       </div>
     </div>
   )

@@ -8,3 +8,4 @@ export * from './model-utils'
 
 // Actions
 export * from './model-actions'
+export * from './model-price'

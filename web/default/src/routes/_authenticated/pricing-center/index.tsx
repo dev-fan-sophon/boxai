@@ -14,10 +14,18 @@ export const Route = createFileRoute('/_authenticated/pricing-center/')({
     if (role === undefined || role < ROLE.ADMIN) {
       throw redirect({ to: '/403' })
     }
+    // Old model pricing links carried the model name; pricing now lives on
+    // the model.
+    if (search.model) {
+      throw redirect({
+        to: '/models/$section',
+        params: { section: 'metadata' },
+        search: { model: search.model },
+      })
+    }
     throw redirect({
       to: '/pricing-center/$tab',
       params: { tab: defaultPricingCenterTab(role) },
-      search: search.model ? { model: search.model } : undefined,
     })
   },
 })

@@ -45,7 +45,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { getUserModels } from '@/lib/api'
-import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
+import { getCurrencyLabel } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 
 import { createApiKey, updateApiKey, getApiKey } from '../api'
@@ -191,14 +191,11 @@ export function ApiKeysMutateDrawer(props: ApiKeyMutateDrawerProps) {
 
     form.setValue('expired_time', now)
   }
-
-  const { meta: currencyMeta } = getCurrencyDisplay()
   const currencyLabel = getCurrencyLabel()
-  const tokensOnly = currencyMeta.kind === 'tokens'
   const quotaLabel = t('Quota ({{currency}})', { currency: currencyLabel })
-  const quotaPlaceholder = tokensOnly
-    ? t('Enter quota in tokens')
-    : t('Enter quota in {{currency}}', { currency: currencyLabel })
+  const quotaPlaceholder = t('Enter quota in {{currency}}', {
+    currency: currencyLabel,
+  })
   const [unlimitedQuota, expiredTime, modelLimits, allowIps, tokenCount] =
     useWatch({
       control: form.control,
@@ -336,7 +333,7 @@ export function ApiKeysMutateDrawer(props: ApiKeyMutateDrawerProps) {
                               <Input
                                 {...field}
                                 type='number'
-                                step={tokensOnly ? 1 : 0.01}
+                                step={0.01}
                                 placeholder={quotaPlaceholder}
                                 onChange={(e) =>
                                   field.onChange(
@@ -346,11 +343,9 @@ export function ApiKeysMutateDrawer(props: ApiKeyMutateDrawerProps) {
                               />
                             </FormControl>
                             <FormDescription>
-                              {tokensOnly
-                                ? t('Enter the quota amount in tokens')
-                                : t('Enter the quota amount in {{currency}}', {
-                                    currency: currencyLabel,
-                                  })}
+                              {t('Enter the quota amount in {{currency}}', {
+                                currency: currencyLabel,
+                              })}
                             </FormDescription>
                             <FormMessage />
                           </FormItem>

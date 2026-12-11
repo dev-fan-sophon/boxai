@@ -15,6 +15,8 @@ const modelsSearchSchema = z.object({
     .union([z.number(), z.literal('new')])
     .optional()
     .catch(undefined),
+  /** Selects a model by name; resolved to `id` once the list loads. */
+  model: z.string().optional().catch(undefined),
   dPage: z.number().optional().catch(1),
   dPageSize: z.number().optional().catch(10),
   dFilter: z.string().optional().catch(''),

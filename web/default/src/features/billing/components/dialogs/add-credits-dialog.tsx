@@ -21,10 +21,8 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { getCurrentIntlLocale } from '@/i18n/languages'
 import {
+  convertLocalAmountToUsd,
   convertUsdToLocalAmount,
-  getCurrencyDisplay,
-  getCurrencyLabel,
-  isNonUsdCurrencyDisplay,
 } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 
@@ -141,11 +139,7 @@ function StepHeader(props: { step: string; title: string }) {
 function formatCustomDraft(amount: number, unit: CustomAmountUnit): string {
   if (!(Number.isFinite(amount) && amount > 0)) return ''
   if (unit === 'usd') {
-    const { meta } = getCurrencyDisplay()
-    if (meta.kind === 'currency' && meta.currencyCode === 'VND') {
-      return String(roundUsdCents(amount / meta.exchangeRate))
-    }
-    return String(roundUsdCents(amount))
+    return String(roundUsdCents(convertLocalAmountToUsd(amount) ?? 0))
   }
   return String(Math.round(amount))
 }
@@ -153,9 +147,7 @@ function formatCustomDraft(amount: number, unit: CustomAmountUnit): string {
 function parseCustomDraft(value: string, unit: CustomAmountUnit): number {
   if (unit === 'usd') {
     const usd = Number.parseFloat(value) || 0
-    const local = convertUsdToLocalAmount(usd)
-    if (local == null) return roundUsdCents(usd)
-    return Math.round(local)
+    return Math.round(convertUsdToLocalAmount(usd) ?? 0)
   }
   return Math.round(Number.parseFloat(value) || 0)
 }
@@ -172,11 +164,9 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
     props.open && props.step === 'bank-qr',
     props.bankQRPayment?.automatic_confirmation
   )
-  const showUsdUnit = isNonUsdCurrencyDisplay()
-  const currencyLabel = getCurrencyLabel()
   const [customUnit, setCustomUnit] = useState<CustomAmountUnit>('local')
   const [localAmount, setLocalAmount] = useState(() =>
-    formatCustomDraft(props.topupAmount, showUsdUnit ? 'local' : 'usd')
+    formatCustomDraft(props.topupAmount, 'local')
   )
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [couponDraft, setCouponDraft] = useState(props.couponCode)
@@ -204,14 +194,12 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
 
   useEffect(() => {
     if (customAmountFocusedRef.current) return
-    setLocalAmount(
-      formatCustomDraft(props.topupAmount, showUsdUnit ? customUnit : 'usd')
-    )
-  }, [customUnit, props.topupAmount, showUsdUnit])
+    setLocalAmount(formatCustomDraft(props.topupAmount, customUnit))
+  }, [customUnit, props.topupAmount])
 
   const handleAmountChange = (value: string) => {
     setLocalAmount(value)
-    const parsed = parseCustomDraft(value, showUsdUnit ? customUnit : 'usd')
+    const parsed = parseCustomDraft(value, customUnit)
     if (parsed >= 0) props.onTopupAmountChange(parsed)
   }
 
@@ -278,18 +266,12 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
     (!isBankQR || (couponDraft === props.couponCode && !!props.quote)) &&
     !props.paymentLoading
 
-  let minimumLabel = formatPresetUsd(effectiveMin)
-  if (showUsdUnit) {
-    minimumLabel = `${formatPresetCredit(effectiveMin)} · ${formatPresetUsd(effectiveMin)}`
-  }
+  let minimumLabel = `${formatPresetCredit(effectiveMin)} · ${formatPresetUsd(effectiveMin)}`
   if (isSePay) minimumLabel = vnd.format(effectiveMin)
 
   let formattedTopupQuota = '—'
   if (props.topupAmount) {
-    formattedTopupQuota = formatPresetUsd(props.topupAmount)
-    if (showUsdUnit) {
-      formattedTopupQuota = `${formatPresetCredit(props.topupAmount)} · ${formatPresetUsd(props.topupAmount)}`
-    }
+    formattedTopupQuota = `${formatPresetCredit(props.topupAmount)} · ${formatPresetUsd(props.topupAmount)}`
     if (isSePay) formattedTopupQuota = vnd.format(props.topupAmount)
   }
 
@@ -420,11 +402,9 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
                           {creditLabel}
                         </span>
                         <span className='flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5'>
-                          {showUsdUnit ? (
-                            <span className='text-muted-foreground text-2xs font-medium tabular-nums'>
-                              {usdLabel}
-                            </span>
-                          ) : null}
+                          <span className='text-muted-foreground text-2xs font-medium tabular-nums'>
+                            {usdLabel}
+                          </span>
                           {tierPercent ? (
                             <Badge
                               variant='success'
@@ -458,18 +438,16 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
                 <div className='space-y-2'>
                   <div className='flex items-center justify-between gap-2'>
                     <Label htmlFor='topup-amount'>{t('Custom amount')}</Label>
-                    {showUsdUnit ? (
-                      <SegmentedControl
-                        size='sm'
-                        aria-label={t('Amount unit')}
-                        value={customUnit}
-                        onValueChange={handleCustomUnitChange}
-                        options={[
-                          { value: 'local', label: currencyLabel },
-                          { value: 'usd', label: 'USD' },
-                        ]}
-                      />
-                    ) : null}
+                    <SegmentedControl
+                      size='sm'
+                      aria-label={t('Amount unit')}
+                      value={customUnit}
+                      onValueChange={handleCustomUnitChange}
+                      options={[
+                        { value: 'local', label: 'VND' },
+                        { value: 'usd', label: 'USD' },
+                      ]}
+                    />
                   </div>
                   <InputGroup className='h-10'>
                     <InputGroupInput
@@ -484,23 +462,18 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
                       onBlur={() => {
                         customAmountFocusedRef.current = false
                         setLocalAmount(
-                          formatCustomDraft(
-                            props.topupAmount,
-                            showUsdUnit ? customUnit : 'usd'
-                          )
+                          formatCustomDraft(props.topupAmount, customUnit)
                         )
                       }}
                       min={
                         resolveCustomAmountMinProps({
                           effectiveMin,
-                          showUsdUnit,
                           customUnit,
                         }).min
                       }
                       placeholder={t('Minimum {{amount}}', {
                         amount: resolveCustomAmountMinProps({
                           effectiveMin,
-                          showUsdUnit,
                           customUnit,
                         }).placeholderAmount,
                       })}
@@ -508,13 +481,11 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
                     />
                     <InputGroupAddon align='inline-end'>
                       <InputGroupText>
-                        {showUsdUnit && customUnit === 'local'
-                          ? currencyLabel
-                          : 'USD'}
+                        {customUnit === 'local' ? 'VND' : 'USD'}
                       </InputGroupText>
                     </InputGroupAddon>
                   </InputGroup>
-                  {showUsdUnit && props.topupAmount > 0 ? (
+                  {props.topupAmount > 0 ? (
                     <p className='text-muted-foreground text-xs tabular-nums'>
                       {customUnit === 'local'
                         ? t('≈ {{amount}}', {
@@ -537,10 +508,7 @@ export function AddCreditsDialog(props: AddCreditsDialogProps) {
                     const selected =
                       props.selectedPaymentMethod?.type === method.type
                     const isLocalRail = isBankQRPayment(method.type)
-                    let methodMinimum = formatPresetUsd(method.min_topup || 0)
-                    if (showUsdUnit) {
-                      methodMinimum = `${formatPresetCredit(method.min_topup || 0)} (${formatPresetUsd(method.min_topup || 0)})`
-                    }
+                    let methodMinimum = `${formatPresetCredit(method.min_topup || 0)} (${formatPresetUsd(method.min_topup || 0)})`
                     if (method.type === 'sepay') {
                       methodMinimum = vnd.format(method.min_topup || 0)
                     }

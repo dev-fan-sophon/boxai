@@ -6,7 +6,7 @@ import {
   redirect,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 
 import { NavigationProgress } from '@/components/navigation-progress'
 import { Toaster } from '@/components/ui/sonner'
@@ -17,12 +17,16 @@ import { getSetupStatus } from '@/features/setup/api'
 import { usePageSeo } from '@/hooks/use-page-seo'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { rewritePathlessBrowserPath } from '@/lib/normalize-return-target'
+import { useDisplayCurrencyStore } from '@/stores/display-currency-store'
 
 function RootComponent() {
   // Keep /api/status loaded and apply its branding (logo, favicon, colors)
   useSystemConfig()
   // Keep <title>, meta description, canonical, and robots in sync with the route
   usePageSeo()
+  // Amounts are formatted while rendering; remount the page so every amount
+  // follows a change of display currency.
+  const currency = useDisplayCurrencyStore((state) => state.currency)
 
   useEffect(() => {
     const aff = new URLSearchParams(window.location.search).get('aff')?.trim()
@@ -34,7 +38,9 @@ function RootComponent() {
   return (
     <>
       <NavigationProgress />
-      <Outlet />
+      <Fragment key={currency}>
+        <Outlet />
+      </Fragment>
       <Toaster closeButton duration={5000} position='top-center' richColors />
       {import.meta.env.MODE === 'development' && (
         <>
