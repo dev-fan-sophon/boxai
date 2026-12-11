@@ -193,14 +193,48 @@ func InternalBuildDocument(c *gin.Context) {
 		ArtifactPrefix: service.PlaygroundDocumentArtifactPrefix(userId, jobId),
 	}
 	inputNames := make([]string, 0, len(body.AssetIds))
-	for _, assetId := range body.AssetIds {
+	// The builder reads inputs from the R2 bucket only. Files stored elsewhere
+	// (Ebox files live in OVH) are copied to a staging key for this build and
+	// removed afterwards; the builder itself is unchanged.
+	r2, err := storage.ForBackend("r2")
+	if err != nil {
+		common.ApiErrorMsg(c, "the document service is unavailable, please try again")
+		return
+	}
+	var stagedKeys []string
+	defer func() {
+		for _, key := range stagedKeys {
+			cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
+			_ = r2.Delete(cleanupCtx, key)
+			cleanupCancel()
+		}
+	}()
+	for i, assetId := range body.AssetIds {
 		asset, assetErr := model.GetPlaygroundAsset(assetId, userId)
 		if assetErr != nil {
 			continue
 		}
+		key := asset.StorageKey
+		if asset.Backend != "r2" {
+			key = fmt.Sprintf("doc-inputs/%s/%d%s", jobId, i, path.Ext(asset.StorageKey))
+			content, openErr := service.OpenPlaygroundAssetContentDirect(c.Request.Context(), asset.Backend, asset.StorageKey)
+			if openErr == nil {
+				openErr = r2.Put(c.Request.Context(), key, content, asset.Size, asset.Mime)
+				content.Close()
+			}
+			if openErr != nil {
+				common.SysError(fmt.Sprintf("internal document build %d could not stage asset %d: %s", build.Id, asset.Id, openErr.Error()))
+				_ = model.UpdatePlaygroundDocumentBuild(build.Id, map[string]any{
+					"status": model.PlaygroundDocumentBuildFailed, "error_message": "could not stage an attachment", "exit_code": -1,
+				})
+				common.ApiErrorMsg(c, "an attachment could not be read, please try again")
+				return
+			}
+			stagedKeys = append(stagedKeys, key)
+		}
 		name := documentInputName(asset)
 		inputNames = append(inputNames, name)
-		request.Inputs = append(request.Inputs, service.DocumentBuildFile{Path: name, R2Key: asset.StorageKey})
+		request.Inputs = append(request.Inputs, service.DocumentBuildFile{Path: name, R2Key: key})
 	}
 	for i, key := range body.PreviousKeys {
 		request.Previous = append(request.Previous, service.DocumentBuildFile{Path: body.PreviousNames[i], R2Key: key})
