@@ -790,11 +790,21 @@ export function pendingKnowledge(spaceId: string): KnowledgeDraft[] {
     .all(spaceId) as KnowledgeDraft[]
 }
 
-/** A manager settles a pending note; the caller stores an approved one as a Space file. */
-export function decideKnowledge(user: GatewayUser, space: Space, id: string, approve: boolean): KnowledgeDraft {
+/**
+ * A manager settles a pending note. An approved note is saved by `save` (as a
+ * Space file) before it stops pending, so a failed save leaves it to retry.
+ */
+export async function decideKnowledge<T>(
+  user: GatewayUser,
+  space: Space,
+  id: string,
+  approve: boolean,
+  save: (draft: KnowledgeDraft) => Promise<T>
+): Promise<T | null> {
   if (spaceRole(user, space) !== 'manager') throw new BoxProblem('only the space’s managers approve knowledge', 403)
   const draft = pendingKnowledge(space.id).find((item) => item.id === id)
   if (!draft) throw new BoxProblem('this note is no longer pending', 409)
+  const saved = approve ? await save(draft) : null
   store().prepare('UPDATE knowledge_drafts SET state = ? WHERE id = ?').run(approve ? 'approved' : 'discarded', id)
-  return draft
+  return saved
 }

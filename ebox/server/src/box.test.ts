@@ -141,3 +141,13 @@ test('reminders go once per level, and overdue also to managers', () => {
   assert.deepEqual(at('2027-03-11T09:00:00+07:00').map((reminder) => reminder.userIds), [[2, 1]])
   assert.equal(at('2027-03-12T09:00:00+07:00').length, 0)
 })
+
+test('an approved note stays pending when saving it fails', async () => {
+  const manager = person(1, 70)
+  const space = spaces.createSpace(manager, { name: 'Notes' })
+  const note = box.proposeKnowledge(space.id, 't', 'u1', 'how.md', '# Cách làm', '')
+  await assert.rejects(box.decideKnowledge(manager, space, note.id, true, async () => { throw new Error('storage down') }))
+  assert.equal(box.pendingKnowledge(space.id).length, 1, 'the note can be approved again')
+  assert.equal(await box.decideKnowledge(manager, space, note.id, true, async (draft) => draft.name), 'how.md')
+  assert.equal(box.pendingKnowledge(space.id).length, 0)
+})

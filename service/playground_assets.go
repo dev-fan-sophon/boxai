@@ -133,7 +133,18 @@ func SniffPlaygroundMime(header []byte, declared string) (mimeType string, kind 
 		return detectedMime, detectedKind, nil
 	}
 	if IsPlaygroundPlainTextMime(declared) && (strings.HasPrefix(sniffed, "text/") || sniffed == "application/json" || sniffed == "application/xml") {
-		if !utf8.Valid(header) {
+		// The header is a prefix, so its last character may be cut short. The
+		// whole document is validated once it is read.
+		checked := header
+		for i := len(checked) - 1; i >= 0 && i >= len(checked)-utf8.UTFMax; i-- {
+			if utf8.RuneStart(checked[i]) {
+				if !utf8.FullRune(checked[i:]) {
+					checked = checked[:i]
+				}
+				break
+			}
+		}
+		if !utf8.Valid(checked) {
 			return "", "", fmt.Errorf("plain-text document is not valid UTF-8")
 		}
 		return declared, "document", nil

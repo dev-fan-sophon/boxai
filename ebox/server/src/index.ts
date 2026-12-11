@@ -879,15 +879,15 @@ api.post('/spaces/:id/knowledge/:noteId', async (c) => {
     const user = c.get('user')
     const space = getSpace(user, c.req.param('id'))
     const body = ((await c.req.json().catch(() => null)) ?? {}) as { approve?: unknown }
-    const approve = body.approve === true
-    const note = decideKnowledge(user, space, c.req.param('noteId'), approve)
-    if (!approve) return c.json({ success: true, data: null })
-    const file = new File([note.content], note.name, { type: 'text/markdown' })
-    const added = await addSpaceFile(user, space, file, 'knowledge')
+    const added = await decideKnowledge(user, space, c.req.param('noteId'), body.approve === true, (note) =>
+      addSpaceFile(user, space, new File([note.content], note.name, { type: 'text/markdown' }), 'knowledge')
+    )
     touchSpace(space.id)
     return c.json({ success: true, data: added })
   } catch (error) {
-    return boxError(c, error)
+    if (error instanceof BoxProblem || error instanceof SpaceProblem) return boxError(c, error)
+    console.error('ebox knowledge approval failed:', error)
+    return c.json({ success: false, message: error instanceof Error ? error.message : 'could not save the note' }, 502)
   }
 })
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,6 +67,16 @@ func TestSniffPlaygroundMimePlainText(t *testing.T) {
 	}
 	_, _, err := SniffPlaygroundMime([]byte{0xc0, 0xaf, 0x00}, "text/plain")
 	assert.Error(t, err)
+
+	// The sniffed header is the first 512 bytes, which can end inside a
+	// multi-byte character of a valid Vietnamese document.
+	header := []byte(strings.Repeat("a", 511) + "ư")[:512]
+	mimeType, kind, err := SniffPlaygroundMime(header, "text/markdown")
+	require.NoError(t, err)
+	assert.Equal(t, "text/markdown", mimeType)
+	assert.Equal(t, "document", kind)
+	_, _, err = SniffPlaygroundMime(append([]byte(strings.Repeat("a", 500)), 0xc0, 0xaf, 'a'), "text/plain")
+	assert.Error(t, err, "invalid bytes before the cut are still refused")
 }
 
 func TestSniffPlaygroundMime_PDF(t *testing.T) {
