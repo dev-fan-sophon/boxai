@@ -669,7 +669,7 @@ export function SpacePage(props: {
   if (!space) return <p className='px-6 text-[13px] text-neutral-400'>{t('Loading…')}</p>
   return (
     <div className='min-h-0 flex-1 overflow-y-auto'>
-      <div className='mx-auto grid w-full max-w-3xl gap-4 px-4 pt-2 pb-[max(env(safe-area-inset-bottom),2rem)] md:px-6'>
+      <div className='mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-2 pb-[max(env(safe-area-inset-bottom),2rem)] md:px-6'>
         <button type='button' onClick={props.onBack} className='flex items-center gap-1 text-[13px] text-neutral-500 hover:text-neutral-900'>
           <ArrowLeft size={14} />
           {t('Back to tasks')}
