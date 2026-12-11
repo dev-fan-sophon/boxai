@@ -234,7 +234,9 @@ function ModelCard(props: {
             <p className='text-muted-foreground mb-3 text-xs'>
               {detail.data.routed
                 ? t('Routed by its model route: tiers are tried in order.')
-                : t('No model route: requests for this model fail until it gets one.')}
+                : t(
+                    'No model route: requests for this model fail until it gets one.'
+                  )}
             </p>
           )}
           {detail.data && (
