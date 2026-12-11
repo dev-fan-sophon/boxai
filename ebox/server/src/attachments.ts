@@ -62,6 +62,11 @@ export function getAttachment(userId: number, id: string): Attachment | undefine
     .get(id, userId) as Attachment | undefined
 }
 
+/** An attachment by ID alone, for Space files, which the team shares; callers check access. */
+export function findAttachment(id: string): Attachment | undefined {
+  return db().prepare(`SELECT ${COLUMNS} FROM attachments WHERE id = ?`).get(id) as Attachment | undefined
+}
+
 function finish(id: string, change: { status: AttachmentStatus; text?: string; error?: string }) {
   db()
     .prepare('UPDATE attachments SET status = ?, text = ?, error = ? WHERE id = ?')
@@ -73,7 +78,9 @@ const localFile = (id: string) => join(config.dataDir, 'uploads', id)
 /** Stores the upload and starts reading a document's text. */
 export async function addAttachment(
   user: { id: number; group: string },
-  file: File
+  file: File,
+  /** Called once a document's text is read or its read failed. */
+  onSettled?: (attachment: Attachment) => void
 ): Promise<Attachment> {
   const id = crypto.randomUUID()
   const mime = file.type || 'application/octet-stream'
@@ -91,13 +98,19 @@ export async function addAttachment(
     .prepare(`INSERT INTO attachments (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`)
     .run(id, user.id, assetId, name, mime, file.size, image ? 'ready' : 'processing', Date.now())
   if (!image) {
-    void readDocument(user, id, assetId, mime).then(
-      (text) => finish(id, { status: 'ready', text }),
-      (error: unknown) => {
-        console.error(`agent attachment ${id} failed:`, error)
-        finish(id, { status: 'failed', error: error instanceof Error ? error.message : 'could not read the file' })
-      }
-    )
+    void readDocument(user, id, assetId, mime)
+      .then(
+        (text) => finish(id, { status: 'ready', text }),
+        (error: unknown) => {
+          console.error(`agent attachment ${id} failed:`, error)
+          finish(id, { status: 'failed', error: error instanceof Error ? error.message : 'could not read the file' })
+        }
+      )
+      .then(() => {
+        const settled = findAttachment(id)
+        if (settled && onSettled) onSettled(settled)
+      })
+      .catch((error: unknown) => console.error(`agent attachment ${id} settle hook failed:`, error))
   }
   return getAttachment(user.id, id)!
 }

@@ -3,6 +3,7 @@ import { createRegistry, defineExtension } from '@earendil-works/pi-durable'
 import { config } from '../config.ts'
 import { artifactTools } from './artifacts.ts'
 import { fetchUrlTool } from './fetch-url.ts'
+import { spaceFileTools } from './files.ts'
 import { generateDocumentTool } from './document.ts'
 import { generateImageTool, generateVideoTool } from './media.ts'
 import { webSearchTool } from './web-search.ts'
@@ -12,7 +13,7 @@ import { webSearchTool } from './web-search.ts'
  * machine. The registry is built per conversation so every tool is bound to
  * the user the conversation belongs to.
  */
-export function chatRegistry(thread: { id: string; user_id: number; title: string }) {
+export function chatRegistry(thread: { id: string; user_id: number; title: string; space_id: string | null }) {
   const registry = createRegistry()
   const userId = thread.user_id
   const tools = config.devUserId
@@ -25,6 +26,7 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
         generateDocumentTool(userId),
         ...artifactTools(thread),
       ]
+  if (thread.space_id) tools.push(...spaceFileTools(thread.space_id))
   registry.install(defineExtension({ name: 'boxai', tools }))
   return registry
 }
@@ -39,3 +41,13 @@ export const INSTRUCTIONS = `You are Ebox, a capable assistant that finishes tas
 - Use publish_artifact for a plan the user should approve, a decision between options, or a result worth keeping. Answer short questions in your reply instead.
 - When you need the user's choice to continue, use ask_user (one question) or an artifact with wait: true, then stop. Do not ask what your tools can find out.
 - Keep answers direct. Use Markdown for structure when it helps.`
+
+/** A Space thread's instructions add the Space's goal, its folder, and its people. */
+export function instructionsFor(space: { name: string; goal: string } | undefined): string {
+  if (!space) return INSTRUCTIONS
+  return `${INSTRUCTIONS}
+
+This task is in the team Space ${JSON.stringify(space.name)}.${space.goal ? ` The Space's goal: ${space.goal}` : ''}
+- Several team members may write here. Each of their messages starts with [From name]; address the person who asked.
+- The Space has a shared folder of the team's files. Use list_files, search_files, and read_file to find facts in it before asking, and cite the file paths you used.`
+}

@@ -2,8 +2,8 @@ import { List, Trash } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { api, ApiError, setGatewayUser, watchThread } from './api'
-import type { Entry, Me, Thread, View } from './api'
+import { api, ApiError, setGatewayUser, spaceApi, watchThread } from './api'
+import type { Entry, Me, Space, Thread, ThreadInfo, View } from './api'
 import { Button } from './components/button'
 import { Composer } from './components/composer'
 import { JoinPage } from './components/join'
@@ -21,6 +21,7 @@ import { GlassStyles } from './components/liquid-glass/glass-layer'
 import { GlassSelect } from './components/liquid-glass/glass-select'
 import { GlassToaster, toast } from './components/liquid-glass/glass-toast'
 import { Sidebar } from './components/sidebar'
+import { SpaceForm, SpacePage } from './components/space'
 import { TeamPage } from './components/team'
 import { Transcript } from './components/transcript'
 
@@ -43,6 +44,12 @@ function joinCodeFromPath(): string | null {
 
 const onTeamPath = () => /^\/ebox\/team\/?$/.test(window.location.pathname)
 
+/** The Space in the path: its ID, 'new' for the create form, or null. */
+function spaceIdFromPath(): string | null {
+  const match = /^\/ebox\/s\/([\w-]+)/.exec(window.location.pathname)
+  return match?.[1] ?? null
+}
+
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -58,6 +65,9 @@ export function App() {
   const [threadId, setThreadId] = useState<string | null>(threadIdFromPath)
   const [me, setMe] = useState<Me | null>(null)
   const [team, setTeam] = useState(onTeamPath)
+  const [spaceId, setSpaceId] = useState(spaceIdFromPath)
+  const [spaces, setSpaces] = useState<Space[]>([])
+  const [threadInfo, setThreadInfo] = useState<ThreadInfo | null>(null)
   const [joinCode] = useState(joinCodeFromPath)
   const [view, setView] = useState<View | null>(null)
   const [earlier, setEarlier] = useState<Entry[]>([])
@@ -66,6 +76,10 @@ export function App() {
   const [confirmDelete] = useState(() => createConfirm())
   const scroller = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
+
+  const refreshSpaces = useCallback(() => {
+    spaceApi.list().then(setSpaces, () => setSpaces([]))
+  }, [])
 
   const refreshThreads = useCallback(async () => {
     try {
@@ -89,6 +103,7 @@ export function App() {
         setAccess('ok')
         const [list, available] = await Promise.all([api.threads(), api.models()])
         setThreads(list)
+        refreshSpaces()
         setModels(available)
         setModel((current) => (available.includes(current) ? current : (available[0] ?? '')))
       })
@@ -99,6 +114,7 @@ export function App() {
     const onPop = () => {
       setThreadId(threadIdFromPath())
       setTeam(onTeamPath())
+      setSpaceId(spaceIdFromPath())
     }
     window.addEventListener('popstate', onPop)
     // A tapped notification opens its task in this window.
@@ -108,6 +124,7 @@ export function App() {
       window.history.pushState(null, '', url.pathname)
       setThreadId(threadIdFromPath())
       setTeam(false)
+      setSpaceId(null)
     }
     navigator.serviceWorker?.addEventListener('message', onWorker)
     return () => {
@@ -120,12 +137,22 @@ export function App() {
     window.history.pushState(null, '', id ? `/ebox/t/${id}` : '/ebox/')
     setThreadId(id)
     setTeam(false)
+    setSpaceId(null)
+    setDrawer(false)
+  }, [])
+
+  const openSpace = useCallback((id: string) => {
+    window.history.pushState(null, '', `/ebox/s/${id}`)
+    setThreadId(null)
+    setTeam(false)
+    setSpaceId(id)
     setDrawer(false)
   }, [])
 
   const openTeam = useCallback(() => {
     window.history.pushState(null, '', '/ebox/team')
     setThreadId(null)
+    setSpaceId(null)
     setTeam(true)
     setDrawer(false)
   }, [])
@@ -138,7 +165,9 @@ export function App() {
     setEarlier([])
     setNoMoreEarlier(false)
     stickToBottom.current = true
+    setThreadInfo(null)
     if (!threadId) return
+    api.thread(threadId).then(setThreadInfo, () => setThreadInfo(null))
     return watchThread(threadId, setView)
   }, [threadId])
 
@@ -147,7 +176,7 @@ export function App() {
     void refreshThreads()
   }, [running, refreshThreads])
 
-  const thread = threads.find((item) => item.id === threadId)
+  const thread = threads.find((item) => item.id === threadId) ?? (threadInfo?.id === threadId ? threadInfo : undefined)
   useEffect(() => {
     if (thread?.model && models.includes(thread.model)) setModel(thread.model)
   }, [thread?.model, models])
@@ -206,7 +235,8 @@ export function App() {
     try {
       await api.remove(threadId)
       setThreads((list) => list.filter((item) => item.id !== threadId))
-      open(null)
+      if (threadInfo?.space) openSpace(threadInfo.space.id)
+      else open(null)
     } catch (error) {
       toast.error(t('Could not delete the task'), { description: message(error) })
     }
@@ -272,6 +302,9 @@ export function App() {
           onOpen={open}
           onNew={() => open(null)}
           onTeam={openTeam}
+          spaces={spaces}
+          currentSpace={spaceId}
+          onSpace={openSpace}
         />
       </aside>
       {drawer && (
@@ -291,6 +324,9 @@ export function App() {
           onOpen={open}
           onNew={() => open(null)}
           onTeam={openTeam}
+          spaces={spaces}
+          currentSpace={spaceId}
+          onSpace={openSpace}
         />
           </aside>
         </div>
@@ -307,9 +343,18 @@ export function App() {
             <List size={20} />
           </button>
           <h1 className='min-w-0 flex-1 truncate text-[15px] font-semibold text-neutral-900'>
-            {team ? t('Team') : (thread?.title ?? '')}
+            {threadInfo?.space && (
+              <button
+                type='button'
+                onClick={() => openSpace(threadInfo.space!.id)}
+                className='block truncate text-[12px] font-normal text-[#0a7cff]'
+              >
+                {threadInfo.space.name}
+              </button>
+            )}
+            {team ? t('Team') : spaceId ? t('Space') : (thread?.title ?? '')}
           </h1>
-          {!team && modelOptions.length > 0 && (
+          {!team && spaceId !== 'new' && modelOptions.length > 0 && (
             <GlassSelect
               label={<span className='sr-only'>{t('Model')}</span>}
               options={modelOptions}
@@ -318,7 +363,7 @@ export function App() {
               className='!w-40 !gap-0 sm:!w-56 [&_button]:!h-10 [&_button]:!pl-4 [&_button]:!pr-3 [&_button]:text-[14px] [&_button>span]:truncate [&_button]:whitespace-nowrap'
             />
           )}
-          {threadId && (
+          {threadId && (threadInfo?.can_delete ?? true) && (
             <button
               type='button'
               aria-label={t('Delete task')}
@@ -332,6 +377,33 @@ export function App() {
 
         {team ? (
           <TeamPage me={me} onBack={() => open(null)} onChanged={reload} />
+        ) : spaceId === 'new' ? (
+          <div className='min-h-0 flex-1 overflow-y-auto'>
+            <div className='mx-auto w-full max-w-3xl px-4 pt-2 pb-8 md:px-6'>
+              <SpaceForm
+                me={me}
+                onSaved={(id) => {
+                  refreshSpaces()
+                  openSpace(id)
+                }}
+                onCancel={() => open(null)}
+              />
+            </div>
+          </div>
+        ) : spaceId ? (
+          <SpacePage
+            key={spaceId}
+            me={me}
+            spaceId={spaceId}
+            model={model}
+            onOpenThread={(id) => {
+              window.history.pushState(null, '', `/ebox/t/${id}`)
+              setSpaceId(null)
+              setThreadId(id)
+            }}
+            onBack={() => open(null)}
+            onChanged={refreshSpaces}
+          />
         ) : threadId ? (
           <>
             <div

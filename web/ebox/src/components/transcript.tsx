@@ -252,9 +252,10 @@ function Assistant({
 }
 
 /** The conversation as the user sees it: their messages, and each answer with its tool calls inline. */
-function UserBubble({ text, attachments }: { text: string; attachments: UserEntryData['attachments'] }) {
+function UserBubble({ text, attachments, author }: { text: string; attachments: UserEntryData['attachments']; author?: string }) {
   return (
     <div className='flex flex-col items-end gap-1.5'>
+      {author && <span className='px-1 text-[12px] text-neutral-500'>{author}</span>}
       {attachments.length > 0 && (
         <div className='flex max-w-[85%] flex-wrap justify-end gap-1.5'>
           {attachments.map((attachment) =>
@@ -319,7 +320,7 @@ export function Transcript({ threadId, entries, live }: { threadId: string; entr
         }
         if (entry.kind === 'boxai.user') {
           const data = entry.data as UserEntryData
-          return <UserBubble key={entry.id} text={data.text} attachments={data.attachments ?? []} />
+          return <UserBubble key={entry.id} text={data.text} attachments={data.attachments ?? []} author={data.author} />
         }
         if (message.role === 'user') {
           return <UserBubble key={entry.id} text={userText(message)} attachments={[]} />

@@ -10,9 +10,52 @@ export type Thread = {
   title: string
   model: string
   status: ThreadStatus
+  space_id?: string | null
   created_at: number
   updated_at: number
 }
+/** One thread as GET /threads/:id gives it: its Space, and whether the viewer may delete it. */
+export type ThreadInfo = Thread & { space: { id: string; name: string } | null; can_delete: boolean }
+
+export type SpaceVisibility = 'workspace' | 'members'
+export type Space = {
+  id: string
+  workspace_id: number
+  name: string
+  goal: string
+  visibility: SpaceVisibility
+  created_by: number
+  created_at: number
+  updated_at: number
+  can_manage?: boolean
+  members?: number[]
+}
+export type TaskCard = {
+  id: string
+  title: string
+  status: ThreadStatus
+  model: string
+  started_by: string
+  people: string[]
+  waiting: string[]
+  created_at: number
+  updated_at: number
+}
+export type SpaceDetail = Space & { can_manage: boolean; members: number[]; threads: TaskCard[] }
+export type SpaceFile = {
+  id: string
+  path: string
+  name: string
+  mime: string
+  size: number
+  status: AttachmentStatus
+  error: string | null
+  uploaded_by: number
+  uploader_name: string
+  created_at: number
+}
+export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string }
+export type SpaceInput = { name: string; goal: string; visibility: SpaceVisibility; members: number[] }
 
 export type TextPart = { type: 'text'; text: string }
 export type ThinkingPart = { type: 'thinking'; thinking: string }
@@ -59,7 +102,8 @@ export type Attachment = {
   status: AttachmentStatus
   error: string | null
 }
-export type UserEntryData = { text: string; attachments: Attachment[] }
+/** `author` is set on messages in a Space thread, where several people write. */
+export type UserEntryData = { text: string; attachments: Attachment[]; author?: string }
 export type AnswerEntryData = { name: string; version: number; title: string; summary: string }
 
 export type ArtifactKind = 'report' | 'decision' | 'plan'
@@ -148,6 +192,7 @@ export const api = {
   me: () => request<Me>('/me'),
   models: () => request<string[]>('/models'),
   threads: () => request<Thread[]>('/threads'),
+  thread: (id: string) => request<ThreadInfo>(`/threads/${id}`),
   createThread: (content: string, attachments: string[], model: string) =>
     request<Thread>('/threads', {
       method: 'POST',
@@ -186,6 +231,31 @@ export const api = {
 }
 
 export const attachmentUrl = (id: string) => `/ebox-api/uploads/${id}/content`
+
+export const spaceApi = {
+  list: () => request<Space[]>('/spaces'),
+  get: (id: string) => request<SpaceDetail>(`/spaces/${id}`),
+  create: (input: SpaceInput) => request<Space>('/spaces', { method: 'POST', body: JSON.stringify(input) }),
+  update: (id: string, input: SpaceInput) => request<Space>(`/spaces/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  archive: (id: string) => request<void>(`/spaces/${id}`, { method: 'DELETE' }),
+  startTask: (id: string, content: string, attachments: string[], model: string) =>
+    request<ThreadInfo>(`/spaces/${id}/threads`, {
+      method: 'POST',
+      body: JSON.stringify({ content, attachments, model, requestId: requestId() }),
+    }),
+  artifacts: (id: string) => request<(ArtifactRecord & { thread_id: string; thread_title: string })[]>(`/spaces/${id}/artifacts`),
+  files: (id: string) => request<SpaceFile[]>(`/spaces/${id}/files`),
+  upload: (id: string, file: File, folder: string) => {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('folder', folder)
+    return request<SpaceFile>(`/spaces/${id}/files`, { method: 'POST', body: form })
+  },
+  removeFile: (id: string, fileId: string) => request<void>(`/spaces/${id}/files/${fileId}`, { method: 'DELETE' }),
+  search: (id: string, query: string) => request<SpaceSearchHit[]>(`/spaces/${id}/search?q=${encodeURIComponent(query)}`),
+}
+
+export const spaceFileUrl = (spaceId: string, fileId: string) => `/ebox-api/spaces/${spaceId}/files/${fileId}/content`
 
 /** Follows a thread's view; EventSource reconnects by itself after drops. */
 export function watchThread(id: string, onView: (view: View) => void): () => void {

@@ -35,15 +35,42 @@ import type { Attachment } from './attachments.ts'
 import { acceptsImages } from './catalog.ts'
 import { nameThread } from './title.ts'
 import {
+  addParticipant,
   createThread,
   deletePushSubscription,
   deleteThread,
-  getThread,
+  findThread,
   listThreads,
+  participants,
   savePushSubscription,
   updateThread,
 } from './store.ts'
-import type { PushSubscriptionJson } from './store.ts'
+import type { PushSubscriptionJson, Thread } from './store.ts'
+import {
+  archiveSpace,
+  canDeleteThread,
+  canManage,
+  createSpace,
+  getSpace,
+  listSpaces,
+  SpaceProblem,
+  spaceMembers,
+  spaceThreads,
+  threadFor,
+  touchSpace,
+  updateSpace,
+} from './spaces.ts'
+import type { Space, SpaceInput } from './spaces.ts'
+import {
+  addSpaceFile,
+  deleteSpaceFile,
+  getSpaceFile,
+  listSpaceFiles,
+  searchSpaceFiles,
+  spaceFileAttachment,
+} from './space-files.ts'
+import type { GatewayUser } from './gateway.ts'
+import { waitingArtifacts } from './artifacts.ts'
 
 assertConfig()
 
@@ -102,6 +129,69 @@ function clientView(view: ConversationView) {
     live: view.docs['pi.live'] ?? {},
     usage: view.docs['pi.usage'] ?? null,
   }
+}
+
+
+/** What a client gets for a thread: who may delete it, and its Space for the header. */
+function threadView(user: GatewayUser, thread: Thread) {
+  let space: { id: string; name: string } | null = null
+  if (thread.space_id) {
+    try {
+      const found = getSpace(user, thread.space_id)
+      space = { id: found.id, name: found.name }
+    } catch {
+      space = null
+    }
+  }
+  return { ...thread, space, can_delete: canDeleteThread(user, thread) }
+}
+
+/**
+ * In a Space several people write in one thread: each message is recorded
+ * with its author, and the model reads who said it.
+ */
+function signed(input: Input, user: GatewayUser): Input {
+  const author = user.username
+  const tag = `[From ${author}] `
+  const content =
+    typeof input.content === 'string'
+      ? tag + input.content
+      : input.content.map((part, index) => (index === 0 && part.type === 'text' ? { ...part, text: tag + part.text } : part))
+  const data = (input.entry?.data ?? { text: input.text, attachments: [] }) as Record<string, unknown>
+  return { ...input, content, entry: { kind: 'boxai.user', data: { ...data, author } } }
+}
+
+/** Submits a user's message, recording them as a participant of a Space thread. */
+async function submitAs(user: GatewayUser, thread: Thread, input: Input): Promise<void> {
+  if (!thread.space_id) return submit(thread, input)
+  addParticipant(thread.id, user.id, user.username)
+  touchSpace(thread.space_id)
+  return submit(thread, signed(input, user), user.id)
+}
+
+function spaceError(c: Context<AuthEnv>, error: unknown) {
+  if (error instanceof SpaceProblem) return c.json({ success: false, message: error.message }, error.status)
+  throw error
+}
+
+/** A Space's task card: who started it, its state, and whether it waits on someone. */
+function taskCard(thread: Thread) {
+  const people = participants(thread.id)
+  return {
+    id: thread.id,
+    title: thread.title,
+    status: thread.status,
+    model: thread.model,
+    started_by: people.find((person) => person.user_id === thread.user_id)?.username ?? people[0]?.username ?? '',
+    people: people.map((person) => person.username),
+    waiting: waitingArtifacts(thread.id).map((record) => record.title),
+    created_at: thread.created_at,
+    updated_at: thread.updated_at,
+  }
+}
+
+function spaceView(user: GatewayUser, space: Space) {
+  return { ...space, can_manage: canManage(user, space), members: spaceMembers(space.id) }
 }
 
 const api = new Hono<AuthEnv>()
@@ -177,41 +267,43 @@ api.post('/threads', async (c) => {
   const thread = createThread(c.get('user').id, title, input.model)
   await submit(thread, input)
   void nameThread(thread, input.text || names?.map((file) => file.name).join(', ') || '')
-  return c.json({ success: true, data: getThread(thread.user_id, thread.id) })
+  return c.json({ success: true, data: threadView(c.get('user'), findThread(thread.id)!) })
 })
 
 api.get('/threads/:id', (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
-  return c.json({ success: true, data: thread })
+  return c.json({ success: true, data: threadView(c.get('user'), thread) })
 })
 
 api.patch('/threads/:id', async (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  if (!canDeleteThread(c.get('user'), thread)) return c.json({ success: false, message: 'only who started this task can rename it' }, 403)
   const body = (await c.req.json().catch(() => null)) as { title?: unknown } | null
   const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 200) : ''
   if (!title) return c.json({ success: false, message: 'title is empty' }, 400)
   updateThread(thread.id, { title })
-  return c.json({ success: true, data: getThread(thread.user_id, thread.id) })
+  return c.json({ success: true, data: threadView(c.get('user'), findThread(thread.id)!) })
 })
 
 api.delete('/threads/:id', async (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  if (!canDeleteThread(c.get('user'), thread)) return c.json({ success: false, message: 'only who started this task can delete it' }, 403)
   deleteThread(thread.id)
   await closeThread(thread)
   return c.json({ success: true })
 })
 
 api.post('/threads/:id/messages', async (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   const input = await readInput(c)
   if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
   const refused = await checkImages(input, input.model ?? thread.model)
   if (refused) return c.json({ success: false, message: refused }, 400)
-  await submit(thread, input)
+  await submitAs(c.get('user'), thread, input)
   return c.json({ success: true })
 })
 
@@ -252,13 +344,13 @@ api.get('/uploads/:id/content', async (c) => {
 })
 
 api.get('/threads/:id/artifacts', (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   return c.json({ success: true, data: listArtifacts(thread.id) })
 })
 
 api.get('/threads/:id/artifacts/:name', (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   const version = Number(c.req.query('version')) || undefined
   const found = readArtifact(thread.id, c.req.param('name'), version)
@@ -272,7 +364,7 @@ api.get('/threads/:id/artifacts/:name', (c) => {
 })
 
 api.post('/threads/:id/artifacts/:name/responses', async (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
   const requestId = typeof body?.requestId === 'string' ? body.requestId : ''
@@ -290,26 +382,31 @@ api.post('/threads/:id/artifacts/:name/responses', async (c) => {
     throw error
   }
   const { record, summary, message } = answered
-  await submit(thread, {
-    content: message,
-    requestId,
-    entry: {
-      kind: 'boxai.answer',
-      data: { name: record.name, version: record.version, title: record.title, summary },
+  if (thread.space_id) addParticipant(thread.id, c.get('user').id, c.get('user').username)
+  await submit(
+    thread,
+    {
+      content: message,
+      requestId,
+      entry: {
+        kind: 'boxai.answer',
+        data: { name: record.name, version: record.version, title: record.title, summary },
+      },
     },
-  })
+    c.get('user').id
+  )
   return c.json({ success: true, data: record })
 })
 
 api.post('/threads/:id/stop', async (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   await stop(thread)
   return c.json({ success: true })
 })
 
 api.get('/threads/:id/entries', async (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   const before = Number(c.req.query('before'))
   if (!Number.isSafeInteger(before) || before < 1) {
@@ -323,7 +420,7 @@ api.get('/threads/:id/entries', async (c) => {
 })
 
 api.get('/threads/:id/events', async (c) => {
-  const thread = getThread(c.get('user').id, c.req.param('id'))
+  const thread = threadFor(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   c.header('X-Accel-Buffering', 'no')
   return streamSSE(c, async (stream) => {
@@ -345,6 +442,154 @@ api.get('/threads/:id/events', async (c) => {
   })
 })
 
+api.get('/spaces', (c) => c.json({ success: true, data: listSpaces(c.get('user')) }))
+
+api.post('/spaces', async (c) => {
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as SpaceInput
+  try {
+    return c.json({ success: true, data: spaceView(c.get('user'), createSpace(c.get('user'), body)) })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+api.get('/spaces/:id', (c) => {
+  try {
+    const space = getSpace(c.get('user'), c.req.param('id'))
+    return c.json({
+      success: true,
+      data: { ...spaceView(c.get('user'), space), threads: spaceThreads(space.id, 200).map(taskCard) },
+    })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+api.patch('/spaces/:id', async (c) => {
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as SpaceInput
+  try {
+    return c.json({ success: true, data: spaceView(c.get('user'), updateSpace(c.get('user'), c.req.param('id'), body)) })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+api.delete('/spaces/:id', (c) => {
+  try {
+    archiveSpace(c.get('user'), c.req.param('id'))
+    return c.json({ success: true })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+/** Starts a task in a Space; everyone who can see the Space can open and join it. */
+api.post('/spaces/:id/threads', async (c) => {
+  let space: Space
+  try {
+    space = getSpace(c.get('user'), c.req.param('id'))
+  } catch (error) {
+    return spaceError(c, error)
+  }
+  const input = await readInput(c)
+  if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
+  if (!input.model) return c.json({ success: false, message: 'model is required' }, 400)
+  const refused = await checkImages(input, input.model)
+  if (refused) return c.json({ success: false, message: refused }, 400)
+  const names = (input.entry?.data as { attachments?: { name: string }[] } | undefined)?.attachments
+  const title = Array.from((input.text || names?.[0]?.name || '').replace(/\s+/g, ' ')).slice(0, 80).join('')
+  const thread = createThread(c.get('user').id, title, input.model, space.id)
+  await submitAs(c.get('user'), thread, input)
+  void nameThread(thread, input.text || names?.map((file) => file.name).join(', ') || '')
+  return c.json({ success: true, data: threadView(c.get('user'), findThread(thread.id)!) })
+})
+
+/** Results the Space's tasks published, newest first. */
+api.get('/spaces/:id/artifacts', (c) => {
+  try {
+    const space = getSpace(c.get('user'), c.req.param('id'))
+    const records = spaceThreads(space.id, 200).flatMap((thread) =>
+      listArtifacts(thread.id).map((record) => ({ ...record, thread_id: thread.id, thread_title: thread.title }))
+    )
+    records.sort((a, b) => b.updated_at - a.updated_at)
+    return c.json({ success: true, data: records.slice(0, 100) })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+api.get('/spaces/:id/files', (c) => {
+  try {
+    const space = getSpace(c.get('user'), c.req.param('id'))
+    return c.json({ success: true, data: listSpaceFiles(space.id) })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+api.post('/spaces/:id/files', async (c) => {
+  try {
+    const space = getSpace(c.get('user'), c.req.param('id'))
+    const form = await c.req.formData().catch(() => null)
+    const file = form?.get('file')
+    if (!(file instanceof File) || file.size === 0) return c.json({ success: false, message: 'no file' }, 400)
+    if (file.size > MAX_UPLOAD_BYTES) return c.json({ success: false, message: 'file is larger than 20 MB' }, 413)
+    const added = await addSpaceFile(c.get('user'), space, file, form?.get('folder'))
+    touchSpace(space.id)
+    return c.json({ success: true, data: added })
+  } catch (error) {
+    if (error instanceof SpaceProblem) return spaceError(c, error)
+    console.error('ebox space upload failed:', error)
+    return c.json({ success: false, message: error instanceof Error ? error.message : 'upload failed' }, 502)
+  }
+})
+
+/** The uploader, the Space's managers, and team admins delete a file. */
+api.delete('/spaces/:id/files/:fileId', (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    const file = getSpaceFile(space.id, c.req.param('fileId'))
+    if (!file) return c.json({ success: false, message: 'file not found' }, 404)
+    if (file.uploaded_by !== user.id && !canManage(user, space)) {
+      return c.json({ success: false, message: 'only who uploaded this file can delete it' }, 403)
+    }
+    deleteSpaceFile(space.id, file.id)
+    return c.json({ success: true })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+api.get('/spaces/:id/files/:fileId/content', async (c) => {
+  let attachment: Attachment | undefined
+  try {
+    const space = getSpace(c.get('user'), c.req.param('id'))
+    attachment = spaceFileAttachment(space.id, c.req.param('fileId'))
+  } catch (error) {
+    return spaceError(c, error)
+  }
+  if (!attachment) return c.json({ success: false, message: 'file not found' }, 404)
+  const bytes = await attachmentBytes(attachment)
+  const inline = isImage(attachment.mime)
+  return c.body(Buffer.from(bytes), 200, {
+    'Content-Type': inline ? attachment.mime : 'application/octet-stream',
+    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, max-age=3600',
+  })
+})
+
+api.get('/spaces/:id/search', (c) => {
+  try {
+    const space = getSpace(c.get('user'), c.req.param('id'))
+    const query = (c.req.query('q') ?? '').slice(0, 200)
+    return c.json({ success: true, data: searchSpaceFiles(space.id, query, 100) })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
 const app = new Hono()
 app.onError((error, c) => {
   console.error('unhandled ebox error:', error)
@@ -353,7 +598,9 @@ app.onError((error, c) => {
 const tooLarge = (c: Context) => c.json({ success: false, message: 'request body too large' }, 413)
 const uploadLimit = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024, onError: tooLarge })
 const messageLimit = bodyLimit({ maxSize: 1024 * 1024, onError: tooLarge })
-app.use('*', (c, next) => (c.req.path === '/ebox-api/uploads' ? uploadLimit(c, next) : messageLimit(c, next)))
+const isUpload = (c: Context) =>
+  c.req.path === '/ebox-api/uploads' || (c.req.method === 'POST' && /^\/ebox-api\/spaces\/[\w-]+\/files$/.test(c.req.path))
+app.use('*', (c, next) => (isUpload(c) ? uploadLimit(c, next) : messageLimit(c, next)))
 app.get('/healthz', (c) => c.json({ status: 'ok' }))
 app.route('/ebox-api', api)
 // Ebox was BoxAI Agent at /agent/; old links, bookmarks, and notifications land here.

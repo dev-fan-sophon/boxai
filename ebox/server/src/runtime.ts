@@ -5,13 +5,14 @@ import type { Conversation, InputEntry, InputSubmissionDraft } from '@earendil-w
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 
 import { PROVIDER_ID, userModels } from './models.ts'
-import { runningThreads, threadFile, updateThread } from './store.ts'
+import { participants, runningThreads, threadFile, updateThread } from './store.ts'
+import { db } from './store.ts'
 import type { Thread } from './store.ts'
 import { notifyUser } from './push.ts'
 import { waitingArtifacts } from './artifacts.ts'
 
 type EntryQuery = Parameters<Conversation['entries']>[0]
-import { chatRegistry, INSTRUCTIONS } from './tools/index.ts'
+import { chatRegistry, instructionsFor } from './tools/index.ts'
 
 /**
  * One open pi-durable Harness per active conversation. A conversation's file
@@ -25,6 +26,8 @@ type Runtime = {
   root: Conversation
   modelIds: Set<string>
   models: Models
+  /** Who the gateway bills for this conversation's model calls. */
+  billedUser: number
   model: string
   running: boolean
   watchers: number
@@ -38,12 +41,25 @@ const runtimes = new Map<string, Promise<Runtime>>()
 /** Set on shutdown: closing a Harness ends its waits, and its runs stay `running` for recovery. */
 let closing = false
 
+function spaceOf(thread: Thread): { name: string; goal: string } | undefined {
+  if (!thread.space_id) return undefined
+  return db().prepare('SELECT name, goal FROM spaces WHERE id = ?').get(thread.space_id) as
+    | { name: string; goal: string }
+    | undefined
+}
+
+/** Everyone who should hear about a thread: its starter and whoever wrote in it. */
+function audience(thread: Thread): number[] {
+  return [...new Set([thread.user_id, ...participants(thread.id).map((person) => person.user_id)])]
+}
+
 async function open(thread: Thread): Promise<Runtime> {
   const modelIds = new Set([thread.model])
   const runtime = {
     thread,
     modelIds,
     models: userModels(thread.user_id, modelIds),
+    billedUser: thread.user_id,
     model: thread.model,
     running: false,
     watchers: 0,
@@ -60,7 +76,7 @@ async function open(thread: Thread): Promise<Runtime> {
   runtime.root = await runtime.harness.root(ctx, {
     agent: {
       model: { provider: PROVIDER_ID, modelId: thread.model },
-      instructions: INSTRUCTIONS,
+      instructions: instructionsFor(spaceOf(thread)),
       maxTurns: MAX_TURNS,
     },
   })
@@ -101,17 +117,19 @@ function track(runtime: Runtime): void {
   )
 }
 
-/** Tells the user's devices the task finished, with the start of the answer, or what it waits on. */
+/** Tells the devices of everyone in the thread the task finished, with the start of the answer, or what it waits on. */
 async function notifyFinished(runtime: Runtime): Promise<void> {
   try {
+    const people = audience(runtime.thread)
+    const send = (body: string) =>
+      Promise.all(
+        people.map((userId) =>
+          notifyUser(userId, { title: runtime.thread.title, body, url: `/ebox/t/${runtime.thread.id}`, tag: runtime.thread.id })
+        )
+      )
     const waiting = waitingArtifacts(runtime.thread.id)[0]
     if (waiting) {
-      await notifyUser(runtime.thread.user_id, {
-        title: runtime.thread.title,
-        body: `❓ ${waiting.title}`,
-        url: `/ebox/t/${runtime.thread.id}`,
-        tag: runtime.thread.id,
-      })
+      await send(`❓ ${waiting.title}`)
       return
     }
     const page = await runtime.root.entries({ order: 'descending' } as EntryQuery, 10, undefined, ctx)
@@ -125,12 +143,7 @@ async function notifyFinished(runtime: Runtime): Promise<void> {
         .trim()
       if (answer) break
     }
-    await notifyUser(runtime.thread.user_id, {
-      title: runtime.thread.title,
-      body: Array.from(answer.replace(/\s+/g, ' ')).slice(0, 140).join('') || 'Task finished',
-      url: `/ebox/t/${runtime.thread.id}`,
-      tag: runtime.thread.id,
-    })
+    await send(Array.from(answer.replace(/\s+/g, ' ')).slice(0, 140).join('') || 'Task finished')
   } catch (error) {
     console.error('agent finish notification failed:', error)
   }
@@ -140,7 +153,7 @@ async function useModel(runtime: Runtime, model: string): Promise<void> {
   if (model === runtime.model) return
   if (!runtime.modelIds.has(model)) {
     runtime.modelIds.add(model)
-    runtime.models = userModels(runtime.thread.user_id, runtime.modelIds)
+    runtime.models = userModels(runtime.billedUser, runtime.modelIds)
   }
   await runtime.root.configure({ model: { provider: PROVIDER_ID, modelId: model } }, ctx)
   runtime.model = model
@@ -155,15 +168,25 @@ export type SubmitInput = {
   entry?: InputEntry
 }
 
-export async function submit(thread: Thread, input: SubmitInput): Promise<void> {
+/** Bills the conversation's next model calls to `userId`: in a Space, whoever wrote last. */
+function billTo(runtime: Runtime, userId: number): void {
+  if (runtime.billedUser === userId) return
+  runtime.billedUser = userId
+  runtime.models = userModels(userId, runtime.modelIds)
+}
+
+export async function submit(thread: Thread, input: SubmitInput, authorId = thread.user_id): Promise<void> {
   const runtime = await runtimeFor(thread)
+  billTo(runtime, authorId)
   if (input.model) await useModel(runtime, input.model)
   await runtime.root.submit(
     {
       type: 'input',
       content: input.content,
       requestId: input.requestId,
-      whenBusy: 'steer',
+      // In a Space several people write at once: a message waits for the
+      // current run instead of redirecting someone else's request.
+      whenBusy: thread.space_id ? 'followUp' : 'steer',
       entry: input.entry,
     },
     ctx

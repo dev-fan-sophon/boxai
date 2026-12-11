@@ -18,9 +18,13 @@ export type Thread = {
   title: string
   model: string
   status: ThreadStatus
+  /** The Space the thread belongs to, or null for a private thread. */
+  space_id: string | null
   created_at: number
   updated_at: number
 }
+
+const THREAD_COLUMNS = 'id, user_id, title, model, status, space_id, created_at, updated_at'
 
 let database: DatabaseSync | undefined
 
@@ -74,7 +78,51 @@ function open(): DatabaseSync {
       error TEXT,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS spaces (
+      id TEXT PRIMARY KEY,
+      workspace_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      goal TEXT NOT NULL DEFAULT '',
+      visibility TEXT NOT NULL DEFAULT 'workspace',
+      created_by INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      archived INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS spaces_workspace ON spaces (workspace_id, archived, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS space_members (
+      space_id TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      PRIMARY KEY (space_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS thread_participants (
+      thread_id TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      username TEXT NOT NULL,
+      PRIMARY KEY (thread_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS space_files (
+      id TEXT PRIMARY KEY,
+      space_id TEXT NOT NULL,
+      workspace_id INTEGER NOT NULL,
+      path TEXT NOT NULL,
+      attachment_id TEXT NOT NULL,
+      uploaded_by INTEGER NOT NULL,
+      uploader_name TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      deleted INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS space_files_space ON space_files (space_id, deleted, path);
+    CREATE INDEX IF NOT EXISTS space_files_attachment ON space_files (attachment_id);
+    CREATE VIRTUAL TABLE IF NOT EXISTS space_files_fts USING fts5(
+      file_id UNINDEXED, path, text, tokenize = 'trigram remove_diacritics 1'
+    );
   `)
+  const threadColumns = db.prepare('PRAGMA table_info(threads)').all() as { name: string }[]
+  if (!threadColumns.some((column) => column.name === 'space_id')) {
+    db.exec('ALTER TABLE threads ADD COLUMN space_id TEXT')
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS threads_space_updated ON threads (space_id, deleted, updated_at DESC)')
   database = db
   return db
 }
@@ -86,7 +134,7 @@ export function threadFile(id: string): string {
   return join(config.dataDir, 'threads', `${id}.sqlite`)
 }
 
-export function createThread(userId: number, title: string, model: string): Thread {
+export function createThread(userId: number, title: string, model: string, spaceId: string | null = null): Thread {
   const now = Date.now()
   const thread: Thread = {
     id: crypto.randomUUID(),
@@ -94,21 +142,21 @@ export function createThread(userId: number, title: string, model: string): Thre
     title,
     model,
     status: 'idle',
+    space_id: spaceId,
     created_at: now,
     updated_at: now,
   }
   open()
-    .prepare(
-      'INSERT INTO threads (id, user_id, title, model, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    )
-    .run(thread.id, userId, title, model, 'idle', now, now)
+    .prepare(`INSERT INTO threads (${THREAD_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(thread.id, userId, title, model, 'idle', spaceId, now, now)
   return thread
 }
 
+/** The user's private threads; Space threads are listed in their Space. */
 export function listThreads(userId: number, limit: number): Thread[] {
   return open()
     .prepare(
-      'SELECT id, user_id, title, model, status, created_at, updated_at FROM threads WHERE user_id = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT ?'
+      `SELECT ${THREAD_COLUMNS} FROM threads WHERE user_id = ? AND deleted = 0 AND space_id IS NULL ORDER BY updated_at DESC LIMIT ?`
     )
     .all(userId, limit) as Thread[]
 }
@@ -116,18 +164,42 @@ export function listThreads(userId: number, limit: number): Thread[] {
 /** The thread when it exists, is not deleted, and belongs to `userId`. */
 export function getThread(userId: number, id: string): Thread | undefined {
   return open()
-    .prepare(
-      'SELECT id, user_id, title, model, status, created_at, updated_at FROM threads WHERE id = ? AND user_id = ? AND deleted = 0'
-    )
+    .prepare(`SELECT ${THREAD_COLUMNS} FROM threads WHERE id = ? AND user_id = ? AND deleted = 0`)
     .get(id, userId) as Thread | undefined
+}
+
+/** The thread whoever owns it; callers check access. */
+export function findThread(id: string): Thread | undefined {
+  return open()
+    .prepare(`SELECT ${THREAD_COLUMNS} FROM threads WHERE id = ? AND deleted = 0`)
+    .get(id) as Thread | undefined
+}
+
+export function spaceThreads(spaceId: string, limit: number): Thread[] {
+  return open()
+    .prepare(`SELECT ${THREAD_COLUMNS} FROM threads WHERE space_id = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT ?`)
+    .all(spaceId, limit) as Thread[]
 }
 
 export function runningThreads(): Thread[] {
   return open()
-    .prepare(
-      "SELECT id, user_id, title, model, status, created_at, updated_at FROM threads WHERE status = 'running' AND deleted = 0"
-    )
+    .prepare(`SELECT ${THREAD_COLUMNS} FROM threads WHERE status = 'running' AND deleted = 0`)
     .all() as Thread[]
+}
+
+/** Records who wrote in a thread, so they are named and notified. */
+export function addParticipant(threadId: string, userId: number, username: string): void {
+  open()
+    .prepare(
+      'INSERT INTO thread_participants (thread_id, user_id, username) VALUES (?, ?, ?) ON CONFLICT (thread_id, user_id) DO UPDATE SET username = excluded.username'
+    )
+    .run(threadId, userId, username)
+}
+
+export function participants(threadId: string): { user_id: number; username: string }[] {
+  return open()
+    .prepare('SELECT user_id, username FROM thread_participants WHERE thread_id = ? ORDER BY rowid')
+    .all(threadId) as { user_id: number; username: string }[]
 }
 
 export function updateThread(
