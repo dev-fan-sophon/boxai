@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/dev-fan-sophon/boxai/logger"
+	"github.com/dev-fan-sophon/boxai/model"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	"github.com/dev-fan-sophon/boxai/types"
 	"github.com/gin-gonic/gin"
@@ -86,7 +87,9 @@ func SettleBilling(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, actualQuo
 	if actualQuota != 0 {
 		if relayInfo.BillingSource == BillingSourceSubscription {
 			checkAndSendSubscriptionQuotaNotify(relayInfo)
-		} else {
+		} else if model.ParseWorkspaceBillingSource(relayInfo.BillingSource) == 0 {
+			// Only a wallet charge warns about the user's own balance; a team
+			// charge does not touch it.
 			checkAndSendQuotaNotify(relayInfo, actualQuota-preConsumed, preConsumed)
 		}
 	}

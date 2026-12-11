@@ -321,6 +321,7 @@ func migrateDB() error {
 		&WorkspaceMember{},
 		&WorkspaceInvite{},
 		&WorkspaceAuditEvent{},
+		&WorkspaceUsage{},
 	)
 	if err != nil {
 		return err

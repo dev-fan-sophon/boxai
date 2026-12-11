@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/model"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
@@ -316,7 +317,7 @@ func (s *BillingSession) operationInput(kind, key string, delta, charged int) mo
 		OverageSubscriptionID:       overageSubscriptionID,
 		OverageUsageGeneration:      overageUsageGeneration,
 		BillingSource:               s.funding.Source(), Delta: delta, ChargedQuota: charged, ReferenceKey: s.operationKey() + ":initial",
-		SetChargeToTarget: kind != model.BillingOperationInitial}
+		SetChargeToTarget: kind != model.BillingOperationInitial, ModelName: s.relayInfo.OriginModelName}
 }
 
 func (s *BillingSession) applyOperation(operation *model.BillingOperation) {
@@ -365,6 +366,13 @@ func (s *BillingSession) reserveFunding(delta int) error {
 			return billingReservationError(err)
 		}
 		return nil
+	case *WorkspaceFunding:
+		// Like the wallet, a retry's reservation may overdraw the team.
+		if err := model.AdjustWorkspaceQuota(funding.workspaceId, funding.userId, funding.modelName, delta); err != nil {
+			return types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
+		}
+		funding.consumed += delta
+		return nil
 	default:
 		return types.NewError(fmt.Errorf("unsupported funding source: %s", s.funding.Source()), types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
 	}
@@ -382,6 +390,12 @@ func (s *BillingSession) rollbackFundingReserve(delta int) {
 	case *SubscriptionFunding:
 		if err := model.PostConsumeUserSubscriptionDelta(funding.subscriptionId, funding.usageGeneration, -int64(delta)); err != nil {
 			common.SysLog("error rolling back subscription funding reserve: " + err.Error())
+		}
+	case *WorkspaceFunding:
+		if err := model.AdjustWorkspaceQuota(funding.workspaceId, funding.userId, funding.modelName, -delta); err != nil {
+			common.SysLog("error rolling back workspace funding reserve: " + err.Error())
+		} else {
+			funding.consumed -= delta
 		}
 	}
 }
@@ -527,6 +541,12 @@ func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preCons
 		return session, nil
 	}
 
+	if workspaceId, err := workspaceFundingFor(c, relayInfo); err != nil {
+		return nil, billingDataError(err, types.ErrorCodeQueryDataError)
+	} else if workspaceId > 0 {
+		return tryWorkspace(c, relayInfo, workspaceId, preConsumedQuota)
+	}
+
 	hasSub, subCheckErr := model.HasActiveUserSubscription(relayInfo.UserId)
 	if subCheckErr != nil {
 		return nil, billingDataError(subCheckErr, types.ErrorCodeQueryDataError)
@@ -585,6 +605,9 @@ func billingReservationError(err error) *types.NewAPIError {
 		return types.NewFundingError(err, types.ErrorCodeInsufficientUserQuota)
 	case errors.Is(err, model.ErrSubscriptionQuotaInsufficient):
 		return types.NewFundingError(err, types.ErrorCodeInsufficientSubscriptionQuota)
+	case errors.Is(err, model.ErrWorkspaceQuotaInsufficient), errors.Is(err, model.ErrWorkspaceMemberLimit),
+		errors.Is(err, model.ErrWorkspaceDisabled), errors.Is(err, model.ErrWorkspaceBillingMember):
+		return types.NewFundingError(err, types.ErrorCodeInsufficientUserQuota)
 	case errors.Is(err, model.ErrTokenQuotaInsufficient):
 		return types.NewFundingError(err, types.ErrorCodePreConsumeTokenQuotaFailed)
 	default:
@@ -596,4 +619,50 @@ func billingDataError(err error, code types.ErrorCode) *types.NewAPIError {
 	fault := types.NewError(err, code, types.ErrOptionWithSkipRetry())
 	fault.SetPublicFault(code, "BoxAI could not process billing. Please try again later.", 500)
 	return fault
+}
+
+// workspaceFundingFor returns the team that pays for this request, or 0 for
+// the user's own wallet or subscription. A team pays for what its members do
+// in Ebox, which the gateway learns from Ebox's authenticated internal call,
+// and for everything its service accounts do. Personal tokens on the main
+// site stay on the member's own wallet.
+func workspaceFundingFor(c *gin.Context, relayInfo *relaycommon.RelayInfo) (int, error) {
+	if serviceWorkspace := relayInfo.UserSetting.ServiceWorkspaceId; serviceWorkspace > 0 {
+		return serviceWorkspace, nil
+	}
+	if c == nil || !c.GetBool(string(constant.ContextKeyWorkspaceFunding)) {
+		return 0, nil
+	}
+	workspace, _, err := model.GetUserWorkspace(relayInfo.UserId)
+	if err != nil || workspace == nil {
+		return 0, err
+	}
+	return workspace.Id, nil
+}
+
+// tryWorkspace reserves the request's estimate from the team. Membership,
+// the team's status, and the member's monthly limit are checked under the
+// team's row lock inside the reservation.
+func tryWorkspace(c *gin.Context, relayInfo *relaycommon.RelayInfo, workspaceId int, preConsumedQuota int) (*BillingSession, *types.NewAPIError) {
+	available, err := model.WorkspaceAvailableQuota(workspaceId, relayInfo.UserId)
+	if err != nil {
+		return nil, billingReservationError(err)
+	}
+	if available <= 0 {
+		return nil, billingReservationError(model.ErrWorkspaceQuotaInsufficient)
+	}
+	if available < int64(preConsumedQuota) {
+		// Like the wallet, a synchronous request runs on what is left and the
+		// next one is refused; async tasks and saturated estimates are not.
+		if relayInfo.ForcePreConsume || relayInfo.QuotaClamp != nil || preConsumedQuota >= common.MaxQuota {
+			return nil, billingReservationError(model.ErrWorkspaceQuotaInsufficient)
+		}
+		preConsumedQuota = int(available)
+	}
+	funding := &WorkspaceFunding{workspaceId: workspaceId, userId: relayInfo.UserId, modelName: relayInfo.OriginModelName}
+	session := &BillingSession{relayInfo: relayInfo, funding: funding}
+	if apiErr := session.preConsume(c, preConsumedQuota); apiErr != nil {
+		return nil, apiErr
+	}
+	return session, nil
 }

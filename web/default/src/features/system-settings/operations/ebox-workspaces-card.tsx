@@ -22,6 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { api } from '@/lib/api'
+import { formatQuota, parseQuotaFromDollars } from '@/lib/format'
 
 type AdminWorkspace = {
   id: number
@@ -29,6 +30,8 @@ type AdminWorkspace = {
   short_name: string
   status: number
   members: number
+  quota: number
+  used_quota: number
   created_at: number
 }
 
@@ -42,6 +45,7 @@ export function EboxWorkspacesCard() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [keyword, setKeyword] = useState('')
+  const [amounts, setAmounts] = useState<Record<number, string>>({})
 
   const workspaces = useQuery({
     queryKey: ['admin', 'ebox-workspaces', keyword],
@@ -69,6 +73,24 @@ export function EboxWorkspacesCard() {
     onError: (error: Error) => toast.error(error.message),
   })
 
+  const topUp = useMutation({
+    mutationFn: async (input: { id: number; quota: number }) => {
+      const response = await api.post(
+        `/api/workspace-admin/workspaces/${input.id}/quota`,
+        { quota: input.quota, note: 'admin console' }
+      )
+      if (!response.data.success) throw new Error(response.data.message)
+    },
+    onSuccess: (_, input) => {
+      setAmounts((current) => ({ ...current, [input.id]: '' }))
+      toast.success(t('Team balance updated'))
+      return queryClient.invalidateQueries({
+        queryKey: ['admin', 'ebox-workspaces'],
+      })
+    },
+    onError: (error: Error) => toast.error(error.message),
+  })
+
   const rows = (workspaces.data?.items ?? []).filter(
     (workspace) => workspace.status !== 3
   )
@@ -80,6 +102,9 @@ export function EboxWorkspacesCard() {
         <CardDescription>
           {t(
             'Each workspace is one team. Disabling a workspace keeps its members but stops them from using Ebox and from inviting anyone.'
+          )}{' '}
+          {t(
+            'A team pays for its members’ Ebox use from its balance. Enter a negative amount to correct a balance.'
           )}
         </CardDescription>
       </CardHeader>
@@ -96,7 +121,9 @@ export function EboxWorkspacesCard() {
               <TableHead>{t('Name')}</TableHead>
               <TableHead>{t('Short name')}</TableHead>
               <TableHead className='text-right'>{t('Members')}</TableHead>
+              <TableHead className='text-right'>{t('Team balance')}</TableHead>
               <TableHead>{t('Status')}</TableHead>
+              <TableHead>{t('Top up')}</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
@@ -104,7 +131,7 @@ export function EboxWorkspacesCard() {
             {rows.length === 0 && (
               <TableRow>
                 <TableCell
-                  colSpan={5}
+                  colSpan={7}
                   className='text-muted-foreground text-center'
                 >
                   {workspaces.isLoading
@@ -122,12 +149,55 @@ export function EboxWorkspacesCard() {
                 <TableCell className='text-right tabular-nums'>
                   {workspace.members}
                 </TableCell>
+                <TableCell className='text-right tabular-nums'>
+                  {formatQuota(workspace.quota)}
+                  <div className='text-muted-foreground text-xs'>
+                    {t('Spent {{amount}}', {
+                      amount: formatQuota(workspace.used_quota),
+                    })}
+                  </div>
+                </TableCell>
                 <TableCell>
                   {workspace.status === ACTIVE ? (
                     <Badge variant='secondary'>{t('Active')}</Badge>
                   ) : (
                     <Badge variant='destructive'>{t('Disabled')}</Badge>
                   )}
+                </TableCell>
+                <TableCell>
+                  <form
+                    className='flex items-center gap-2'
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      const quota = parseQuotaFromDollars(
+                        Number(amounts[workspace.id])
+                      )
+                      if (quota === 0) return
+                      topUp.mutate({ id: workspace.id, quota })
+                    }}
+                  >
+                    <Input
+                      className='h-8 w-24'
+                      inputMode='decimal'
+                      aria-label={t('Top up amount')}
+                      placeholder={t('Amount')}
+                      value={amounts[workspace.id] ?? ''}
+                      onChange={(event) =>
+                        setAmounts((current) => ({
+                          ...current,
+                          [workspace.id]: event.target.value,
+                        }))
+                      }
+                    />
+                    <Button
+                      type='submit'
+                      size='sm'
+                      variant='outline'
+                      disabled={topUp.isPending || !amounts[workspace.id]}
+                    >
+                      {t('Add')}
+                    </Button>
+                  </form>
                 </TableCell>
                 <TableCell className='text-right'>
                   <Button

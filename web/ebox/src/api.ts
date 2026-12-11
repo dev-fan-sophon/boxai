@@ -196,7 +196,22 @@ export function watchThread(id: string, onView: (view: View) => void): () => voi
   return () => source.close()
 }
 
-export type Workspace = { id: number; name: string; short_name: string; status: number; created_at: number }
+export type Workspace = {
+  id: number
+  name: string
+  short_name: string
+  status: number
+  quota: number
+  used_quota: number
+  created_at: number
+}
+export type WorkspaceSelf = {
+  workspace: Workspace | null
+  role: WorkspaceRole | ''
+  quota_per_unit?: number
+  monthly_limit?: number
+  month_used?: number
+}
 export type WorkspaceMember = {
   user_id: number
   username: string
@@ -204,6 +219,24 @@ export type WorkspaceMember = {
   email: string
   role: WorkspaceRole
   created_at: number
+  monthly_limit: number
+  month_used: number
+}
+export type WorkspaceServiceAccount = {
+  user_id: number
+  name: string
+  monthly_limit: number
+  month_used: number
+  key_preview: string
+  created_at: number
+}
+export type WorkspaceUsageRow = {
+  day: string
+  user_id: number
+  username: string | null
+  model_name: string
+  quota: number
+  requests: number
 }
 export type WorkspaceInvite = {
   id: number
@@ -217,6 +250,7 @@ export type WorkspaceAuditEvent = {
   id: number
   actor_user_id: number
   actor_username: string
+  target_username: string | null
   action: string
   target_type: string
   target_id: number
@@ -249,7 +283,7 @@ async function gateway<T>(path: string, method = 'GET', body?: unknown): Promise
 }
 
 export const workspaceApi = {
-  self: () => gateway<{ workspace: Workspace | null; role: WorkspaceRole | '' }>(''),
+  self: () => gateway<WorkspaceSelf>(''),
   create: (name: string, shortName: string) => gateway<{ workspace: Workspace }>('', 'POST', { name, short_name: shortName }),
   rename: (name: string) => gateway<{ workspace: Workspace }>('', 'PUT', { name }),
   remove: () => gateway<void>('', 'DELETE'),
@@ -262,6 +296,13 @@ export const workspaceApi = {
   revokeInvite: (id: number) => gateway<void>(`/invites/${id}`, 'DELETE'),
   previewInvite: (code: string) => gateway<InvitePreview>('/invites/preview', 'POST', { code }),
   join: (code: string) => gateway<{ workspace: Workspace }>('/join', 'POST', { code }),
+  setLimit: (userId: number, monthlyLimit: number) =>
+    gateway<void>(`/members/${userId}/limit`, 'PUT', { monthly_limit: monthlyLimit }),
+  usage: (days: number) => gateway<{ since: string; rows: WorkspaceUsageRow[] | null }>(`/usage?days=${days}`),
+  serviceAccounts: () => gateway<WorkspaceServiceAccount[]>('/service-accounts'),
+  createServiceAccount: (name: string) =>
+    gateway<{ account: WorkspaceServiceAccount; key: string }>('/service-accounts', 'POST', { name }),
+  removeServiceAccount: (userId: number) => gateway<void>(`/service-accounts/${userId}`, 'DELETE'),
   audit: (page: number) =>
     gateway<{ items: WorkspaceAuditEvent[] | null; total: number }>(`/audit?p=${page}&page_size=50`),
 }

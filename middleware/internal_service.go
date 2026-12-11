@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/dev-fan-sophon/boxai/common"
+	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/model"
 
 	"github.com/gin-gonic/gin"
@@ -21,6 +22,9 @@ const (
 	internalServiceSecretEnv = "INTERNAL_SERVICE_SECRET"
 	internalActAsUserHeader  = "X-BoxAI-Act-As-User"
 	internalServiceHeader    = "X-BoxAI-Internal-Secret"
+	// internalWorkspaceFundingHeader asks the gateway to bill the acted-as
+	// user's team instead of their own wallet (sent by Ebox).
+	internalWorkspaceFundingHeader = "X-BoxAI-Workspace-Funding"
 )
 
 func internalServiceSecret() string {
@@ -92,6 +96,9 @@ func authenticateInternalService(c *gin.Context) bool {
 	c.Set("user_group", user.Group)
 	c.Set("use_access_token", false)
 	c.Set("internal_service", true)
+	if c.Request.Header.Get(internalWorkspaceFundingHeader) == "1" {
+		c.Set(string(constant.ContextKeyWorkspaceFunding), true)
+	}
 	return true
 }
 

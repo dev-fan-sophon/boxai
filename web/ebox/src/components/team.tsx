@@ -1,11 +1,20 @@
-import { ArrowLeft, Copy, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Copy, Key, Trash } from '@phosphor-icons/react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { inviteLink, workspaceApi } from '../api'
-import type { Me, Workspace, WorkspaceAuditEvent, WorkspaceInvite, WorkspaceMember, WorkspaceRole } from '../api'
+import type {
+  Me,
+  Workspace,
+  WorkspaceAuditEvent,
+  WorkspaceInvite,
+  WorkspaceMember,
+  WorkspaceRole,
+  WorkspaceServiceAccount,
+  WorkspaceUsageRow,
+} from '../api'
 import { Button } from './button'
 import { toast } from './liquid-glass/glass-toast'
 
@@ -18,6 +27,46 @@ function message(error: unknown): string {
 
 function date(seconds: number): string {
   return new Date(seconds * 1000).toLocaleString()
+}
+
+/** Quota is the gateway's billing unit; people read dollars. */
+function usd(quota: number, perUnit: number): string {
+  return `$${(quota / perUnit).toFixed(2)}`
+}
+
+/** An admin's monthly-limit field in dollars; empty means no limit. Saves when it loses focus. */
+function LimitInput(props: { limit: number; perUnit: number; onSave: (quota: number) => Promise<boolean> }) {
+  const { t } = useTranslation()
+  const shown = props.limit > 0 ? String(props.limit / props.perUnit) : ''
+  const [value, setValue] = useState(shown)
+  useEffect(() => setValue(shown), [shown])
+  const save = () => {
+    if (value === shown) return
+    const dollars = value.trim() === '' ? 0 : Number(value)
+    if (!Number.isFinite(dollars) || dollars < 0) {
+      setValue(shown)
+      return
+    }
+    void props.onSave(Math.round(dollars * props.perUnit)).then((saved) => {
+      if (!saved) setValue(shown)
+    })
+  }
+  return (
+    <label className='flex items-center gap-1 text-[12px] text-neutral-500'>
+      {t('Monthly limit')} $
+      <input
+        className='h-8 w-20 rounded-lg border border-black/[0.1] bg-white px-2 text-[13px] text-neutral-900 tabular-nums outline-none focus:border-[#0a7cff]'
+        inputMode='decimal'
+        placeholder={t('None')}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur()
+        }}
+      />
+    </label>
+  )
 }
 
 function Section(props: { title: string; description?: string; children: ReactNode }) {
@@ -85,7 +134,7 @@ function CreateWorkspace(props: { onCreated: () => void }) {
   )
 }
 
-function Members(props: { me: Me; admin: boolean; onLeft: () => void }) {
+function Members(props: { me: Me; admin: boolean; perUnit: number; onLeft: () => void }) {
   const { t } = useTranslation()
   const [members, setMembers] = useState<WorkspaceMember[]>([])
   const load = useCallback(() => {
@@ -97,8 +146,10 @@ function Members(props: { me: Me; admin: boolean; onLeft: () => void }) {
     try {
       await action()
       after()
+      return true
     } catch (error) {
       toast.error(t(message(error)))
+      return false
     }
   }
 
@@ -115,7 +166,22 @@ function Members(props: { me: Me; admin: boolean; onLeft: () => void }) {
                   {self && <span className='ml-1 text-neutral-500'>({t('you')})</span>}
                 </p>
                 <p className='truncate text-[12px] text-neutral-500'>{member.email || member.username}</p>
+                <p className='text-[12px] text-neutral-500 tabular-nums'>
+                  {member.monthly_limit > 0
+                    ? t('{{used}} of {{limit}} this month', {
+                        used: usd(member.month_used, props.perUnit),
+                        limit: usd(member.monthly_limit, props.perUnit),
+                      })
+                    : t('{{used}} this month', { used: usd(member.month_used, props.perUnit) })}
+                </p>
               </div>
+              {props.admin && (
+                <LimitInput
+                  limit={member.monthly_limit}
+                  perUnit={props.perUnit}
+                  onSave={(quota) => run(() => workspaceApi.setLimit(member.user_id, quota))}
+                />
+              )}
               {props.admin && !self ? (
                 <select
                   aria-label={t('Role')}
@@ -242,6 +308,160 @@ function Invites() {
   )
 }
 
+/** Last 30 days of team spend, by person (or service account) and by model. */
+function Usage(props: { perUnit: number }) {
+  const { t } = useTranslation()
+  const [rows, setRows] = useState<WorkspaceUsageRow[] | null>(null)
+  useEffect(() => {
+    workspaceApi.usage(30).then((result) => setRows(result.rows ?? []), (error: unknown) => toast.error(t(message(error))))
+  }, [t])
+  const total = (key: (row: WorkspaceUsageRow) => string) => {
+    const sums = new Map<string, { quota: number; requests: number }>()
+    for (const row of rows ?? []) {
+      const sum = sums.get(key(row)) ?? { quota: 0, requests: 0 }
+      sum.quota += row.quota
+      sum.requests += row.requests
+      sums.set(key(row), sum)
+    }
+    return [...sums.entries()].sort((a, b) => b[1].quota - a[1].quota)
+  }
+  const table = (title: string, entries: [string, { quota: number; requests: number }][]) => (
+    <div className='min-w-0'>
+      <h3 className='text-[13px] font-medium text-neutral-700'>{title}</h3>
+      <ul className='mt-1 divide-y divide-black/[0.06] text-[13px]'>
+        {entries.map(([name, sum]) => (
+          <li key={name} className='flex items-center gap-3 py-1.5'>
+            <span className='min-w-0 flex-1 truncate text-neutral-900'>{name}</span>
+            <span className='text-neutral-500 tabular-nums'>{t('{{count}} requests', { count: sum.requests })}</span>
+            <span className='w-20 text-right text-neutral-900 tabular-nums'>{usd(sum.quota, props.perUnit)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+  const spent = (rows ?? []).reduce((sum, row) => sum + row.quota, 0)
+  return (
+    <Section title={t('Usage')} description={t('What the team paid for in the last 30 days.')}>
+      {rows === null ? (
+        <p className='text-[13px] text-neutral-400'>{t('Loading…')}</p>
+      ) : rows.length === 0 ? (
+        <p className='text-[13px] text-neutral-500'>{t('No usage yet.')}</p>
+      ) : (
+        <>
+          <p className='text-[22px] font-semibold text-neutral-900 tabular-nums'>{usd(spent, props.perUnit)}</p>
+          <div className='mt-3 grid gap-4 md:grid-cols-2'>
+            {table(t('By person'), total((row) => row.username || `#${row.user_id}`))}
+            {table(t('By model'), total((row) => row.model_name))}
+          </div>
+        </>
+      )}
+    </Section>
+  )
+}
+
+/** API keys the team's own systems use; the team pays for every call. */
+function ServiceAccounts(props: { perUnit: number }) {
+  const { t } = useTranslation()
+  const [accounts, setAccounts] = useState<WorkspaceServiceAccount[]>([])
+  const [name, setName] = useState('')
+  const [key, setKey] = useState('')
+  const load = useCallback(() => {
+    workspaceApi.serviceAccounts().then(setAccounts, (error: unknown) => toast.error(t(message(error))))
+  }, [t])
+  useEffect(load, [load])
+
+  const create = async (event: FormEvent) => {
+    event.preventDefault()
+    try {
+      const created = await workspaceApi.createServiceAccount(name)
+      setKey(created.key)
+      setName('')
+      load()
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+  const copy = async () => {
+    await navigator.clipboard.writeText(key).catch(() => undefined)
+    toast.success(t('Key copied'))
+  }
+  const remove = async (account: WorkspaceServiceAccount) => {
+    if (!window.confirm(t('Delete {{name}}? Its key stops working at once.', { name: account.name }))) return
+    try {
+      await workspaceApi.removeServiceAccount(account.user_id)
+      load()
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+
+  return (
+    <Section
+      title={t('Service accounts')}
+      description={t('API keys for your own systems, such as an ERP or a script. The team pays for every call they make.')}
+    >
+      <form className='flex flex-wrap items-end gap-3' onSubmit={(event) => void create(event)}>
+        <label className='grid flex-1 gap-1 text-[13px] text-neutral-600'>
+          {t('Name')}
+          <input className={field} value={name} maxLength={20} placeholder={t('e.g. ERP sync')} onChange={(event) => setName(event.target.value)} required />
+        </label>
+        <Button type='submit' variant='primary'>
+          {t('Create key')}
+        </Button>
+      </form>
+
+      {key && (
+        <div className='mt-4 rounded-xl bg-neutral-50 p-3'>
+          <p className='text-[13px] text-neutral-600'>{t('Copy this key now. It is shown only once.')}</p>
+          <p className='mt-1 font-mono text-[12px] break-all text-neutral-900'>{key}</p>
+          <Button size='sm' className='mt-2 gap-1.5' onClick={() => void copy()}>
+            <Copy size={14} />
+            {t('Copy key')}
+          </Button>
+        </div>
+      )}
+
+      {accounts.length > 0 && (
+        <ul className='mt-4 divide-y divide-black/[0.06]'>
+          {accounts.map((account) => (
+            <li key={account.user_id} className='flex flex-wrap items-center gap-3 py-2.5'>
+              <Key size={16} className='shrink-0 text-neutral-400' />
+              <div className='min-w-0 flex-1'>
+                <p className='truncate text-[14px] text-neutral-900'>{account.name}</p>
+                <p className='truncate font-mono text-[12px] text-neutral-500'>
+                  {account.key_preview} · {t('{{used}} this month', { used: usd(account.month_used, props.perUnit) })}
+                </p>
+              </div>
+              <LimitInput
+                limit={account.monthly_limit}
+                perUnit={props.perUnit}
+                onSave={async (quota) => {
+                  try {
+                    await workspaceApi.setLimit(account.user_id, quota)
+                    load()
+                    return true
+                  } catch (error) {
+                    toast.error(t(message(error)))
+                    return false
+                  }
+                }}
+              />
+              <button
+                type='button'
+                aria-label={t('Delete key')}
+                className='rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05] hover:text-rose-600'
+                onClick={() => void remove(account)}
+              >
+                <Trash size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
 function Audit() {
   const { t } = useTranslation()
   const [events, setEvents] = useState<WorkspaceAuditEvent[]>([])
@@ -259,6 +479,7 @@ function Audit() {
               <span className='text-neutral-500 tabular-nums'>{date(event.created_at)}</span>
               <span className='text-neutral-900'>{event.actor_username || `#${event.actor_user_id}`}</span>
               <span className='font-mono text-neutral-700'>{event.action}</span>
+              {event.target_username && <span className='text-neutral-900'>{event.target_username}</span>}
               {event.detail && <span className='text-neutral-500'>{event.detail}</span>}
             </li>
           ))}
@@ -274,6 +495,8 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
   const [workspace, setWorkspace] = useState<Workspace | null | undefined>(undefined)
   const [role, setRole] = useState<WorkspaceRole | ''>('')
   const [name, setName] = useState('')
+  const [perUnit, setPerUnit] = useState(500000)
+  const [mine, setMine] = useState({ limit: 0, used: 0 })
 
   const load = useCallback(() => {
     workspaceApi.self().then(
@@ -281,6 +504,8 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
         setWorkspace(result.workspace)
         setRole(result.role)
         setName(result.workspace?.name ?? '')
+        if (result.quota_per_unit) setPerUnit(result.quota_per_unit)
+        setMine({ limit: result.monthly_limit ?? 0, used: result.month_used ?? 0 })
       },
       (error: unknown) => toast.error(t(message(error)))
     )
@@ -327,6 +552,26 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
                   {t('BoxAI has disabled this team. Contact BoxAI support.')}
                 </p>
               )}
+              <div className='mb-4 grid grid-cols-2 gap-3'>
+                <div className='rounded-xl bg-neutral-50 px-3 py-2'>
+                  <p className='text-[12px] text-neutral-500'>{t('Team balance')}</p>
+                  <p className={`text-[20px] font-semibold tabular-nums ${workspace.quota > 0 ? 'text-neutral-900' : 'text-rose-600'}`}>
+                    {usd(workspace.quota, perUnit)}
+                  </p>
+                </div>
+                <div className='rounded-xl bg-neutral-50 px-3 py-2'>
+                  <p className='text-[12px] text-neutral-500'>{t('You this month')}</p>
+                  <p className='text-[20px] font-semibold text-neutral-900 tabular-nums'>
+                    {usd(mine.used, perUnit)}
+                    {mine.limit > 0 && <span className='text-[13px] font-normal text-neutral-500'> / {usd(mine.limit, perUnit)}</span>}
+                  </p>
+                </div>
+              </div>
+              {workspace.quota <= 0 && (
+                <p className='mb-3 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-800'>
+                  {t('The team balance is used up, so Ebox cannot run. Contact BoxAI to top up.')}
+                </p>
+              )}
               {admin ? (
                 <div className='flex items-end gap-2'>
                   <label className='grid flex-1 gap-1 text-[13px] text-neutral-600'>
@@ -341,8 +586,10 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
                 <p className='text-[13px] text-neutral-600'>{t('You are a member of this team.')}</p>
               )}
             </Section>
-            <Members me={props.me} admin={admin} onLeft={changed} />
+            <Members me={props.me} admin={admin} perUnit={perUnit} onLeft={changed} />
             {admin && <Invites />}
+            {admin && <Usage perUnit={perUnit} />}
+            {admin && <ServiceAccounts perUnit={perUnit} />}
             {admin && <Audit />}
           </>
         )}

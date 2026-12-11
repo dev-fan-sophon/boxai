@@ -17,6 +17,9 @@ type UserSetting struct {
 	OverageEnabled                   bool    `json:"overage_enabled,omitempty"`                      // OverageEnabled 订阅额度用尽后是否允许用钱包余额继续（额外用量）
 	OverageLimitUsd                  float64 `json:"overage_limit_usd,omitempty"`                    // OverageLimitUsd 每个订阅周期的额外用量上限（USD，0=不限）
 	Language                         string  `json:"language,omitempty"`                             // Language 用户语言偏好 (zh, en)
+	// ServiceWorkspaceId marks an Ebox team's service account: every request
+	// it makes is paid by that team. Only the gateway sets it.
+	ServiceWorkspaceId int `json:"service_workspace_id,omitempty"`
 }
 
 var (

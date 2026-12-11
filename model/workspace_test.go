@@ -89,6 +89,11 @@ func TestWorkspaceKeepsOneAdmin(t *testing.T) {
 	assert.ErrorIs(t, err, ErrWorkspaceAdminRequired)
 
 	require.NoError(t, SetWorkspaceMemberRole(9101, 9102, WorkspaceRoleAdmin, ""))
+	events, _, err := ListWorkspaceAuditEvents(mustWorkspaceId(t, 9101), 0, 1)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, "member → admin", events[0].Detail, "the audit log records the role before and after")
+	assert.Equal(t, "wsb", events[0].TargetUsername)
 	require.NoError(t, RemoveWorkspaceMember(9101, 9101, ""), "the first admin may leave once another admin exists")
 	workspace, _, err := GetUserWorkspace(9101)
 	require.NoError(t, err)

@@ -103,6 +103,39 @@ func (w *WalletFunding) Refund() error {
 }
 
 // ---------------------------------------------------------------------------
+// WorkspaceFunding — a team's shared balance pays for a member's request
+// ---------------------------------------------------------------------------
+
+type WorkspaceFunding struct {
+	workspaceId int
+	userId      int
+	modelName   string
+	consumed    int
+}
+
+func (w *WorkspaceFunding) Source() string { return model.WorkspaceBillingSource(w.workspaceId) }
+
+func (w *WorkspaceFunding) PreConsume(amount int) error {
+	if err := model.ReserveWorkspaceQuota(w.workspaceId, w.userId, w.modelName, amount); err != nil {
+		return err
+	}
+	w.consumed += amount
+	return nil
+}
+
+func (w *WorkspaceFunding) Settle(delta int) error {
+	return model.AdjustWorkspaceQuota(w.workspaceId, w.userId, w.modelName, delta)
+}
+
+func (w *WorkspaceFunding) Refund() error {
+	if w.consumed <= 0 {
+		return nil
+	}
+	// Like the wallet refund this adds back, so it must not be retried.
+	return model.AdjustWorkspaceQuota(w.workspaceId, w.userId, w.modelName, -w.consumed)
+}
+
+// ---------------------------------------------------------------------------
 // SubscriptionFunding — 订阅资金来源实现
 // ---------------------------------------------------------------------------
 

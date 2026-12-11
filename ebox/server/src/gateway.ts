@@ -45,6 +45,8 @@ export function actAsHeaders(userId: number): Record<string, string> {
   return {
     'X-BoxAI-Internal-Secret': config.internalSecret,
     'X-BoxAI-Act-As-User': String(userId),
+    // Members' Ebox usage is paid by their team when they have one.
+    'X-BoxAI-Workspace-Funding': '1',
   }
 }
 

@@ -1363,6 +1363,7 @@ func UpdateUserSetting(c *gin.Context) {
 		UpstreamModelUpdateNotifyEnabled: upstreamModelUpdateNotifyEnabled,
 		AcceptUnsetRatioModel:            req.AcceptUnsetModelRatioModel,
 		RecordIpLog:                      req.RecordIpLog,
+		ServiceWorkspaceId:               existingSettings.ServiceWorkspaceId,
 	}
 
 	// 如果是webhook类型,添加webhook相关设置

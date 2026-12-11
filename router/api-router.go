@@ -314,12 +314,18 @@ func SetApiRouter(router *gin.Engine) {
 			workspaceRoute.POST("/invites/preview", middleware.CriticalRateLimit(), controller.PreviewWorkspaceInvite)
 			workspaceRoute.POST("/join", middleware.CriticalRateLimit(), controller.JoinWorkspace)
 			workspaceRoute.GET("/audit", controller.ListSelfWorkspaceAudit)
+			workspaceRoute.PUT("/members/:user_id/limit", controller.SetSelfWorkspaceMemberLimit)
+			workspaceRoute.GET("/usage", controller.GetSelfWorkspaceUsage)
+			workspaceRoute.GET("/service-accounts", controller.ListSelfWorkspaceServiceAccounts)
+			workspaceRoute.POST("/service-accounts", middleware.CriticalRateLimit(), controller.CreateSelfWorkspaceServiceAccount)
+			workspaceRoute.DELETE("/service-accounts/:user_id", controller.DeleteSelfWorkspaceServiceAccount)
 		}
 		workspaceAdminRoute := apiRouter.Group("/workspace-admin")
 		workspaceAdminRoute.Use(middleware.AdminAuth())
 		{
 			workspaceAdminRoute.GET("/workspaces", controller.AdminListWorkspaces)
 			workspaceAdminRoute.PUT("/workspaces/:id/status", controller.AdminSetWorkspaceStatus)
+			workspaceAdminRoute.POST("/workspaces/:id/quota", controller.AdminAddWorkspaceQuota)
 		}
 
 		// Subscription billing (plans, purchase, admin management)

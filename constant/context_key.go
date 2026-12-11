@@ -22,6 +22,9 @@ const (
 	ContextKeyTokenModelLimitEnabled ContextKey = "token_model_limit_enabled"
 	ContextKeyTokenModelLimit        ContextKey = "token_model_limit"
 	ContextKeyTokenAutoGroups        ContextKey = "token_auto_groups"
+	// ContextKeyWorkspaceFunding marks requests Ebox makes for a team member,
+	// which the member's team pays for.
+	ContextKeyWorkspaceFunding ContextKey = "workspace_funding"
 
 	/* channel related keys */
 	ContextKeyChannelId                ContextKey = "channel_id"

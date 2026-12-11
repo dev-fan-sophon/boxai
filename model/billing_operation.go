@@ -71,6 +71,8 @@ type BillingOperationInput struct {
 	// Initial task usage is recorded separately; other billing callers opt out.
 	AdjustTaskUsage bool
 	ChannelID       int
+	// ModelName labels a team charge in the team's usage table.
+	ModelName string
 }
 
 func ApplyBillingOperation(in BillingOperationInput) (*BillingOperation, bool, error) {
@@ -225,7 +227,11 @@ func ApplyBillingOperation(in BillingOperationInput) (*BillingOperation, bool, e
 		}
 
 		if in.Delta != 0 {
-			if in.BillingSource != "subscription" {
+			if workspaceID := ParseWorkspaceBillingSource(in.BillingSource); workspaceID > 0 {
+				if err := adjustWorkspaceQuotaTx(tx, workspaceID, in.UserID, in.ModelName, int64(in.Delta), true); err != nil {
+					return err
+				}
+			} else if in.BillingSource != "subscription" {
 				query := tx.Model(&User{}).Where("id = ?", in.UserID)
 				if in.Delta > 0 {
 					query = query.Where("quota >= ?", in.Delta)

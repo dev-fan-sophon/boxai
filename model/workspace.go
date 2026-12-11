@@ -22,9 +22,13 @@ type Workspace struct {
 	// ShortName is the team's subdomain on you-box.com.
 	ShortName string `json:"short_name" gorm:"type:varchar(32);not null;uniqueIndex"`
 	Status    int    `json:"status" gorm:"type:int;not null"`
-	CreatedBy int    `json:"created_by" gorm:"index"`
-	CreatedAt int64  `json:"created_at" gorm:"bigint"`
-	UpdatedAt int64  `json:"updated_at" gorm:"bigint"`
+	// Quota is the shared balance; UsedQuota what the team has spent. Both
+	// are 64-bit wallet amounts.
+	Quota     int64 `json:"quota" gorm:"not null;default:0"`
+	UsedQuota int64 `json:"used_quota" gorm:"not null;default:0"`
+	CreatedBy int   `json:"created_by" gorm:"index"`
+	CreatedAt int64 `json:"created_at" gorm:"bigint"`
+	UpdatedAt int64 `json:"updated_at" gorm:"bigint"`
 }
 
 type WorkspaceMember struct {
@@ -32,7 +36,12 @@ type WorkspaceMember struct {
 	WorkspaceId int    `json:"workspace_id" gorm:"not null;index"`
 	UserId      int    `json:"user_id" gorm:"not null;uniqueIndex"`
 	Role        string `json:"role" gorm:"type:varchar(16);not null"`
-	CreatedAt   int64  `json:"created_at" gorm:"bigint"`
+	// MonthlyLimit caps what the member may spend from the team per UTC
+	// month; 0 means no limit. MonthUsed counts MonthKey's month.
+	MonthlyLimit int64  `json:"monthly_limit" gorm:"not null;default:0"`
+	MonthUsed    int64  `json:"month_used" gorm:"not null;default:0"`
+	MonthKey     string `json:"month_key" gorm:"type:varchar(7);not null;default:''"`
+	CreatedAt    int64  `json:"created_at" gorm:"bigint"`
 }
 
 // WorkspaceInvite is a link or QR code that adds whoever opens it. Only the
@@ -259,9 +268,17 @@ func RenameWorkspace(actorId int, name string, ip string) (*Workspace, error) {
 // to the next insert, and the next workspace must not inherit this one's
 // audit events.
 func DeleteWorkspace(actorId int, ip string) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+	var serviceUsers []int
+	err := DB.Transaction(func(tx *gorm.DB) error {
 		workspace, _, err := lockAdminWorkspace(tx, actorId, true)
 		if err != nil {
+			return err
+		}
+		if err := tx.Model(&WorkspaceMember{}).Where("workspace_id = ? AND role = ?", workspace.Id, WorkspaceRoleService).
+			Pluck("user_id", &serviceUsers).Error; err != nil {
+			return err
+		}
+		if err := disableServiceUsersTx(tx, serviceUsers); err != nil {
 			return err
 		}
 		if err := tx.Where("workspace_id = ?", workspace.Id).Delete(&WorkspaceMember{}).Error; err != nil {
@@ -284,6 +301,10 @@ func DeleteWorkspace(actorId int, ip string) error {
 			TargetType: "workspace", TargetId: workspace.Id, Detail: workspace.ShortName, Ip: ip,
 		})
 	})
+	if err != nil || len(serviceUsers) == 0 {
+		return err
+	}
+	return revokeServiceUserKeys(serviceUsers)
 }
 
 type WorkspaceMemberView struct {
@@ -293,16 +314,26 @@ type WorkspaceMemberView struct {
 	Email       string `json:"email"`
 	Role        string `json:"role"`
 	CreatedAt   int64  `json:"created_at"`
+	// MonthlyLimit is 0 for no limit; MonthUsed counts the current UTC month.
+	MonthlyLimit int64  `json:"monthly_limit"`
+	MonthUsed    int64  `json:"month_used"`
+	MonthKey     string `json:"-"`
 }
 
 func ListWorkspaceMembers(workspaceId int) ([]WorkspaceMemberView, error) {
 	var members []WorkspaceMemberView
 	err := DB.Table("workspace_members").
-		Select("workspace_members.user_id, users.username, users.display_name, users.email, workspace_members.role, workspace_members.created_at").
+		Select("workspace_members.user_id, users.username, users.display_name, users.email, workspace_members.role, workspace_members.created_at, workspace_members.monthly_limit, workspace_members.month_used, workspace_members.month_key").
 		Joins("JOIN users ON users.id = workspace_members.user_id AND users.deleted_at IS NULL").
-		Where("workspace_members.workspace_id = ?", workspaceId).
+		Where("workspace_members.workspace_id = ? AND workspace_members.role <> ?", workspaceId, WorkspaceRoleService).
 		Order("workspace_members.created_at, workspace_members.id").
 		Scan(&members).Error
+	month := currentMonthKey(time.Now())
+	for i := range members {
+		if members[i].MonthKey != month {
+			members[i].MonthUsed = 0
+		}
+	}
 	return members, err
 }
 
@@ -336,6 +367,9 @@ func SetWorkspaceMemberRole(actorId int, targetUserId int, role string, ip strin
 		if err != nil {
 			return err
 		}
+		if target.Role == WorkspaceRoleService {
+			return ErrWorkspaceMemberNotFound
+		}
 		if target.Role == role {
 			return nil
 		}
@@ -348,12 +382,14 @@ func SetWorkspaceMemberRole(actorId int, targetUserId int, role string, ip strin
 				return ErrWorkspaceLastAdmin
 			}
 		}
+		// Update writes the new role into target, so name the change first.
+		detail := target.Role + " → " + role
 		if err := tx.Model(target).Update("role", role).Error; err != nil {
 			return err
 		}
 		return addWorkspaceAudit(tx, WorkspaceAuditEvent{
 			WorkspaceId: workspace.Id, ActorUserId: actorId, Action: "member.role",
-			TargetType: "user", TargetId: targetUserId, Detail: target.Role + " → " + role, Ip: ip,
+			TargetType: "user", TargetId: targetUserId, Detail: detail, Ip: ip,
 		})
 	})
 }
@@ -370,6 +406,9 @@ func RemoveWorkspaceMember(actorId int, targetUserId int, ip string) error {
 		target, err := findWorkspaceMember(tx, workspace.Id, targetUserId)
 		if err != nil {
 			return err
+		}
+		if target.Role == WorkspaceRoleService {
+			return ErrWorkspaceMemberNotFound
 		}
 		if target.Role == WorkspaceRoleAdmin {
 			admins, err := countWorkspaceAdmins(tx, workspace.Id)
@@ -537,7 +576,8 @@ func AcceptWorkspaceInvite(userId int, code string, ip string) (*Workspace, erro
 
 type WorkspaceAuditView struct {
 	WorkspaceAuditEvent
-	ActorUsername string `json:"actor_username"`
+	ActorUsername  string `json:"actor_username"`
+	TargetUsername string `json:"target_username"`
 }
 
 func ListWorkspaceAuditEvents(workspaceId int, offset int, limit int) ([]WorkspaceAuditView, int64, error) {
@@ -547,8 +587,9 @@ func ListWorkspaceAuditEvents(workspaceId int, offset int, limit int) ([]Workspa
 	}
 	var events []WorkspaceAuditView
 	err := DB.Table("workspace_audit_events").
-		Select("workspace_audit_events.*, users.username AS actor_username").
-		Joins("LEFT JOIN users ON users.id = workspace_audit_events.actor_user_id").
+		Select("workspace_audit_events.*, actors.username AS actor_username, targets.username AS target_username").
+		Joins("LEFT JOIN users actors ON actors.id = workspace_audit_events.actor_user_id").
+		Joins("LEFT JOIN users targets ON targets.id = workspace_audit_events.target_id AND workspace_audit_events.target_type = ?", "user").
 		Where("workspace_audit_events.workspace_id = ?", workspaceId).
 		Order("workspace_audit_events.id DESC").
 		Offset(offset).Limit(limit).
@@ -579,7 +620,7 @@ func ListWorkspacesForAdmin(keyword string, offset int, limit int) ([]WorkspaceA
 	views := make([]WorkspaceAdminView, 0, len(workspaces))
 	for _, workspace := range workspaces {
 		var members int64
-		if err := DB.Model(&WorkspaceMember{}).Where("workspace_id = ?", workspace.Id).Count(&members).Error; err != nil {
+		if err := DB.Model(&WorkspaceMember{}).Where("workspace_id = ? AND role <> ?", workspace.Id, WorkspaceRoleService).Count(&members).Error; err != nil {
 			return nil, 0, err
 		}
 		views = append(views, WorkspaceAdminView{Workspace: workspace, Members: members})

@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
@@ -69,7 +70,16 @@ func GetSelfWorkspace(c *gin.Context) {
 		common.ApiSuccess(c, gin.H{"workspace": nil, "role": ""})
 		return
 	}
-	common.ApiSuccess(c, gin.H{"workspace": workspace, "role": member.Role})
+	common.ApiSuccess(c, gin.H{"workspace": workspace, "role": member.Role, "quota_per_unit": common.QuotaPerUnit,
+		"monthly_limit": member.MonthlyLimit, "month_used": workspaceMemberMonthUsed(member)})
+}
+
+// workspaceMemberMonthUsed is the member's spend this UTC month.
+func workspaceMemberMonthUsed(member *model.WorkspaceMember) int64 {
+	if member.MonthKey != time.Now().UTC().Format("2006-01") {
+		return 0
+	}
+	return member.MonthUsed
 }
 
 func CreateSelfWorkspace(c *gin.Context) {
