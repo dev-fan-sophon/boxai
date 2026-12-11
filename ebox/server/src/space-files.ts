@@ -1,4 +1,5 @@
 import { addAttachment, findAttachment, isImage } from './attachments.ts'
+import { glossaryLines, teamGlossary, termsIn } from './glossary.ts'
 import type { Attachment, AttachmentStatus } from './attachments.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
 import { SpaceProblem } from './spaces.ts'
@@ -503,9 +504,13 @@ async function summarize(fileId: string): Promise<void> {
   const clip = (text: string, max: number) => Array.from(text).slice(0, max).join('')
   let content = `File: ${row.path}\n\n<document>\n${clip(row.text, MAX_SUMMARY_INPUT)}\n</document>`
   if (previous?.text) content += `\n\nThe previous version of this file:\n<previous>\n${clip(previous.text, MAX_SUMMARY_INPUT / 2)}\n</previous>`
+  // The team's words in the summary, the same as everywhere else.
+  const space = database.prepare('SELECT workspace_id FROM spaces WHERE id = ?').get(row.space_id) as { workspace_id: number } | undefined
+  const terms = termsIn(teamGlossary(space?.workspace_id), row.text)
+  const prompt = terms.length > 0 ? `${SUMMARY_PROMPT}\nUse the team's glossary for its terms:\n${glossaryLines(terms.slice(0, 60))}` : SUMMARY_PROMPT
   const answer = await models.complete(
     model,
-    { systemPrompt: SUMMARY_PROMPT, messages: [{ role: 'user', content, timestamp: Date.now() }] },
+    { systemPrompt: prompt, messages: [{ role: 'user', content, timestamp: Date.now() }] },
     { maxTokens: 1500, signal: AbortSignal.timeout(120_000) }
   )
   if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)

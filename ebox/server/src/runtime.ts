@@ -16,6 +16,7 @@ import { chatRegistry, instructionsFor } from './tools/index.ts'
 import { unseenEvents } from './box.ts'
 import { unseenChat } from './chat.ts'
 import { forReader } from './translate.ts'
+import { teamGlossary, workspaceOfSpace } from './glossary.ts'
 
 /**
  * One open pi-durable Harness per active conversation. A conversation's file
@@ -44,11 +45,12 @@ const runtimes = new Map<string, Promise<Runtime>>()
 /** Set on shutdown: closing a Harness ends its waits, and its runs stay `running` for recovery. */
 let closing = false
 
-function spaceOf(thread: Thread): { name: string; goal: string } | undefined {
+function spaceOf(thread: Thread) {
   if (!thread.space_id) return undefined
-  return db().prepare('SELECT name, goal FROM spaces WHERE id = ?').get(thread.space_id) as
-    | { name: string; goal: string }
+  const space = db().prepare('SELECT name, goal, workspace_id FROM spaces WHERE id = ?').get(thread.space_id) as
+    | { name: string; goal: string; workspace_id: number }
     | undefined
+  return space && { ...space, glossary: teamGlossary(space.workspace_id) }
 }
 
 /** Everyone who should hear about a thread: its starter and whoever wrote in it. */
@@ -124,11 +126,12 @@ function track(runtime: Runtime): void {
 async function notifyFinished(runtime: Runtime): Promise<void> {
   try {
     const people = audience(runtime.thread)
+    const workspaceId = workspaceOfSpace(runtime.thread.space_id)
     const send = (body: string) =>
       Promise.all(
         people.map((userId) =>
           // Each person reads the push in their language, billed to them as a reader.
-          Promise.all([forReader(userId, userId, runtime.thread.title), forReader(userId, userId, body)]).then(([title, text]) =>
+          Promise.all([forReader(userId, userId, runtime.thread.title, workspaceId), forReader(userId, userId, body, workspaceId)]).then(([title, text]) =>
             notifyUser(userId, { title, body: text, url: `/ebox/t/${runtime.thread.id}`, tag: runtime.thread.id })
           )
         )

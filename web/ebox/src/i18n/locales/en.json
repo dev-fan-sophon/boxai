@@ -355,5 +355,10 @@
   "Could not save your language": "Could not save your language",
   "Language": "Language",
   "Translate teammates’ messages": "Translate teammates’ messages",
-  "Messages, answers, and the Box show in your language. The original is what counts.": "Messages, answers, and the Box show in your language. The original is what counts."
+  "Messages, answers, and the Box show in your language. The original is what counts.": "Messages, answers, and the Box show in your language. The original is what counts.",
+  "Glossary": "Glossary",
+  "Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.": "Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.",
+  "No terms yet.": "No terms yet.",
+  "Note": "Note",
+  "Add term": "Add term"
 }

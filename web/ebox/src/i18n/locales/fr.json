@@ -355,5 +355,10 @@
   "Could not save your language": "Impossible d’enregistrer la langue",
   "Language": "Langue",
   "Translate teammates’ messages": "Traduire les messages de l’équipe",
-  "Messages, answers, and the Box show in your language. The original is what counts.": "Messages, réponses et Box s’affichent dans votre langue. L’original fait foi."
+  "Messages, answers, and the Box show in your language. The original is what counts.": "Messages, réponses et Box s’affichent dans votre langue. L’original fait foi.",
+  "Glossary": "Glossaire",
+  "Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.": "Les mots propres à votre équipe dans chaque langue, comme les fonctions et les noms de documents. La traduction, Ebox et les résumés utilisent toujours ces formes.",
+  "No terms yet.": "Aucun terme pour l’instant.",
+  "Note": "Note",
+  "Add term": "Ajouter un terme"
 }

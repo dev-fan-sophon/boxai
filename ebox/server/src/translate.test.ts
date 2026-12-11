@@ -34,3 +34,23 @@ test('only a JSON array of strings of the same length is taken from the model', 
   assert.equal(parseTranslations('["một", 2]', 2), null)
   assert.equal(parseTranslations('Sorry, I cannot', 1), null)
 })
+
+test('the glossary: one form per language, found in any form, and a changed term changes the translation key', async () => {
+  const glossary = await import('./glossary.ts')
+  const terms = glossary.setGlossary(70, [
+    { forms: { vi: 'Giám đốc', zh: '总监', en: 'Director' }, note: 'signs contracts' },
+    { forms: { vi: 'Tạm ứng', zh: '预支款' } },
+  ])
+  assert.throws(() => glossary.setGlossary(70, [{ forms: { vi: 'Kho' } }, { forms: { vi: 'kho', zh: '仓' } }]), glossary.GlossaryProblem, 'one word, two meanings')
+  assert.throws(() => glossary.setGlossary(70, [{ forms: {} }]), glossary.GlossaryProblem)
+  assert.deepEqual(glossary.teamGlossary(70), terms, 'a refused edit leaves the glossary as it was')
+  assert.deepEqual(glossary.teamGlossary(71), [], 'teams keep their own')
+  const used = glossary.termsIn(terms, 'Phiếu TẠM ỨNG đã được giám đốc duyệt')
+  assert.deepEqual(used.map((term) => term.forms.zh), ['总监', '预支款'], 'found whatever the case')
+  assert.deepEqual(glossary.termsIn(terms, '请总监审批'), [terms[0]], 'found in another language’s form')
+  assert.match(glossary.glossaryLines(used), /Director \(en\) = Giám đốc \(vi\) = 总监 \(zh\): signs contracts/)
+  const before = glossary.termsKey(used)
+  const edited = glossary.setGlossary(70, [{ ...terms[0]!, forms: { ...terms[0]!.forms, zh: '总经理' } }, terms[1]])
+  assert.notEqual(glossary.termsKey(glossary.termsIn(edited, 'giám đốc tạm ứng')), before, 'a new form makes the old translation stale')
+  assert.equal(glossary.termsKey([]), '', 'text without terms keeps its translation')
+})

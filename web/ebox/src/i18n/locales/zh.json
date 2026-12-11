@@ -355,5 +355,10 @@
   "Could not save your language": "无法保存语言设置",
   "Language": "语言",
   "Translate teammates’ messages": "翻译同事的消息",
-  "Messages, answers, and the Box show in your language. The original is what counts.": "消息、回复和 Box 都以你的语言显示，以原文为准。"
+  "Messages, answers, and the Box show in your language. The original is what counts.": "消息、回复和 Box 都以你的语言显示，以原文为准。",
+  "Glossary": "术语表",
+  "Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.": "团队自己的用词在各语言中的写法，比如职务和文件名称。翻译、Ebox 和文件摘要都会固定使用这些写法。",
+  "No terms yet.": "还没有术语。",
+  "Note": "备注",
+  "Add term": "添加术语"
 }

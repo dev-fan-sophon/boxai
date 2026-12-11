@@ -1,5 +1,7 @@
 import { createRegistry, defineExtension } from '@earendil-works/pi-durable'
 
+import { glossaryLines } from '../glossary.ts'
+import type { Term } from '../glossary.ts'
 import { config } from '../config.ts'
 import { artifactTools } from './artifacts.ts'
 import { boxTools } from './box.ts'
@@ -44,7 +46,7 @@ export const INSTRUCTIONS = `You are Ebox, a capable assistant that finishes tas
 - Keep answers direct. Use Markdown for structure when it helps.`
 
 /** A Space thread's instructions add the Space's goal, its folder, and its people. */
-export function instructionsFor(space: { name: string; goal: string } | undefined): string {
+export function instructionsFor(space: { name: string; goal: string; glossary?: Term[] } | undefined): string {
   if (!space) return INSTRUCTIONS
   return `${INSTRUCTIONS}
 
@@ -58,5 +60,9 @@ This task is in the team Space ${JSON.stringify(space.name)}.${space.goal ? ` Th
 - This task is tracked in the Space's Box. Use get_task to see its stage and history. You cannot change a task: propose with suggest_task_change and say it waits for a person. Never say something is approved, done, or sent when a person has not done it.
 - Use draft_task for new matters you find, such as expiry dates in uploaded contracts. When the team asks to change how the Box works, use read_box, then draft_box.
 - When the matter is finished, use propose_knowledge to leave a short note on how it was handled.
-- Messages may start with [Box] lines: what people did in the Box since your last turn.`
+- Messages may start with [Box] lines: what people did in the Box since your last turn.${
+    space.glossary && space.glossary.length > 0
+      ? `\n\nThe team's glossary: its own words, with the form to use in each language. Write a term's form for the language you reply in, and read any of its forms as the same thing.\n${glossaryLines(space.glossary.slice(0, 150))}`
+      : ''
+  }`
 }

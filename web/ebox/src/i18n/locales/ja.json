@@ -355,5 +355,10 @@
   "Could not save your language": "言語を保存できませんでした",
   "Language": "言語",
   "Translate teammates’ messages": "チームのメッセージを翻訳",
-  "Messages, answers, and the Box show in your language. The original is what counts.": "メッセージ、回答、Boxをあなたの言語で表示します。原文が正式です。"
+  "Messages, answers, and the Box show in your language. The original is what counts.": "メッセージ、回答、Boxをあなたの言語で表示します。原文が正式です。",
+  "Glossary": "用語集",
+  "Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.": "役職名や文書名など、チーム独自の言葉の各言語での表記です。翻訳、Ebox、ファイル要約は常にこの表記を使います。",
+  "No terms yet.": "用語はまだありません。",
+  "Note": "メモ",
+  "Add term": "用語を追加"
 }

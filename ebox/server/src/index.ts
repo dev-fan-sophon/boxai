@@ -123,6 +123,7 @@ import type { Task } from './box.ts'
 import { notifyUser } from './push.ts'
 import { teamMembers } from './gateway.ts'
 import { addChat, callsAgent, onChat, threadChat } from './chat.ts'
+import { GlossaryProblem, setGlossary, teamGlossary, workspaceOfSpace } from './glossary.ts'
 import { forReader, isLanguage, MAX_TEXT_CHARS, MAX_TEXTS, prefsOf, setPrefs, translateTexts } from './translate.ts'
 import type { ChatAttachment } from './chat.ts'
 import { memberTeamRoles, PRESET_ROLES, RoleProblem, setMemberTeamRoles, setTeamRoles, teamRoleHolders, teamRoles } from './roles.ts'
@@ -248,7 +249,7 @@ async function mention(c: Context<AuthEnv>, thread: Thread, space: Space, mentio
     .filter((member) => space.visibility === 'workspace' || people.has(member.user_id) || member.user_id === space.created_by)
   for (const person of mentioned) {
     addParticipant(thread.id, person.user_id, person.username)
-    void forReader(person.user_id, person.user_id, body).then((text) =>
+    void forReader(person.user_id, person.user_id, body, space.workspace_id).then((text) =>
       notifyUser(person.user_id, { title: `${user.username} · ${thread.title}`, body: text, url: `/ebox/t/${thread.id}`, tag: `${thread.id}-chat` })
     )
   }
@@ -313,9 +314,10 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
 
 /** Tells a task's people what someone did in the Box, except the one who did it. */
 function announce(task: Task, who: GatewayUser, body: string): void {
+  const workspaceId = workspaceOfSpace(task.space_id)
   for (const userId of taskAudience(task)) {
     if (userId === who.id) continue
-    void Promise.all([forReader(userId, userId, task.title), forReader(userId, userId, body)]).then(([title, text]) =>
+    void Promise.all([forReader(userId, userId, task.title, workspaceId), forReader(userId, userId, body, workspaceId)]).then(([title, text]) =>
       notifyUser(userId, { title: `#${task.number} ${title}`, body: `${who.username}: ${text}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-box` })
     )
   }
@@ -324,6 +326,7 @@ function announce(task: Task, who: GatewayUser, body: string): void {
 function boxError(c: Context<AuthEnv>, error: unknown) {
   if (error instanceof BoxProblem) return c.json({ success: false, message: error.message }, error.status)
   if (error instanceof RoleProblem) return c.json({ success: false, message: error.message }, error.status)
+  if (error instanceof GlossaryProblem) return c.json({ success: false, message: error.message }, error.status)
   return spaceError(c, error)
 }
 
@@ -431,7 +434,7 @@ api.post('/translate', async (c) => {
     return c.json({ success: false, message: `send at most ${MAX_TEXTS} texts of at most ${MAX_TEXT_CHARS} characters` }, 400)
   }
   // Texts whose batch failed are listed in `failed`; the rest still come back.
-  return c.json({ success: true, data: await translateTexts(c.get('user').id, texts as string[], body.lang) })
+  return c.json({ success: true, data: await translateTexts(c.get('user').id, texts as string[], body.lang, c.get('user').workspace?.id ?? null) })
 })
 
 api.get('/threads', (c) => {
@@ -633,6 +636,26 @@ api.get('/threads/:id/events', async (c) => {
       release()
     }
   })
+})
+
+/** The team's glossary, which translation, the agent, and summaries all follow; admins edit it. */
+api.get('/team/glossary', (c) => {
+  const workspace = c.get('user').workspace
+  if (!workspace || workspace.status !== 1) return c.json({ success: false, message: 'join a team first' }, 403)
+  return c.json({ success: true, data: teamGlossary(workspace.id) })
+})
+
+api.put('/team/glossary', async (c) => {
+  const workspace = c.get('user').workspace
+  if (!workspace || workspace.status !== 1 || workspace.role !== 'admin') {
+    return c.json({ success: false, message: 'only the team’s admins edit its glossary' }, 403)
+  }
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as { terms?: unknown }
+  try {
+    return c.json({ success: true, data: setGlossary(workspace.id, body.terms) })
+  } catch (error) {
+    return boxError(c, error)
+  }
 })
 
 /** The team's roles and who holds them; admins define and give them. */

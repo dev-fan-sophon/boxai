@@ -118,6 +118,8 @@ export type BoxState = {
 export type SupersedeProposal = { id: string; old_path: string; new_path: string; reason: string; author_name: string; created_at: number }
 export type SpacePerson = { user_id: number; name: string; username: string; role: SpaceRole; creator: boolean; box_roles: string[]; team_roles: string[] }
 export type TeamRole = { id: string; label: string }
+/** A team word with its form in each language; translation, the agent, and summaries all use it. */
+export type GlossaryTerm = { id?: string; forms: Partial<Record<Language, string>>; note: string }
 export type TeamRoles = { roles: TeamRole[]; holders: { role: string; user_id: number }[]; presets: TeamRole[] }
 /** A message between people in a Space task, placed after conversation entry `after_entry`. */
 export type ChatMessage = {
@@ -379,6 +381,11 @@ export const spaceApi = {
 }
 
 /** The team's roles: admins define them once and give them to members; every Space's Box can use them. */
+export const glossaryApi = {
+  get: () => request<GlossaryTerm[]>('/team/glossary'),
+  set: (terms: GlossaryTerm[]) => request<GlossaryTerm[]>('/team/glossary', { method: 'PUT', body: JSON.stringify({ terms }) }),
+}
+
 export const teamRolesApi = {
   get: (lang: 'vi' | 'en') => request<TeamRoles>(`/team/roles?lang=${lang}`),
   set: (roles: TeamRole[]) => request<TeamRole[]>('/team/roles', { method: 'PUT', body: JSON.stringify({ roles }) }),

@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { inviteLink, teamRolesApi, workspaceApi } from '../api'
+import { glossaryApi, inviteLink, teamRolesApi, workspaceApi } from '../api'
 import type {
+  GlossaryTerm,
   Me,
   TeamRoles as TeamRolesData,
   Workspace,
@@ -626,6 +627,125 @@ function TeamRoles(props: { admin: boolean }) {
   )
 }
 
+const GLOSSARY_LANGS = [
+  ['vi', 'Tiếng Việt'],
+  ['zh', '中文'],
+  ['en', 'English'],
+] as const
+
+/**
+ * The team's own words, such as job titles and document names, with the form
+ * to use in each language. Translation, Ebox, and file summaries all follow
+ * it, so one word always becomes the same word.
+ */
+function Glossary(props: { admin: boolean }) {
+  const { t } = useTranslation()
+  const [terms, setTerms] = useState<GlossaryTerm[] | null>(null)
+  const [saved, setSaved] = useState('')
+  const load = useCallback(() => {
+    glossaryApi.get().then(
+      (list) => {
+        setTerms(list)
+        setSaved(JSON.stringify(list))
+      },
+      (error: unknown) => toast.error(t(message(error)))
+    )
+  }, [t])
+  useEffect(load, [load])
+  if (!terms) return null
+  const dirty = JSON.stringify(terms) !== saved
+  const change = (index: number, update: Partial<GlossaryTerm>) =>
+    setTerms((list) => list!.map((term, at) => (at === index ? { ...term, ...update } : term)))
+  const save = async () => {
+    try {
+      const kept = terms.filter((term) => Object.values(term.forms).some((form) => form?.trim()))
+      const next = await glossaryApi.set(kept)
+      setTerms(next)
+      setSaved(JSON.stringify(next))
+      toast.success(t('Saved'))
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+  return (
+    <Section
+      title={t('Glossary')}
+      description={t('Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.')}
+    >
+      {terms.length === 0 && <p className='mb-2 text-[13px] text-neutral-500'>{t('No terms yet.')}</p>}
+      {terms.length > 0 && (
+        <div className='overflow-x-auto'>
+          <table className='w-full min-w-[560px] text-[13px]'>
+            <thead>
+              <tr className='text-left text-[12px] text-neutral-500'>
+                {GLOSSARY_LANGS.map(([code, name]) => (
+                  <th key={code} className='pb-1 font-medium'>
+                    {name}
+                  </th>
+                ))}
+                <th className='pb-1 font-medium'>{t('Note')}</th>
+                {props.admin && <th />}
+              </tr>
+            </thead>
+            <tbody>
+              {terms.map((term, index) => (
+                <tr key={term.id ?? `new-${index}`} className='border-t border-black/[0.06]'>
+                  {GLOSSARY_LANGS.map(([code]) => (
+                    <td key={code} className='py-1 pr-2'>
+                      {props.admin ? (
+                        <input
+                          className='h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2 outline-none focus:border-[#0a7cff]'
+                          value={term.forms[code] ?? ''}
+                          maxLength={80}
+                          onChange={(event) => change(index, { forms: { ...term.forms, [code]: event.target.value } })}
+                        />
+                      ) : (
+                        <span className='text-neutral-800'>{term.forms[code] ?? '—'}</span>
+                      )}
+                    </td>
+                  ))}
+                  <td className='py-1 pr-2'>
+                    {props.admin ? (
+                      <input
+                        className='h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2 outline-none focus:border-[#0a7cff]'
+                        value={term.note}
+                        maxLength={200}
+                        onChange={(event) => change(index, { note: event.target.value })}
+                      />
+                    ) : (
+                      <span className='text-neutral-500'>{term.note}</span>
+                    )}
+                  </td>
+                  {props.admin && (
+                    <td className='py-1'>
+                      <button
+                        type='button'
+                        aria-label={t('Remove {{name}}', { name: Object.values(term.forms).find(Boolean) ?? '' })}
+                        onClick={() => setTerms((list) => list!.filter((_, at) => at !== index))}
+                        className='rounded-full p-1.5 text-neutral-400 hover:bg-black/[0.05] hover:text-rose-600'
+                      >
+                        <Trash size={14} />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {props.admin && (
+        <div className='mt-3 flex gap-2'>
+          <Button onClick={() => setTerms((list) => [...list!, { forms: {}, note: '' }])}>{t('Add term')}</Button>
+          <Button variant='primary' disabled={!dirty} onClick={() => void save()}>
+            {t('Save')}
+          </Button>
+        </div>
+      )}
+    </Section>
+  )
+}
+
 export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => void }) {
   const { t } = useTranslation()
   const [workspace, setWorkspace] = useState<Workspace | null | undefined>(undefined)
@@ -724,6 +844,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
             </Section>
             <Members me={props.me} admin={admin} perUnit={perUnit} onLeft={changed} />
             <TeamRoles admin={admin} />
+            <Glossary admin={admin} />
             {admin && <Invites />}
             {admin && <Usage perUnit={perUnit} />}
             {admin && <ServiceAccounts perUnit={perUnit} />}
