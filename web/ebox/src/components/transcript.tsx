@@ -21,7 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { attachmentUrl } from '../api'
 import { nameColor } from './name-color'
-import { Translatable } from './translatable'
+import { Translatable, TranslatedText } from './translatable'
 import type {
   ChatMessage,
   AnswerEntryData,
@@ -268,14 +268,6 @@ function Mentions({ text }: { text: string }) {
 
 const SPACE_ROLE_LABELS: Record<string, string> = { manager: 'Manager', member: 'Member', viewer: 'Viewer' }
 
-/** "manager · Kế toán" in the reader's language: the Space role is translated, role labels are the team's own. */
-function badgeText(badge: string, t: (key: string) => string): string {
-  return badge
-    .split(' · ')
-    .map((part) => (SPACE_ROLE_LABELS[part] ? t(SPACE_ROLE_LABELS[part]) : part))
-    .join(' · ')
-}
-
 type Bubble = {
   text: string
   attachments: { id: string; name: string; mime: string }[]
@@ -303,7 +295,16 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
           <span className='font-semibold' style={{ color: nameColor(from.id) }}>
             {from.name}
           </span>
-          {from.badge && <span className='ml-1.5 text-neutral-400'>{badgeText(from.badge, t)}</span>}
+          {from.badge && (
+            <span className='ml-1.5 text-neutral-400'>
+              {from.badge.split(' · ').map((part, index) => (
+                <Fragment key={index}>
+                  {index > 0 && ' · '}
+                  {SPACE_ROLE_LABELS[part] ? t(SPACE_ROLE_LABELS[part]) : <TranslatedText text={part} />}
+                </Fragment>
+              ))}
+            </span>
+          )}
         </span>
       )}
       {attachments.length > 0 && (
