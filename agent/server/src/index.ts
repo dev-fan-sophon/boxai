@@ -33,6 +33,7 @@ import {
 } from './attachments.ts'
 import type { Attachment } from './attachments.ts'
 import { acceptsImages } from './catalog.ts'
+import { nameThread } from './title.ts'
 import {
   createThread,
   deletePushSubscription,
@@ -163,6 +164,7 @@ api.post('/threads', async (c) => {
   const title = Array.from((input.text || names?.[0]?.name || '').replace(/\s+/g, ' ')).slice(0, 80).join('')
   const thread = createThread(c.get('user').id, title, input.model)
   await submit(thread, input)
+  void nameThread(thread, input.text || names?.map((file) => file.name).join(', ') || '')
   return c.json({ success: true, data: getThread(thread.user_id, thread.id) })
 })
 

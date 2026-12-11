@@ -147,6 +147,8 @@ export function App() {
         const created = await api.createThread(text, attachments, model)
         setThreads((list) => [created, ...list])
         open(created.id)
+        // The server names a new task a few seconds after it starts.
+        for (const delay of [5_000, 15_000]) setTimeout(() => void refreshThreads(), delay)
       }
       return true
     } catch (error) {

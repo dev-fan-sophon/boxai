@@ -1,5 +1,6 @@
 import {
   ArrowSquareOut,
+  Link,
   Bell,
   ChatCircleText,
   Paperclip,
@@ -43,6 +44,7 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   notify_user: { icon: Bell, running: 'Notifying you', done: 'Sent you a notification', failed: 'Notification not sent', arg: 'message' },
   publish_artifact: { icon: FileText, running: 'Writing an artifact', done: 'Wrote an artifact', failed: 'Could not publish the artifact', arg: 'title' },
   ask_user: { icon: Question, running: 'Asking you', done: 'Asked you', failed: 'Could not ask', arg: 'prompt' },
+  fetch_url: { icon: Link, running: 'Reading a web page', done: 'Read a web page', failed: 'Could not read the page', arg: 'urls' },
   web_search: { icon: Globe, running: 'Searching the web', done: 'Searched the web', failed: 'Web search failed', arg: 'query' },
   generate_image: { icon: ImageSquare, running: 'Creating an image', done: 'Created an image', failed: 'Image creation failed', arg: 'prompt' },
   generate_video: { icon: FilmSlate, running: 'Creating a video', done: 'Created a video', failed: 'Video creation failed', arg: 'prompt' },
@@ -101,7 +103,8 @@ function ToolCard({
   }
   const tool = TOOLS[call.name]
   const ToolIcon = tool?.icon ?? Wrench
-  const argument = tool ? call.arguments[tool.arg] : undefined
+  const raw = tool ? call.arguments[tool.arg] : undefined
+  const argument = Array.isArray(raw) ? raw.map(String).join(', ') : raw
   const failed = result?.isError === true
   const running = !result && active
   const interrupted = !result && !active
