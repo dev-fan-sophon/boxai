@@ -317,6 +317,10 @@ func migrateDB() error {
 		&EmailTemplate{},
 		&EmailSuppression{},
 		&UserQuotaAdjustment{},
+		&Workspace{},
+		&WorkspaceMember{},
+		&WorkspaceInvite{},
+		&WorkspaceAuditEvent{},
 	)
 	if err != nil {
 		return err

@@ -40,13 +40,35 @@ func ValidateInternalSession(c *gin.Context) {
 		common.ApiErrorMsg(c, "user is banned")
 		return
 	}
+	workspace, member, err := model.GetUserWorkspace(user.Id)
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"success": false,
+			"message": "session lookup unavailable",
+		})
+		return
+	}
+	var workspaceView gin.H
+	activeMember := false
+	if workspace != nil {
+		activeMember = workspace.Status == model.WorkspaceStatusActive
+		workspaceView = gin.H{
+			"id":         workspace.Id,
+			"name":       workspace.Name,
+			"short_name": workspace.ShortName,
+			"status":     workspace.Status,
+			"role":       member.Role,
+		}
+	}
 	common.ApiSuccess(c, gin.H{
 		"id":       user.Id,
 		"username": user.Username,
 		"role":     user.Role,
 		"group":    user.Group,
-		// Sibling services decide their own access from this, so the
-		// admin console's BoxAI Agent allowlist applies without a restart.
-		"agent_allowed": system_setting.AgentAllowed(user.Id, user.Role),
+		// Sibling services decide their own access from this, so the admin
+		// console's Ebox allowlist applies without a restart. Members of an
+		// active workspace get in through their team's invite.
+		"agent_allowed": system_setting.AgentAllowed(user.Id, user.Role) || activeMember,
+		"workspace":     workspaceView,
 	})
 }

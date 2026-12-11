@@ -31,7 +31,7 @@ export const OPERATIONS_DEFAULT_SECTION: OperationsSectionId = 'behavior'
 
 const OPERATIONS_NAV_ITEMS: readonly SectionNavMeta<OperationsSectionId>[] = [
   { id: 'connect', titleKey: 'Connect' },
-  { id: 'agent', titleKey: 'BoxAI Agent' },
+  { id: 'agent', titleKey: 'Ebox' },
   { id: 'behavior', titleKey: 'System Behavior' },
   { id: 'alerts', titleKey: 'Monitoring & Alerts' },
   { id: 'email', titleKey: 'SMTP Email' },

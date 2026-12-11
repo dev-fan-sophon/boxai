@@ -1,0 +1,154 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { api } from '@/lib/api'
+
+type AdminWorkspace = {
+  id: number
+  name: string
+  short_name: string
+  status: number
+  members: number
+  created_at: number
+}
+
+type WorkspacePage = { items: AdminWorkspace[] | null; total: number }
+
+const ACTIVE = 1
+const DISABLED = 2
+
+/** Ebox teams, for disabling one that breaks the rules or stops paying. */
+export function EboxWorkspacesCard() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [keyword, setKeyword] = useState('')
+
+  const workspaces = useQuery({
+    queryKey: ['admin', 'ebox-workspaces', keyword],
+    queryFn: async () => {
+      const response = await api.get('/api/workspace-admin/workspaces', {
+        params: { keyword, p: 1, page_size: 100 },
+      })
+      if (!response.data.success) throw new Error(response.data.message)
+      return response.data.data as WorkspacePage
+    },
+  })
+
+  const setStatus = useMutation({
+    mutationFn: async (input: { id: number; status: number }) => {
+      const response = await api.put(
+        `/api/workspace-admin/workspaces/${input.id}/status`,
+        { status: input.status }
+      )
+      if (!response.data.success) throw new Error(response.data.message)
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: ['admin', 'ebox-workspaces'],
+      }),
+    onError: (error: Error) => toast.error(error.message),
+  })
+
+  const rows = (workspaces.data?.items ?? []).filter(
+    (workspace) => workspace.status !== 3
+  )
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('Ebox workspaces')}</CardTitle>
+        <CardDescription>
+          {t(
+            'Each workspace is one team. Disabling a workspace keeps its members but stops them from using Ebox and from inviting anyone.'
+          )}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className='grid gap-3'>
+        <Input
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          placeholder={t('Search by name or short name')}
+          className='max-w-xs'
+        />
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('Name')}</TableHead>
+              <TableHead>{t('Short name')}</TableHead>
+              <TableHead className='text-right'>{t('Members')}</TableHead>
+              <TableHead>{t('Status')}</TableHead>
+              <TableHead />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.length === 0 && (
+              <TableRow>
+                <TableCell
+                  colSpan={5}
+                  className='text-muted-foreground text-center'
+                >
+                  {workspaces.isLoading
+                    ? t('Loading...')
+                    : t('No workspaces yet')}
+                </TableCell>
+              </TableRow>
+            )}
+            {rows.map((workspace) => (
+              <TableRow key={workspace.id}>
+                <TableCell>{workspace.name}</TableCell>
+                <TableCell className='font-mono text-xs'>
+                  {workspace.short_name}
+                </TableCell>
+                <TableCell className='text-right tabular-nums'>
+                  {workspace.members}
+                </TableCell>
+                <TableCell>
+                  {workspace.status === ACTIVE ? (
+                    <Badge variant='secondary'>{t('Active')}</Badge>
+                  ) : (
+                    <Badge variant='destructive'>{t('Disabled')}</Badge>
+                  )}
+                </TableCell>
+                <TableCell className='text-right'>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={setStatus.isPending}
+                    onClick={() =>
+                      setStatus.mutate({
+                        id: workspace.id,
+                        status: workspace.status === ACTIVE ? DISABLED : ACTIVE,
+                      })
+                    }
+                  >
+                    {workspace.status === ACTIVE ? t('Disable') : t('Enable')}
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  )
+}

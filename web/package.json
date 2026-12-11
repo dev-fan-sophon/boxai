@@ -3,7 +3,7 @@
   "private": true,
   "workspaces": [
     "default",
-    "agent"
+    "ebox"
   ],
   "catalog": {
     "@lobehub/icons": "^5.10.1",

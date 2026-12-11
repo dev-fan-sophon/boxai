@@ -15,8 +15,12 @@ import { Textarea } from '@/components/ui/textarea'
 
 import { useUpdateOption } from '../hooks/use-update-option'
 import type { OperationsSettings } from '../types'
+import { EboxWorkspacesCard } from './ebox-workspaces-card'
 
-/** Who may open BoxAI Agent at /agent/. Administrators always may. */
+/**
+ * Who may open Ebox at /ebox/, and the Ebox workspaces. Administrators
+ * always may; members of an active workspace may too.
+ */
 export function AgentSettingsSection(props: {
   defaultValues: OperationsSettings
 }) {
@@ -39,10 +43,10 @@ export function AgentSettingsSection(props: {
     <div className='flex flex-col gap-4'>
       <Card>
         <CardHeader>
-          <CardTitle>{t('BoxAI Agent access')}</CardTitle>
+          <CardTitle>{t('Ebox access')}</CardTitle>
           <CardDescription>
             {t(
-              'Administrators can always use the agent. Other users need to be on the allowlist until it is open to everyone.'
+              'Administrators and members of an active workspace can always use Ebox. Other users need to be on the allowlist to use it or create a workspace.'
             )}
           </CardDescription>
         </CardHeader>
@@ -76,6 +80,7 @@ export function AgentSettingsSection(props: {
           {t('Save')}
         </Button>
       </div>
+      <EboxWorkspacesCard />
     </div>
   )
 }

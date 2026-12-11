@@ -1,0 +1,33 @@
+[Unit]
+Description=Ebox, BoxAI's enterprise edition (pi runtime, chat mode)
+Documentation=https://github.com/dev-fan-sophon/boxai
+After=network-online.target
+Wants=network-online.target
+
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+# One instance on purpose: each conversation is a SQLite file under
+# EBOX_DATA_DIR that only one process may open. A restart stops runs
+# mid-step and the next start resumes them from their files.
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/boxai/ebox/server
+EnvironmentFile=/opt/boxai/ebox.env
+Environment=NODE_ENV=production
+Environment=TZ=Asia/Shanghai
+Environment=EBOX_PORT=3200
+Environment=EBOX_DATA_DIR=/opt/boxai/data/ebox
+Environment=EBOX_WEB_DIR=/opt/boxai/ebox/web
+ExecStart=/usr/local/bin/node src/index.ts
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+LimitNOFILE=1048576
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

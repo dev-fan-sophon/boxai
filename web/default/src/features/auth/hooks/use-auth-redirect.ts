@@ -66,8 +66,8 @@ export function useAuthRedirect() {
 
     // Navigate to target page
     const targetPath = normalizeReturnTarget(redirectTo)
-    // BoxAI Agent is a separate app under /agent/, outside this router.
-    if (targetPath === '/agent' || targetPath.startsWith('/agent/')) {
+    // Ebox is a separate app under /ebox/ (formerly /agent/), outside this router.
+    if (/^\/(ebox|agent)(\/|$)/.test(targetPath)) {
       window.location.replace(targetPath)
       return
     }

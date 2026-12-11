@@ -297,6 +297,31 @@ func SetApiRouter(router *gin.Engine) {
 			}
 		}
 
+		// Ebox workspaces: the caller's own team, its members, invites, and audit log.
+		workspaceRoute := apiRouter.Group("/workspace")
+		workspaceRoute.Use(middleware.UserAuth())
+		{
+			workspaceRoute.GET("", controller.GetSelfWorkspace)
+			workspaceRoute.POST("", middleware.CriticalRateLimit(), controller.CreateSelfWorkspace)
+			workspaceRoute.PUT("", controller.UpdateSelfWorkspace)
+			workspaceRoute.DELETE("", controller.DeleteSelfWorkspace)
+			workspaceRoute.GET("/members", controller.ListSelfWorkspaceMembers)
+			workspaceRoute.PUT("/members/:user_id", controller.UpdateSelfWorkspaceMember)
+			workspaceRoute.DELETE("/members/:user_id", controller.RemoveSelfWorkspaceMember)
+			workspaceRoute.GET("/invites", controller.ListSelfWorkspaceInvites)
+			workspaceRoute.POST("/invites", controller.CreateSelfWorkspaceInvite)
+			workspaceRoute.DELETE("/invites/:id", controller.RevokeSelfWorkspaceInvite)
+			workspaceRoute.POST("/invites/preview", middleware.CriticalRateLimit(), controller.PreviewWorkspaceInvite)
+			workspaceRoute.POST("/join", middleware.CriticalRateLimit(), controller.JoinWorkspace)
+			workspaceRoute.GET("/audit", controller.ListSelfWorkspaceAudit)
+		}
+		workspaceAdminRoute := apiRouter.Group("/workspace-admin")
+		workspaceAdminRoute.Use(middleware.AdminAuth())
+		{
+			workspaceAdminRoute.GET("/workspaces", controller.AdminListWorkspaces)
+			workspaceAdminRoute.PUT("/workspaces/:id/status", controller.AdminSetWorkspaceStatus)
+		}
+
 		// Subscription billing (plans, purchase, admin management)
 		subscriptionRoute := apiRouter.Group("/subscription")
 		subscriptionRoute.Use(middleware.UserAuth())

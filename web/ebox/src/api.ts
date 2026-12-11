@@ -1,0 +1,269 @@
+/**
+ * Clients for the Ebox server under /ebox-api and the gateway's workspace API
+ * under /api/workspace, both with the site's session cookie.
+ */
+
+export type ThreadStatus = 'idle' | 'running' | 'error'
+
+export type Thread = {
+  id: string
+  title: string
+  model: string
+  status: ThreadStatus
+  created_at: number
+  updated_at: number
+}
+
+export type TextPart = { type: 'text'; text: string }
+export type ThinkingPart = { type: 'thinking'; thinking: string }
+export type ToolCallPart = {
+  type: 'toolCall'
+  id: string
+  name: string
+  arguments: Record<string, unknown>
+}
+export type AssistantMessage = {
+  role: 'assistant'
+  content: Array<TextPart | ThinkingPart | ToolCallPart>
+  model?: string
+  stopReason?: 'stop' | 'toolUse' | 'length' | 'error' | 'aborted' | 'pending'
+  errorMessage?: string
+}
+export type UserMessage = {
+  role: 'user'
+  content: string | Array<TextPart | { type: 'image' }>
+}
+export type ToolResultMessage = {
+  role: 'toolResult'
+  toolCallId: string
+  toolName: string
+  content: Array<TextPart | { type: string }>
+  details?: unknown
+  isError: boolean
+}
+
+export type Entry = {
+  id: number
+  kind: string
+  model?: Array<AssistantMessage | UserMessage | ToolResultMessage>
+  /** `boxai.user`: UserEntryData; `boxai.answer`: AnswerEntryData. */
+  data?: unknown
+}
+
+export type AttachmentStatus = 'processing' | 'ready' | 'failed'
+export type Attachment = {
+  id: string
+  name: string
+  mime: string
+  size: number
+  status: AttachmentStatus
+  error: string | null
+}
+export type UserEntryData = { text: string; attachments: Attachment[] }
+export type AnswerEntryData = { name: string; version: number; title: string; summary: string }
+
+export type ArtifactKind = 'report' | 'decision' | 'plan'
+export type ArtifactState = 'open' | 'answered' | 'closed'
+export type ArtifactComment = { anchor: string; quote: string; text: string }
+export type ArtifactResponse = {
+  version: number
+  values: Record<string, string | string[] | number>
+  comments: ArtifactComment[]
+  action?: string
+  summary: string
+}
+export type ArtifactRecord = {
+  name: string
+  version: number
+  kind: ArtifactKind
+  title: string
+  wait: boolean
+  state: ArtifactState
+  response: ArtifactResponse | null
+  updated_at: number
+}
+export type ArtifactDocument = ArtifactRecord & {
+  html: string
+  versions: { version: number; state: ArtifactState; updated_at: number }[]
+}
+/** What a publish_artifact or ask_user result's details hold. */
+export type ArtifactDetails = Pick<ArtifactRecord, 'name' | 'version' | 'title' | 'kind' | 'wait'>
+export type ArtifactAnswer = {
+  version: number
+  values: Record<string, string | string[] | number>
+  comments: ArtifactComment[]
+  action?: string
+}
+
+export type PushSubscriptionJson = { endpoint: string; keys: { p256dh: string; auth: string } }
+
+export type LiveTool = { callId: string; name: string; status: string; details?: unknown }
+
+export type Live = {
+  run?: { taskId: number }
+  generation?: { attempt: number; message?: AssistantMessage }
+  tools?: LiveTool[]
+}
+
+export type View = { before: number | null; entries: Entry[]; live: Live }
+
+export class ApiError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/ebox-api${path}`, {
+    credentials: 'same-origin',
+    ...init,
+    headers: typeof init?.body === 'string' ? { 'content-type': 'application/json' } : undefined,
+  })
+  const body = (await response.json().catch(() => null)) as {
+    success?: boolean
+    message?: string
+    data?: T
+  } | null
+  if (!response.ok || !body?.success) {
+    throw new ApiError(body?.message || `request failed (${response.status})`, response.status)
+  }
+  return body.data as T
+}
+
+const requestId = () => crypto.randomUUID()
+
+export type WorkspaceRole = 'admin' | 'member'
+export type SessionWorkspace = { id: number; name: string; short_name: string; status: number; role: WorkspaceRole }
+export type Me = {
+  id: number
+  username: string
+  allowed: boolean
+  can_create_workspace: boolean
+  workspace: SessionWorkspace | null
+}
+
+export const api = {
+  me: () => request<Me>('/me'),
+  models: () => request<string[]>('/models'),
+  threads: () => request<Thread[]>('/threads'),
+  createThread: (content: string, attachments: string[], model: string) =>
+    request<Thread>('/threads', {
+      method: 'POST',
+      body: JSON.stringify({ content, attachments, model, requestId: requestId() }),
+    }),
+  send: (id: string, content: string, attachments: string[], model: string) =>
+    request<void>(`/threads/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content, attachments, model, requestId: requestId() }),
+    }),
+  upload: (file: File) => {
+    const form = new FormData()
+    form.set('file', file)
+    return request<Attachment>('/uploads', { method: 'POST', body: form })
+  },
+  attachment: (id: string) => request<Attachment>(`/uploads/${id}`),
+  artifacts: (id: string) => request<ArtifactRecord[]>(`/threads/${id}/artifacts`),
+  artifact: (id: string, name: string, version: number) =>
+    request<ArtifactDocument>(`/threads/${id}/artifacts/${name}?version=${version}`),
+  answer: (id: string, name: string, answer: ArtifactAnswer) =>
+    request<ArtifactRecord>(`/threads/${id}/artifacts/${name}/responses`, {
+      method: 'POST',
+      body: JSON.stringify({ ...answer, requestId: requestId() }),
+    }),
+  pushKey: () => request<{ publicKey: string }>('/push/key'),
+  subscribe: (subscription: PushSubscriptionJson) =>
+    request<void>('/push/subscriptions', { method: 'POST', body: JSON.stringify(subscription) }),
+  unsubscribe: (endpoint: string) =>
+    request<void>('/push/subscriptions', { method: 'DELETE', body: JSON.stringify({ endpoint }) }),
+  stop: (id: string) => request<void>(`/threads/${id}/stop`, { method: 'POST' }),
+  rename: (id: string, title: string) =>
+    request<Thread>(`/threads/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
+  remove: (id: string) => request<void>(`/threads/${id}`, { method: 'DELETE' }),
+  earlier: (id: string, before: number) =>
+    request<Entry[]>(`/threads/${id}/entries?before=${before}`),
+}
+
+export const attachmentUrl = (id: string) => `/ebox-api/uploads/${id}/content`
+
+/** Follows a thread's view; EventSource reconnects by itself after drops. */
+export function watchThread(id: string, onView: (view: View) => void): () => void {
+  const source = new EventSource(`/ebox-api/threads/${id}/events`)
+  source.addEventListener('view', (event) => {
+    onView(JSON.parse((event as MessageEvent<string>).data) as View)
+  })
+  return () => source.close()
+}
+
+export type Workspace = { id: number; name: string; short_name: string; status: number; created_at: number }
+export type WorkspaceMember = {
+  user_id: number
+  username: string
+  display_name: string
+  email: string
+  role: WorkspaceRole
+  created_at: number
+}
+export type WorkspaceInvite = {
+  id: number
+  role: WorkspaceRole
+  max_uses: number
+  uses: number
+  expires_at: number
+  created_at: number
+}
+export type WorkspaceAuditEvent = {
+  id: number
+  actor_user_id: number
+  actor_username: string
+  action: string
+  target_type: string
+  target_id: number
+  detail: string
+  created_at: number
+}
+export type InvitePreview = { name: string; short_name: string; role: WorkspaceRole; expires_at: number }
+
+let gatewayUserId = 0
+/** The gateway's user API wants the signed-in user's ID in a header, as the main site sends it. */
+export function setGatewayUser(id: number): void {
+  gatewayUserId = id
+}
+
+async function gateway<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const response = await fetch(`/api/workspace${path}`, {
+    method,
+    credentials: 'same-origin',
+    headers: {
+      'BoxAI-User': String(gatewayUserId),
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const result = (await response.json().catch(() => null)) as { success?: boolean; message?: string; data?: T } | null
+  if (!response.ok || !result?.success) {
+    throw new ApiError(result?.message || `request failed (${response.status})`, response.status)
+  }
+  return result.data as T
+}
+
+export const workspaceApi = {
+  self: () => gateway<{ workspace: Workspace | null; role: WorkspaceRole | '' }>(''),
+  create: (name: string, shortName: string) => gateway<{ workspace: Workspace }>('', 'POST', { name, short_name: shortName }),
+  rename: (name: string) => gateway<{ workspace: Workspace }>('', 'PUT', { name }),
+  remove: () => gateway<void>('', 'DELETE'),
+  members: () => gateway<WorkspaceMember[]>('/members'),
+  setRole: (userId: number, role: WorkspaceRole) => gateway<void>(`/members/${userId}`, 'PUT', { role }),
+  removeMember: (userId: number) => gateway<void>(`/members/${userId}`, 'DELETE'),
+  invites: () => gateway<WorkspaceInvite[]>('/invites'),
+  createInvite: (role: WorkspaceRole, days: number, maxUses: number) =>
+    gateway<{ invite: WorkspaceInvite; code: string }>('/invites', 'POST', { role, days, max_uses: maxUses }),
+  revokeInvite: (id: number) => gateway<void>(`/invites/${id}`, 'DELETE'),
+  previewInvite: (code: string) => gateway<InvitePreview>('/invites/preview', 'POST', { code }),
+  join: (code: string) => gateway<{ workspace: Workspace }>('/join', 'POST', { code }),
+  audit: (page: number) =>
+    gateway<{ items: WorkspaceAuditEvent[] | null; total: number }>(`/audit?p=${page}&page_size=50`),
+}
+
+export const inviteLink = (code: string) => `${window.location.origin}/ebox/join/${code}`

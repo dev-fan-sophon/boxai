@@ -1,0 +1,13 @@
+{
+  "name": "Ebox",
+  "short_name": "Ebox",
+  "start_url": "/ebox/",
+  "scope": "/ebox/",
+  "display": "standalone",
+  "background_color": "#f4f4f6",
+  "theme_color": "#f4f4f6",
+  "icons": [
+    { "src": "/ebox/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/ebox/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

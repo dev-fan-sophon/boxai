@@ -25,7 +25,7 @@ const OPERATIONS_SECTIONS = [
   },
   {
     id: 'agent',
-    titleKey: 'BoxAI Agent',
+    titleKey: 'Ebox',
     build: (settings: OperationsSettings) => (
       <AgentSettingsSection defaultValues={settings} />
     ),
