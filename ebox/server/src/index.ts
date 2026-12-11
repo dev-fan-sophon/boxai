@@ -37,6 +37,7 @@ import { nameThread } from './title.ts'
 import {
   addParticipant,
   createThread,
+  db,
   deletePushSubscription,
   deleteThread,
   findThread,
@@ -50,11 +51,16 @@ import {
   archiveSpace,
   canDeleteThread,
   canManage,
+  canWrite,
   createSpace,
   getSpace,
   listSpaces,
   SpaceProblem,
+  spaceManagers,
   spaceMembers,
+  spacePeople,
+  spaceRole,
+  setSpacePerson,
   spaceThreads,
   threadFor,
   touchSpace,
@@ -72,6 +78,37 @@ import {
 } from './space-files.ts'
 import type { GatewayUser } from './gateway.ts'
 import { waitingArtifacts } from './artifacts.ts'
+import {
+  acceptSuggestion,
+  act,
+  allowedActions,
+  backfillTasks,
+  boxDraft,
+  boxHistory,
+  boxOf,
+  BoxProblem,
+  boxRoles,
+  canEditTask,
+  canSeeTask,
+  confirmDraft,
+  decideBox,
+  decideKnowledge,
+  dismissSuggestion,
+  DRAFT,
+  dueDate,
+  dueReminders,
+  editTask,
+  findTask,
+  pendingKnowledge,
+  setBoxRoles,
+  spaceTasks,
+  startTask,
+  taskAudience,
+  taskEvents,
+} from './box.ts'
+import type { Task } from './box.ts'
+import { notifyUser } from './push.ts'
+import { teamMembers } from './gateway.ts'
 
 assertConfig()
 
@@ -175,10 +212,56 @@ function spaceError(c: Context<AuthEnv>, error: unknown) {
   throw error
 }
 
+/**
+ * A thread the user may open: threadFor's rule, plus a Box that keeps tasks
+ * private (`own`) hides other people's tasks from members.
+ */
+function visibleThread(user: GatewayUser, id: string): Thread | undefined {
+  const thread = threadFor(user, id)
+  if (!thread?.space_id) return thread
+  const task = findTask(thread.id)
+  if (!task) return thread
+  return canSeeTask(user, getSpace(user, thread.space_id), task) ? thread : undefined
+}
+
+/** Viewers read a Space's tasks but do not write in them. */
+function readOnly(user: GatewayUser, thread: Thread): boolean {
+  return thread.space_id !== null && !canWrite(user, getSpace(user, thread.space_id))
+}
+
+/** What a Box shows of a task, with the actions the viewer may take on it. */
+function taskView(user: GatewayUser, space: Space, task: Task) {
+  return {
+    ...task,
+    due_date: dueDate(task.due_at),
+    overdue: task.due_at !== null && task.due_at < Date.now() && !boxOf(space.id).definition.stages.find((stage) => stage.id === task.stage)?.final && task.stage !== DRAFT,
+    actions: allowedActions(user, space, task).map((action) => ({ id: action.id, label: action.label, note: action.note === true })),
+    can_edit: canEditTask(user, space, task),
+  }
+}
+
+/** Tells a task's people what someone did in the Box, except the one who did it. */
+function announce(task: Task, who: GatewayUser, body: string): void {
+  for (const userId of taskAudience(task)) {
+    if (userId === who.id) continue
+    void notifyUser(userId, { title: `#${task.number} ${task.title}`, body: `${who.username}: ${body}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-box` })
+  }
+}
+
+function boxError(c: Context<AuthEnv>, error: unknown) {
+  if (error instanceof BoxProblem) return c.json({ success: false, message: error.message }, error.status)
+  return spaceError(c, error)
+}
+
 /** A Space's task card: who started it, its state, and whether it waits on someone. */
 function taskCard(thread: Thread) {
   const people = participants(thread.id)
+  const task = findTask(thread.id)
   return {
+    number: task?.number ?? null,
+    stage: task?.stage ?? null,
+    assignee_name: task?.assignee_name ?? null,
+    due_date: dueDate(task?.due_at ?? null),
     id: thread.id,
     title: thread.title,
     status: thread.status,
@@ -192,7 +275,7 @@ function taskCard(thread: Thread) {
 }
 
 function spaceView(user: GatewayUser, space: Space) {
-  return { ...space, can_manage: canManage(user, space), members: spaceMembers(space.id) }
+  return { ...space, can_manage: canManage(user, space), role: spaceRole(user, space), members: spaceMembers(space.id) }
 }
 
 const api = new Hono<AuthEnv>()
@@ -272,13 +355,13 @@ api.post('/threads', async (c) => {
 })
 
 api.get('/threads/:id', (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   return c.json({ success: true, data: threadView(c.get('user'), thread) })
 })
 
 api.patch('/threads/:id', async (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   if (!canDeleteThread(c.get('user'), thread)) return c.json({ success: false, message: 'only who started this task can rename it' }, 403)
   const body = (await c.req.json().catch(() => null)) as { title?: unknown } | null
@@ -289,7 +372,7 @@ api.patch('/threads/:id', async (c) => {
 })
 
 api.delete('/threads/:id', async (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   if (!canDeleteThread(c.get('user'), thread)) return c.json({ success: false, message: 'only who started this task can delete it' }, 403)
   deleteThread(thread.id)
@@ -298,8 +381,9 @@ api.delete('/threads/:id', async (c) => {
 })
 
 api.post('/threads/:id/messages', async (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  if (readOnly(c.get('user'), thread)) return c.json({ success: false, message: 'you can only view this space' }, 403)
   const input = await readInput(c)
   if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
   const refused = await checkImages(input, input.model ?? thread.model)
@@ -345,13 +429,13 @@ api.get('/uploads/:id/content', async (c) => {
 })
 
 api.get('/threads/:id/artifacts', (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   return c.json({ success: true, data: listArtifacts(thread.id) })
 })
 
 api.get('/threads/:id/artifacts/:name', (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   const version = Number(c.req.query('version')) || undefined
   const found = readArtifact(thread.id, c.req.param('name'), version)
@@ -365,8 +449,9 @@ api.get('/threads/:id/artifacts/:name', (c) => {
 })
 
 api.post('/threads/:id/artifacts/:name/responses', async (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  if (readOnly(c.get('user'), thread)) return c.json({ success: false, message: 'you can only view this space' }, 403)
   const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
   const requestId = typeof body?.requestId === 'string' ? body.requestId : ''
   if (!body || !REQUEST_ID.test(requestId)) return c.json({ success: false, message: 'invalid request' }, 400)
@@ -400,14 +485,14 @@ api.post('/threads/:id/artifacts/:name/responses', async (c) => {
 })
 
 api.post('/threads/:id/stop', async (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   await stop(thread)
   return c.json({ success: true })
 })
 
 api.get('/threads/:id/entries', async (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   const before = Number(c.req.query('before'))
   if (!Number.isSafeInteger(before) || before < 1) {
@@ -421,7 +506,7 @@ api.get('/threads/:id/entries', async (c) => {
 })
 
 api.get('/threads/:id/events', async (c) => {
-  const thread = threadFor(c.get('user'), c.req.param('id'))
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   c.header('X-Accel-Buffering', 'no')
   return streamSSE(c, async (stream) => {
@@ -459,7 +544,12 @@ api.get('/spaces/:id', (c) => {
     const space = getSpace(c.get('user'), c.req.param('id'))
     return c.json({
       success: true,
-      data: { ...spaceView(c.get('user'), space), threads: spaceThreads(space.id, 200).map(taskCard) },
+      data: {
+        ...spaceView(c.get('user'), space),
+        threads: spaceThreads(space.id, 200)
+          .filter((thread) => visibleThread(c.get('user'), thread.id))
+          .map(taskCard),
+      },
     })
   } catch (error) {
     return spaceError(c, error)
@@ -492,6 +582,7 @@ api.post('/spaces/:id/threads', async (c) => {
   } catch (error) {
     return spaceError(c, error)
   }
+  if (!canWrite(c.get('user'), space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
   const input = await readInput(c)
   if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
   if (!input.model) return c.json({ success: false, message: 'model is required' }, 400)
@@ -500,6 +591,8 @@ api.post('/spaces/:id/threads', async (c) => {
   const names = (input.entry?.data as { attachments?: { name: string }[] } | undefined)?.attachments
   const title = Array.from((input.text || names?.[0]?.name || '').replace(/\s+/g, ' ')).slice(0, 80).join('')
   const thread = createThread(c.get('user').id, title, input.model, space.id)
+  addParticipant(thread.id, c.get('user').id, c.get('user').username)
+  startTask(thread, space, { id: c.get('user').id, name: c.get('user').username })
   await submitAs(c.get('user'), thread, input)
   void nameThread(thread, input.text || names?.map((file) => file.name).join(', ') || '')
   return c.json({ success: true, data: threadView(c.get('user'), findThread(thread.id)!) })
@@ -531,6 +624,7 @@ api.get('/spaces/:id/files', (c) => {
 api.post('/spaces/:id/files', async (c) => {
   try {
     const space = getSpace(c.get('user'), c.req.param('id'))
+    if (!canWrite(c.get('user'), space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
     const form = await c.req.formData().catch(() => null)
     const file = form?.get('file')
     if (!(file instanceof File) || file.size === 0) return c.json({ success: false, message: 'no file' }, 400)
@@ -591,6 +685,231 @@ api.get('/spaces/:id/search', (c) => {
   }
 })
 
+
+// ---------------------------------------------------------------------------
+// Box: the Space's standing view of its tasks, and the actions people take
+
+/** Everything the Box sidebar shows for one Space, filtered to what the caller may see. */
+api.get('/spaces/:id/box', (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    const { version, definition } = boxOf(space.id)
+    const manager = canManage(user, space)
+    const draft = manager ? boxDraft(space.id) : undefined
+    const tasks = spaceTasks(space.id)
+      .filter((task) => canSeeTask(user, space, task, definition))
+      .filter((task) => task.stage !== DRAFT || task.requester_id === user.id || manager)
+      .map((task) => taskView(user, space, task))
+    return c.json({
+      success: true,
+      data: {
+        version,
+        definition,
+        role: spaceRole(user, space),
+        my_roles: boxRoles(space.id).filter((row) => row.user_id === user.id).map((row) => row.role),
+        tasks,
+        draft: draft ?? null,
+        history: manager ? boxHistory(space.id).map(({ definition: _d, ...rest }) => rest) : [],
+        knowledge: manager ? pendingKnowledge(space.id) : [],
+      },
+    })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** The Space's people with their Space role and Box roles; managers edit them. */
+api.get('/spaces/:id/people', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    const team = await teamMembers(c.req.header('cookie') ?? '', user.id)
+    const people = new Map(spacePeople(space.id).map((person) => [person.user_id, person.role]))
+    const roles = boxRoles(space.id)
+    const visible = team.filter((member) => space.visibility === 'workspace' || people.has(member.user_id) || member.user_id === space.created_by)
+    return c.json({
+      success: true,
+      data: visible.map((member) => ({
+        user_id: member.user_id,
+        name: member.display_name || member.username,
+        role: member.user_id === space.created_by ? 'manager' : (people.get(member.user_id) ?? 'member'),
+        creator: member.user_id === space.created_by,
+        box_roles: roles.filter((row) => row.user_id === member.user_id).map((row) => row.role),
+      })),
+    })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.put('/spaces/:id/people/:userId', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    const userId = Number(c.req.param('userId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { role?: unknown; box_roles?: unknown }
+    const team = await teamMembers(c.req.header('cookie') ?? '', user.id)
+    const teamIds = team.map((member) => member.user_id)
+    if (body.role !== undefined) {
+      setSpacePerson(user, space, userId, body.role === null ? null : (String(body.role) as 'manager' | 'member' | 'viewer'), teamIds)
+    }
+    if (body.box_roles !== undefined) {
+      if (!canManage(user, space)) return c.json({ success: false, message: 'only the space’s managers change its people' }, 403)
+      if (!teamIds.includes(userId)) return c.json({ success: false, message: 'that person is not in your team' }, 400)
+      const declared = new Set(boxOf(space.id).definition.roles.map((role) => role.id))
+      const roles = Array.isArray(body.box_roles) ? body.box_roles.map(String).filter((role) => declared.has(role)) : []
+      setBoxRoles(space.id, userId, roles)
+    }
+    return c.json({ success: true })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Resolves the Space and one of its tasks the caller may see. */
+function taskOf(user: GatewayUser, spaceId: string, threadId: string): { space: Space; task: Task } {
+  const space = getSpace(user, spaceId)
+  const task = findTask(threadId)
+  if (!task || task.space_id !== space.id || !canSeeTask(user, space, task)) throw new BoxProblem('task not found', 404)
+  return { space, task }
+}
+
+api.get('/spaces/:id/tasks/:threadId', (c) => {
+  try {
+    const { space, task } = taskOf(c.get('user'), c.req.param('id'), c.req.param('threadId'))
+    return c.json({ success: true, data: { ...taskView(c.get('user'), space, task), events: taskEvents(task.thread_id) } })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.post('/spaces/:id/tasks/:threadId/actions', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { action?: unknown; version?: unknown; note?: unknown }
+    const next = act(user, space, task, String(body.action ?? ''), body.version, body.note)
+    const label = boxOf(space.id).definition.actions.find((action) => action.id === body.action)?.label ?? String(body.action)
+    announce(next, user, label)
+    return c.json({ success: true, data: taskView(user, space, next) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.patch('/spaces/:id/tasks/:threadId', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>
+    let assignee: { id: number; name: string } | null | undefined
+    if (body.assignee_id !== undefined) {
+      if (body.assignee_id === null) {
+        assignee = null
+      } else {
+        const team = await teamMembers(c.req.header('cookie') ?? '', user.id)
+        const member = team.find((item) => item.user_id === Number(body.assignee_id))
+        if (!member) return c.json({ success: false, message: 'that person is not in your team' }, 400)
+        assignee = { id: member.user_id, name: member.display_name || member.username }
+      }
+    }
+    const next = editTask(
+      user,
+      space,
+      task,
+      {
+        assignee,
+        due_date: body.due_date === undefined ? undefined : (body.due_date as string | null),
+        fields: body.fields && typeof body.fields === 'object' ? (body.fields as Record<string, unknown>) : undefined,
+        title: typeof body.title === 'string' ? body.title : undefined,
+      },
+      body.version
+    )
+    if (assignee && assignee.id !== user.id) announce(next, user, `assigned it to ${assignee.name}`)
+    return c.json({ success: true, data: taskView(user, space, next) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** A person accepts or dismisses the agent's pending suggestion. */
+api.post('/spaces/:id/tasks/:threadId/suggestion', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { accept?: unknown; version?: unknown; note?: unknown }
+    const next = body.accept === true ? acceptSuggestion(user, space, task, body.version, body.note) : dismissSuggestion(user, space, task, body.version)
+    if (body.accept === true) announce(next, user, 'accepted Ebox’s suggestion')
+    return c.json({ success: true, data: taskView(user, space, next) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** The requester or a manager keeps or discards a task the agent drafted. */
+api.post('/spaces/:id/tasks/:threadId/draft', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { keep?: unknown }
+    const next = confirmDraft(user, space, task, body.keep === true)
+    return c.json({ success: true, data: body.keep === true ? taskView(user, space, next) : null })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** A manager publishes or discards the pending Box definition. */
+api.post('/spaces/:id/box/versions/:version', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { publish?: unknown }
+    const decided = decideBox(user, space, Number(c.req.param('version')), body.publish === true)
+    return c.json({ success: true, data: { version: decided.version, state: decided.state } })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** A manager approves a knowledge note into the Space folder, or discards it. */
+api.post('/spaces/:id/knowledge/:noteId', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { approve?: unknown }
+    const approve = body.approve === true
+    const note = decideKnowledge(user, space, c.req.param('noteId'), approve)
+    if (!approve) return c.json({ success: true, data: null })
+    const file = new File([note.content], note.name, { type: 'text/markdown' })
+    const added = await addSpaceFile(user, space, file, 'knowledge')
+    touchSpace(space.id)
+    return c.json({ success: true, data: added })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Every task across the caller's Spaces that waits on them: assigned, actionable, or a draft to confirm. */
+api.get('/inbox', (c) => {
+  const user = c.get('user')
+  const items = listSpaces(user).flatMap((space) => {
+    const definition = boxOf(space.id).definition
+    return spaceTasks(space.id)
+      .filter((task) => canSeeTask(user, space, task, definition))
+      .map((task) => ({ space, view: taskView(user, space, task) }))
+      .filter(({ view }) => {
+        if (view.stage === DRAFT) return view.requester_id === user.id
+        if (definition.stages.find((stage) => stage.id === view.stage)?.final) return false
+        return view.assignee_id === user.id || view.actions.some((action) => action.id !== 'cancel') || view.suggestion !== null
+      })
+      .map(({ space: from, view }) => ({ ...view, space_name: from.name }))
+  })
+  items.sort((a, b) => (a.due_at ?? Infinity) - (b.due_at ?? Infinity))
+  return c.json({ success: true, data: items.slice(0, 200) })
+})
+
 const app = new Hono()
 app.onError((error, c) => {
   console.error('unhandled ebox error:', error)
@@ -649,10 +968,33 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
 
 failInterrupted()
 migrateSpaceIndex()
+backfillTasks()
 await recover()
+
+// Due-date reminders: the Box's remind_days for the assignee, and overdue to the Space's managers.
+const managersOf = (spaceId: string) => {
+  const space = db().prepare('SELECT id, created_by FROM spaces WHERE id = ?').get(spaceId) as { id: string; created_by: number } | undefined
+  return space ? spaceManagers(space) : []
+}
+const remind = () => {
+  try {
+    for (const reminder of dueReminders(Date.now(), managersOf)) {
+      const { task, daysLeft } = reminder
+      const when = task.due_at! < Date.now() ? `overdue since ${dueDate(task.due_at)}` : daysLeft === 0 ? 'due today' : `due in ${daysLeft} days`
+      for (const userId of reminder.userIds) {
+        void notifyUser(userId, { title: `#${task.number} ${task.title}`, body: `⏰ ${when}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-due` })
+      }
+    }
+  } catch (error) {
+    console.error('ebox reminders failed:', error)
+  }
+}
+remind()
+const reminders = setInterval(remind, 10 * 60_000)
 
 process.once('SIGTERM', () => {
   console.log('ebox stopping')
+  clearInterval(reminders)
   server.close()
   void closeAll().finally(() => process.exit(0))
 })

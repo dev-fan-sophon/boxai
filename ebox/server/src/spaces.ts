@@ -40,21 +40,89 @@ function teamOf(user: GatewayUser): { id: number; admin: boolean } {
   return { id: workspace.id, admin: workspace.role === 'admin' }
 }
 
+/** A Space member's role: managers change the Space and its Box, members work in it, viewers only read. */
+export type SpaceRole = 'manager' | 'member' | 'viewer'
+export const SPACE_ROLES: readonly SpaceRole[] = ['manager', 'member', 'viewer']
+
+let rolesReady = false
+function memberTable() {
+  const database = db()
+  if (rolesReady) return database
+  const columns = database.prepare('PRAGMA table_info(space_members)').all() as { name: string }[]
+  if (!columns.some((column) => column.name === 'role')) {
+    database.exec(`ALTER TABLE space_members ADD COLUMN role TEXT NOT NULL DEFAULT 'member'`)
+  }
+  rolesReady = true
+  return database
+}
+
 export function spaceMembers(spaceId: string): number[] {
   const rows = db().prepare('SELECT user_id FROM space_members WHERE space_id = ?').all(spaceId) as { user_id: number }[]
   return rows.map((row) => row.user_id)
 }
 
-function canSee(user: GatewayUser, space: Space): boolean {
+export function canSee(user: GatewayUser, space: Space): boolean {
   const workspace = user.workspace
   if (!workspace || workspace.status !== 1 || workspace.id !== space.workspace_id) return false
   if (space.visibility === 'workspace' || workspace.role === 'admin' || space.created_by === user.id) return true
   return spaceMembers(space.id).includes(user.id)
 }
 
-/** The creator and the team's admins rename, share, and archive a Space. */
+/**
+ * The caller's role in a Space, or null when they cannot see it. Its creator
+ * and the team's admins always manage it; everyone else has the role a
+ * manager gave them, or `member` in a Space open to the whole team.
+ */
+export function spaceRole(user: GatewayUser, space: Space): SpaceRole | null {
+  if (!canSee(user, space)) return null
+  if (space.created_by === user.id || user.workspace?.role === 'admin') return 'manager'
+  const row = memberTable().prepare('SELECT role FROM space_members WHERE space_id = ? AND user_id = ?').get(space.id, user.id) as
+    | { role: SpaceRole }
+    | undefined
+  return row?.role ?? 'member'
+}
+
+/** Managers rename, share, and archive a Space, and publish its Box. */
 export function canManage(user: GatewayUser, space: Space): boolean {
-  return canSee(user, space) && (space.created_by === user.id || user.workspace?.role === 'admin')
+  return spaceRole(user, space) === 'manager'
+}
+
+/** Viewers read a Space; everyone else may write in it. */
+export function canWrite(user: GatewayUser, space: Space): boolean {
+  const role = spaceRole(user, space)
+  return role === 'manager' || role === 'member'
+}
+
+export type SpacePerson = { user_id: number; role: SpaceRole }
+
+export function spacePeople(spaceId: string): SpacePerson[] {
+  return memberTable().prepare('SELECT user_id, role FROM space_members WHERE space_id = ? ORDER BY rowid').all(spaceId) as SpacePerson[]
+}
+
+/**
+ * A manager sets one person's role, or removes them with null. In a Space
+ * for chosen members that also grants or removes access. The creator stays
+ * a manager. `teamIds` are the team's members, from the gateway.
+ */
+export function setSpacePerson(user: GatewayUser, space: Space, userId: number, role: SpaceRole | null, teamIds: number[]): void {
+  if (!canManage(user, space)) throw new SpaceProblem('only the space’s managers change its people', 403)
+  if (userId === space.created_by) throw new SpaceProblem('the space’s creator is always a manager')
+  if (role !== null && !SPACE_ROLES.includes(role)) throw new SpaceProblem('invalid role')
+  if (role !== null && !teamIds.includes(userId)) throw new SpaceProblem('that person is not in your team')
+  const database = memberTable()
+  if (role === null) {
+    database.prepare('DELETE FROM space_members WHERE space_id = ? AND user_id = ?').run(space.id, userId)
+    return
+  }
+  database
+    .prepare('INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, ?) ON CONFLICT (space_id, user_id) DO UPDATE SET role = excluded.role')
+    .run(space.id, userId, role)
+}
+
+/** The Space's managers by ID, for overdue reminders. Team admins are not known here. */
+export function spaceManagers(space: { id: string; created_by: number }): number[] {
+  const rows = memberTable().prepare(`SELECT user_id FROM space_members WHERE space_id = ? AND role = 'manager'`).all(space.id) as { user_id: number }[]
+  return [...new Set([space.created_by, ...rows.map((row) => row.user_id)])]
 }
 
 export function getSpace(user: GatewayUser, id: string): Space {
@@ -90,10 +158,14 @@ function readSpaceInput(input: SpaceInput, current?: Space) {
   return { name, goal, visibility: visibility as SpaceVisibility, members }
 }
 
+/** Keeps the roles of people who stay, adds newcomers as members, and removes the rest. */
 function setMembers(spaceId: string, members: number[]): void {
-  const database = db()
-  database.prepare('DELETE FROM space_members WHERE space_id = ?').run(spaceId)
-  const insert = database.prepare('INSERT INTO space_members (space_id, user_id) VALUES (?, ?)')
+  const database = memberTable()
+  const keep = new Set(members)
+  for (const person of spacePeople(spaceId)) {
+    if (!keep.has(person.user_id)) database.prepare('DELETE FROM space_members WHERE space_id = ? AND user_id = ?').run(spaceId, person.user_id)
+  }
+  const insert = database.prepare('INSERT INTO space_members (space_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING')
   for (const id of members) insert.run(spaceId, id)
 }
 
@@ -130,7 +202,8 @@ export function updateSpace(user: GatewayUser, id: string, input: SpaceInput): S
   db()
     .prepare('UPDATE spaces SET name = ?, goal = ?, visibility = ?, updated_at = ? WHERE id = ?')
     .run(name, goal, visibility, Date.now(), id)
-  if (members) setMembers(id, [...new Set([space.created_by, ...members])])
+  // In a Space open to the team, its people only carry roles, which the people list manages.
+  if (members && visibility === 'members') setMembers(id, [...new Set([space.created_by, ...members])])
   return getSpace(user, id)
 }
 

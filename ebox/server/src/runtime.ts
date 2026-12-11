@@ -13,6 +13,7 @@ import { waitingArtifacts } from './artifacts.ts'
 
 type EntryQuery = Parameters<Conversation['entries']>[0]
 import { chatRegistry, instructionsFor } from './tools/index.ts'
+import { unseenEvents } from './box.ts'
 
 /**
  * One open pi-durable Harness per active conversation. A conversation's file
@@ -177,6 +178,20 @@ function billTo(runtime: Runtime, userId: number): void {
 
 export async function submit(thread: Thread, input: SubmitInput, authorId = thread.user_id): Promise<void> {
   const runtime = await runtimeFor(thread)
+  // What people did in the Box since the agent's last turn reaches it with the next message.
+  const boxLines = thread.space_id
+    ? unseenEvents(thread.id).map((event) => `[Box] ${event.actor_name}: ${event.action}${event.detail ? ` (${event.detail})` : ''}`)
+    : []
+  if (boxLines.length > 0) {
+    const prefix = `${boxLines.join('\n')}\n\n`
+    input = {
+      ...input,
+      content:
+        typeof input.content === 'string'
+          ? prefix + input.content
+          : input.content.map((part, index) => (index === 0 && part.type === 'text' ? { ...part, text: prefix + part.text } : part)),
+    }
+  }
   billTo(runtime, authorId)
   if (input.model) await useModel(runtime, input.model)
   await runtime.root.submit(

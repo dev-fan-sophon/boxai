@@ -1,9 +1,10 @@
-import { List, Trash } from '@phosphor-icons/react'
+import { Kanban, List, Trash } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, ApiError, setGatewayUser, spaceApi, watchThread } from './api'
 import type { Entry, Me, Space, Thread, ThreadInfo, View } from './api'
+import { BoxPanel } from './components/box'
 import { Button } from './components/button'
 import { Composer } from './components/composer'
 import { JoinPage } from './components/join'
@@ -73,6 +74,10 @@ export function App() {
   const [earlier, setEarlier] = useState<Entry[]>([])
   const [noMoreEarlier, setNoMoreEarlier] = useState(false)
   const [drawer, setDrawer] = useState(false)
+  // The Box sits beside a Space and its tasks; on narrow screens it is a full-screen tab.
+  const [boxOpen, setBoxOpen] = useState(() => localStorage.getItem('ebox-box') !== 'closed')
+  const [boxWide, setBoxWide] = useState(false)
+  const [mobileBox, setMobileBox] = useState(false)
   const [confirmDelete] = useState(() => createConfirm())
   const scroller = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
@@ -287,6 +292,17 @@ export function App() {
   }
 
   const modelOptions = models.map((id) => ({ value: id, label: id }))
+  const boxSpace = spaceId && spaceId !== 'new' ? spaceId : (threadInfo?.space?.id ?? null)
+  const toggleBox = (open: boolean) => {
+    setBoxOpen(open)
+    localStorage.setItem('ebox-box', open ? 'open' : 'closed')
+  }
+  const openTask = (id: string) => {
+    window.history.pushState(null, '', `/ebox/t/${id}`)
+    setSpaceId(null)
+    setThreadId(id)
+    setMobileBox(false)
+  }
   const hasEarlier = view?.before !== null && view?.before !== undefined && !noMoreEarlier
 
   return (
@@ -363,6 +379,17 @@ export function App() {
               className='!w-40 !gap-0 sm:!w-56 [&_button]:!h-10 [&_button]:!pl-4 [&_button]:!pr-3 [&_button]:text-[14px] [&_button>span]:truncate [&_button]:whitespace-nowrap'
             />
           )}
+          {boxSpace && (
+            <button
+              type='button'
+              aria-label={t('Box')}
+              aria-pressed={boxOpen}
+              className={`hidden rounded-full p-2 lg:block ${boxOpen ? 'bg-black/[0.06] text-neutral-900' : 'text-neutral-500 hover:bg-black/[0.05]'}`}
+              onClick={() => toggleBox(!boxOpen)}
+            >
+              <Kanban size={18} />
+            </button>
+          )}
           {threadId && (threadInfo?.can_delete ?? true) && (
             <button
               type='button'
@@ -374,7 +401,29 @@ export function App() {
             </button>
           )}
         </header>
+        {boxSpace && (
+          <div className='flex gap-1 px-3 pb-2 lg:hidden' role='tablist'>
+            {[false, true].map((box) => (
+              <button
+                key={String(box)}
+                type='button'
+                role='tab'
+                aria-selected={mobileBox === box}
+                onClick={() => setMobileBox(box)}
+                className={`flex-1 rounded-full py-1.5 text-[13px] font-medium ${mobileBox === box ? 'bg-neutral-900 text-white' : 'bg-black/[0.04] text-neutral-700'}`}
+              >
+                {box ? t('Box') : spaceId ? t('Space') : t('Conversation')}
+              </button>
+            ))}
+          </div>
+        )}
 
+        {boxSpace && mobileBox ? (
+          <div className='min-h-0 flex-1 lg:hidden'>
+            <BoxPanel spaceId={boxSpace} me={me} focus={threadId} onOpenThread={openTask} />
+          </div>
+        ) : null}
+        <div className={`flex min-h-0 flex-1 flex-col ${boxSpace && mobileBox ? 'hidden lg:flex' : ''}`}>
         {team ? (
           <TeamPage me={me} onBack={() => open(null)} onChanged={reload} />
         ) : spaceId === 'new' ? (
@@ -396,11 +445,7 @@ export function App() {
             me={me}
             spaceId={spaceId}
             model={model}
-            onOpenThread={(id) => {
-              window.history.pushState(null, '', `/ebox/t/${id}`)
-              setSpaceId(null)
-              setThreadId(id)
-            }}
+            onOpenThread={openTask}
             onBack={() => open(null)}
             onChanged={refreshSpaces}
           />
@@ -457,7 +502,23 @@ export function App() {
             </div>
           </div>
         )}
+        </div>
       </main>
+      {boxSpace && boxOpen && (
+        <aside
+          className={`hidden shrink-0 border-l border-black/[0.06] bg-white/70 pt-[env(safe-area-inset-top)] lg:block ${boxWide ? 'w-[min(720px,55vw)]' : 'w-[360px]'}`}
+        >
+          <BoxPanel
+            key={boxSpace}
+            spaceId={boxSpace}
+            me={me}
+            focus={threadId}
+            onOpenThread={openTask}
+            onExpand={() => setBoxWide((wide) => !wide)}
+            onClose={() => toggleBox(false)}
+          />
+        </aside>
+      )}
 
       <GlassDialog alert controller={confirmDelete.controller}>
         <GlassDialogContent>

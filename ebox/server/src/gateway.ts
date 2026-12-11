@@ -311,3 +311,15 @@ export function importAssetParse(
     signal,
   })
 }
+
+export type TeamMember = { user_id: number; username: string; display_name: string }
+
+/** The caller's team as the gateway knows it, read with their own session. */
+export async function teamMembers(cookie: string, userId: number): Promise<TeamMember[]> {
+  const response = await fetch(`${config.gatewayBaseUrl}/api/workspace/members`, {
+    headers: { Cookie: cookie, 'BoxAI-User': String(userId) },
+  })
+  const body = (await response.json().catch(() => null)) as { success?: boolean; data?: TeamMember[] } | null
+  if (!response.ok || !body?.success) throw new GatewayError('could not read your team', response.status)
+  return body.data ?? []
+}

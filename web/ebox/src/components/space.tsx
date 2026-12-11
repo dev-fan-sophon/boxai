@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { spaceApi, spaceFileUrl, workspaceApi } from '../api'
+import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
+import type { SpacePerson, SpaceRole } from '../api'
 import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
 import { Button } from './button'
 import { Composer } from './composer'
@@ -142,11 +143,16 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
           )}
         </span>
         <span className='min-w-0 flex-1'>
-          <span className='block truncate text-[14px] text-neutral-900'>{task.title}</span>
+          <span className='block truncate text-[14px] text-neutral-900'>
+            {task.number !== null && <span className='mr-1.5 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>}
+            {task.title}
+          </span>
           <span className='block truncate text-[12px] text-neutral-500'>
             {task.waiting.length > 0
               ? t('Waiting: {{title}}', { title: task.waiting[0] })
-              : [task.people.join(', '), new Date(task.updated_at).toLocaleString()].filter(Boolean).join(' · ')}
+              : [task.assignee_name, task.due_date && t('Due {{date}}', { date: task.due_date }), task.people.join(', '), new Date(task.updated_at).toLocaleString()]
+                  .filter(Boolean)
+                  .join(' · ')}
           </span>
         </span>
       </button>
@@ -282,6 +288,66 @@ function Files(props: { space: SpaceDetail; me: Me }) {
 }
 
 /** A Space: its goal, a composer to start a task, the tasks as live cards, its results, and its folder. */
+/** The Space's people: their role here and their roles in the Box. Managers change them. */
+function People(props: { space: SpaceDetail; boxRoles: { id: string; label: string }[] }) {
+  const { t } = useTranslation()
+  const [people, setPeople] = useState<SpacePerson[] | null>(null)
+  const load = useCallback(() => {
+    spaceApi.people(props.space.id).then(setPeople, () => setPeople([]))
+  }, [props.space.id])
+  useEffect(load, [load])
+  const change = async (userId: number, update: { role?: SpaceRole | null; box_roles?: string[] }) => {
+    try {
+      await spaceApi.setPerson(props.space.id, userId, update)
+      load()
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+  if (!people || people.length === 0) return null
+  const manage = props.space.can_manage
+  return (
+    <Card title={t('People')} description={t('Managers change the space and its Box, members work in it, viewers only read.')}>
+      <ul className='divide-y divide-black/[0.06]'>
+        {people.map((person) => (
+          <li key={person.user_id} className='flex flex-wrap items-center gap-2 py-2'>
+            <span className='min-w-0 flex-1 truncate text-[14px] text-neutral-900'>{person.name}</span>
+            {manage && !person.creator ? (
+              <select
+                aria-label={t('Role')}
+                className='rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
+                value={person.role}
+                onChange={(event) => void change(person.user_id, { role: event.target.value as SpaceRole })}
+              >
+                <option value='manager'>{t('Manager')}</option>
+                <option value='member'>{t('Member')}</option>
+                <option value='viewer'>{t('Viewer')}</option>
+              </select>
+            ) : (
+              <span className='text-[13px] text-neutral-500'>{t(person.role === 'manager' ? 'Manager' : person.role === 'viewer' ? 'Viewer' : 'Member')}</span>
+            )}
+            {props.boxRoles.map((role) => (
+              <label key={role.id} className='flex items-center gap-1 text-[13px] text-neutral-700'>
+                <input
+                  type='checkbox'
+                  disabled={!manage}
+                  checked={person.box_roles.includes(role.id)}
+                  onChange={(event) =>
+                    void change(person.user_id, {
+                      box_roles: event.target.checked ? [...person.box_roles, role.id] : person.box_roles.filter((id) => id !== role.id),
+                    })
+                  }
+                />
+                {role.label}
+              </label>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 export function SpacePage(props: {
   me: Me
   spaceId: string
@@ -294,8 +360,10 @@ export function SpacePage(props: {
   const [space, setSpace] = useState<SpaceDetail | null>(null)
   const [editing, setEditing] = useState(false)
   const [results, setResults] = useState<Awaited<ReturnType<typeof spaceApi.artifacts>>>([])
+  const [boxRoles, setBoxRoles] = useState<{ id: string; label: string }[]>([])
   const load = useCallback(() => {
     spaceApi.get(props.spaceId).then(setSpace, (error: unknown) => toast.error(t(message(error))))
+    boxApi.get(props.spaceId).then((box) => setBoxRoles(box.definition.roles), () => setBoxRoles([]))
     spaceApi.artifacts(props.spaceId).then(setResults, () => setResults([]))
   }, [props.spaceId, t])
   useEffect(load, [load])
@@ -369,7 +437,11 @@ export function SpacePage(props: {
             )}
           </section>
         )}
-        <Composer running={false} onSend={start} onStop={() => undefined} />
+        {space.role === 'viewer' ? (
+          <p className='px-1 text-[13px] text-neutral-500'>{t('You can view this space. Ask a manager to let you work in it.')}</p>
+        ) : (
+          <Composer running={false} onSend={start} onStop={() => undefined} />
+        )}
         <Card title={t('Tasks')} description={t('Everyone who can see this space can open a task and write in it.')}>
           {space.threads.length === 0 ? (
             <p className='text-[13px] text-neutral-500'>{t('Start the first task above.')}</p>
@@ -405,6 +477,7 @@ export function SpacePage(props: {
           </Card>
         )}
         <Files space={space} me={props.me} />
+        <People space={space} boxRoles={boxRoles} />
       </div>
     </div>
   )

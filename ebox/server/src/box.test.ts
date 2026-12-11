@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+process.env.EBOX_DATA_DIR = mkdtempSync(join(tmpdir(), 'ebox-box-'))
+process.env.EBOX_DEV_USER_ID = '1'
+process.env.EBOX_DEV_API_KEY = 'test'
+const store = await import('./store.ts')
+const spaces = await import('./spaces.ts')
+const box = await import('./box.ts')
+const { boxTools } = await import('./tools/box.ts')
+
+type User = Parameters<typeof spaces.getSpace>[0]
+const person = (id: number, workspace = 10, role: 'admin' | 'member' = 'member'): User => ({
+  id,
+  username: `u${id}`,
+  role: 1,
+  group: 'default',
+  workspace: { id: workspace, name: 'T', short_name: 't', status: 1, role },
+})
+
+function newTask(space: ReturnType<typeof spaces.createSpace>, requester: User, title = 'task') {
+  const thread = store.createThread(requester.id, title, 'm', space.id)
+  store.addParticipant(thread.id, requester.id, requester.username)
+  return box.startTask(thread, space, { id: requester.id, name: requester.username })
+}
+
+test('only people whose role an action names can take it, and a stale version is refused', () => {
+  const manager = person(1)
+  const requester = person(2)
+  const other = person(3)
+  const space = spaces.createSpace(manager, { name: 'Admin' })
+  let task = newTask(space, requester)
+  assert.equal(task.stage, 'open')
+  assert.throws(() => box.act(other, space, task, 'complete', task.version, ''), box.BoxProblem, 'an unrelated member cannot complete')
+  assert.throws(() => box.act(requester, space, task, 'cancel', task.version, ''), /needs a note/, 'cancelling needs a reason')
+  task = box.editTask(manager, space, task, { assignee: { id: 3, name: 'u3' } }, task.version)
+  assert.throws(() => box.act(other, space, task, 'complete', task.version - 1, ''), /changed since/, 'stale versions never overwrite')
+  task = box.act(other, space, task, 'complete', task.version, '')
+  assert.equal(task.stage, 'done')
+  assert.deepEqual(box.taskEvents(task.thread_id).map((event) => event.action), ['create', 'edit', 'complete'])
+  assert.throws(() => box.editTask(requester, space, task, { assignee: { id: 2, name: 'u2' } }, task.version), /managers assign/)
+})
+
+test('the agent only suggests: nothing changes until a person accepts with their own rights', async () => {
+  const manager = person(1, 20)
+  const requester = person(2, 20)
+  const space = spaces.createSpace(manager, { name: 'HR' })
+  const task = newTask(space, requester)
+  const tools = boxTools({ id: task.thread_id, user_id: requester.id, model: 'm', space_id: space.id })
+  const suggestTool = tools.find((tool) => tool.name === 'suggest_task_change')!
+  await suggestTool.execute({ action: 'complete', due_date: '2026-12-31', reason: 'contract.pdf line 4' } as never, undefined as never, {} as never)
+  const pending = box.findTask(task.thread_id)!
+  assert.equal(pending.stage, 'open', 'a suggestion leaves the stage alone')
+  assert.equal(pending.due_at, null)
+  assert.ok(pending.suggestion)
+  assert.deepEqual(
+    tools.map((tool) => tool.name).filter((name) => /act|complete|approve|publish|close/.test(name)),
+    [],
+    'no tool lets the agent act on a task or publish a Box'
+  )
+  assert.throws(() => box.acceptSuggestion(requester, space, pending, pending.version, ''), box.BoxProblem, 'the requester cannot complete, so cannot accept a completion')
+  assert.equal(box.findTask(task.thread_id)!.due_at, null, 'a refused acceptance changes nothing')
+  const done = box.acceptSuggestion(manager, space, pending, pending.version, '')
+  assert.equal(done.stage, 'done')
+  assert.equal(done.suggestion, null)
+})
+
+test('a drafted task and a drafted Box wait for a person', () => {
+  const manager = person(1, 30)
+  const member = person(2, 30)
+  const space = spaces.createSpace(manager, { name: 'Contracts' })
+  const thread = store.createThread(member.id, 'Contract expiry', 'm', space.id)
+  const drafted = box.draftTask(thread, space, { id: member.id, name: 'u2' }, '2027-01-15', 'contracts/a.pdf')
+  assert.equal(drafted.stage, box.DRAFT)
+  assert.deepEqual(box.allowedActions(manager, space, drafted), [], 'a draft has no actions before confirmation')
+  assert.deepEqual(box.dueReminders(Date.parse('2027-01-15T00:00:00Z'), () => []), [], 'drafts never remind')
+  assert.equal(box.confirmDraft(member, space, drafted, true).stage, 'open')
+
+  const definition = { ...box.DEFAULT_BOX, title: 'Leave', stages: [...box.DEFAULT_BOX.stages] }
+  const draft = box.draftBox(space.id, definition, { name: 'u2', via: 'agent' })
+  assert.equal(box.boxOf(space.id).version, 0, 'a draft is not in force')
+  assert.throws(() => box.decideBox(member, space, draft.version, true), box.BoxProblem, 'members cannot publish')
+  box.decideBox(manager, space, draft.version, true)
+  assert.equal(box.boxOf(space.id).definition.title, 'Leave')
+  assert.throws(() => box.validateBox({ ...definition, actions: [{ id: 'x', label: 'X', from: ['open'], to: 'done', by: ['agent'] }] }), /by takes/)
+})
+
+test('viewers only read, and a private Box hides other people’s tasks from members', () => {
+  const manager = person(1, 40)
+  const a = person(2, 40)
+  const b = person(3, 40)
+  const space = spaces.createSpace(manager, { name: 'Payroll questions' })
+  spaces.setSpacePerson(manager, space, 3, 'viewer', [1, 2, 3])
+  assert.equal(spaces.canWrite(b, space), false)
+  const task = newTask(space, a)
+  assert.equal(box.canSeeTask(b, space, task), true, 'a team-wide Box shows every task')
+  const draft = box.draftBox(space.id, { ...box.DEFAULT_BOX, privacy: 'own' }, { name: 'u1', via: 'user' })
+  box.decideBox(manager, space, draft.version, true)
+  assert.equal(box.canSeeTask(b, space, task), false, 'members see only their own tasks')
+  assert.equal(box.canSeeTask(a, space, task), true)
+  assert.equal(box.canSeeTask(manager, space, task), true)
+  assert.equal(box.canSeeTask(person(9, 41), space, task), false, 'another team never does')
+})
+
+test('conditional actions follow the task’s fields', () => {
+  const manager = person(1, 50, 'admin')
+  const space = spaces.createSpace(manager, { name: 'Expenses' })
+  const definition = box.validateBox({
+    title: 'Expenses',
+    stages: [{ id: 'submitted', label: 'Submitted' }, { id: 'approved', label: 'Approved', final: true }],
+    fields: [{ id: 'amount', label: 'Amount', type: 'number' }],
+    roles: [{ id: 'director', label: 'Director' }],
+    actions: [
+      { id: 'approve', label: 'Approve', from: ['submitted'], to: 'approved', by: ['manager'], if: { field: 'amount', op: 'lte', value: 5_000_000 } },
+      { id: 'approve_big', label: 'Director approves', from: ['submitted'], to: 'approved', by: ['role:director'], if: { field: 'amount', op: 'gt', value: 5_000_000 } },
+    ],
+    views: [{ id: 'all', title: 'All', type: 'list' }],
+  })
+  box.decideBox(manager, space, box.draftBox(space.id, definition, { name: 'u1', via: 'user' }).version, true)
+  const director = person(4, 50)
+  box.setBoxRoles(space.id, 4, ['director'])
+  let task = newTask(space, person(2, 50))
+  task = box.editTask(manager, space, task, { fields: { amount: 8_000_000 } }, task.version)
+  assert.deepEqual(box.allowedActions(manager, space, task).map((action) => action.id), [], 'over the limit a manager cannot approve')
+  assert.deepEqual(box.allowedActions(director, space, task).map((action) => action.id), ['approve_big'])
+})
+
+test('reminders go once per level, and overdue also to managers', () => {
+  const manager = person(1, 60)
+  const space = spaces.createSpace(manager, { name: 'Visas' })
+  let task = newTask(space, person(2, 60))
+  task = box.editTask(manager, space, task, { due_date: '2027-03-10' }, task.version)
+  const at = (iso: string) => box.dueReminders(Date.parse(iso), () => [1]).filter((reminder) => reminder.task.thread_id === task.thread_id)
+  assert.equal(at('2027-03-01T00:00:00+07:00').length, 0, 'too early')
+  assert.deepEqual(at('2027-03-08T09:00:00+07:00').map((reminder) => reminder.userIds), [[2]])
+  assert.equal(at('2027-03-08T10:00:00+07:00').length, 0, 'not twice')
+  assert.equal(at('2027-03-10T09:00:00+07:00').length, 1, 'due day')
+  assert.deepEqual(at('2027-03-11T09:00:00+07:00').map((reminder) => reminder.userIds), [[2, 1]])
+  assert.equal(at('2027-03-12T09:00:00+07:00').length, 0)
+})

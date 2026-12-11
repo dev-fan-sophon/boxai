@@ -2,6 +2,7 @@ import { createRegistry, defineExtension } from '@earendil-works/pi-durable'
 
 import { config } from '../config.ts'
 import { artifactTools } from './artifacts.ts'
+import { boxTools } from './box.ts'
 import { fetchUrlTool } from './fetch-url.ts'
 import { spaceFileTools } from './files.ts'
 import { generateDocumentTool } from './document.ts'
@@ -13,7 +14,7 @@ import { webSearchTool } from './web-search.ts'
  * machine. The registry is built per conversation so every tool is bound to
  * the user the conversation belongs to.
  */
-export function chatRegistry(thread: { id: string; user_id: number; title: string; space_id: string | null }) {
+export function chatRegistry(thread: { id: string; user_id: number; title: string; model: string; space_id: string | null }) {
   const registry = createRegistry()
   const userId = thread.user_id
   const tools = config.devUserId
@@ -26,7 +27,7 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
         generateDocumentTool(userId),
         ...artifactTools(thread),
       ]
-  if (thread.space_id) tools.push(...spaceFileTools(thread.space_id))
+  if (thread.space_id) tools.push(...spaceFileTools(thread.space_id), ...boxTools({ ...thread, space_id: thread.space_id }))
   registry.install(defineExtension({ name: 'boxai', tools }))
   return registry
 }
@@ -49,5 +50,10 @@ export function instructionsFor(space: { name: string; goal: string } | undefine
 
 This task is in the team Space ${JSON.stringify(space.name)}.${space.goal ? ` The Space's goal: ${space.goal}` : ''}
 - Several team members may write here. Each of their messages starts with [From name]; address the person who asked.
-- The Space has a shared folder of the team's files. Use list_files, search_files, and read_file to find facts in it before asking, and cite the file paths you used.`
+- The Space has a shared folder of the team's files. Use list_files, search_files, and read_file to find facts in it before asking, and cite the file paths you used. Check knowledge/ first: it holds how the team handled earlier matters.
+- Answer facts only from the folder, the task, or tools, and cite them. When nothing supports an answer, say you could not find it and who to ask; never guess a policy, amount, or date.
+- This task is tracked in the Space's Box. Use get_task to see its stage and history. You cannot change a task: propose with suggest_task_change and say it waits for a person. Never say something is approved, done, or sent when a person has not done it.
+- Use draft_task for new matters you find, such as expiry dates in uploaded contracts. When the team asks to change how the Box works, use read_box, then draft_box.
+- When the matter is finished, use propose_knowledge to leave a short note on how it was handled.
+- Messages may start with [Box] lines: what people did in the Box since your last turn.`
 }

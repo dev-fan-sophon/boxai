@@ -31,6 +31,10 @@ export type Space = {
   members?: number[]
 }
 export type TaskCard = {
+  number: number | null
+  stage: string | null
+  assignee_name: string | null
+  due_date: string | null
   id: string
   title: string
   status: ThreadStatus
@@ -41,7 +45,66 @@ export type TaskCard = {
   created_at: number
   updated_at: number
 }
-export type SpaceDetail = Space & { can_manage: boolean; members: number[]; threads: TaskCard[] }
+export type SpaceRole = 'manager' | 'member' | 'viewer'
+export type SpaceDetail = Space & { can_manage: boolean; role: SpaceRole | null; members: number[]; threads: TaskCard[] }
+
+export type BoxPrincipal = string
+export type BoxAction = { id: string; label: string; from: string[]; to: string; by: BoxPrincipal[]; note?: boolean }
+export type BoxView = { id: string; title: string; type: 'list' | 'board' | 'due'; stages?: string[]; mine?: 'assigned' | 'requested'; days?: number }
+export type BoxDefinition = {
+  title: string
+  privacy: 'space' | 'own'
+  stages: { id: string; label: string; final?: boolean }[]
+  fields: { id: string; label: string; type: 'text' | 'number' | 'date' }[]
+  roles: { id: string; label: string }[]
+  actions: BoxAction[]
+  views: BoxView[]
+  remind_days: number[]
+}
+export type BoxSuggestion = {
+  action?: string
+  due_date?: string
+  assignee?: { id: number; name: string }
+  fields?: Record<string, string | number>
+  reason: string
+  at: number
+}
+export type BoxTask = {
+  thread_id: string
+  space_id: string
+  number: number
+  title: string
+  stage: string
+  requester_id: number
+  requester_name: string
+  assignee_id: number | null
+  assignee_name: string | null
+  due_at: number | null
+  due_date: string | null
+  overdue: boolean
+  fields: Record<string, string | number>
+  suggestion: BoxSuggestion | null
+  version: number
+  created_at: number
+  updated_at: number
+  actions: { id: string; label: string; note: boolean }[]
+  can_edit: boolean
+}
+export type BoxEvent = { id: number; actor_name: string; via: 'user' | 'agent' | 'system'; action: string; detail: string; created_at: number }
+export type BoxVersionInfo = { version: number; state: 'draft' | 'published' | 'discarded'; author_name: string; via: 'user' | 'agent'; note: string; created_at: number; decided_by: string | null }
+export type KnowledgeDraft = { id: string; thread_id: string; name: string; content: string; reason: string; author_name: string; created_at: number }
+export type BoxState = {
+  version: number
+  definition: BoxDefinition
+  role: SpaceRole | null
+  my_roles: string[]
+  tasks: BoxTask[]
+  draft: (BoxVersionInfo & { definition: BoxDefinition }) | null
+  history: BoxVersionInfo[]
+  knowledge: KnowledgeDraft[]
+}
+export type SpacePerson = { user_id: number; name: string; role: SpaceRole; creator: boolean; box_roles: string[] }
+export type InboxTask = BoxTask & { space_name: string }
 export type SpaceFile = {
   id: string
   path: string
@@ -253,6 +316,27 @@ export const spaceApi = {
   },
   removeFile: (id: string, fileId: string) => request<void>(`/spaces/${id}/files/${fileId}`, { method: 'DELETE' }),
   search: (id: string, query: string) => request<SpaceSearchHit[]>(`/spaces/${id}/search?q=${encodeURIComponent(query)}`),
+  people: (id: string) => request<SpacePerson[]>(`/spaces/${id}/people`),
+  setPerson: (id: string, userId: number, change: { role?: SpaceRole | null; box_roles?: string[] }) =>
+    request<void>(`/spaces/${id}/people/${userId}`, { method: 'PUT', body: JSON.stringify(change) }),
+}
+
+export const boxApi = {
+  get: (spaceId: string) => request<BoxState>(`/spaces/${spaceId}/box`),
+  task: (spaceId: string, threadId: string) => request<BoxTask & { events: BoxEvent[] }>(`/spaces/${spaceId}/tasks/${threadId}`),
+  act: (spaceId: string, threadId: string, action: string, version: number, note: string) =>
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/actions`, { method: 'POST', body: JSON.stringify({ action, version, note }) }),
+  edit: (spaceId: string, threadId: string, change: { assignee_id?: number | null; due_date?: string | null; fields?: Record<string, unknown> }, version: number) =>
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}`, { method: 'PATCH', body: JSON.stringify({ ...change, version }) }),
+  suggestion: (spaceId: string, threadId: string, accept: boolean, version: number) =>
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/suggestion`, { method: 'POST', body: JSON.stringify({ accept, version }) }),
+  draft: (spaceId: string, threadId: string, keep: boolean) =>
+    request<BoxTask | null>(`/spaces/${spaceId}/tasks/${threadId}/draft`, { method: 'POST', body: JSON.stringify({ keep }) }),
+  decide: (spaceId: string, version: number, publish: boolean) =>
+    request<void>(`/spaces/${spaceId}/box/versions/${version}`, { method: 'POST', body: JSON.stringify({ publish }) }),
+  knowledge: (spaceId: string, noteId: string, approve: boolean) =>
+    request<void>(`/spaces/${spaceId}/knowledge/${noteId}`, { method: 'POST', body: JSON.stringify({ approve }) }),
+  inbox: () => request<InboxTask[]>('/inbox'),
 }
 
 export const spaceFileUrl = (spaceId: string, fileId: string) => `/ebox-api/spaces/${spaceId}/files/${fileId}/content`

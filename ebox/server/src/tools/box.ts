@@ -1,0 +1,229 @@
+import { defineTool } from '@earendil-works/pi-durable'
+
+import {
+  boxOf,
+  BoxProblem,
+  draftBox,
+  draftTask,
+  dueDate,
+  findTask,
+  proposeKnowledge,
+  spaceTasks,
+  suggest,
+  taskEvents,
+} from '../box.ts'
+import type { Task } from '../box.ts'
+import { createThread, db } from '../store.ts'
+import type { Space } from '../spaces.ts'
+
+const text = (value: string, isError = false) => ({ output: [{ type: 'text' as const, text: value }], isError })
+
+function problem(error: unknown) {
+  if (error instanceof BoxProblem) return text(error.message, true)
+  throw error
+}
+
+function line(task: Task): string {
+  const due = task.due_at ? ` due ${dueDate(task.due_at)}` : ''
+  const who = task.assignee_name ? ` → ${task.assignee_name}` : ' (unassigned)'
+  const fields = Object.keys(task.fields).length > 0 ? ` ${JSON.stringify(task.fields)}` : ''
+  return `#${task.number} [${task.stage}] ${task.title}${who}${due} (by ${task.requester_name})${fields}`
+}
+
+/**
+ * The Box's tools for a Space thread. The agent reads tasks and the Box, and
+ * proposes: a change to a task, a drafted task, a new Box definition, or a
+ * knowledge note. People decide every one of them in the Box; nothing here
+ * moves a task between stages.
+ */
+export function boxTools(thread: { id: string; user_id: number; model: string; space_id: string }) {
+  const space = () => db().prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ?').get(thread.space_id) as Space
+  const starter = () => {
+    const row = db().prepare('SELECT username FROM thread_participants WHERE thread_id = ? AND user_id = ?').get(thread.id, thread.user_id) as
+      | { username: string }
+      | undefined
+    return { id: thread.user_id, name: row?.username ?? String(thread.user_id) }
+  }
+
+  const getTask = defineTool({
+    name: 'get_task',
+    description:
+      "Read this task as the Space's Box records it: its number, stage, assignee, due date, fields, the actions the Box defines, and the history of what people did.",
+    parameters: { type: 'object', properties: {} },
+    replay: 'safe',
+    execute: async () => {
+      const task = findTask(thread.id)
+      if (!task) return text('This conversation is not a task.', true)
+      const { definition } = boxOf(thread.space_id)
+      const history = taskEvents(thread.id, 30)
+        .map((event) => `${new Date(event.created_at).toISOString().slice(0, 16)} ${event.actor_name}${event.via === 'agent' ? ' (via Ebox)' : ''}: ${event.action} ${event.detail}`)
+        .join('\n')
+      const actions = definition.actions
+        .filter((action) => action.from.includes(task.stage))
+        .map((action) => `${action.id} (${action.label}) → ${action.to}, by ${action.by.join('/')}`)
+        .join('\n')
+      return text(
+        `${line(task)}\nStages: ${definition.stages.map((stage) => stage.id).join(', ')}\nFields: ${definition.fields.map((field) => `${field.id} (${field.type})`).join(', ') || 'none'}\nActions now: ${actions || 'none'}\nPending suggestion: ${task.suggestion ? JSON.stringify(task.suggestion) : 'none'}\n\nHistory:\n${history}`
+      )
+    },
+  })
+
+  const listTasks = defineTool({
+    name: 'list_tasks',
+    description: "List the Space's tasks from its Box, newest first. Filter by stage, or only open ones.",
+    parameters: {
+      type: 'object',
+      properties: {
+        stage: { type: 'string' },
+        open: { type: 'boolean', description: 'Only tasks not in a final stage' },
+      },
+    } as const,
+    replay: 'safe',
+    execute: async ({ stage, open }) => {
+      const { definition } = boxOf(thread.space_id)
+      // A Box that keeps tasks to their own people never shows others' tasks in a shared conversation.
+      if (definition.privacy === 'own') {
+        const task = findTask(thread.id)
+        return text(task ? `This Box keeps tasks private to their people. This task:\n${line(task)}` : 'This Box keeps tasks private.')
+      }
+      const final = new Set(definition.stages.filter((item) => item.final).map((item) => item.id))
+      const tasks = spaceTasks(thread.space_id, 300).filter(
+        (task) => (!stage || task.stage === stage) && (!open || !final.has(task.stage))
+      )
+      return text(tasks.length === 0 ? 'No tasks match.' : tasks.slice(0, 100).map(line).join('\n'))
+    },
+  })
+
+  const suggestChange = defineTool({
+    name: 'suggest_task_change',
+    description:
+      'Propose a change to this task: an action of the Box (such as complete), a due date, an assignee, or field values. A person accepts or dismisses it in the Box; you never change a task yourself. Say why, citing the file or message it comes from. A new suggestion replaces the pending one.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', description: 'An action id from get_task' },
+        due_date: { type: 'string', description: 'YYYY-MM-DD, Vietnam time' },
+        assignee_user_id: { type: 'integer' },
+        assignee_name: { type: 'string' },
+        fields: { type: 'object', description: 'Field id to value' },
+        reason: { type: 'string', description: 'Why, with the source' },
+      },
+      required: ['reason'],
+    } as const,
+    replay: 'safe',
+    execute: async (input) => {
+      const args = input as Record<string, unknown>
+      const task = findTask(thread.id)
+      if (!task) return text('This conversation is not a task.', true)
+      try {
+        suggest(task, starter(), {
+          action: typeof args.action === 'string' && args.action ? args.action : undefined,
+          due_date: typeof args.due_date === 'string' && args.due_date ? args.due_date : undefined,
+          assignee:
+            typeof args.assignee_user_id === 'number'
+              ? { id: args.assignee_user_id, name: String(args.assignee_name ?? args.assignee_user_id) }
+              : undefined,
+          fields: args.fields && typeof args.fields === 'object' ? (args.fields as Record<string, string | number>) : undefined,
+          reason: String(args.reason ?? ''),
+        })
+        return text('Suggested. The task’s people see it in the Box and decide; until then nothing changed. Do not say it is done.')
+      } catch (error) {
+        return problem(error)
+      }
+    },
+  })
+
+  const draft = defineTool({
+    name: 'draft_task',
+    description:
+      'Draft a new task in this Space, such as one for each contract expiry you found in a file. It waits in the Box as a draft until its requester or a manager confirms it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        due_date: { type: 'string', description: 'YYYY-MM-DD' },
+        reason: { type: 'string', description: 'Where it comes from, such as the file path and line' },
+      },
+      required: ['title', 'reason'],
+    } as const,
+    replay: 'unsafe',
+    execute: async ({ title, due_date, reason }) => {
+      const name = String(title ?? '').trim().slice(0, 200)
+      if (!name) return text('title is empty', true)
+      try {
+        const child = createThread(thread.user_id, name, thread.model, thread.space_id)
+        const task = draftTask(child, space(), starter(), typeof due_date === 'string' && due_date ? due_date : null, String(reason ?? ''))
+        return text(`Drafted task #${task.number}; it waits for confirmation in the Box.`)
+      } catch (error) {
+        return problem(error)
+      }
+    },
+  })
+
+  const readBox = defineTool({
+    name: 'read_box',
+    description: "Read the Space's Box definition in force, as JSON, before you draft a change to it.",
+    parameters: { type: 'object', properties: {} },
+    replay: 'safe',
+    execute: async () => {
+      const { version, definition } = boxOf(thread.space_id)
+      return text(`Version ${version}${version === 0 ? ' (the default)' : ''}:\n${JSON.stringify(definition, null, 2)}`)
+    },
+  })
+
+  const draftDefinition = defineTool({
+    name: 'draft_box',
+    description: `Draft a new Box definition for this Space when someone asks to change its stages, fields, roles, actions, views, or reminders. A manager reviews and publishes it in the Box. Give the whole definition:
+{ title, privacy: "space" | "own" (own: members see only their own tasks),
+  stages: [{ id, label, final? }] (the first is where tasks start; at least one final),
+  fields: [{ id, label, type: "text" | "number" | "date" }],
+  roles: [{ id, label }] (managers assign people to them),
+  actions: [{ id, label, from: [stage], to: stage, by: ["requester" | "assignee" | "manager" | "role:<id>"], note?: true, if?: { field, op: "gt"|"gte"|"lt"|"lte", value } }],
+  views: [{ id, title, type: "list" | "board" | "due", stages?, mine?: "assigned" | "requested", days? }],
+  remind_days: [days before due] }
+Ids are lowercase letters, digits, and _. Labels use the team's language.`,
+    parameters: {
+      type: 'object',
+      properties: {
+        definition: { type: 'object' },
+        note: { type: 'string', description: 'What changed and why, for the manager' },
+      },
+      required: ['definition'],
+    } as const,
+    replay: 'safe',
+    execute: async ({ definition, note }) => {
+      try {
+        const draft = draftBox(thread.space_id, definition, { name: starter().name, via: 'agent' }, String(note ?? ''))
+        return text(`Saved as draft version ${draft.version}. A manager of the Space publishes or discards it in the Box; it is not in force yet.`)
+      } catch (error) {
+        return problem(error)
+      }
+    },
+  })
+
+  const knowledge = defineTool({
+    name: 'propose_knowledge',
+    description:
+      'When a task is finished, propose a short note on how this kind of matter is handled here (steps, who decides, documents needed, pitfalls), so the next person can do it without asking. A manager approves it into the Space folder under knowledge/. Write it in Markdown in the team\'s language.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'File name, such as "xin-giay-xac-nhan.md"' },
+        content: { type: 'string' },
+        reason: { type: 'string' },
+      },
+      required: ['name', 'content'],
+    } as const,
+    replay: 'safe',
+    execute: async ({ name, content, reason }) => {
+      try {
+        proposeKnowledge(thread.space_id, thread.id, starter().name, String(name ?? ''), String(content ?? ''), String(reason ?? ''))
+        return text('Proposed. It enters the Space folder when a manager approves it in the Box.')
+      } catch (error) {
+        return problem(error)
+      }
+    },
+  })
+
+  return [getTask, listTasks, suggestChange, draft, readBox, draftDefinition, knowledge]
+}
