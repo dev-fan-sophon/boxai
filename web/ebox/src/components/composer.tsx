@@ -43,7 +43,7 @@ export function Composer({
   /** The model the next message runs on, picked beside the send button. */
   model?: { value: string; options: string[]; onChange: (value: string) => void }
   /** In a Space: people to @mention, offered with Ebox as you type @. */
-  people?: { id: number; name: string }[]
+  people?: { id: number; name: string; handle: string }[]
   placeholder?: string
 }) {
   const { t } = useTranslation()
@@ -54,7 +54,7 @@ export function Composer({
   // The @word being typed before the caret, and which suggestion is highlighted.
   const [query, setQuery] = useState<string | null>(null)
   const [highlight, setHighlight] = useState(0)
-  const [mentioned, setMentioned] = useState<{ id: number; name: string }[]>([])
+  const [mentioned, setMentioned] = useState<{ id: number; handle: string }[]>([])
   const box = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
@@ -111,7 +111,9 @@ export function Composer({
 
   const suggestions =
     people && query !== null
-      ? [{ id: 0, name: 'Ebox' }, ...people].filter((person) => person.name.toLowerCase().startsWith(query.toLowerCase())).slice(0, 6)
+      ? [{ id: 0, name: 'Ebox', handle: 'Ebox' }, ...people]
+          .filter((person) => [person.handle, ...person.name.split(/\s+/)].some((word) => word.toLowerCase().startsWith(query.toLowerCase())))
+          .slice(0, 6)
       : []
 
   const typed = (value: string, caret: number) => {
@@ -121,16 +123,17 @@ export function Composer({
     setHighlight(0)
   }
 
-  const pick = (person: { id: number; name: string }) => {
+  // A mention is the person's username, which has no spaces, so "@Ebox test" never reads as @Ebox.
+  const pick = (person: { id: number; name: string; handle: string }) => {
     const element = box.current
     const caret = element?.selectionStart ?? text.length
     const start = text.slice(0, caret).lastIndexOf('@')
-    const next = `${text.slice(0, start)}@${person.name} ${text.slice(caret)}`
+    const next = `${text.slice(0, start)}@${person.handle} ${text.slice(caret)}`
     setText(next)
     setQuery(null)
     if (person.id !== 0) setMentioned((list) => (list.some((item) => item.id === person.id) ? list : [...list, person]))
     requestAnimationFrame(() => {
-      const position = start + person.name.length + 2
+      const position = start + person.handle.length + 2
       element?.focus()
       element?.setSelectionRange(position, position)
     })
@@ -143,7 +146,7 @@ export function Composer({
     const sent = await onSend(
       message,
       ready.map((file) => file.attachment!.id),
-      mentioned.filter((person) => message.includes(`@${person.name}`)).map((person) => person.id)
+      mentioned.filter((person) => message.includes(`@${person.handle}`)).map((person) => person.id)
     )
     setSending(false)
     if (!sent) return
@@ -246,8 +249,9 @@ export function Composer({
                   className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[14px] ${index === highlight ? 'bg-black/[0.05]' : ''}`}
                 >
                   <span className='font-semibold' style={{ color: person.id === 0 ? '#0a7cff' : nameColor(person.id) }}>
-                    @{person.name}
+                    @{person.handle}
                   </span>
+                  {person.name !== person.handle && <span className='text-[13px] text-neutral-700'>{person.name}</span>}
                   <span className='text-[12px] text-neutral-500'>{person.id === 0 ? t('Ask the agent') : t('Send to this person')}</span>
                 </button>
               </li>

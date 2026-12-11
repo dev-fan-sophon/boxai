@@ -258,6 +258,16 @@ function Mentions({ text }: { text: string }) {
   return text.split(/(@[^\s@.,!?;:]+)/).map((part, index) => (index % 2 === 1 ? <strong key={index}>{part}</strong> : part))
 }
 
+const SPACE_ROLE_LABELS: Record<string, string> = { manager: 'Manager', member: 'Member', viewer: 'Viewer' }
+
+/** "manager · Kế toán" in the reader's language: the Space role is translated, role labels are the team's own. */
+function badgeText(badge: string, t: (key: string) => string): string {
+  return badge
+    .split(' · ')
+    .map((part) => (SPACE_ROLE_LABELS[part] ? t(SPACE_ROLE_LABELS[part]) : part))
+    .join(' · ')
+}
+
 type Bubble = {
   text: string
   attachments: { id: string; name: string; mime: string }[]
@@ -269,6 +279,7 @@ type Bubble = {
 
 /** One person's message: the viewer's on the right, everyone else's on the left under their name. */
 function UserBubble({ text, attachments, from, chat }: Bubble) {
+  const { t } = useTranslation()
   const mine = !from
   const tone = mine
     ? chat
@@ -284,7 +295,7 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
           <span className='font-semibold' style={{ color: nameColor(from.id) }}>
             {from.name}
           </span>
-          {from.badge && <span className='ml-1.5 text-neutral-400'>{from.badge}</span>}
+          {from.badge && <span className='ml-1.5 text-neutral-400'>{badgeText(from.badge, t)}</span>}
         </span>
       )}
       {attachments.length > 0 && (

@@ -72,7 +72,7 @@ export function App() {
   const [joinCode] = useState(joinCodeFromPath)
   const [view, setView] = useState<View | null>(null)
   const [chat, setChat] = useState<ChatMessage[]>([])
-  const [people, setPeople] = useState<{ id: number; name: string }[]>([])
+  const [people, setPeople] = useState<{ id: number; name: string; handle: string }[]>([])
   const [earlier, setEarlier] = useState<Entry[]>([])
   const [noMoreEarlier, setNoMoreEarlier] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -194,7 +194,7 @@ export function App() {
     setPeople([])
     if (!taskSpace) return
     spaceApi.people(taskSpace).then(
-      (list) => setPeople(list.filter((person) => person.user_id !== me?.id).map((person) => ({ id: person.user_id, name: person.name }))),
+      (list) => setPeople(list.filter((person) => person.user_id !== me?.id).map((person) => ({ id: person.user_id, name: person.name, handle: person.username }))),
       () => setPeople([])
     )
   }, [taskSpace, me?.id])

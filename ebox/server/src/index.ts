@@ -940,6 +940,7 @@ api.get('/spaces/:id/people', async (c) => {
       data: visible.map((member) => ({
         user_id: member.user_id,
         name: member.display_name || member.username,
+        username: member.username,
         role: member.user_id === space.created_by ? 'manager' : (people.get(member.user_id) ?? 'member'),
         creator: member.user_id === space.created_by,
         box_roles: roles.filter((row) => row.user_id === member.user_id).map((row) => row.role),

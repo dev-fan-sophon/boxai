@@ -786,10 +786,10 @@ export function SpacePage(props: {
 }) {
   const { t } = useTranslation()
   const { space } = useSpace(props.spaceId)
-  const [people, setPeople] = useState<{ id: number; name: string }[]>([])
+  const [people, setPeople] = useState<{ id: number; name: string; handle: string }[]>([])
   useEffect(() => {
     spaceApi.people(props.spaceId).then(
-      (list) => setPeople(list.filter((person) => person.user_id !== props.me.id).map((person) => ({ id: person.user_id, name: person.name }))),
+      (list) => setPeople(list.filter((person) => person.user_id !== props.me.id).map((person) => ({ id: person.user_id, name: person.name, handle: person.username }))),
       () => setPeople([])
     )
   }, [props.spaceId, props.me.id])

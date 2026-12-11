@@ -116,7 +116,7 @@ export type BoxState = {
   files: SpaceFile[]
 }
 export type SupersedeProposal = { id: string; old_path: string; new_path: string; reason: string; author_name: string; created_at: number }
-export type SpacePerson = { user_id: number; name: string; role: SpaceRole; creator: boolean; box_roles: string[]; team_roles: string[] }
+export type SpacePerson = { user_id: number; name: string; username: string; role: SpaceRole; creator: boolean; box_roles: string[]; team_roles: string[] }
 export type TeamRole = { id: string; label: string }
 export type TeamRoles = { roles: TeamRole[]; holders: { role: string; user_id: number }[]; presets: TeamRole[] }
 /** A message between people in a Space task, placed after conversation entry `after_entry`. */
