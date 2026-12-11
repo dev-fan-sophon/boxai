@@ -468,8 +468,8 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
       ) : files.length === 0 ? (
         <p className='mt-3 text-[13px] text-neutral-500'>{t('No files yet.')}</p>
       ) : (
-        <div className='mt-3 grid gap-3 md:grid-cols-[180px_1fr]'>
-          <nav aria-label={t('Folders')} className='flex gap-1 overflow-x-auto md:flex-col md:overflow-visible'>
+        <div className='mt-3 grid grid-cols-1 gap-3 md:grid-cols-[180px_minmax(0,1fr)]'>
+          <nav aria-label={t('Folders')} className='flex min-w-0 gap-1 overflow-x-auto md:flex-col md:overflow-visible'>
             {['', ...folders].map((path) => {
               const depth = path ? path.split('/').length : 0
               return (
