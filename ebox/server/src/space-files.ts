@@ -65,10 +65,30 @@ function freePath(spaceId: string, folder: string, name: string): string {
   }
 }
 
+/**
+ * The index holds folded text: FTS5's remove_diacritics drops tones but keeps
+ * “đ” a letter of its own, so “dem” would never find “đêm”.
+ */
 function index(fileId: string, path: string, text: string | null): void {
   const database = db()
   database.prepare('DELETE FROM space_files_fts WHERE file_id = ?').run(fileId)
-  database.prepare('INSERT INTO space_files_fts (file_id, path, text) VALUES (?, ?, ?)').run(fileId, path, text ?? '')
+  database.prepare('INSERT INTO space_files_fts (file_id, path, text) VALUES (?, ?, ?)').run(fileId, fold(path), fold(text ?? ''))
+}
+
+const INDEX_VERSION = 1
+
+/** Rebuilds the index once when the way text is folded changes. */
+export function migrateSpaceIndex(): void {
+  const database = db()
+  const { user_version: version } = database.prepare('PRAGMA user_version').get() as { user_version: number }
+  if (version >= INDEX_VERSION) return
+  const rows = database
+    .prepare(
+      `SELECT f.id, f.path, a.status, a.text FROM space_files f JOIN attachments a ON a.id = f.attachment_id WHERE f.deleted = 0`
+    )
+    .all() as { id: string; path: string; status: AttachmentStatus; text: string | null }[]
+  for (const row of rows) index(row.id, row.path, row.status === 'ready' ? row.text : null)
+  database.exec(`PRAGMA user_version = ${INDEX_VERSION}`)
 }
 
 /** Indexes every Space file stored as this attachment, once its text is read. */
@@ -163,7 +183,7 @@ export function searchSpaceFiles(spaceId: string, query: string, limit = 50, fol
              JOIN space_files f ON f.id = x.file_id JOIN attachments a ON a.id = f.attachment_id
              WHERE space_files_fts MATCH ? AND f.space_id = ? AND f.deleted = 0 LIMIT 500`
           )
-          .all(`"${query.trim().replace(/"/g, '""')}"`, spaceId)
+          .all(`"${wanted.replace(/"/g, '""')}"`, spaceId)
       : db()
           .prepare(
             `SELECT f.id, f.path, a.text FROM space_files f JOIN attachments a ON a.id = f.attachment_id

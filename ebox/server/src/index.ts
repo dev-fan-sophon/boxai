@@ -66,6 +66,7 @@ import {
   deleteSpaceFile,
   getSpaceFile,
   listSpaceFiles,
+  migrateSpaceIndex,
   searchSpaceFiles,
   spaceFileAttachment,
 } from './space-files.ts'
@@ -647,6 +648,7 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
 })
 
 failInterrupted()
+migrateSpaceIndex()
 await recover()
 
 process.once('SIGTERM', () => {

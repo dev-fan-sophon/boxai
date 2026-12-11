@@ -65,14 +65,15 @@ test('the folder finds text without tones, keeps Spaces apart, and forgets delet
   const b = spaces.createSpace(person(1, 20), { name: 'B' })
   const text = (name: string, body: string) => new File([body], name, { type: 'text/plain' })
 
-  const payroll = await files.addSpaceFile(user, a, text('Bảng lương.txt', 'Tháng Mười\nLương cơ bản: 9.000.000 đ\nPhụ cấp'), 'hr/2026')
+  const payroll = await files.addSpaceFile(user, a, text('Bảng lương.txt', 'Tháng Mười\nLương cơ bản: 9.000.000 đ\nPhụ cấp ca đêm'), 'hr/2026')
   await files.addSpaceFile(user, b, text('other.txt', 'Lương cơ bản của nhóm khác'), '')
   await settle()
 
   assert.equal(payroll.path, 'hr/2026/Bảng lương.txt')
   const hits = files.searchSpaceFiles(a.id, 'luong co ban')
   assert.deepEqual(hits.map((hit) => [hit.path, hit.line]), [['hr/2026/Bảng lương.txt', 2]])
-  assert.deepEqual(files.searchSpaceFiles(a.id, 'đ').map((hit) => hit.line), [2], 'short queries scan the folder')
+  assert.deepEqual(files.searchSpaceFiles(a.id, 'ca dem').map((hit) => hit.line), [3], '"d" finds "đ"')
+  assert.deepEqual(files.searchSpaceFiles(a.id, 'đ').map((hit) => hit.line), [2, 3], 'short queries scan the folder')
   assert.deepEqual(files.searchSpaceFiles(a.id, 'luong co ban', 50, 'contracts'), [], 'a folder filter excludes others')
 
   const again = await files.addSpaceFile(user, a, text('Bảng lương.txt', 'v2'), 'hr/2026')
