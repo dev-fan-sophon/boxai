@@ -132,7 +132,7 @@ api.use('*', async (c, next) => {
 })
 
 api.get('/models', async (c) => {
-  return c.json({ success: true, data: await agentModels(c.req.header('cookie') ?? '') })
+  return c.json({ success: true, data: await agentModels(c.req.header('cookie') ?? '', c.get('user').id) })
 })
 
 api.get('/push/key', (c) => {

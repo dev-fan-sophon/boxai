@@ -81,7 +81,7 @@ func TestEboxRequestsChargeTheTeamNotTheMember(t *testing.T) {
 	require.NoError(t, session.Settle(80))
 	_, apiErr = NewBillingSession(ebox, info(), 10)
 	require.NotNil(t, apiErr)
-	assert.Equal(t, types.ErrorCodeInsufficientUserQuota, apiErr.GetErrorCode())
+	assert.Equal(t, types.ErrorCodeTeamMemberLimitExceeded, apiErr.GetErrorCode())
 	assert.Equal(t, int64(800), team().Quota)
 
 	// A disabled team pays for nothing.
@@ -89,7 +89,15 @@ func TestEboxRequestsChargeTheTeamNotTheMember(t *testing.T) {
 	require.NoError(t, model.DB.Model(&model.Workspace{}).Where("id = ?", workspaceID).Update("status", model.WorkspaceStatusDisabled).Error)
 	_, apiErr = NewBillingSession(ebox, info(), 10)
 	require.NotNil(t, apiErr)
+	assert.Equal(t, types.ErrorCodeTeamFundingUnavailable, apiErr.GetErrorCode())
 	assert.Equal(t, int64(800), team().Quota)
+
+	// An empty team says so, rather than pointing at the member's wallet.
+	require.NoError(t, model.DB.Model(&model.Workspace{}).Where("id = ?", workspaceID).
+		Updates(map[string]any{"status": model.WorkspaceStatusActive, "quota": 0}).Error)
+	_, apiErr = NewBillingSession(ebox, info(), 10)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, types.ErrorCodeInsufficientTeamQuota, apiErr.GetErrorCode())
 }
 
 func TestTeamAsyncTaskReservesInFullAndRefunds(t *testing.T) {
@@ -112,6 +120,7 @@ func TestTeamAsyncTaskReservesInFullAndRefunds(t *testing.T) {
 
 	_, apiErr := NewBillingSession(ebox, task("too-big"), 150)
 	require.NotNil(t, apiErr, "a task must reserve its full price")
+	assert.Equal(t, types.ErrorCodeInsufficientTeamQuota, apiErr.GetErrorCode())
 	assert.Equal(t, int64(100), teamQuota())
 
 	session, apiErr := NewBillingSession(ebox, task("fits"), 60)

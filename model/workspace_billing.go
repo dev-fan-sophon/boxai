@@ -65,7 +65,8 @@ func (m *WorkspaceMember) monthUsed(now time.Time) int64 {
 }
 
 // WorkspaceAvailableQuota is what userId may still spend from the team: the
-// team's balance, capped by the member's monthly limit when one is set.
+// team's balance, capped by the member's monthly limit when one is set. When
+// nothing is left the error says which of the two ran out.
 func WorkspaceAvailableQuota(workspaceId int, userId int) (int64, error) {
 	var workspace Workspace
 	if err := DB.Where("id = ?", workspaceId).First(&workspace).Error; err != nil {
@@ -81,9 +82,16 @@ func WorkspaceAvailableQuota(workspaceId int, userId int) (int64, error) {
 	if member.Id == 0 {
 		return 0, ErrWorkspaceBillingMember
 	}
+	if workspace.Quota <= 0 {
+		return 0, ErrWorkspaceQuotaInsufficient
+	}
 	available := workspace.Quota
 	if member.MonthlyLimit > 0 {
-		available = min(available, member.MonthlyLimit-member.monthUsed(time.Now()))
+		left := member.MonthlyLimit - member.monthUsed(time.Now())
+		if left <= 0 {
+			return 0, ErrWorkspaceMemberLimit
+		}
+		available = min(available, left)
 	}
 	return available, nil
 }

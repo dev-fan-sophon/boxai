@@ -92,6 +92,10 @@ const (
 	ErrorCodeInsufficientSubscriptionQuota    ErrorCode = "insufficient_subscription_quota"
 	ErrorCodeSubscriptionOverageDisabled      ErrorCode = "subscription_overage_disabled"
 	ErrorCodeSubscriptionOverageLimitExceeded ErrorCode = "subscription_overage_limit_exceeded"
+	// Ebox team funding.
+	ErrorCodeInsufficientTeamQuota   ErrorCode = "insufficient_team_quota"
+	ErrorCodeTeamMemberLimitExceeded ErrorCode = "team_member_limit_exceeded"
+	ErrorCodeTeamFundingUnavailable  ErrorCode = "team_funding_unavailable"
 )
 
 // NewFundingError is for locally verified funding failures, never upstream errors.
@@ -106,6 +110,12 @@ func NewFundingError(err error, code ErrorCode) *NewAPIError {
 		message = "Subscription quota is exhausted and extra usage is disabled. Enable extra usage in BoxAI Web Wallet settings or wait for your quota to reset."
 	case ErrorCodeSubscriptionOverageLimitExceeded:
 		message = "Your extra usage limit has been reached. Adjust the limit in BoxAI Web Wallet settings or wait for your quota to reset."
+	case ErrorCodeInsufficientTeamQuota:
+		message = "Your team's balance is used up. Ask your team admin to contact BoxAI to top it up."
+	case ErrorCodeTeamMemberLimitExceeded:
+		message = "You have reached your monthly limit in this team. Ask your team admin to raise it, or wait until next month."
+	case ErrorCodeTeamFundingUnavailable:
+		message = "Your team cannot pay for this request because it is disabled or you are no longer a member. Contact your team admin."
 	case ErrorCodePreConsumeTokenQuotaFailed:
 		message = "Insufficient API token quota. Increase this token's quota in BoxAI Web API token settings or use another token."
 	default:

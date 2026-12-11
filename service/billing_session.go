@@ -605,9 +605,12 @@ func billingReservationError(err error) *types.NewAPIError {
 		return types.NewFundingError(err, types.ErrorCodeInsufficientUserQuota)
 	case errors.Is(err, model.ErrSubscriptionQuotaInsufficient):
 		return types.NewFundingError(err, types.ErrorCodeInsufficientSubscriptionQuota)
-	case errors.Is(err, model.ErrWorkspaceQuotaInsufficient), errors.Is(err, model.ErrWorkspaceMemberLimit),
-		errors.Is(err, model.ErrWorkspaceDisabled), errors.Is(err, model.ErrWorkspaceBillingMember):
-		return types.NewFundingError(err, types.ErrorCodeInsufficientUserQuota)
+	case errors.Is(err, model.ErrWorkspaceQuotaInsufficient):
+		return types.NewFundingError(err, types.ErrorCodeInsufficientTeamQuota)
+	case errors.Is(err, model.ErrWorkspaceMemberLimit):
+		return types.NewFundingError(err, types.ErrorCodeTeamMemberLimitExceeded)
+	case errors.Is(err, model.ErrWorkspaceDisabled), errors.Is(err, model.ErrWorkspaceBillingMember):
+		return types.NewFundingError(err, types.ErrorCodeTeamFundingUnavailable)
 	case errors.Is(err, model.ErrTokenQuotaInsufficient):
 		return types.NewFundingError(err, types.ErrorCodePreConsumeTokenQuotaFailed)
 	default:
@@ -648,15 +651,11 @@ func tryWorkspace(c *gin.Context, relayInfo *relaycommon.RelayInfo, workspaceId 
 	if err != nil {
 		return nil, billingReservationError(err)
 	}
-	if available <= 0 {
-		return nil, billingReservationError(model.ErrWorkspaceQuotaInsufficient)
-	}
-	if available < int64(preConsumedQuota) {
-		// Like the wallet, a synchronous request runs on what is left and the
-		// next one is refused; async tasks and saturated estimates are not.
-		if relayInfo.ForcePreConsume || relayInfo.QuotaClamp != nil || preConsumedQuota >= common.MaxQuota {
-			return nil, billingReservationError(model.ErrWorkspaceQuotaInsufficient)
-		}
+	// Like the wallet, a synchronous request runs on what is left and the
+	// next one is refused. Async tasks and saturated estimates must reserve
+	// in full, so their reservation below refuses them with the reason.
+	partial := !relayInfo.ForcePreConsume && relayInfo.QuotaClamp == nil && preConsumedQuota < common.MaxQuota
+	if available < int64(preConsumedQuota) && partial {
 		preConsumedQuota = int(available)
 	}
 	funding := &WorkspaceFunding{workspaceId: workspaceId, userId: relayInfo.UserId, modelName: relayInfo.OriginModelName}
