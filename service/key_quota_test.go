@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -41,13 +42,14 @@ func newFakeKeyQuotaUpstream(t *testing.T) *fakeKeyQuotaUpstream {
 		}
 		route(w, r)
 	}))
-	previous := [3]string{keyQuotaOpenCodeUsageURL, keyQuotaOllamaBalanceURL, keyQuotaClineAPI}
+	previous := [4]string{keyQuotaOpenCodeUsageURL, keyQuotaOllamaBalanceURL, keyQuotaClineAPI, keyQuotaCodexBaseURL}
 	keyQuotaOpenCodeUsageURL = fake.server.URL + "/zen/go/v1/usage"
 	keyQuotaOllamaBalanceURL = fake.server.URL + "/api/balance"
 	keyQuotaClineAPI = fake.server.URL + "/api/v1"
+	keyQuotaCodexBaseURL = fake.server.URL
 	t.Cleanup(func() {
 		fake.server.Close()
-		keyQuotaOpenCodeUsageURL, keyQuotaOllamaBalanceURL, keyQuotaClineAPI = previous[0], previous[1], previous[2]
+		keyQuotaOpenCodeUsageURL, keyQuotaOllamaBalanceURL, keyQuotaClineAPI, keyQuotaCodexBaseURL = previous[0], previous[1], previous[2], previous[3]
 	})
 	return fake
 }
@@ -101,6 +103,9 @@ func TestKeyQuotaProviderOnlyForOfficialHosts(t *testing.T) {
 		{"cline pass empty base", constant.ChannelTypeClinePass, ptr(""), KeyQuotaProviderCline},
 		{"cline pass proxied", constant.ChannelTypeClinePass, ptr("https://cline-proxy.example/api/v1"), ""},
 		{"opencode host on wrong type", constant.ChannelTypeOllama, ptr("https://opencode.ai/inference/go/openai"), ""},
+		{"codex default base", constant.ChannelTypeCodex, nil, KeyQuotaProviderCodex},
+		{"codex official base", constant.ChannelTypeCodex, ptr("https://chatgpt.com"), KeyQuotaProviderCodex},
+		{"codex proxied", constant.ChannelTypeCodex, ptr("https://codex-proxy.example"), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, KeyQuotaProvider(&model.Channel{Type: tc.channelType, BaseURL: tc.baseURL}))
@@ -235,6 +240,69 @@ func TestReadOpenCodeQuotaSendsKeyAndSessionHeaders(t *testing.T) {
 	assert.Equal(t, "Bearer sk-go", header.Get("Authorization"))
 	assert.Equal(t, "boxai-quota", header.Get("x-opencode-session"))
 	assert.Contains(t, header.Get("User-Agent"), "BoxAI")
+}
+
+// A Codex credential is read like the channel's Codex usage dialog: its
+// rate-limit windows become five_hour and weekly meters by window length, and
+// usable credits keep a used-up key serving.
+func TestReadCodexQuotaMapsRateLimitWindows(t *testing.T) {
+	resetAt := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC).Unix()
+	const credential = `{"access_token":"at-1","account_id":"acct-1","email":"key@example.com","type":"codex"}`
+	for _, tc := range []struct {
+		name string
+		body string
+		want keyQuotaRead
+	}{
+		{
+			name: "plus plan with both windows",
+			body: `{"plan_type":"plus","email":"user@example.com","rate_limit":{"allowed":true,"limit_reached":false,` +
+				`"primary_window":{"used_percent":100,"limit_window_seconds":18000,"reset_at":` + strconv.FormatInt(resetAt, 10) + `},` +
+				`"secondary_window":{"used_percent":42.5,"limit_window_seconds":604800,"reset_at":` + strconv.FormatInt(resetAt+86400, 10) + `}},` +
+				`"credits":{"has_credits":false,"unlimited":false,"balance":"0"}}`,
+			want: keyQuotaRead{Account: "user@example.com", Plan: "Codex plus", State: KeyQuotaStateOK, Meters: []KeyQuotaMeter{
+				{Name: "five_hour", UsedPercent: 100, RemainingPercent: 0, ResetsAt: resetAt, Limited: true},
+				{Name: "weekly", UsedPercent: 42.5, RemainingPercent: 57.5, ResetsAt: resetAt + 86400},
+			}},
+		},
+		{
+			name: "free plan weekly primary window with credits",
+			body: `{"rate_limit":{"plan_type":"free","primary_window":{"used_percent":10,"limit_window_seconds":604800,"reset_at":` + strconv.FormatInt(resetAt, 10) + `}},` +
+				`"credits":{"has_credits":true,"unlimited":false,"balance":"12.5"}}`,
+			want: keyQuotaRead{Account: "key@example.com", Plan: "Codex free", State: KeyQuotaStateOK, CreditCovers: true, Meters: []KeyQuotaMeter{
+				{Name: "weekly", UsedPercent: 10, RemainingPercent: 90, ResetsAt: resetAt},
+			}},
+		},
+		{
+			name: "credits past their overage limit do not cover",
+			body: `{"plan_type":"pro","rate_limit":{"primary_window":{"used_percent":5},"secondary_window":{"used_percent":7}},` +
+				`"credits":{"has_credits":true,"unlimited":true,"balance":3,"overage_limit_reached":true}}`,
+			want: keyQuotaRead{Account: "key@example.com", Plan: "Codex pro", State: KeyQuotaStateOK, Meters: []KeyQuotaMeter{
+				{Name: "five_hour", UsedPercent: 5, RemainingPercent: 95},
+				{Name: "weekly", UsedPercent: 7, RemainingPercent: 93},
+			}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := newFakeKeyQuotaUpstream(t)
+			var header http.Header
+			fake.routes["/backend-api/wham/usage"] = func(w http.ResponseWriter, r *http.Request) {
+				header = r.Header.Clone()
+				_, _ = w.Write([]byte(tc.body))
+			}
+			got, err := readKeyQuota(context.Background(), fake.server.Client(), KeyQuotaProviderCodex, credential)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, "Bearer at-1", header.Get("Authorization"))
+			assert.Equal(t, "acct-1", header.Get("chatgpt-account-id"))
+		})
+	}
+
+	fake := newFakeKeyQuotaUpstream(t)
+	fake.handle("/backend-api/wham/usage", http.StatusUnauthorized, `{"detail":"token expired"}`)
+	_, err := readKeyQuota(context.Background(), fake.server.Client(), KeyQuotaProviderCodex, credential)
+	assert.Equal(t, http.StatusUnauthorized, httpStatusOf(err), "an expired token is an invalid key")
+	_, err = readKeyQuota(context.Background(), fake.server.Client(), KeyQuotaProviderCodex, `{"access_token":"at-1"}`)
+	require.Error(t, err, "a credential without an account cannot be read")
 }
 
 func TestKeyQuotaRestsExhaustedKeyUntilResetAndAvailableReadClearsIt(t *testing.T) {

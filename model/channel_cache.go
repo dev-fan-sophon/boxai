@@ -1,9 +1,7 @@
 package model
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -12,8 +10,6 @@ import (
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/logger"
-	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
-	"github.com/samber/lo"
 )
 
 var group2model2channels map[string]map[string][]int // enabled channel
@@ -77,9 +73,9 @@ func SyncChannelCache(frequency int) {
 	}
 }
 
-// groupModelIndex lists the enabled channels of each group and model, highest
-// priority first. Every channel cache change rebuilds it from the cached
-// channels, so enabling, disabling or editing a channel takes effect at once.
+// groupModelIndex lists the enabled channels of each group and model. Every
+// channel cache change rebuilds it from the cached channels, so enabling,
+// disabling or editing a channel takes effect at once.
 func groupModelIndex(channels map[int]*Channel) map[string]map[string][]int {
 	index := make(map[string]map[string][]int)
 	for _, channel := range channels {
@@ -95,92 +91,7 @@ func groupModelIndex(channels map[int]*Channel) map[string]map[string][]int {
 			}
 		}
 	}
-	for _, model2channels := range index {
-		for _, ids := range model2channels {
-			slices.SortFunc(ids, func(a, b int) int {
-				if priorityA, priorityB := channels[a].GetPriority(), channels[b].GetPriority(); priorityA != priorityB {
-					return cmp.Compare(priorityB, priorityA)
-				}
-				return cmp.Compare(a, b)
-			})
-		}
-	}
 	return index
-}
-
-// GetRandomSatisfiedChannel selects a channel for group/model among the
-// channels that serve the request path and were not attempted yet: the
-// highest remaining priority level wins and its channels are drawn by weight
-// (see PickWeighted). It returns (nil, nil) when no candidate remains.
-func GetRandomSatisfiedChannel(group string, modelName string, requestPath string, excludedChannelIds ...int) (*Channel, error) {
-	candidates, err := ChannelCandidates(group, modelName, requestPath)
-	if err != nil {
-		return nil, err
-	}
-	candidates = lo.Filter(candidates, func(channel *Channel, _ int) bool {
-		return !slices.Contains(excludedChannelIds, channel.Id)
-	})
-	level := PrimaryChannels(candidates)
-	if len(level) == 0 {
-		return nil, nil
-	}
-	return level[PickWeighted(lo.Map(level, func(channel *Channel, _ int) int { return channel.GetWeight() }))], nil
-}
-
-// ChannelCandidates lists the enabled channels of group that serve modelName
-// (or, when none does, its normalized name) on requestPath. It reads the
-// memory cache when enabled and the abilities table otherwise.
-func ChannelCandidates(group string, modelName string, requestPath string) ([]*Channel, error) {
-	for _, name := range []string{modelName, ratio_setting.FormatMatchingModelName(modelName)} {
-		channels, err := enabledGroupModelChannels(group, name)
-		if err != nil {
-			return nil, err
-		}
-		candidates := lo.Filter(channels, func(channel *Channel, _ int) bool {
-			return ChannelSupportsRequestPath(channel, requestPath, modelName)
-		})
-		if len(candidates) > 0 {
-			return candidates, nil
-		}
-	}
-	return nil, nil
-}
-
-func enabledGroupModelChannels(group string, modelName string) ([]*Channel, error) {
-	if !common.MemoryCacheEnabled {
-		var ids []int
-		if err := DB.Model(&Ability{}).Where(map[string]any{"group": group, "model": modelName, "enabled": true}).Pluck("channel_id", &ids).Error; err != nil {
-			return nil, err
-		}
-		var channels []*Channel
-		if len(ids) == 0 {
-			return channels, nil
-		}
-		err := DB.Where("id IN ? AND status = ?", ids, common.ChannelStatusEnabled).Order("id ASC").Find(&channels).Error
-		return channels, err
-	}
-	channelSyncLock.RLock()
-	defer channelSyncLock.RUnlock()
-	ids := group2model2channels[group][modelName]
-	channels := make([]*Channel, 0, len(ids))
-	for _, id := range ids {
-		channel, ok := channelsIDM[id]
-		if !ok {
-			return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", id)
-		}
-		channels = append(channels, channel)
-	}
-	return channels, nil
-}
-
-// PrimaryChannels keeps the channels of the highest priority level, the ones
-// priority routing tries first; lower levels only serve as fallbacks.
-func PrimaryChannels(channels []*Channel) []*Channel {
-	if len(channels) == 0 {
-		return nil
-	}
-	top := slices.MaxFunc(channels, func(a, b *Channel) int { return cmp.Compare(a.GetPriority(), b.GetPriority()) }).GetPriority()
-	return lo.Filter(channels, func(channel *Channel, _ int) bool { return channel.GetPriority() == top })
 }
 
 // ChannelSupportsRequestPath reports whether a channel can serve the request

@@ -160,32 +160,24 @@ func pickRouteCandidate(c *gin.Context, tiers [][]routeCandidate, excluded []int
 
 // routableChannels lists the channels routing tries first for publicModel in
 // groups, ignoring momentary key rests: the first route tier with a member
-// the request may use or, for a model without a route, the highest priority
-// level of each group.
+// the request may use. A model without a route has none.
 func routableChannels(groups []string, publicModel string) ([]*model.Channel, error) {
-	if route := model.RouteGroupForModel(publicModel); route != nil {
-		for _, tier := range resolveRouteTiers(route, publicModel, groups, "", nil) {
-			var channels []*model.Channel
-			for _, candidate := range tier {
-				if candidate.group != "" {
-					channels = append(channels, candidate.channel)
-				}
-			}
-			if len(channels) > 0 {
-				return channels, nil
-			}
-		}
+	route := model.RouteGroupForModel(publicModel)
+	if route == nil {
 		return nil, nil
 	}
-	var channels []*model.Channel
-	for _, group := range groups {
-		candidates, err := model.ChannelCandidates(group, publicModel, "")
-		if err != nil {
-			return nil, err
+	for _, tier := range resolveRouteTiers(route, publicModel, groups, "", nil) {
+		var channels []*model.Channel
+		for _, candidate := range tier {
+			if candidate.group != "" {
+				channels = append(channels, candidate.channel)
+			}
 		}
-		channels = append(channels, model.PrimaryChannels(candidates)...)
+		if len(channels) > 0 {
+			return channels, nil
+		}
 	}
-	return channels, nil
+	return nil, nil
 }
 
 // RouteMemberPreview is one member of a previewed route group tier.
@@ -248,37 +240,33 @@ func PreviewRouteGroup(group *model.RouteGroup, modelName string) []RouteTierPre
 
 // AffinityChannelGroup reports whether channel affinity may send this request
 // to channel, and through which group. The channel must be enabled, serve the
-// request path, pass filter and be enabled for the model in a request group.
-// For a model with a route it must also be a healthy member of the tier
-// selection would draw from now, so affinity never leaves the route.
+// request path, pass filter and be a healthy member of the model route tier
+// selection would draw from now, enabled for the model in a request group, so
+// affinity never leaves the route. A model without a route has no affinity.
 func AffinityChannelGroup(c *gin.Context, channel *model.Channel, modelName string, tokenGroup string, requestPath string, filter func(*model.Channel) bool) (string, bool) {
 	if channel == nil || channel.Status != common.ChannelStatusEnabled || !model.ChannelSupportsRequestPath(channel, requestPath, modelName) || filter != nil && !filter(channel) {
+		return "", false
+	}
+	route := model.RouteGroupForModel(modelName)
+	if route == nil {
 		return "", false
 	}
 	groups, err := routingGroups(c, tokenGroup)
 	if err != nil {
 		return "", false
 	}
-	if route := model.RouteGroupForModel(modelName); route != nil {
-		for _, tier := range resolveRouteTiers(route, modelName, groups, requestPath, filter) {
-			healthy := healthyRouteMembers(tier, nil)
-			if len(healthy) == 0 {
-				continue
+	for _, tier := range resolveRouteTiers(route, modelName, groups, requestPath, filter) {
+		healthy := healthyRouteMembers(tier, nil)
+		if len(healthy) == 0 {
+			continue
+		}
+		for _, candidate := range healthy {
+			if candidate.channel.Id == channel.Id {
+				applyRouteContext(c, route)
+				return candidate.group, true
 			}
-			for _, candidate := range healthy {
-				if candidate.channel.Id == channel.Id {
-					applyRouteContext(c, route)
-					return candidate.group, true
-				}
-			}
-			return "", false
 		}
 		return "", false
-	}
-	for _, group := range groups {
-		if model.IsChannelEnabledForGroupModel(group, modelName, channel.Id) {
-			return group, true
-		}
 	}
 	return "", false
 }

@@ -1,8 +1,8 @@
 package service
 
 // Key quota: the upstream account, limits and remaining quota of each key of
-// channels whose upstream reports them — OpenCode Go, Ollama Cloud and Cline
-// Pass. A background poller reads them, stores the latest snapshot per key in
+// channels whose upstream reports them — OpenCode Go, Ollama Cloud, Cline
+// Pass and ChatGPT subscriptions (Codex). A background poller reads them, stores the latest snapshot per key in
 // channel_key_quotas for every gateway instance, and rests a key whose quota
 // is used up through the key health tracker until the quota resets.
 
@@ -32,6 +32,7 @@ const (
 	KeyQuotaProviderOpenCode = "opencode"
 	KeyQuotaProviderOllama   = "ollama"
 	KeyQuotaProviderCline    = "cline"
+	KeyQuotaProviderCodex    = "codex"
 )
 
 // States of a key's last quota read.
@@ -63,6 +64,7 @@ var (
 	keyQuotaOpenCodeUsageURL = "https://opencode.ai/zen/go/v1/usage"
 	keyQuotaOllamaBalanceURL = "https://ollama.com/api/balance"
 	keyQuotaClineAPI         = "https://api.cline.bot/api/v1"
+	keyQuotaCodexBaseURL     = "https://chatgpt.com"
 )
 
 var errKeyQuotaUnsupported = errors.New("this channel's upstream does not report key quota")
@@ -133,6 +135,8 @@ func KeyQuotaProvider(channel *model.Channel) string {
 		return KeyQuotaProviderOllama
 	case channel.Type == constant.ChannelTypeClinePass && isHostOf(host, "cline.bot"):
 		return KeyQuotaProviderCline
+	case channel.Type == constant.ChannelTypeCodex && isHostOf(host, "chatgpt.com"):
+		return KeyQuotaProviderCodex
 	}
 	return ""
 }
@@ -403,6 +407,101 @@ func readClineQuota(ctx context.Context, client *http.Client, key string) (keyQu
 	return read, nil
 }
 
+// codexQuotaWindow is one rate-limit window of the Codex usage answer.
+type codexQuotaWindow struct {
+	UsedPercent        *float64 `json:"used_percent"`
+	LimitWindowSeconds int64    `json:"limit_window_seconds"`
+	ResetAfterSeconds  int64    `json:"reset_after_seconds"`
+	ResetAt            int64    `json:"reset_at"`
+}
+
+// readCodexQuota reads the ChatGPT subscription usage of a Codex OAuth
+// credential from the same endpoint as the channel's Codex usage dialog
+// (FetchCodexWhamUsage). Its primary and secondary rate-limit windows become
+// five_hour or weekly meters by window length (a window of a day or more is
+// weekly; without a length the primary is five_hour, the secondary weekly).
+// Codex credits are not dollars, so they are not reported as a balance; they
+// only tell whether the account keeps serving after a window is used up.
+func readCodexQuota(ctx context.Context, client *http.Client, key string) (keyQuotaRead, error) {
+	credential, err := parseCodexOAuthKey(key)
+	if err != nil {
+		return keyQuotaRead{}, err
+	}
+	accessToken, accountID := strings.TrimSpace(credential.AccessToken), strings.TrimSpace(credential.AccountID)
+	if accessToken == "" || accountID == "" {
+		return keyQuotaRead{}, errors.New("codex credential needs access_token and account_id")
+	}
+	status, body, err := FetchCodexWhamUsage(ctx, client, keyQuotaCodexBaseURL, accessToken, accountID)
+	if err != nil {
+		return keyQuotaRead{}, err
+	}
+	if status < 200 || status > 299 {
+		message := strings.TrimSpace(string(body))
+		if len(message) > 200 {
+			message = strings.ToValidUTF8(message[:200], "")
+		}
+		return keyQuotaRead{}, &keyQuotaHTTPError{Status: status, Message: message}
+	}
+	var payload struct {
+		Email     string `json:"email"`
+		PlanType  string `json:"plan_type"`
+		RateLimit *struct {
+			PlanType        string            `json:"plan_type"`
+			PrimaryWindow   *codexQuotaWindow `json:"primary_window"`
+			SecondaryWindow *codexQuotaWindow `json:"secondary_window"`
+		} `json:"rate_limit"`
+		Credits *struct {
+			HasCredits          bool            `json:"has_credits"`
+			Unlimited           bool            `json:"unlimited"`
+			Balance             json.RawMessage `json:"balance"`
+			OverageLimitReached bool            `json:"overage_limit_reached"`
+		} `json:"credits"`
+	}
+	if err := common.Unmarshal(body, &payload); err != nil {
+		return keyQuotaRead{}, fmt.Errorf("read Codex usage: %w", err)
+	}
+	read := keyQuotaRead{Account: payload.Email, State: KeyQuotaStateOK}
+	if read.Account == "" {
+		read.Account = credential.Email
+	}
+	plan := payload.PlanType
+	if payload.RateLimit != nil {
+		if plan == "" {
+			plan = payload.RateLimit.PlanType
+		}
+		now := time.Now()
+		for index, window := range []*codexQuotaWindow{payload.RateLimit.PrimaryWindow, payload.RateLimit.SecondaryWindow} {
+			if window == nil || window.UsedPercent == nil {
+				continue
+			}
+			name := "five_hour"
+			if window.LimitWindowSeconds >= 24*60*60 || window.LimitWindowSeconds <= 0 && index == 1 {
+				name = "weekly"
+			}
+			meter := newKeyQuotaMeter(name, *window.UsedPercent, "", false)
+			switch {
+			case window.ResetAt > 0:
+				meter.ResetsAt = window.ResetAt
+			case window.ResetAfterSeconds > 0:
+				meter.ResetsAt = now.Add(time.Duration(window.ResetAfterSeconds) * time.Second).Unix()
+			}
+			read.Meters = append(read.Meters, meter)
+		}
+	}
+	read.Plan = "Codex"
+	if plan = strings.TrimSpace(plan); plan != "" {
+		read.Plan = "Codex " + plan
+	}
+	if credits := payload.Credits; credits != nil && !credits.OverageLimitReached {
+		balance, err := strconv.ParseFloat(strings.Trim(string(credits.Balance), `"`), 64)
+		read.CreditCovers = credits.Unlimited || credits.HasCredits && err == nil && balance > 0
+	}
+	if len(read.Meters) == 0 {
+		return keyQuotaRead{}, errors.New("Codex reported no usage limits")
+	}
+	return read, nil
+}
+
 func readKeyQuota(ctx context.Context, client *http.Client, provider, key string) (keyQuotaRead, error) {
 	switch provider {
 	case KeyQuotaProviderOpenCode:
@@ -411,6 +510,8 @@ func readKeyQuota(ctx context.Context, client *http.Client, provider, key string
 		return readOllamaQuota(ctx, client, key)
 	case KeyQuotaProviderCline:
 		return readClineQuota(ctx, client, key)
+	case KeyQuotaProviderCodex:
+		return readCodexQuota(ctx, client, key)
 	}
 	return keyQuotaRead{}, errKeyQuotaUnsupported
 }

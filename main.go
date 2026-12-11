@@ -125,14 +125,6 @@ func main() {
 	// 用户运营指标滚动聚合（增长 / 留存 / 收入分析的数据底座）
 	go model.StartUserMetricRollupTask(common.GetEnvOrDefault("USER_METRIC_ROLLUP_INTERVAL", 30))
 
-	if os.Getenv("CHANNEL_UPDATE_FREQUENCY") != "" {
-		frequency, err := strconv.Atoi(os.Getenv("CHANNEL_UPDATE_FREQUENCY"))
-		if err != nil {
-			common.FatalLog("failed to parse CHANNEL_UPDATE_FREQUENCY: " + err.Error())
-		}
-		go controller.AutomaticallyUpdateChannels(frequency)
-	}
-
 	// Codex credential auto-refresh check every 10 minutes, refresh when expires within 1 day
 	service.StartCodexCredentialAutoRefreshTask()
 

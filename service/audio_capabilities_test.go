@@ -232,6 +232,8 @@ func TestResolveAudioCapabilitiesFromRoutingCandidates(t *testing.T) {
 		{Group: "default", Model: "shared-eleven", ChannelId: 3, Enabled: true},
 	}).Error)
 
+	routeAbilityModels(t, db)
+
 	v4, err := ResolveAudioCapabilities([]string{"default"}, "eleven_v4")
 	require.NoError(t, err)
 	require.NotNil(t, v4)

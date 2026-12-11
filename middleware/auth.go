@@ -541,7 +541,6 @@ func TokenAuth() func(c *gin.Context) {
 
 func setupInheritedTokenRouting(c *gin.Context, userGroup string) {
 	common.SetContextKey(c, constant.ContextKeyTokenGroup, "")
-	common.SetContextKey(c, constant.ContextKeyTokenCrossGroupRetry, false)
 	common.SetContextKey(c, constant.ContextKeyUserGroup, userGroup)
 	common.SetContextKey(c, constant.ContextKeyUsingGroup, userGroup)
 }

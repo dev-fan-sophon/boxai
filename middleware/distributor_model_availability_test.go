@@ -51,18 +51,28 @@ func TestDistributeModelAvailability(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, sqlDB.Close())
 	})
-	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}))
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.RouteGroup{}, &model.RouteGroupRevision{}))
 	for _, channel := range []*model.Channel{
 		{Group: "default", Models: "online", Status: common.ChannelStatusEnabled},
 		{Group: "default", Models: "auto-paused", Status: common.ChannelStatusAutoDisabled},
 		{Group: "vip", Models: "deepseek-flash", Status: common.ChannelStatusManuallyDisabled},
 		{Group: "private", Models: "private-only", Status: common.ChannelStatusEnabled},
+		{Group: "default", Models: "unrouted", Status: common.ChannelStatusEnabled},
 	} {
 		channel.Type = constant.ChannelTypeOpenAI
 		channel.Key = "routing-test"
 		require.NoError(t, db.Create(channel).Error)
 		require.NoError(t, channel.AddAbilities(db))
 	}
+	// Routes are the only way a model is served: "unrouted" has an enabled
+	// channel but no route.
+	live, err := model.LiveModelChannels()
+	require.NoError(t, err)
+	require.NoError(t, model.SaveRouteGroup(model.DefaultModelRoute("online", live["online"]), 1))
+	t.Cleanup(func() {
+		require.NoError(t, db.Exec("DELETE FROM route_groups").Error)
+		require.NoError(t, model.InitRouteGroupCache())
+	})
 
 	for _, cache := range []bool{false, true} {
 		common.MemoryCacheEnabled = cache
@@ -80,6 +90,7 @@ func TestDistributeModelAvailability(t *testing.T) {
 			{name: "model modifier in later auto group", group: "auto", model: "deepseek-flash@effort:high", status: http.StatusServiceUnavailable},
 			{name: "restricted auto groups", group: "auto", tokenGroups: []string{"default"}, model: "deepseek-flash", status: http.StatusNotFound},
 			{name: "enabled", group: "auto", model: "online", status: http.StatusNoContent},
+			{name: "enabled channel without route", group: "default", model: "unrouted", status: http.StatusServiceUnavailable},
 			{name: "lookup error", group: "auto", model: "unknown", status: http.StatusServiceUnavailable, lookupFailure: true},
 			{name: "healthy group after lookup error", group: "auto", tokenGroups: []string{"vip", "default"}, model: "online", status: http.StatusNoContent, lookupFailure: true},
 		} {
@@ -118,6 +129,10 @@ func TestDistributeModelAvailability(t *testing.T) {
 				if tc.status == http.StatusNotFound {
 					assert.Contains(t, w.Body.String(), `"code":"model_not_found"`)
 					assert.Contains(t, w.Body.String(), "is not configured for any group available to this request")
+				}
+				if tc.model == "unrouted" {
+					assert.Contains(t, w.Body.String(), `"code":"model_not_found"`)
+					assert.Contains(t, w.Body.String(), "Model unrouted has no route configured")
 				}
 			})
 		}

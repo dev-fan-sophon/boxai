@@ -178,7 +178,7 @@ func setupResponsesWSFixture(t *testing.T) *responsesWSFixture {
 	require.NoError(t, model.InitDB())
 	model.LOG_DB = model.DB
 	require.NoError(t, model.DB.AutoMigrate(&model.User{}, &model.Token{}, &model.Channel{}, &model.Ability{},
-		&model.Log{}, &model.UserSubscription{}, &model.BillingOperation{}))
+		&model.Log{}, &model.UserSubscription{}, &model.BillingOperation{}, &model.RouteGroup{}, &model.RouteGroupRevision{}))
 	service.InitTokenEncoders()
 	require.NoError(t, i18n.Init())
 	common.RetryTimes = 0
@@ -199,6 +199,10 @@ func setupResponsesWSFixture(t *testing.T) *responsesWSFixture {
 	SetRelayRouter(engine)
 	fixture.engine = httptest.NewServer(engine)
 	t.Cleanup(fixture.engine.Close)
+	t.Cleanup(func() {
+		require.NoError(t, model.DB.Exec("DELETE FROM route_groups").Error)
+		require.NoError(t, model.InitRouteGroupCache())
+	})
 	return fixture
 }
 
@@ -209,6 +213,19 @@ func (f *responsesWSFixture) addChannel(id int, channelType int, baseURL string,
 		Priority: common.GetPointer(priority), AutoBan: common.GetPointer(0), Setting: common.GetPointer(setting)}
 	require.NoError(f.t, model.DB.Create(&channel).Error)
 	require.NoError(f.t, model.DB.Create(&model.Ability{Group: "default", Model: responsesWSTestModel, ChannelId: id, Enabled: true, Priority: common.GetPointer(priority)}).Error)
+	// The model's route lists every channel, one tier per priority, highest first.
+	var channels []model.Channel
+	require.NoError(f.t, model.DB.Order("priority DESC, id ASC").Find(&channels).Error)
+	route := &model.RouteGroup{Models: []string{responsesWSTestModel}, Enabled: true}
+	for i, channel := range channels {
+		if i == 0 || channel.GetPriority() != channels[i-1].GetPriority() {
+			route.Tiers = append(route.Tiers, model.RouteTier{})
+		}
+		tier := &route.Tiers[len(route.Tiers)-1]
+		tier.Members = append(tier.Members, model.RouteMember{ChannelID: channel.Id, Weight: 1})
+	}
+	require.NoError(f.t, model.DB.Exec("DELETE FROM route_groups").Error)
+	require.NoError(f.t, model.SaveRouteGroup(route, 1))
 }
 
 func (f *responsesWSFixture) dial(key string) (*websocket.Conn, *http.Response, error) {

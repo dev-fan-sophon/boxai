@@ -290,6 +290,9 @@ type KeyHealthView struct {
 	FailureCount  int             `json:"failure_count"`
 	ModelRests    []ModelRestView `json:"model_rests,omitempty"`
 	NextProbeAt   int64           `json:"next_probe_at,omitempty"`
+	// Quota is the key's latest upstream quota snapshot; only the channel
+	// key health endpoint fills it.
+	Quota *KeyQuotaView `json:"quota,omitempty"`
 }
 
 type ModelRestView struct {

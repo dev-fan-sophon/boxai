@@ -1,6 +1,9 @@
 package service
 
 import (
+	"cmp"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,6 +27,48 @@ func setupRouteGroupTest(t *testing.T) *gorm.DB {
 	})
 	useServiceKeyHealth(t)
 	return db
+}
+
+// routeAbilityModels gives every model of the abilities table a route, the
+// way an administrator would configure the fixture's channels: each channel
+// serves its ability models, and channel priority levels become tiers,
+// highest first. Routes then resolve through the abilities table.
+func routeAbilityModels(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	useDatabaseChannelSelection(t)
+	require.NoError(t, db.AutoMigrate(&model.RouteGroup{}, &model.RouteGroupRevision{}))
+	t.Cleanup(func() {
+		db.Exec("DELETE FROM route_groups")
+		require.NoError(t, model.InitRouteGroupCache())
+	})
+	var abilities []model.Ability
+	require.NoError(t, db.Find(&abilities).Error)
+	served := map[int][]string{}
+	for _, ability := range abilities {
+		served[ability.ChannelId] = lo.Uniq(append(served[ability.ChannelId], ability.Model))
+	}
+	for id, models := range served {
+		require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", id).Update("models", strings.Join(models, ",")).Error)
+	}
+	var channels []*model.Channel
+	require.NoError(t, db.Find(&channels).Error)
+	byID := lo.KeyBy(channels, func(channel *model.Channel) int { return channel.Id })
+	for _, name := range lo.Uniq(lo.Map(abilities, func(ability model.Ability, _ int) string { return ability.Model })) {
+		members := lo.Uniq(lo.FilterMap(abilities, func(ability model.Ability, _ int) (int, bool) { return ability.ChannelId, ability.Model == name }))
+		priorities := lo.Uniq(lo.Map(members, func(id int, _ int) int64 { return byID[id].GetPriority() }))
+		slices.SortFunc(priorities, func(a, b int64) int { return cmp.Compare(b, a) })
+		route := &model.RouteGroup{Models: []string{name}, Enabled: true}
+		for _, priority := range priorities {
+			tier := model.RouteTier{}
+			for _, id := range members {
+				if byID[id].GetPriority() == priority {
+					tier.Members = append(tier.Members, model.RouteMember{ChannelID: id, Weight: 100})
+				}
+			}
+			route.Tiers = append(route.Tiers, tier)
+		}
+		require.NoError(t, model.SaveRouteGroup(route, 1))
+	}
 }
 
 func selectForModel(t *testing.T, group string, modelName string, attempted ...*model.Channel) int {
@@ -71,25 +116,6 @@ func TestRouteGroupSelectionFollowsTiersAndWeights(t *testing.T) {
 	assert.Equal(t, 6103, selectForModel(t, "default", routed), "a resting tier falls through")
 	keyhealth.Default.RecordFailure(keyhealth.Failure{ChannelID: 6103, Class: keyhealth.ClassRateLimit})
 	assert.Equal(t, 6101, selectForModel(t, "default", routed), "all resting: the soonest recovery is the last resort")
-}
-
-// Models without a route group keep priority routing exactly as before.
-func TestModelsWithoutRouteGroupKeepPrioritySelection(t *testing.T) {
-	db := setupRouteGroupTest(t)
-	const routed, plain = "routed-model", "plain-model"
-	createExclusionChannel(t, db, 6201, []string{"default"}, routed+","+plain, 0)
-	createExclusionChannel(t, db, 6202, []string{"default"}, plain, 10)
-	createExclusionChannel(t, db, 6203, []string{"default"}, plain, 5)
-	require.NoError(t, db.Create(&model.Ability{Group: "default", Model: routed, ChannelId: 6201, Enabled: true}).Error)
-	model.InitChannelCache()
-	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Name: "other", Models: []string{routed}, Enabled: true, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 6201, Weight: 1}}}}}, 1))
-
-	for range 20 {
-		assert.Equal(t, 6202, selectForModel(t, "default", plain))
-	}
-	assert.Equal(t, 6203, selectForModel(t, "default", plain, &model.Channel{Id: 6202}))
-	assert.Equal(t, 6201, selectForModel(t, "default", plain, &model.Channel{Id: 6202}, &model.Channel{Id: 6203}))
-	assert.Equal(t, 6201, selectForModel(t, "default", routed))
 }
 
 func TestRouteGroupValidation(t *testing.T) {
@@ -145,27 +171,28 @@ func TestRouteGroupRevisionsAndRollback(t *testing.T) {
 	assert.Equal(t, 6401, selectForModel(t, "default", "m"))
 }
 
-// Configuring a model from its current channels keeps the routing that
-// channel priorities gave it: one tier per priority, highest first.
-func TestDefaultModelRouteMirrorsChannelPriorities(t *testing.T) {
+// Configuring a model from its current channels puts every enabled serving
+// channel in one tier with an equal weight; channel priorities and weights
+// play no part.
+func TestDefaultModelRoutePutsServingChannelsInOneTier(t *testing.T) {
 	db := setupRouteGroupTest(t)
 	createExclusionChannel(t, db, 6501, []string{"default"}, "m", 5)
 	createExclusionChannel(t, db, 6502, []string{"default", "vip"}, "m", 30)
 	createExclusionChannel(t, db, 6503, []string{"vip"}, "m", 30)
 	createExclusionChannel(t, db, 6504, []string{"default"}, "m", 50)
 	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 6504).Update("status", common.ChannelStatusManuallyDisabled).Error)
+	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 6503).Update("weight", 0).Error)
 	model.InitChannelCache()
 
 	live, err := model.LiveModelChannels()
 	require.NoError(t, err)
 	route := model.DefaultModelRoute("m", live["m"])
 	assert.Equal(t, []model.RouteTier{
-		{Members: []model.RouteMember{{ChannelID: 6502, Weight: 100}, {ChannelID: 6503, Weight: 100}}},
-		{Members: []model.RouteMember{{ChannelID: 6501, Weight: 100}}},
+		{Members: []model.RouteMember{{ChannelID: 6501, Weight: 100}, {ChannelID: 6502, Weight: 100}, {ChannelID: 6503, Weight: 100}}},
 	}, route.Tiers, "disabled channel 6504 is left out; 6502 appears once despite two groups")
 	require.NoError(t, model.SaveRouteGroup(route, 1))
 	assert.Equal(t, "m", route.Name)
-	assert.Equal(t, 6502, selectForModel(t, "default", "m"))
+	assert.Contains(t, []int{6501, 6502}, selectForModel(t, "default", "m"))
 }
 
 // A channel that starts serving models joins their routes at the chosen
@@ -225,7 +252,7 @@ func TestAddChannelToModelRoutes(t *testing.T) {
 	assert.Empty(t, changed)
 
 	// 6602 stops serving m2 and m3: it leaves those routes, and the m2 route,
-	// left empty, is deleted so m2 falls back to channel priorities.
+	// left empty, is deleted.
 	require.NoError(t, db.Model(&model.Channel{}).Where("id = ?", 6602).Update("models", "m1").Error)
 	require.NoError(t, model.PruneModelRoutes(1))
 	assert.Nil(t, tiersOf("m2"))
@@ -240,7 +267,7 @@ func TestAddChannelToModelRoutes(t *testing.T) {
 
 // The monitor's routing tree follows the model route: its tiers in order,
 // then the serving channels the route leaves out. A model without a route
-// is grouped by channel priority.
+// has only those.
 func TestMonitorModelDetailFollowsModelRoute(t *testing.T) {
 	db := setupRouteGroupTest(t)
 	require.NoError(t, db.AutoMigrate(&model.RelayAttempt{}, &model.RelayHealthMinute{}, &model.MonitorIncident{}))
@@ -261,8 +288,7 @@ func TestMonitorModelDetailFollowsModelRoute(t *testing.T) {
 	}
 	routed, layout := tierLayout()
 	assert.False(t, routed)
-	assert.Equal(t, []int{6702}, layout["P10"])
-	assert.Equal(t, []int{6701}, layout["P0"])
+	assert.Equal(t, map[string][]int{MonitorTierUnrouted: {6701, 6702, 6703}}, layout)
 
 	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"rm"}, Enabled: true, Tiers: []model.RouteTier{
 		{Members: []model.RouteMember{{ChannelID: 6701, Weight: 7}}},
@@ -402,7 +428,7 @@ func TestPreviewRouteGroupMatchesRuntimeSelection(t *testing.T) {
 }
 
 // Media capabilities read the channels routing would use: the first usable
-// route tier, not every channel of the model's highest priority.
+// route tier; a model without a route has none.
 func TestRoutableChannelsFollowModelRoute(t *testing.T) {
 	db := setupRouteGroupTest(t)
 	const routed = "media-routed"
@@ -415,7 +441,7 @@ func TestRoutableChannelsFollowModelRoute(t *testing.T) {
 		require.NoError(t, err)
 		return lo.Map(channels, func(channel *model.Channel, _ int) int { return channel.Id })
 	}
-	assert.Equal(t, []int{7002}, ids(), "without a route the highest priority level is used")
+	assert.Empty(t, ids(), "a model without a route has no routable channel")
 
 	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{routed}, Enabled: true, Tiers: []model.RouteTier{
 		{Members: []model.RouteMember{{ChannelID: 7003, Weight: 1}}},

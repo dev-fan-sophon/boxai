@@ -46,16 +46,32 @@ func keyHealthChannel(c *gin.Context) (*model.Channel, bool) {
 	return channel, true
 }
 
-// GetChannelKeyHealth returns the health of every key of a channel.
+// GetChannelKeyHealth returns the health of every key of a channel, with
+// each key's latest upstream quota snapshot when its upstream reports quota.
 func GetChannelKeyHealth(c *gin.Context) {
 	channel, ok := keyHealthChannel(c)
 	if !ok {
 		return
 	}
+	keys := service.ChannelKeyHealth(channel)
+	quotaSupported := service.KeyQuotaProvider(channel) != ""
+	if quotaSupported {
+		quotas, _, err := service.ChannelKeyQuotas(channel)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		for i := range keys {
+			if quota, ok := quotas[keys[i].Index]; ok {
+				keys[i].Quota = &quota
+			}
+		}
+	}
 	common.ApiSuccess(c, gin.H{
-		"channel_id": channel.Id,
-		"keys":       service.ChannelKeyHealth(channel),
-		"summary":    service.ChannelKeyHealthSummary(channel),
+		"channel_id":      channel.Id,
+		"keys":            keys,
+		"summary":         service.ChannelKeyHealthSummary(channel),
+		"quota_supported": quotaSupported,
 	})
 }
 

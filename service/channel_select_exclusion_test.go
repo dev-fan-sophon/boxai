@@ -65,20 +65,51 @@ func recordAttempt(ctx *gin.Context, channel *model.Channel) {
 	ctx.Set("use_channel", append(ctx.GetStringSlice("use_channel"), strconv.Itoa(channel.Id)))
 }
 
+// saveSingleModelRoute routes modelName through the given tiers of channel IDs,
+// every member with the same weight.
+func saveSingleModelRoute(t *testing.T, modelName string, tiers ...[]int) {
+	t.Helper()
+	route := &model.RouteGroup{Models: []string{modelName}, Enabled: true}
+	for _, ids := range tiers {
+		tier := model.RouteTier{}
+		for _, id := range ids {
+			tier.Members = append(tier.Members, model.RouteMember{ChannelID: id, Weight: 100})
+		}
+		route.Tiers = append(route.Tiers, tier)
+	}
+	require.NoError(t, model.SaveRouteGroup(route, 1))
+}
+
+// A model without an enabled route is never served, whatever its channels.
+func TestCacheGetRandomSatisfiedChannelRequiresModelRoute(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	const modelName = "exclusion-unrouted-model"
+	createExclusionChannel(t, db, 4001, []string{"default"}, modelName, 10)
+	model.InitChannelCache()
+
+	channel, group, err := CacheGetRandomSatisfiedChannel(&RetryParam{Ctx: newExclusionRetryContext("default"), TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/chat/completions"})
+	require.ErrorIs(t, err, ErrModelRouteNotConfigured)
+	assert.EqualError(t, err, "model exclusion-unrouted-model has no route configured")
+	assert.Nil(t, channel)
+	assert.Equal(t, "default", group)
+
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{modelName}, Enabled: false, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 4001, Weight: 1}}}}}, 1))
+	_, _, err = CacheGetRandomSatisfiedChannel(&RetryParam{Ctx: newExclusionRetryContext("default"), TokenGroup: "default", ModelName: modelName})
+	assert.ErrorIs(t, err, ErrModelRouteNotConfigured, "a disabled route does not serve the model")
+}
+
 func TestCacheGetRandomSatisfiedChannelRetriesUntriedChannelsThenExhausts(t *testing.T) {
 	for _, memoryCache := range []bool{true, false} {
 		t.Run(fmt.Sprintf("memory_cache=%v", memoryCache), func(t *testing.T) {
-			db := setupChannelSelectAutoGroupsTest(t)
+			db := setupRouteGroupTest(t)
+			const modelName = "exclusion-retry-model"
+			createExclusionChannel(t, db, 4101, []string{"default"}, modelName, 0)
+			createExclusionChannel(t, db, 4102, []string{"default"}, modelName, 0)
+			createExclusionChannel(t, db, 4103, []string{"default"}, modelName, 0)
+			model.InitChannelCache()
+			saveSingleModelRoute(t, modelName, []int{4101, 4102}, []int{4103})
 			if !memoryCache {
 				useDatabaseChannelSelection(t)
-			}
-			common.RetryTimes = 5
-			const modelName = "exclusion-retry-model"
-			createExclusionChannel(t, db, 4101, []string{"default"}, modelName, 10)
-			createExclusionChannel(t, db, 4102, []string{"default"}, modelName, 10)
-			createExclusionChannel(t, db, 4103, []string{"default"}, modelName, 5)
-			if memoryCache {
-				model.InitChannelCache()
 			}
 
 			ctx := newExclusionRetryContext("default")
@@ -95,7 +126,7 @@ func TestCacheGetRandomSatisfiedChannelRetriesUntriedChannelsThenExhausts(t *tes
 			require.NoError(t, err)
 			require.NotNil(t, second)
 			assert.Contains(t, []int{4101, 4102}, second.Id)
-			assert.NotEqual(t, first.Id, second.Id, "retry must try the other same-priority channel")
+			assert.NotEqual(t, first.Id, second.Id, "retry must try the other member of the tier")
 			recordAttempt(ctx, second)
 
 			third, _, err := CacheGetRandomSatisfiedChannel(param)
@@ -111,34 +142,13 @@ func TestCacheGetRandomSatisfiedChannelRetriesUntriedChannelsThenExhausts(t *tes
 	}
 }
 
-func TestCacheGetRandomSatisfiedChannelSingleChannelExhausts(t *testing.T) {
-	db := setupChannelSelectAutoGroupsTest(t)
-	common.RetryTimes = 3
-	const modelName = "exclusion-single-model"
-	createExclusionChannel(t, db, 4201, []string{"default"}, modelName, 0)
-	model.InitChannelCache()
-
-	ctx := newExclusionRetryContext("default")
-	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/chat/completions"}
-
-	first, _, err := CacheGetRandomSatisfiedChannel(param)
-	require.NoError(t, err)
-	require.NotNil(t, first)
-	assert.Equal(t, 4201, first.Id)
-	recordAttempt(ctx, first)
-
-	retried, _, err := CacheGetRandomSatisfiedChannel(param)
-	require.NoError(t, err)
-	assert.Nil(t, retried, "the only channel was already attempted")
-}
-
 func TestCacheGetRandomSatisfiedChannelReplaysRejectedSubmission(t *testing.T) {
-	db := setupChannelSelectAutoGroupsTest(t)
-	common.RetryTimes = 3
+	db := setupRouteGroupTest(t)
 	const modelName = "exclusion-replay-model"
 	createExclusionChannel(t, db, 4501, []string{"default"}, modelName, 0)
 	createExclusionChannel(t, db, 4502, []string{"default"}, modelName, 0)
 	model.InitChannelCache()
+	saveSingleModelRoute(t, modelName, []int{4501, 4502})
 
 	ctx := newExclusionRetryContext("default")
 	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/videos"}
@@ -161,117 +171,46 @@ func TestCacheGetRandomSatisfiedChannelReplaysRejectedSubmission(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, third, "a rejected submission may replay an attempted channel")
 	assert.Contains(t, []int{4501, 4502}, third.Id)
+
+	param.AllowReplay = false
+	none, _, err := CacheGetRandomSatisfiedChannel(param)
+	require.NoError(t, err)
+	assert.Nil(t, none, "without replay an attempted channel is never selected again")
 }
 
-func TestCacheGetRandomSatisfiedChannelReplaysSingleAttemptedChannel(t *testing.T) {
-	db := setupChannelSelectAutoGroupsTest(t)
-	common.RetryTimes = 3
-	const modelName = "exclusion-replay-single-model"
-	createExclusionChannel(t, db, 4601, []string{"default"}, modelName, 0)
+// For the auto token group a route member is used through the first group of
+// the auto chain that may use it, and attempted members stay excluded across
+// groups.
+func TestCacheGetRandomSatisfiedChannelAutoGroupExcludesAcrossGroups(t *testing.T) {
+	db := setupRouteGroupTest(t)
+	const modelName = "exclusion-auto-model"
+	createExclusionChannel(t, db, 4401, []string{"vip"}, modelName, 0)
+	// 4402 belongs to both groups and must not be retried in "default" after "vip".
+	createExclusionChannel(t, db, 4402, []string{"vip", "default"}, modelName, 0)
+	createExclusionChannel(t, db, 4403, []string{"default"}, modelName, 0)
 	model.InitChannelCache()
-
-	ctx := newExclusionRetryContext("default")
-	param := &RetryParam{Ctx: ctx, TokenGroup: "default", ModelName: modelName, RequestPath: "/v1/videos", AllowReplay: true}
-
-	first, _, err := CacheGetRandomSatisfiedChannel(param)
-	require.NoError(t, err)
-	require.NotNil(t, first)
-	recordAttempt(ctx, first)
-
-	retried, _, err := CacheGetRandomSatisfiedChannel(param)
-	require.NoError(t, err)
-	require.NotNil(t, retried, "the only channel must stay selectable for a replay")
-	assert.Equal(t, 4601, retried.Id)
-}
-
-func TestCacheGetRandomSatisfiedChannelAutoGroupStaysWithoutCrossGroupRetry(t *testing.T) {
-	db := setupChannelSelectAutoGroupsTest(t)
-	common.RetryTimes = 3
-	const modelName = "exclusion-auto-no-cross-model"
-	createExclusionChannel(t, db, 4301, []string{"vip"}, modelName, 0)
-	createExclusionChannel(t, db, 4302, []string{"default"}, modelName, 0)
-	model.InitChannelCache()
+	saveSingleModelRoute(t, modelName, []int{4401, 4402}, []int{4403})
 
 	ctx := newExclusionRetryContext("default")
 	common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
-	common.SetContextKey(ctx, constant.ContextKeyTokenCrossGroupRetry, false)
 	param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions"}
 
-	first, group, err := CacheGetRandomSatisfiedChannel(param)
-	require.NoError(t, err)
-	require.NotNil(t, first)
-	assert.Equal(t, 4301, first.Id)
-	assert.Equal(t, "vip", group)
-	recordAttempt(ctx, first)
-
-	retried, _, err := CacheGetRandomSatisfiedChannel(param)
-	require.NoError(t, err)
-	assert.Nil(t, retried, "must not move to another auto group without cross-group retry")
-	assert.Equal(t, "vip", common.GetContextKeyString(ctx, constant.ContextKeyAutoGroup))
-}
-
-func TestCacheGetRandomSatisfiedChannelAutoGroupAffinityStaysWithoutCrossGroupRetry(t *testing.T) {
-	db := setupChannelSelectAutoGroupsTest(t)
-	common.RetryTimes = 3
-	const modelName = "exclusion-auto-affinity-model"
-	createExclusionChannel(t, db, 4351, []string{"vip"}, modelName, 0)
-	createExclusionChannel(t, db, 4352, []string{"default"}, modelName, 0)
-	model.InitChannelCache()
-
-	// Channel affinity selected 4352 in "default" without recording a group index.
-	ctx := newExclusionRetryContext("default")
-	common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
-	common.SetContextKey(ctx, constant.ContextKeyAutoGroup, "default")
-	ctx.Set("use_channel", []string{"4352"})
-	param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions"}
-
-	retried, _, err := CacheGetRandomSatisfiedChannel(param)
-	require.NoError(t, err)
-	assert.Nil(t, retried, "affinity-selected group is the request's group; no cross-group retry")
-}
-
-func TestCacheGetRandomSatisfiedChannelAutoGroupCrossGroupRetryExcludesAcrossGroups(t *testing.T) {
-	for _, memoryCache := range []bool{true, false} {
-		t.Run(fmt.Sprintf("memory_cache=%v", memoryCache), func(t *testing.T) {
-			db := setupChannelSelectAutoGroupsTest(t)
-			if !memoryCache {
-				useDatabaseChannelSelection(t)
-			}
-			common.RetryTimes = 5
-			const modelName = "exclusion-auto-cross-model"
-			createExclusionChannel(t, db, 4401, []string{"vip"}, modelName, 0)
-			// 4402 belongs to both groups and must not be retried in "default" after "vip".
-			createExclusionChannel(t, db, 4402, []string{"vip", "default"}, modelName, 0)
-			createExclusionChannel(t, db, 4403, []string{"default"}, modelName, 0)
-			if memoryCache {
-				model.InitChannelCache()
-			}
-
-			ctx := newExclusionRetryContext("default")
-			common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
-			common.SetContextKey(ctx, constant.ContextKeyTokenCrossGroupRetry, true)
-			param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, RequestPath: "/v1/chat/completions"}
-
-			selected := make([]int, 0, 3)
-			groups := make([]string, 0, 3)
-			for attempt := 0; attempt < 3; attempt++ {
-				channel, group, err := CacheGetRandomSatisfiedChannel(param)
-				require.NoError(t, err)
-				require.NotNil(t, channel, "attempt %d", attempt)
-				selected = append(selected, channel.Id)
-				groups = append(groups, group)
-				recordAttempt(ctx, channel)
-			}
-			assert.ElementsMatch(t, []int{4401, 4402}, selected[:2])
-			assert.Equal(t, []string{"vip", "vip", "default"}, groups)
-			assert.Equal(t, 4403, selected[2])
-
-			// All authorized groups are exhausted: selection stays nil instead of restarting.
-			for attempt := 0; attempt < 2; attempt++ {
-				channel, _, err := CacheGetRandomSatisfiedChannel(param)
-				require.NoError(t, err)
-				assert.Nil(t, channel)
-			}
-		})
+	selected := make([]int, 0, 3)
+	groups := make([]string, 0, 3)
+	for attempt := 0; attempt < 3; attempt++ {
+		channel, group, err := CacheGetRandomSatisfiedChannel(param)
+		require.NoError(t, err)
+		require.NotNil(t, channel, "attempt %d", attempt)
+		selected = append(selected, channel.Id)
+		groups = append(groups, group)
+		assert.Equal(t, group, common.GetContextKeyString(ctx, constant.ContextKeyAutoGroup))
+		recordAttempt(ctx, channel)
 	}
+	assert.ElementsMatch(t, []int{4401, 4402}, selected[:2])
+	assert.Equal(t, []string{"vip", "vip", "default"}, groups)
+	assert.Equal(t, 4403, selected[2])
+
+	channel, _, err := CacheGetRandomSatisfiedChannel(param)
+	require.NoError(t, err)
+	assert.Nil(t, channel, "every route member was attempted")
 }

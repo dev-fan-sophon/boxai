@@ -277,6 +277,8 @@ func TestResolveVideoCapabilitiesFromSQLiteRoutingCandidates(t *testing.T) {
 		{Group: "a", Model: "public-video", ChannelId: 3, Enabled: true},
 	}).Error)
 
+	routeAbilityModels(t, db)
+
 	profiles, err := ResolveVideoCapabilities([]string{"b", "a"}, "public-video")
 	require.NoError(t, err)
 	require.Contains(t, profiles, "frames")
@@ -284,8 +286,9 @@ func TestResolveVideoCapabilitiesFromSQLiteRoutingCandidates(t *testing.T) {
 	assert.NotNil(t, profiles["frames"].ImageOnlyResolutions)
 
 	unknown := "unknown-upstream-version"
-	require.NoError(t, db.Create(&model.Channel{Id: 4, Type: constant.ChannelTypeDoubaoVideo, Status: common.ChannelStatusEnabled, Key: "unknown", ModelMapping: &unknown}).Error)
+	require.NoError(t, db.Create(&model.Channel{Id: 4, Type: constant.ChannelTypeDoubaoVideo, Status: common.ChannelStatusEnabled, Key: "unknown", Models: "unknown-upstream-version", ModelMapping: &unknown}).Error)
 	require.NoError(t, db.Create(&model.Ability{Group: "a", Model: "unknown-upstream-version", ChannelId: 4, Enabled: true}).Error)
+	saveSingleModelRoute(t, "unknown-upstream-version", []int{4})
 	empty, err := ResolveVideoCapabilities([]string{"a"}, "unknown-upstream-version")
 	require.NoError(t, err)
 	assert.Empty(t, empty)

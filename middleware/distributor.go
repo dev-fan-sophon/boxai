@@ -136,7 +136,8 @@ func Distribute() func(c *gin.Context) {
 						TokenGroup:  usingGroup,
 						RequestPath: c.Request.URL.Path,
 					})
-					if err != nil {
+					routeMissing := errors.Is(err, service.ErrModelRouteNotConfigured)
+					if err != nil && !routeMissing {
 						showGroup := usingGroup
 						if usingGroup == "auto" {
 							showGroup = fmt.Sprintf("auto(%s)", selectGroup)
@@ -152,7 +153,8 @@ func Distribute() func(c *gin.Context) {
 					}
 					if channel == nil {
 						// A model no eligible group lists at all is a 404; a configured
-						// model whose channels are all disabled or busy stays a 503.
+						// model without a route, or whose route channels are all
+						// disabled or busy, stays a 503.
 						groups := []string{usingGroup}
 						if usingGroup == "auto" {
 							groups = service.GetRequestAutoGroups(c, common.GetContextKeyString(c, constant.ContextKeyUserGroup))
@@ -164,6 +166,10 @@ func Distribute() func(c *gin.Context) {
 						}
 						if !configured {
 							abortWithOpenAiMessage(c, http.StatusNotFound, i18n.T(c, i18n.MsgDistributorModelNotFound, map[string]any{"Model": modelRequest.Model}), types.ErrorCodeModelNotFound)
+							return
+						}
+						if routeMissing {
+							abortWithOpenAiMessage(c, http.StatusServiceUnavailable, i18n.T(c, i18n.MsgDistributorModelRouteMissing, map[string]any{"Model": modelRequest.Model}), types.ErrorCodeModelNotFound)
 							return
 						}
 						abortWithOpenAiMessage(c, http.StatusServiceUnavailable, i18n.T(c, i18n.MsgDistributorNoAvailableChannel, map[string]any{"Group": usingGroup, "Model": modelRequest.Model}), types.ErrorCodeModelNotFound)

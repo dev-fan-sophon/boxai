@@ -245,5 +245,6 @@ const (
 	MsgDistributorGetChannelFailed    = "distributor.get_channel_failed"
 	MsgDistributorModelNotFound       = "distributor.model_not_found"
 	MsgDistributorNoAvailableChannel  = "distributor.no_available_channel"
+	MsgDistributorModelRouteMissing   = "distributor.model_route_missing"
 	MsgDistributorInvalidParseModel   = "distributor.invalid_request_parse_model"
 )

@@ -74,7 +74,7 @@ func TestRelayHTTPFailureDoesNotReplayExhaustedChannels(t *testing.T) {
 	oldFreePreconsume := operation_setting.GetQuotaSetting().EnableFreeModelPreConsume
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}))
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.RouteGroup{}, &model.RouteGroupRevision{}))
 	model.DB, common.MemoryCacheEnabled, common.RetryTimes = db, true, 3
 	constant.CountToken, constant.ErrorLogEnabled = false, false
 	operation_setting.GetQuotaSetting().EnableFreeModelPreConsume = false
@@ -90,6 +90,10 @@ func TestRelayHTTPFailureDoesNotReplayExhaustedChannels(t *testing.T) {
 		sqlDB, err := db.DB()
 		require.NoError(t, err)
 		require.NoError(t, sqlDB.Close())
+	})
+	t.Cleanup(func() {
+		require.NoError(t, db.Exec("DELETE FROM route_groups").Error)
+		require.NoError(t, model.InitRouteGroupCache())
 	})
 	service.InitHttpClient()
 	for _, tc := range []struct{ status, calls int }{{400, 2}, {503, 2}, {429, 2}, {499, 1}} {
@@ -120,6 +124,10 @@ func TestRelayHTTPFailureDoesNotReplayExhaustedChannels(t *testing.T) {
 			}
 		}
 		model.InitChannelCache()
+		require.NoError(t, db.Exec("DELETE FROM route_groups").Error)
+		require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"retry-fixture"}, Enabled: true, Tiers: []model.RouteTier{
+			{Members: []model.RouteMember{{ChannelID: 71, Weight: 1}, {ChannelID: 72, Weight: 1}}},
+		}}, 1))
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"retry-fixture","messages":[{"role":"user","content":"hello"}]}`)).WithContext(ctx)

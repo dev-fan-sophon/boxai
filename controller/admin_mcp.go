@@ -168,8 +168,8 @@ func probeAdminMCPRoute(method, routePath string) *common.AdminMCPRouteProbe {
 func adminMCPRisk(method, routePath string) string {
 	lower := strings.ToLower(routePath)
 	if method == http.MethodGet {
-		// A few console GETs act: they test channels or refresh balances.
-		for _, word := range []string{"test", "update_balance", "refresh", "sync", "fix"} {
+		// A few console GETs act: they test or refresh channels.
+		for _, word := range []string{"test", "refresh", "sync", "fix"} {
 			if strings.Contains(lower, word) {
 				return adminMCPRiskWrite
 			}

@@ -1095,6 +1095,9 @@ func selectResponsesWSChannel(c *gin.Context, retry *service.RetryParam, attempt
 		var selectGroup string
 		var err error
 		channel, selectGroup, err = service.CacheGetRandomSatisfiedChannel(retry)
+		if errors.Is(err, service.ErrModelRouteNotConfigured) {
+			return nil, unavailable(err.Error())
+		}
 		if err != nil || channel == nil {
 			showGroup := usingGroup
 			if usingGroup == "auto" {

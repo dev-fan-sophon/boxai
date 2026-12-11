@@ -29,8 +29,8 @@ type RouteTier struct {
 	Members []RouteMember `json:"members"`
 }
 
-// RouteGroup routes the listed models through ordered tiers of channels
-// instead of channel priorities. JSON columns are TEXT on every database.
+// RouteGroup routes the listed models through ordered tiers of channels. A
+// model without an enabled route cannot be served. JSON columns are TEXT on every database.
 type RouteGroup struct {
 	Id                       int         `json:"id"`
 	Name                     string      `json:"name" gorm:"type:varchar(128);not null"`
@@ -372,27 +372,20 @@ func LiveModelChannels() (map[string][]*Channel, error) {
 	return live, nil
 }
 
-// DefaultModelRoute turns channel priorities into a route for one model: each
-// priority level, highest first, becomes a tier, and each member keeps its
-// channel weight, which every selection path reads the same way (see
-// PickWeighted).
+// DefaultRouteMemberWeight is the weight a channel gets when it joins a route
+// without an explicit weight; equal weights share a tier's traffic equally.
+const DefaultRouteMemberWeight = 100
+
+// DefaultModelRoute builds the initial route of one model: every channel that
+// serves it joins one tier with an equal weight, in channel ID order.
 func DefaultModelRoute(modelName string, channels []*Channel) *RouteGroup {
 	sorted := slices.Clone(channels)
-	slices.SortStableFunc(sorted, func(a, b *Channel) int {
-		if a.GetPriority() != b.GetPriority() {
-			return cmp.Compare(b.GetPriority(), a.GetPriority())
-		}
-		return cmp.Compare(a.Id, b.Id)
-	})
-	route := &RouteGroup{Name: modelName, Models: []string{modelName}, Enabled: true}
-	for i, channel := range sorted {
-		if i == 0 || channel.GetPriority() != sorted[i-1].GetPriority() {
-			route.Tiers = append(route.Tiers, RouteTier{})
-		}
-		tier := &route.Tiers[len(route.Tiers)-1]
-		tier.Members = append(tier.Members, RouteMember{ChannelID: channel.Id, Weight: min(channel.GetWeight(), routeGroupMaxWeight)})
+	slices.SortFunc(sorted, func(a, b *Channel) int { return cmp.Compare(a.Id, b.Id) })
+	tier := RouteTier{}
+	for _, channel := range sorted {
+		tier.Members = append(tier.Members, RouteMember{ChannelID: channel.Id, Weight: DefaultRouteMemberWeight})
 	}
-	return route
+	return &RouteGroup{Name: modelName, Models: []string{modelName}, Enabled: true, Tiers: []RouteTier{tier}}
 }
 
 // Positions a channel can take when it joins a model route.
@@ -408,8 +401,8 @@ func IsRoutePosition(position string) bool {
 }
 
 // AddChannelToModelRoutes makes the channel serve each model through its
-// route. A model without a route gets one built from the current channel
-// priorities; a route that does not list the channel gains it as a new last
+// route. A model without a route gets one with every serving channel in one
+// tier (see DefaultModelRoute); a route that does not list the channel gains it as a new last
 // tier (backup), in the first tier (parallel), or as a new first tier
 // (primary). Routes are pruned first (see PruneModelRoutes) so they stay
 // valid. It returns the models whose route changed and the error of each
@@ -467,7 +460,7 @@ func AddChannelToModelRoutes(channelID int, models []string, position string, us
 				continue
 			}
 			tiers := slices.Clone(route.Tiers)
-			member := RouteMember{ChannelID: channelID, Weight: min(channel.GetWeight(), routeGroupMaxWeight)}
+			member := RouteMember{ChannelID: channelID, Weight: DefaultRouteMemberWeight}
 			switch {
 			case position == RoutePositionParallel && len(tiers) > 0:
 				tiers[0].Members = append(tiers[0].Members, member)
@@ -489,8 +482,8 @@ func AddChannelToModelRoutes(channelID int, models []string, position string, us
 
 // PruneModelRoutes drops route members whose channel was deleted or no longer
 // serves the route's model, so routes stay valid after channel edits. A route
-// left without members is deleted and its model falls back to channel
-// priorities.
+// left without members is deleted and its model cannot be served until it
+// gets a route again.
 func PruneModelRoutes(userID int) error {
 	groups, err := GetRouteGroups()
 	if err != nil {
@@ -573,7 +566,7 @@ func SyncRouteGroupCache(frequency int) {
 }
 
 // RouteGroupForModel returns the enabled route group of a model, or nil when
-// the model routes by channel priority.
+// the model has none and therefore cannot be served.
 func RouteGroupForModel(modelName string) *RouteGroup {
 	routeGroupLock.RLock()
 	defer routeGroupLock.RUnlock()

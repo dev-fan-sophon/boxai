@@ -154,7 +154,6 @@ type routeGroupCandidate struct {
 	Name         string `json:"name"`
 	Type         int    `json:"type"`
 	Status       int    `json:"status"`
-	Priority     int64  `json:"priority"`
 	IsMultiKey   bool   `json:"is_multi_key"`
 	MultiKeySize int    `json:"multi_key_size"`
 }
@@ -196,7 +195,7 @@ type modelRoute struct {
 func routeCandidateOf(channel *model.Channel) routeGroupCandidate {
 	return routeGroupCandidate{
 		ID: channel.Id, Name: channel.Name, Type: channel.Type, Status: channel.Status,
-		Priority: channel.GetPriority(), IsMultiKey: channel.ChannelInfo.IsMultiKey, MultiKeySize: channel.ChannelInfo.MultiKeySize,
+		IsMultiKey: channel.ChannelInfo.IsMultiKey, MultiKeySize: channel.ChannelInfo.MultiKeySize,
 	}
 }
 
@@ -245,8 +244,8 @@ func GetModelRoutes(c *gin.Context) {
 	common.ApiSuccess(c, rows)
 }
 
-// InitModelRoutes creates a route from the current channel priorities for
-// each requested live model without one; no models means all of them.
+// InitModelRoutes creates a one-tier route of every serving channel (see
+// model.DefaultModelRoute) for each requested live model without one; no models means all of them.
 func InitModelRoutes(c *gin.Context) {
 	var request struct {
 		Models []string `json:"models"`

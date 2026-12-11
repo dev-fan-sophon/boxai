@@ -46,6 +46,8 @@ func TestResolveImageCapabilitiesFromRoutingCandidates(t *testing.T) {
 		{Group: "default", Model: "gemini-3.1-flash-image", ChannelId: 6, Enabled: true},
 	}).Error)
 
+	routeAbilityModels(t, db)
+
 	gpt, err := ResolveImageCapabilities([]string{"default"}, "gpt-image-2")
 	require.NoError(t, err)
 	require.NotNil(t, gpt)
@@ -132,6 +134,8 @@ func TestResolveExtensibleImageCapabilitiesFallback(t *testing.T) {
 		{Group: "default", Model: "doubao-seedream-5-5-261028", ChannelId: 1, Enabled: true},
 		{Group: "default", Model: "qwen-image-3.0-pro", ChannelId: 1, Enabled: true},
 	}).Error)
+
+	routeAbilityModels(t, db)
 
 	assert.Nil(t, relaycommon.DefaultImageCapabilities("flux-pro"), "relay gateway validator should leave flux-pro unmodeled")
 

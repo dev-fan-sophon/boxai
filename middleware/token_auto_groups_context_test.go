@@ -31,7 +31,6 @@ func TestTokenRoutingAlwaysInheritsCurrentUserGroup(t *testing.T) {
 	require.NoError(t, SetupContextForToken(ctx, token))
 	setupInheritedTokenRouting(ctx, "payg")
 	assert.Equal(t, "", common.GetContextKeyString(ctx, constant.ContextKeyTokenGroup))
-	assert.False(t, common.GetContextKeyBool(ctx, constant.ContextKeyTokenCrossGroupRetry))
 	assert.Equal(t, "payg", common.GetContextKeyString(ctx, constant.ContextKeyUserGroup))
 	assert.Equal(t, "payg", common.GetContextKeyString(ctx, constant.ContextKeyUsingGroup))
 	_, hasAutoGroups := common.GetContextKey(ctx, constant.ContextKeyTokenAutoGroups)

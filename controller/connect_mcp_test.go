@@ -289,6 +289,12 @@ func TestConnectMCPGenerateImageRelaysToolRequestAndStoresResult(t *testing.T) {
 		Name: "openai", Group: "default", Models: "gpt-image-1", BaseURL: &baseURL,
 	}).Error)
 	require.NoError(t, db.Create(&model.Ability{Group: "default", Model: "gpt-image-1", ChannelId: 931, Enabled: true}).Error)
+	require.NoError(t, db.AutoMigrate(&model.RouteGroup{}, &model.RouteGroupRevision{}))
+	require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"gpt-image-1"}, Enabled: true, Tiers: []model.RouteTier{{Members: []model.RouteMember{{ChannelID: 931, Weight: 1}}}}}, 1))
+	t.Cleanup(func() {
+		require.NoError(t, db.Exec("DELETE FROM route_groups").Error)
+		require.NoError(t, model.InitRouteGroupCache())
+	})
 	withPricingCache(t)
 
 	token := &model.Token{Id: 51, UserId: 3103, Key: "mcptestkey", Name: "mcp", Status: common.TokenStatusEnabled, UnlimitedQuota: true, ExpiredTime: -1}
