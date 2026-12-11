@@ -221,7 +221,7 @@ function signed(input: Input, user: GatewayUser, badge: string): Input {
 function badgeOf(user: GatewayUser, space: Space): string {
   const labels = new Map([...teamRoles(space.workspace_id), ...boxOf(space.id).definition.roles].map((role) => [role.id, role.label]))
   const roles = rolesIn(space, user.id).map((id) => labels.get(id) ?? id)
-  return [spaceRole(user, space) ?? '', ...roles].filter(Boolean).join(' · ')
+  return [...new Set([spaceRole(user, space) ?? '', ...roles])].filter(Boolean).join(' · ')
 }
 
 /** Submits a user's message, recording them as a participant of a Space thread. */
