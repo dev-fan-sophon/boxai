@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api, ApiError, watchThread } from './api'
 import type { Entry, Thread, View } from './api'
+import { Button } from './components/button'
 import { Composer } from './components/composer'
 import { GlassButton } from './components/liquid-glass/glass-button'
 import {
@@ -284,9 +285,9 @@ export function App() {
               <div className='mx-auto w-full max-w-3xl px-4 pt-4 pb-40 md:px-6'>
                 {hasEarlier && (
                   <div className='mb-4 flex justify-center'>
-                    <GlassButton size='sm' onClick={() => void loadEarlier()}>
+                    <Button size='sm' onClick={() => void loadEarlier()}>
                       {t('Load earlier messages')}
-                    </GlassButton>
+                    </Button>
                   </div>
                 )}
                 {view ? (

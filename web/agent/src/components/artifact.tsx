@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api } from '../api'
 import type { ArtifactComment, ArtifactDetails, ArtifactDocument, ArtifactKind } from '../api'
-import { GlassButton } from './liquid-glass/glass-button'
+import { Button } from './button'
 import { toast } from './liquid-glass/glass-toast'
 
 /**
@@ -134,31 +134,27 @@ function render(node: Node, controls: Controls, key: string, t: (key: string) =>
     if (!controls.editable) return null
     return (
       <div key={key} className='mt-3'>
-        <GlassButton
-          size='md'
-          material='tinted'
-          disabled={controls.sending}
-          className='bg-[#0a7cff] text-white disabled:opacity-50'
-          onClick={controls.onSubmit}
-        >
+        <Button variant='primary' disabled={controls.sending} onClick={controls.onSubmit}>
           {element.getAttribute('label') || <SendLabel />}
-        </GlassButton>
+        </Button>
       </div>
     )
   }
   if (tag === 'og-action') {
     if (!controls.editable) return null
     const value = element.getAttribute('value') ?? element.textContent?.trim() ?? ''
+    // The first action, usually approve, leads; the others are alternatives.
+    const first = element.ownerDocument.querySelector('og-action') === element
     return (
-      <GlassButton
+      <Button
         key={key}
-        size='md'
+        variant={first ? 'primary' : 'secondary'}
         disabled={controls.sending}
-        className='my-1 mr-2'
+        className='my-1 mr-2 align-top'
         onClick={() => controls.onAction(value)}
       >
         {element.textContent?.trim()}
-      </GlassButton>
+      </Button>
     )
   }
   if (!TAGS.has(tag)) return <Fragment key={key}>{children()}</Fragment>
@@ -353,12 +349,12 @@ export function ArtifactCard({
                     className='field-sizing-content w-full resize-none bg-transparent text-[14px] outline-none'
                   />
                   <div className='mt-1.5 flex justify-end gap-2'>
-                    <GlassButton size='sm' onClick={() => setDraft(null)}>
+                    <Button size='sm' onClick={() => setDraft(null)}>
                       {t('Cancel')}
-                    </GlassButton>
-                    <GlassButton size='sm' material='tinted' className='bg-[#0a7cff] text-white' onClick={addComment}>
+                    </Button>
+                    <Button size='sm' variant='primary' onClick={addComment}>
                       {t('Add comment')}
-                    </GlassButton>
+                    </Button>
                   </div>
                 </div>
               ) : (
@@ -366,15 +362,9 @@ export function ArtifactCard({
               )}
               {!hasControls && comments.length > 0 && (
                 <div className='mt-3'>
-                  <GlassButton
-                    size='md'
-                    material='tinted'
-                    disabled={sending}
-                    className='bg-[#0a7cff] text-white disabled:opacity-50'
-                    onClick={() => void respond()}
-                  >
+                  <Button variant='primary' disabled={sending} onClick={() => void respond()}>
                     {t('Send comments')}
-                  </GlassButton>
+                  </Button>
                 </div>
               )}
             </div>
