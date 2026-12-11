@@ -1,10 +1,12 @@
 import { ArrowsOutSimple, CaretLeft, CaretRight, FileText, Lightbulb, Sparkle, Swap, WarningCircle, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
 import { Button } from './button'
+import type { SpaceSectionId } from './space'
 import { toast } from './liquid-glass/glass-toast'
 
 function message(error: unknown): string {
@@ -682,11 +684,14 @@ export function BoxPanel(props: {
   onExpand?: () => void
   /** The sidebar is expanded, so the board lays its stages out as columns. */
   wide?: boolean
+  /** The Space's own parts, each a tab beside the Box's. */
+  sections?: (section: SpaceSectionId) => ReactNode
 }) {
   const { t } = useTranslation()
   const [state, setState] = useState<BoxState | null>(null)
   const [viewId, setViewId] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(props.focus)
+  const [tab, setTab] = useState<'box' | SpaceSectionId>('box')
   const [failed, setFailed] = useState('')
   const load = useCallback(() => {
     boxApi.get(props.spaceId).then(
@@ -702,7 +707,10 @@ export function BoxPanel(props: {
     window.addEventListener(SPACE_CHANGED, load)
     return () => window.removeEventListener(SPACE_CHANGED, load)
   }, [load])
-  useEffect(() => setSelected(props.focus), [props.focus])
+  useEffect(() => {
+    setSelected(props.focus)
+    if (props.focus) setTab('box')
+  }, [props.focus])
   // The Box stays current while it is open: other people act on tasks too.
   useEffect(() => {
     const timer = setInterval(load, 15_000)
@@ -724,6 +732,39 @@ export function BoxPanel(props: {
       )}
     </div>
   )
+  const tabs: { id: 'box' | SpaceSectionId; label: string }[] = [
+    { id: 'box', label: t('Box') },
+    { id: 'tasks', label: t('Tasks') },
+    { id: 'results', label: t('Results') },
+    { id: 'files', label: t('Files') },
+    { id: 'people', label: t('People') },
+    { id: 'about', label: t('Goal') },
+  ]
+  const tabRow = props.sections && (
+    <div className='flex gap-0.5 overflow-x-auto border-b border-black/[0.06] px-2' role='tablist' aria-label={t('Space')}>
+      {tabs.map((item) => (
+        <button
+          key={item.id}
+          type='button'
+          role='tab'
+          aria-selected={tab === item.id}
+          onClick={() => setTab(item.id)}
+          className={`shrink-0 border-b-2 px-2.5 py-2 text-[13px] font-medium ${tab === item.id ? 'border-neutral-900 text-neutral-900' : 'border-transparent text-neutral-500 hover:text-neutral-800'}`}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  )
+  if (props.sections && tab !== 'box') {
+    return (
+      <div className='flex h-full min-h-0 flex-col'>
+        {header}
+        {tabRow}
+        <div className='min-h-0 flex-1 overflow-y-auto pt-3'>{props.sections(tab)}</div>
+      </div>
+    )
+  }
   if (failed) {
     return (
       <div className='flex h-full flex-col'>
@@ -744,7 +785,8 @@ export function BoxPanel(props: {
   return (
     <div className='flex h-full min-h-0 flex-col'>
       {header}
-      <div className='min-h-0 flex-1 overflow-y-auto'>
+      {tabRow}
+      <div className={`min-h-0 flex-1 overflow-y-auto ${tabRow ? 'pt-3' : ''}`}>
         {selected && state.tasks.some((task) => task.thread_id === selected) ? (
           <TaskDetail
             key={selected}

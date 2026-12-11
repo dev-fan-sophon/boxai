@@ -21,7 +21,8 @@ import {
 import { GlassStyles } from './components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from './components/liquid-glass/glass-toast'
 import { Sidebar } from './components/sidebar'
-import { SpaceForm, SpacePage } from './components/space'
+import { SpaceForm, SpacePage, SpaceSection } from './components/space'
+import type { SpaceSectionId } from './components/space'
 import { TeamPage } from './components/team'
 import { Transcript } from './components/transcript'
 
@@ -295,6 +296,21 @@ export function App() {
     setBoxOpen(open)
     localStorage.setItem('ebox-box', open ? 'open' : 'closed')
   }
+  // The Space's tasks, results, folder, people, and goal live in its Box beside the conversation.
+  const spaceSections = (section: SpaceSectionId) =>
+    boxSpace ? (
+      <SpaceSection
+        me={me}
+        spaceId={boxSpace}
+        section={section}
+        model={model}
+        onOpenThread={openTask}
+        onArchived={() => {
+          refreshSpaces()
+          open(null)
+        }}
+      />
+    ) : null
   const openTask = (id: string) => {
     window.history.pushState(null, '', `/ebox/t/${id}`)
     setSpaceId(null)
@@ -409,7 +425,7 @@ export function App() {
 
         {boxSpace && mobileBox ? (
           <div className='min-h-0 flex-1 lg:hidden'>
-            <BoxPanel spaceId={boxSpace} me={me} focus={threadId} onOpenThread={openTask} />
+            <BoxPanel spaceId={boxSpace} me={me} focus={threadId} onOpenThread={openTask} sections={spaceSections} />
           </div>
         ) : null}
         <div className={`flex min-h-0 flex-1 flex-col ${boxSpace && mobileBox ? 'hidden lg:flex' : ''}`}>
@@ -435,8 +451,6 @@ export function App() {
             spaceId={spaceId}
             model={modelPicker}
             onOpenThread={openTask}
-            onBack={() => open(null)}
-            onChanged={refreshSpaces}
           />
         ) : threadId ? (
           <>
@@ -506,6 +520,7 @@ export function App() {
             onExpand={() => setBoxWide((wide) => !wide)}
             wide={boxWide}
             onClose={() => toggleBox(false)}
+            sections={spaceSections}
           />
         </aside>
       )}

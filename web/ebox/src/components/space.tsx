@@ -1,4 +1,4 @@
-import { CaretDown, CircleNotch, File as FileIcon, Folder, MagnifyingGlass, Question, Trash, UploadSimple, WarningCircle, X } from '@phosphor-icons/react'
+import { CircleNotch, File as FileIcon, Folder, MagnifyingGlass, Question, Trash, UploadSimple, WarningCircle, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -505,8 +505,8 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
       ) : files.length === 0 ? (
         <p className='mt-3 text-[13px] text-neutral-500'>{t('No files yet.')}</p>
       ) : (
-        <div className='mt-3 grid grid-cols-1 gap-3 md:grid-cols-[180px_minmax(0,1fr)]'>
-          <nav aria-label={t('Folders')} className='flex min-w-0 gap-1 overflow-x-auto md:flex-col md:overflow-visible'>
+        <div className='mt-3 grid grid-cols-1 gap-3 @xl:grid-cols-[180px_minmax(0,1fr)]'>
+          <nav aria-label={t('Folders')} className='flex min-w-0 gap-1 overflow-x-auto @xl:flex-col @xl:overflow-visible'>
             {['', ...folders].map((path) => {
               const depth = path ? path.split('/').length : 0
               return (
@@ -652,36 +652,133 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
   )
 }
 
-/** The sections a Space folds away above its conversation. */
-type Panel = 'tasks' | 'results' | 'files' | 'people' | 'about' | null
-
-export function SpacePage(props: {
-  me: Me
-  spaceId: string
-  model: { value: string; options: string[]; onChange: (value: string) => void }
-  onOpenThread: (id: string) => void
-  onBack: () => void
-  onChanged: () => void
-}) {
+/** A Space with its tasks, results, and Box roles, reloaded whenever the Box or folder changes it. */
+function useSpace(spaceId: string) {
   const { t } = useTranslation()
   const [space, setSpace] = useState<SpaceDetail | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [panel, setPanel] = useState<Panel>(null)
   const [results, setResults] = useState<Awaited<ReturnType<typeof spaceApi.artifacts>>>([])
   const [boxRoles, setBoxRoles] = useState<{ id: string; label: string }[]>([])
   const load = useCallback(() => {
-    spaceApi.get(props.spaceId).then(setSpace, (error: unknown) => toast.error(t(message(error))))
-    boxApi.get(props.spaceId).then((box) => setBoxRoles(box.definition.roles), () => setBoxRoles([]))
-    spaceApi.artifacts(props.spaceId).then(setResults, () => setResults([]))
-  }, [props.spaceId, t])
+    spaceApi.get(spaceId).then(setSpace, (error: unknown) => toast.error(t(message(error))))
+    boxApi.get(spaceId).then((box) => setBoxRoles(box.definition.roles), () => setBoxRoles([]))
+    spaceApi.artifacts(spaceId).then(setResults, () => setResults([]))
+  }, [spaceId, t])
   useEffect(load, [load])
-  // Task cards follow their runs while anything is running or waiting.
+  useEffect(() => {
+    window.addEventListener(SPACE_CHANGED, load)
+    return () => window.removeEventListener(SPACE_CHANGED, load)
+  }, [load])
+  // Task cards follow their runs while anything is running.
   useEffect(() => {
     if (!space?.threads.some((task) => task.status === 'running')) return
     const timer = setTimeout(load, 5000)
     return () => clearTimeout(timer)
   }, [space, load])
+  return { space, results, boxRoles, load }
+}
 
+export type SpaceSectionId = 'tasks' | 'results' | 'files' | 'people' | 'about'
+
+/** One part of a Space shown in its Box: its tasks, results, folder, people, or goal. */
+export function SpaceSection(props: {
+  me: Me
+  spaceId: string
+  section: SpaceSectionId
+  model: string
+  onOpenThread: (id: string) => void
+  onArchived: () => void
+}) {
+  const { t } = useTranslation()
+  const { space, results, boxRoles, load } = useSpace(props.spaceId)
+  const [editing, setEditing] = useState(false)
+  const archive = async () => {
+    if (!window.confirm(t('Archive this space? Its tasks and files are hidden from everyone.'))) return
+    try {
+      await spaceApi.archive(props.spaceId)
+      props.onArchived()
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+  if (!space) return <p className='px-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>
+  const body =
+    props.section === 'tasks' ? (
+      <Card title={t('Tasks')} description={t('Everyone who can see this space can open a task and write in it.')}>
+        {space.threads.length === 0 ? (
+          <p className='text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
+        ) : (
+          <ul>
+            {space.threads.map((task) => (
+              <TaskRow key={task.id} task={task} onOpen={props.onOpenThread} />
+            ))}
+          </ul>
+        )}
+      </Card>
+    ) : props.section === 'results' ? (
+      <Card title={t('Results')}>
+        {results.length === 0 ? (
+          <p className='text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
+        ) : (
+          <ul className='divide-y divide-black/[0.06]'>
+            {results.map((record) => (
+              <li key={`${record.thread_id}:${record.name}`}>
+                <button type='button' onClick={() => props.onOpenThread(record.thread_id)} className='flex w-full items-center gap-3 py-2 text-left'>
+                  <span className='min-w-0 flex-1'>
+                    <span className='block truncate text-[14px] text-neutral-900'>{record.title}</span>
+                    <span className='block truncate text-[12px] text-neutral-500'>{record.thread_title}</span>
+                  </span>
+                  {record.wait && record.state === 'open' && (
+                    <span className='shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[12px] text-amber-700'>{t('Needs an answer')}</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    ) : props.section === 'files' ? (
+      <Files space={space} me={props.me} model={props.model} />
+    ) : props.section === 'people' ? (
+      <People space={space} boxRoles={boxRoles} />
+    ) : editing ? (
+      <SpaceForm
+        me={props.me}
+        initial={space}
+        onSaved={() => {
+          setEditing(false)
+          load()
+          window.dispatchEvent(new Event(SPACE_CHANGED))
+        }}
+        onCancel={() => setEditing(false)}
+      />
+    ) : (
+      <Card title={space.name}>
+        {space.goal && <p className='text-[14px] whitespace-pre-wrap text-neutral-700'>{space.goal}</p>}
+        <p className='mt-2 text-[12px] text-neutral-500'>{space.visibility === 'workspace' ? t('Everyone in the team') : t('Only chosen members')}</p>
+        {space.can_manage && (
+          <div className='mt-3 flex gap-2'>
+            <Button size='sm' onClick={() => setEditing(true)}>
+              {t('Edit')}
+            </Button>
+            <Button size='sm' onClick={() => void archive()}>
+              {t('Archive')}
+            </Button>
+          </div>
+        )}
+      </Card>
+    )
+  return <div className='@container grid gap-3 px-3 pb-6'>{body}</div>
+}
+
+/** A Space: its tasks as the conversation, and a composer to start the next one. The rest lives in its Box. */
+export function SpacePage(props: {
+  me: Me
+  spaceId: string
+  model: { value: string; options: string[]; onChange: (value: string) => void }
+  onOpenThread: (id: string) => void
+}) {
+  const { t } = useTranslation()
+  const { space } = useSpace(props.spaceId)
   const start = async (text: string, attachments: string[]) => {
     if (!props.model.value) {
       toast.error(t('No model is available for your account.'))
@@ -696,124 +793,22 @@ export function SpacePage(props: {
       return false
     }
   }
-  const archive = async () => {
-    if (!window.confirm(t('Archive this space? Its tasks and files are hidden from everyone.'))) return
-    try {
-      await spaceApi.archive(props.spaceId)
-      props.onChanged()
-      props.onBack()
-    } catch (error) {
-      toast.error(t(message(error)))
-    }
-  }
 
   if (!space) return <p className='px-6 text-[13px] text-neutral-400'>{t('Loading…')}</p>
-  const waiting = results.filter((record) => record.wait && record.state === 'open').length
-  const panels: { id: Panel; label: string; count?: number }[] = [
-    { id: 'tasks', label: t('Tasks'), count: space.threads.length },
-    { id: 'results', label: t('Results'), count: waiting || undefined },
-    { id: 'files', label: t('Files') },
-    { id: 'people', label: t('People') },
-    { id: 'about', label: t('Goal') },
-  ]
-  const toggle = (id: Panel) => setPanel((current) => (current === id ? null : id))
   return (
     <div className='flex min-h-0 flex-1 flex-col'>
-      <div className='mx-auto w-full max-w-3xl px-4 md:px-6'>
-        <div className='flex gap-1.5 overflow-x-auto pb-2' role='toolbar' aria-label={t('Space')}>
-          {panels.map((item) => (
-            <button
-              key={item.id}
-              type='button'
-              aria-expanded={panel === item.id}
-              onClick={() => toggle(item.id)}
-              className={`flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[13px] ${panel === item.id ? 'border-neutral-900 bg-neutral-900 text-white' : 'border-black/[0.08] bg-white/60 text-neutral-700 hover:bg-white'}`}
-            >
-              {item.label}
-              {item.count ? <span className={panel === item.id ? 'text-white/70' : 'text-neutral-400'}>{item.count}</span> : null}
-              <CaretDown size={12} className={`opacity-60 transition-transform ${panel === item.id ? 'rotate-180' : ''}`} />
-            </button>
-          ))}
-        </div>
-      </div>
       <div className='min-h-0 flex-1 overflow-y-auto'>
-        <div className='mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-4 md:px-6'>
-          {editing ? (
-            <SpaceForm
-              me={props.me}
-              initial={space}
-              onSaved={() => {
-                setEditing(false)
-                load()
-                props.onChanged()
-              }}
-              onCancel={() => setEditing(false)}
-            />
-          ) : panel === 'tasks' ? (
-            <Card title={t('Tasks')} description={t('Everyone who can see this space can open a task and write in it.')}>
-              {space.threads.length === 0 ? (
-                <p className='text-[13px] text-neutral-500'>{t('Start the first task below.')}</p>
-              ) : (
-                <ul>
-                  {space.threads.map((task) => (
-                    <TaskRow key={task.id} task={task} onOpen={props.onOpenThread} />
-                  ))}
-                </ul>
-              )}
-            </Card>
-          ) : panel === 'results' ? (
-            <Card title={t('Results')}>
-              {results.length === 0 ? (
-                <p className='text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
-              ) : (
-                <ul className='divide-y divide-black/[0.06]'>
-                  {results.map((record) => (
-                    <li key={`${record.thread_id}:${record.name}`}>
-                      <button type='button' onClick={() => props.onOpenThread(record.thread_id)} className='flex w-full items-center gap-3 py-2 text-left'>
-                        <span className='min-w-0 flex-1'>
-                          <span className='block truncate text-[14px] text-neutral-900'>{record.title}</span>
-                          <span className='block truncate text-[12px] text-neutral-500'>{record.thread_title}</span>
-                        </span>
-                        {record.wait && record.state === 'open' && (
-                          <span className='shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[12px] text-amber-700'>{t('Needs an answer')}</span>
-                        )}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          ) : panel === 'files' ? (
-            <Files space={space} me={props.me} model={props.model.value} />
-          ) : panel === 'people' ? (
-            <People space={space} boxRoles={boxRoles} />
-          ) : panel === 'about' ? (
-            <Card title={space.name}>
-              {space.goal && <p className='text-[14px] whitespace-pre-wrap text-neutral-700'>{space.goal}</p>}
-              <p className='mt-2 text-[12px] text-neutral-500'>{space.visibility === 'workspace' ? t('Everyone in the team') : t('Only chosen members')}</p>
-              {space.can_manage && (
-                <div className='mt-3 flex gap-2'>
-                  <Button size='sm' onClick={() => setEditing(true)}>
-                    {t('Edit')}
-                  </Button>
-                  <Button size='sm' onClick={() => void archive()}>
-                    {t('Archive')}
-                  </Button>
-                </div>
-              )}
-            </Card>
-          ) : (
-            <div className='flex min-h-[40vh] flex-col items-center justify-center text-center'>
-              <h2 className='text-[24px] font-semibold tracking-tight text-neutral-900'>{space.name}</h2>
-              {space.goal && <p className='mt-2 line-clamp-2 max-w-xl text-[14px] text-neutral-500'>{space.goal.split('\n')[0]}</p>}
-              {space.threads.length > 0 && (
-                <ul className='mt-6 w-full max-w-xl text-left'>
-                  {space.threads.slice(0, 3).map((task) => (
-                    <TaskRow key={task.id} task={task} onOpen={props.onOpenThread} />
-                  ))}
-                </ul>
-              )}
-            </div>
+        <div className='mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-4 pb-4 md:px-6'>
+          <div className='pt-6 pb-4 text-center'>
+            <h2 className='text-[24px] font-semibold tracking-tight text-neutral-900'>{space.name}</h2>
+            {space.goal && <p className='mx-auto mt-2 line-clamp-2 max-w-xl text-[14px] text-neutral-500'>{space.goal.split('\n')[0]}</p>}
+          </div>
+          {space.threads.length > 0 && (
+            <ul className='mx-auto w-full max-w-xl'>
+              {[...space.threads].reverse().map((task) => (
+                <TaskRow key={task.id} task={task} onOpen={props.onOpenThread} />
+              ))}
+            </ul>
           )}
         </div>
       </div>
