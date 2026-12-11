@@ -329,5 +329,9 @@
   "{{count}} tasks": "задач: {{count}}",
   "{{name}} is now version {{version}}": "{{name}} теперь версия {{version}}",
   "Overview": "Обзор",
-  "Calendar": "Календарь"
+  "Calendar": "Календарь",
+  "Blank space": "Пустой Space",
+  "Goal and how to work": "Цель и порядок работы",
+  "Start from": "Начать с",
+  "Your own goal, with the default Box. Ask Ebox later to shape it.": "Своя цель и Box по умолчанию. Потом попросите Ebox настроить его."
 }

@@ -156,3 +156,14 @@ test('an approved note stays pending when saving it fails', async () => {
   assert.equal(await box.decideKnowledge(manager, space, note.id, true, async (draft) => draft.name), 'how.md')
   assert.equal(box.pendingKnowledge(space.id).length, 0)
 })
+
+test('every Space template is a valid Box in both languages, with a goal a Space accepts', async () => {
+  const { SPACE_TEMPLATES } = await import('./templates.ts')
+  for (const template of SPACE_TEMPLATES) {
+    for (const lang of ['vi', 'en'] as const) {
+      const definition = template.box(lang)
+      assert.deepEqual(box.validateBox(definition), definition, `${template.id} (${lang}) is already canonical`)
+      assert.ok(Array.from(template.goal[lang]).length <= 2000, `${template.id} (${lang}) goal fits a Space`)
+    }
+  }
+})

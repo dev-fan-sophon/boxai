@@ -329,5 +329,9 @@
   "{{count}} tasks": "{{count}} 项任务",
   "{{name}} is now version {{version}}": "{{name}} 已更新为第 {{version}} 版",
   "Overview": "概览",
-  "Calendar": "日历"
+  "Calendar": "日历",
+  "Blank space": "空白 Space",
+  "Goal and how to work": "目标和工作方法",
+  "Start from": "从模板开始",
+  "Your own goal, with the default Box. Ask Ebox later to shape it.": "自己写目标，使用默认 Box。之后可以让 Ebox 调整。"
 }

@@ -141,7 +141,8 @@ export type SpaceFile = {
   changes: string | null
 }
 export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string; version: number; old: boolean }
-export type SpaceInput = { name: string; goal: string; visibility: SpaceVisibility; members: number[] }
+export type SpaceInput = { name: string; goal: string; visibility: SpaceVisibility; members: number[]; template?: string; lang?: 'vi' | 'en' }
+export type SpaceTemplate = { id: string; name: string; summary: string; goal: string; stages: string[] }
 
 export type TextPart = { type: 'text'; text: string }
 export type ThinkingPart = { type: 'thinking'; thinking: string }
@@ -320,6 +321,7 @@ export const attachmentUrl = (id: string) => `/ebox-api/uploads/${id}/content`
 
 export const spaceApi = {
   list: () => request<Space[]>('/spaces'),
+  templates: (lang: 'vi' | 'en') => request<SpaceTemplate[]>(`/space-templates?lang=${lang}`),
   get: (id: string) => request<SpaceDetail>(`/spaces/${id}`),
   create: (input: SpaceInput) => request<Space>('/spaces', { method: 'POST', body: JSON.stringify(input) }),
   update: (id: string, input: SpaceInput) => request<Space>(`/spaces/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),

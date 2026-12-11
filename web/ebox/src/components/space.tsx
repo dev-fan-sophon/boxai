@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { SpacePerson, SpaceRole } from '../api'
-import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
+import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceTemplate, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
 import { SPACE_CHANGED } from './box'
 import { Button } from './button'
 import { Composer } from './composer'
@@ -40,9 +40,12 @@ function Card(props: { title: string; description?: string; action?: ReactNode; 
 
 /** The Space's name, goal, and who can see it; used to create one and to edit it. */
 export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: string) => void; onCancel: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const lang = i18n.language.startsWith('vi') ? 'vi' : 'en'
   const [name, setName] = useState(props.initial?.name ?? '')
   const [goal, setGoal] = useState(props.initial?.goal ?? '')
+  const [templates, setTemplates] = useState<SpaceTemplate[]>([])
+  const [template, setTemplate] = useState<SpaceTemplate | null>(null)
   const [visibility, setVisibility] = useState<SpaceVisibility>(props.initial?.visibility ?? 'workspace')
   const [members, setMembers] = useState<number[]>(props.initial?.members ?? [props.me.id])
   const [team, setTeam] = useState<WorkspaceMember[]>([])
@@ -50,10 +53,19 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
   useEffect(() => {
     workspaceApi.members().then(setTeam, () => setTeam([]))
   }, [])
+  useEffect(() => {
+    if (!props.initial) spaceApi.templates(lang).then(setTemplates, () => setTemplates([]))
+  }, [props.initial, lang])
+  // A template fills in the name and goal, unless the person already changed them.
+  const choose = (next: SpaceTemplate | null) => {
+    if (!name.trim() || name === template?.name) setName(next?.name ?? '')
+    if (!goal.trim() || goal === template?.goal) setGoal(next?.goal ?? '')
+    setTemplate(next)
+  }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
-    const input: SpaceInput = { name, goal, visibility, members }
+    const input: SpaceInput = { name, goal, visibility, members, ...(template ? { template: template.id, lang } : {}) }
     try {
       const saved = props.initial ? await spaceApi.update(props.initial.id, input) : await spaceApi.create(input)
       props.onSaved(saved.id)
@@ -69,14 +81,39 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
       description={t('A space is where your team works toward one goal. Tasks and files in it belong to the team.')}
     >
       <form className='grid gap-3' onSubmit={(event) => void submit(event)}>
+        {templates.length > 0 && (
+          <fieldset className='grid gap-1.5'>
+            <legend className='mb-1.5 text-[13px] text-neutral-600'>{t('Start from')}</legend>
+            <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
+              {[null, ...templates].map((item) => {
+                const selected = (template?.id ?? null) === (item?.id ?? null)
+                return (
+                  <button
+                    key={item?.id ?? 'blank'}
+                    type='button'
+                    aria-pressed={selected}
+                    onClick={() => choose(item)}
+                    className={`rounded-xl border px-3 py-2.5 text-left ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-black/[0.08] bg-white hover:bg-black/[0.02]'}`}
+                  >
+                    <span className='block text-[14px] font-medium text-neutral-900'>{item ? item.name : t('Blank space')}</span>
+                    <span className='mt-0.5 block text-[12px] text-neutral-500'>
+                      {item ? item.summary : t('Your own goal, with the default Box. Ask Ebox later to shape it.')}
+                    </span>
+                    {item && <span className='mt-1 block truncate text-[11px] text-neutral-400'>{item.stages.join(' → ')}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
+        )}
         <label className='grid gap-1 text-[13px] text-neutral-600'>
           {t('Name')}
           <input className={field} value={name} maxLength={80} required placeholder={t('e.g. Q1 social insurance')} onChange={(event) => setName(event.target.value)} />
         </label>
         <label className='grid gap-1 text-[13px] text-neutral-600'>
-          {t('Goal')}
+          {template ? t('Goal and how to work') : t('Goal')}
           <textarea
-            className='min-h-20 w-full rounded-xl border border-black/[0.1] bg-white px-3 py-2 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
+            className='field-sizing-content max-h-80 min-h-20 w-full rounded-xl border border-black/[0.1] bg-white px-3 py-2 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
             value={goal}
             maxLength={2000}
             placeholder={t('What the team wants done. Ebox keeps it in mind in every task here.')}
@@ -618,7 +655,7 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
 export function SpacePage(props: {
   me: Me
   spaceId: string
-  model: string
+  model: { value: string; options: string[]; onChange: (value: string) => void }
   onOpenThread: (id: string) => void
   onBack: () => void
   onChanged: () => void
@@ -642,12 +679,12 @@ export function SpacePage(props: {
   }, [space, load])
 
   const start = async (text: string, attachments: string[]) => {
-    if (!props.model) {
+    if (!props.model.value) {
       toast.error(t('No model is available for your account.'))
       return false
     }
     try {
-      const created = await spaceApi.startTask(props.spaceId, text, attachments, props.model)
+      const created = await spaceApi.startTask(props.spaceId, text, attachments, props.model.value)
       props.onOpenThread(created.id)
       return true
     } catch (error) {
@@ -707,7 +744,7 @@ export function SpacePage(props: {
         {space.role === 'viewer' ? (
           <p className='px-1 text-[13px] text-neutral-500'>{t('You can view this space. Ask a manager to let you work in it.')}</p>
         ) : (
-          <Composer running={false} onSend={start} onStop={() => undefined} />
+          <Composer running={false} onSend={start} onStop={() => undefined} model={props.model} />
         )}
         <Card title={t('Tasks')} description={t('Everyone who can see this space can open a task and write in it.')}>
           {space.threads.length === 0 ? (
@@ -743,7 +780,7 @@ export function SpacePage(props: {
             </ul>
           </Card>
         )}
-        <Files space={space} me={props.me} model={props.model} />
+        <Files space={space} me={props.me} model={props.model.value} />
         <People space={space} boxRoles={boxRoles} />
       </div>
     </div>

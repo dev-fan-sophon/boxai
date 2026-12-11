@@ -1,5 +1,4 @@
-import { CaretDown, Kanban, List, Trash } from '@phosphor-icons/react'
-import { Select, SelectContent, SelectItem, SelectList, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
+import { Kanban, List, Trash } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -197,8 +196,7 @@ export function App() {
     if (element && stickToBottom.current) element.scrollTop = element.scrollHeight
   }, [entries, view?.live])
 
-  const chooseModel = (value: string | null) => {
-    if (!value) return
+  const chooseModel = (value: string) => {
     setModel(value)
     localStorage.setItem(MODEL_KEY, value)
   }
@@ -291,7 +289,7 @@ export function App() {
     )
   }
 
-  const modelOptions = models.map((id) => ({ value: id, label: id }))
+  const modelPicker = { value: model, options: models, onChange: chooseModel }
   const boxSpace = spaceId && spaceId !== 'new' ? spaceId : (threadInfo?.space?.id ?? null)
   const toggleBox = (open: boolean) => {
     setBoxOpen(open)
@@ -368,38 +366,8 @@ export function App() {
                 {threadInfo.space.name}
               </button>
             )}
-            {team ? t('Team') : spaceId ? t('Space') : (thread?.title ?? '')}
+            {team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? (spaces.find((space) => space.id === spaceId)?.name ?? '') : (thread?.title ?? '')}
           </h1>
-          {!team && spaceId !== 'new' && modelOptions.length > 0 && (
-            // Flat frosted glass: the liquid capsule reads as a heavy pill in the header.
-            <Select value={model} onValueChange={(next: unknown) => chooseModel((next as string | null) ?? null)}>
-              <SelectTrigger
-                aria-label={t('Model')}
-                className='flex h-9 w-40 cursor-pointer items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white/55 pr-2.5 pl-3 text-[14px] font-medium text-neutral-900 shadow-[0_1px_2px_rgb(0_0_0/0.04)] backdrop-blur-xl backdrop-saturate-150 outline-none select-none hover:bg-white/75 focus-visible:ring-2 focus-visible:ring-[#0a7cff] sm:w-56 aria-expanded:bg-white/80'
-              >
-                <span className='min-w-0 flex-1 truncate text-left'>
-                  <SelectValue />
-                </span>
-                <CaretDown size={14} className='shrink-0 opacity-60' />
-              </SelectTrigger>
-              <SelectContent
-                sideOffset={6}
-                className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-black/[0.08] bg-white/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:-translate-y-1 data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-1 data-[starting-style]:opacity-0'
-              >
-                <SelectList className='max-h-72 overflow-y-auto outline-none'>
-                  {modelOptions.map((option) => (
-                    <SelectItem
-                      key={option.value}
-                      value={option.value}
-                      className='flex h-9 cursor-pointer items-center rounded-lg px-3 outline-none select-none data-[highlighted]:bg-black/[0.05] data-[selected]:font-semibold'
-                    >
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectList>
-              </SelectContent>
-            </Select>
-          )}
           {boxSpace && (
             <button
               type='button'
@@ -465,7 +433,7 @@ export function App() {
             key={spaceId}
             me={me}
             spaceId={spaceId}
-            model={model}
+            model={modelPicker}
             onOpenThread={openTask}
             onBack={() => open(null)}
             onChanged={refreshSpaces}
@@ -497,7 +465,7 @@ export function App() {
             </div>
             <div className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
               <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
-                <Composer running={running} onSend={send} onStop={() => void stop()} />
+                <Composer running={running} onSend={send} onStop={() => void stop()} model={modelPicker} />
               </div>
             </div>
           </>
@@ -507,7 +475,7 @@ export function App() {
               <h2 className='mb-6 text-center text-[26px] font-semibold tracking-tight text-neutral-900'>
                 {t('What should I work on?')}
               </h2>
-              <Composer running={false} autoFocus onSend={send} onStop={() => undefined} />
+              <Composer running={false} autoFocus onSend={send} onStop={() => undefined} model={modelPicker} />
               <div className='mt-4 flex flex-wrap justify-center gap-2'>
                 {SUGGESTIONS.map((suggestion) => (
                   <button

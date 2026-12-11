@@ -86,6 +86,7 @@ import {
   supersede,
 } from './space-files.ts'
 import type { GatewayUser } from './gateway.ts'
+import { findTemplate, templateList } from './templates.ts'
 import { waitingArtifacts } from './artifacts.ts'
 import {
   acceptSuggestion,
@@ -101,6 +102,7 @@ import {
   canSeeTask,
   confirmDraft,
   decideBox,
+  draftBox,
   decideKnowledge,
   dismissSuggestion,
   DRAFT,
@@ -540,12 +542,24 @@ api.get('/threads/:id/events', async (c) => {
 
 api.get('/spaces', (c) => c.json({ success: true, data: listSpaces(c.get('user')) }))
 
+api.get('/space-templates', (c) => c.json({ success: true, data: templateList(c.req.query('lang') === 'vi' ? 'vi' : 'en') }))
+
+/** Creates a Space; a template also publishes its Box as version 1, in the template's language. */
 api.post('/spaces', async (c) => {
-  const body = ((await c.req.json().catch(() => null)) ?? {}) as SpaceInput
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as SpaceInput & { template?: unknown; lang?: unknown }
+  const template = body.template ? findTemplate(body.template) : undefined
+  if (body.template && !template) return c.json({ success: false, message: 'unknown template' }, 400)
   try {
-    return c.json({ success: true, data: spaceView(c.get('user'), createSpace(c.get('user'), body)) })
+    const user = c.get('user')
+    const space = createSpace(user, body)
+    if (template) {
+      const lang = body.lang === 'vi' ? 'vi' : 'en'
+      const draft = draftBox(space.id, template.box(lang), { name: user.username, via: 'user' }, template.name[lang])
+      decideBox(user, space, draft.version, true)
+    }
+    return c.json({ success: true, data: spaceView(user, space) })
   } catch (error) {
-    return spaceError(c, error)
+    return boxError(c, error)
   }
 })
 

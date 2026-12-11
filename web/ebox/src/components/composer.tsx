@@ -1,4 +1,5 @@
-import { ArrowUp, CircleNotch, Paperclip, Stop, WarningCircle, X } from '@phosphor-icons/react'
+import { ArrowUp, CaretDown, CircleNotch, Paperclip, Stop, WarningCircle, X } from '@phosphor-icons/react'
+import { Select, SelectContent, SelectItem, SelectList, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, DragEvent, KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -29,12 +30,15 @@ export function Composer({
   autoFocus,
   onSend,
   onStop,
+  model,
 }: {
   running: boolean
   disabled?: boolean
   autoFocus?: boolean
   onSend: (text: string, attachments: string[]) => Promise<boolean>
   onStop: () => void
+  /** The model the next message runs on, picked beside the send button. */
+  model?: { value: string; options: string[]; onChange: (value: string) => void }
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
@@ -174,7 +178,22 @@ export function Composer({
             })}
           </ul>
         )}
-        <div className='flex items-end gap-1'>
+        <label className='sr-only' htmlFor='agent-message'>
+          {t('Message')}
+        </label>
+        <textarea
+          id='agent-message'
+          ref={box}
+          value={text}
+          rows={1}
+          autoFocus={autoFocus}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          placeholder={running ? t('Add to the current task…') : t('Describe a task…')}
+          className='field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-2.5 py-2 leading-6 text-neutral-900 outline-none placeholder:text-neutral-400'
+        />
+        <div className='flex items-center gap-1'>
           <input
             ref={picker}
             type='file'
@@ -191,25 +210,40 @@ export function Composer({
             aria-label={t('Attach files')}
             disabled={disabled}
             onClick={() => picker.current?.click()}
-            className='flex size-10 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-black/[0.05] hover:text-neutral-800'
+            className='flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-black/[0.05] hover:text-neutral-800'
           >
             <Paperclip size={19} />
           </button>
-          <label className='sr-only' htmlFor='agent-message'>
-            {t('Message')}
-          </label>
-          <textarea
-            id='agent-message'
-            ref={box}
-            value={text}
-            rows={1}
-            autoFocus={autoFocus}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            placeholder={running ? t('Add to the current task…') : t('Describe a task…')}
-            className='field-sizing-content max-h-48 min-h-11 flex-1 resize-none bg-transparent py-2.5 leading-6 text-neutral-900 outline-none placeholder:text-neutral-400'
-          />
+          {model && model.options.length > 0 && (
+            <Select value={model.value} onValueChange={(next: unknown) => typeof next === 'string' && next && model.onChange(next)}>
+              <SelectTrigger
+                aria-label={t('Model')}
+                className='flex h-8 max-w-[min(14rem,55vw)] min-w-0 cursor-pointer items-center gap-1 rounded-lg border border-black/[0.07] bg-white/50 pr-2 pl-2.5 text-[13px] font-medium text-neutral-700 backdrop-blur-xl outline-none select-none hover:bg-white/80 focus-visible:ring-2 focus-visible:ring-[#0a7cff] aria-expanded:bg-white/80'
+              >
+                <span className='min-w-0 flex-1 truncate text-left'>
+                  <SelectValue />
+                </span>
+                <CaretDown size={12} className='shrink-0 opacity-60' />
+              </SelectTrigger>
+              <SelectContent
+                sideOffset={6}
+                className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-black/[0.08] bg-white/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:translate-y-1 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0'
+              >
+                <SelectList className='max-h-72 overflow-y-auto outline-none'>
+                  {model.options.map((option) => (
+                    <SelectItem
+                      key={option}
+                      value={option}
+                      className='flex h-9 cursor-pointer items-center rounded-lg px-3 outline-none select-none data-[highlighted]:bg-black/[0.05] data-[selected]:font-semibold'
+                    >
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectList>
+              </SelectContent>
+            </Select>
+          )}
+          <span className='flex-1' />
           {running && !canSend ? (
             <GlassButton
               size='md'

@@ -329,5 +329,9 @@
   "{{count}} tasks": "{{count}} tâches",
   "{{name}} is now version {{version}}": "{{name}} est maintenant en version {{version}}",
   "Overview": "Vue d’ensemble",
-  "Calendar": "Calendrier"
+  "Calendar": "Calendrier",
+  "Blank space": "Space vide",
+  "Goal and how to work": "Objectif et méthode de travail",
+  "Start from": "Partir de",
+  "Your own goal, with the default Box. Ask Ebox later to shape it.": "Votre propre objectif, avec la Box par défaut. Demandez ensuite à Ebox de l’adapter."
 }

@@ -329,5 +329,9 @@
   "{{count}} tasks": "{{count}} công việc",
   "{{name}} is now version {{version}}": "{{name}} giờ là phiên bản {{version}}",
   "Overview": "Tổng quan",
-  "Calendar": "Lịch"
+  "Calendar": "Lịch",
+  "Blank space": "Space trống",
+  "Goal and how to work": "Mục tiêu và cách làm việc",
+  "Start from": "Bắt đầu từ",
+  "Your own goal, with the default Box. Ask Ebox later to shape it.": "Mục tiêu của bạn, với Box mặc định. Sau đó nhờ Ebox điều chỉnh."
 }
