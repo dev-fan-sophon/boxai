@@ -495,7 +495,7 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
           </nav>
           <div className='min-w-0'>
             {shown.length === 0 && <p className='text-[13px] text-neutral-500'>{t('No files here.')}</p>}
-            <ul className='grid gap-2'>
+            <ul className='grid grid-cols-1 gap-2'>
               {shown.map((file) => {
                 const old = file.state === 'superseded'
                 return (

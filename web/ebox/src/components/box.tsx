@@ -257,7 +257,7 @@ function FileActivity(props: { spaceId: string; state: BoxState }) {
   const { t } = useTranslation()
   if (props.state.files.length === 0) return <p className='px-5 text-[13px] text-neutral-500'>{t('No files yet.')}</p>
   return (
-    <ol className='grid gap-2 px-3'>
+    <ol className='grid grid-cols-1 gap-2 px-3'>
       {props.state.files.map((file) => (
         <li key={file.id} className={`rounded-xl border border-black/[0.06] bg-white px-3 py-2 ${file.current && file.state === 'active' ? '' : 'opacity-60'}`}>
           <a href={spaceFileUrl(props.spaceId, file.id)} className='flex items-center gap-1.5 text-[13px] font-medium text-neutral-900'>
