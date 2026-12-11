@@ -89,6 +89,7 @@ export function DetailPane(props: {
   children: ReactNode
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
   const visible = props.sections.filter((section) => !section.hidden)
   const [active, setActive] = useState(visible[0]?.id)
   const sectionKey = visible.map((section) => section.id).join(',')
@@ -97,7 +98,11 @@ export function DetailPane(props: {
     const root = scrollRef.current
     if (!root) return
     const update = () => {
-      const top = root.getBoundingClientRect().top + 72
+      // A section is current once its title passes under the sticky header.
+      const top =
+        root.getBoundingClientRect().top +
+        (headerRef.current?.offsetHeight ?? 0) +
+        48
       let current = visible[0]?.id
       for (const section of visible) {
         const element = root.querySelector<HTMLElement>(
@@ -106,6 +111,10 @@ export function DetailPane(props: {
         if (element && element.getBoundingClientRect().top <= top) {
           current = section.id
         }
+      }
+      // The last sections may be too short to reach the header.
+      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) {
+        current = visible.at(-1)?.id ?? current
       }
       setActive(current)
     }
@@ -127,7 +136,10 @@ export function DetailPane(props: {
       ref={scrollRef}
       className='bg-card ring-border h-full overflow-y-auto rounded-2xl ring-1'
     >
-      <div className='bg-card/95 sticky top-0 z-20 border-b backdrop-blur'>
+      <div
+        ref={headerRef}
+        className='bg-card/95 sticky top-0 z-20 border-b backdrop-blur'
+      >
         <div className='px-4 pt-4 pb-3 sm:px-5'>{props.header}</div>
         {visible.length > 1 && (
           <nav className='flex gap-1 overflow-x-auto px-3 pb-2 sm:px-4'>
@@ -161,7 +173,7 @@ export function DetailSection(props: {
   children: ReactNode
 }) {
   return (
-    <section data-section={props.id} className='scroll-mt-28'>
+    <section data-section={props.id} className='scroll-mt-36'>
       <div className='mb-3 flex flex-wrap items-end justify-between gap-2'>
         <div className='min-w-0'>
           <h3 className='text-base font-semibold'>{props.title}</h3>
