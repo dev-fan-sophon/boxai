@@ -113,3 +113,23 @@ input {
   padding-left: 12px;
   color: var(--muted);
 }
+
+/* Artifact documents: the restricted HTML vocabulary, styled for reading. */
+.artifact-body h2 { margin: 1rem 0 0.4rem; font-size: 1.05rem; font-weight: 600; color: #171717; }
+.artifact-body h3, .artifact-body h4 { margin: 0.85rem 0 0.3rem; font-size: 0.95rem; font-weight: 600; color: #171717; }
+.artifact-body p { margin: 0.5rem 0; }
+.artifact-body ul { margin: 0.5rem 0; padding-left: 1.25rem; list-style: disc; }
+.artifact-body ol { margin: 0.5rem 0; padding-left: 1.25rem; list-style: decimal; }
+.artifact-body li { margin: 0.2rem 0; }
+.artifact-body a { color: #0a7cff; text-decoration: underline; text-underline-offset: 2px; }
+.artifact-body code { border-radius: 0.3rem; background: rgb(0 0 0 / 0.05); padding: 0.05rem 0.3rem; font-size: 0.85em; }
+.artifact-body pre { margin: 0.6rem 0; overflow-x: auto; border-radius: 0.6rem; background: rgb(0 0 0 / 0.04); padding: 0.7rem; }
+.artifact-body pre code { background: none; padding: 0; }
+.artifact-body blockquote { margin: 0.6rem 0; border-left: 3px solid rgb(0 0 0 / 0.1); padding-left: 0.75rem; color: #525252; }
+.artifact-body table { margin: 0.6rem 0; display: block; overflow-x: auto; border-collapse: collapse; font-size: 13px; }
+.artifact-body th, .artifact-body td { border: 1px solid rgb(0 0 0 / 0.08); padding: 0.35rem 0.6rem; text-align: left; vertical-align: top; }
+.artifact-body th { background: rgb(0 0 0 / 0.03); font-weight: 600; }
+.artifact-body hr { margin: 0.9rem 0; border-color: rgb(0 0 0 / 0.08); }
+.artifact-body img { margin: 0.5rem 0; max-width: 100%; border-radius: 0.6rem; }
+.artifact-body details { margin: 0.5rem 0; }
+.artifact-body summary { cursor: pointer; font-weight: 500; }

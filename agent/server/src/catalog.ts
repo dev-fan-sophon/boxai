@@ -24,13 +24,14 @@ const NOT_CHAT = /realtime|transcribe|tts|embedding|image|video/i
 type PricingModel = {
   model_name: string
   supported_endpoint_types?: string[] | null
+  input_modalities?: string[] | null
   output_modalities?: string[] | null
 }
 
-let pricing: { models: Set<string>; expires: number } | undefined
+let pricing: { models: Set<string>; textOnly: Set<string>; expires: number } | undefined
 
-async function textModels(): Promise<Set<string>> {
-  if (pricing && pricing.expires > Date.now()) return pricing.models
+async function loadPricing() {
+  if (pricing && pricing.expires > Date.now()) return pricing
   const response = await fetch(`${config.gatewayBaseUrl}/api/pricing`, {
     signal: AbortSignal.timeout(5_000),
   })
@@ -45,8 +46,20 @@ async function textModels(): Promise<Set<string>> {
       )
       .map((model) => model.model_name)
   )
-  pricing = { models, expires: Date.now() + 5 * 60_000 }
-  return models
+  // Models whose metadata lists their inputs without images; unknown ones may try.
+  const textOnly = new Set(
+    (body.data ?? [])
+      .filter((model) => Array.isArray(model.input_modalities) && !model.input_modalities.includes('image'))
+      .map((model) => model.model_name)
+  )
+  pricing = { models, textOnly, expires: Date.now() + 5 * 60_000 }
+  return pricing
+}
+
+/** Whether `model` can read image attachments, as far as the gateway's metadata says. */
+export async function acceptsImages(model: string): Promise<boolean> {
+  if (config.devUserId) return true
+  return !(await loadPricing()).textOnly.has(model)
 }
 
 /** The agent models `cookie`'s user may call, the default first. */
@@ -60,7 +73,7 @@ export async function agentModels(cookie: string): Promise<string[]> {
   const available = Array.isArray(body.data)
     ? body.data.filter((id): id is string => typeof id === 'string')
     : []
-  const text = await textModels()
+  const text = (await loadPricing()).models
   const models = available
     .filter((id) => VERIFIED.has(id) || text.has(id))
     .sort((a, b) => Number(b === DEFAULT_MODEL) - Number(a === DEFAULT_MODEL) || a.localeCompare(b))

@@ -64,8 +64,17 @@ if [[ ! -s /opt/boxai/agent.env ]]; then
   {
     grep -E '^(INTERNAL_SERVICE_SECRET|TAVILY_API_KEY)=' /opt/boxai/chat.env
     echo 'GATEWAY_BASE_URL=http://127.0.0.1:8008'
-    echo 'AGENT_ALLOWED_USER_IDS='
   } > /opt/boxai/agent.env
+fi
+
+# Web Push keys are made once: replacing them drops every browser's subscription.
+if ! grep -q '^AGENT_VAPID_PRIVATE_KEY=' /opt/boxai/agent.env; then
+  echo "==> generate Web Push (VAPID) keys"
+  (cd "$RELEASE/server" && node -e "
+    const keys = require('web-push').generateVAPIDKeys()
+    console.log('AGENT_VAPID_PUBLIC_KEY=' + keys.publicKey)
+    console.log('AGENT_VAPID_PRIVATE_KEY=' + keys.privateKey)
+  ") >> /opt/boxai/agent.env
 fi
 
 tmp="/opt/boxai/agent.next.$$"

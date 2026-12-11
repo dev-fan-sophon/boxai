@@ -53,6 +53,12 @@ export const config = {
     const raw = process.env.AGENT_DEV_USER_ID?.trim()
     return raw ? Number(raw) : 0
   },
+  get vapidPublicKey() {
+    return process.env.AGENT_VAPID_PUBLIC_KEY?.trim() || ''
+  },
+  get vapidPrivateKey() {
+    return process.env.AGENT_VAPID_PRIVATE_KEY?.trim() || ''
+  },
   get devApiKey() {
     return process.env.AGENT_DEV_API_KEY?.trim() || ''
   },

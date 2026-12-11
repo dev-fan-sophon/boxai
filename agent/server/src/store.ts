@@ -22,12 +22,12 @@ export type Thread = {
   updated_at: number
 }
 
-let db: DatabaseSync | undefined
+let database: DatabaseSync | undefined
 
 function open(): DatabaseSync {
-  if (db) return db
+  if (database) return database
   mkdirSync(join(config.dataDir, 'threads'), { recursive: true })
-  db = new DatabaseSync(join(config.dataDir, 'index.sqlite'))
+  const db = new DatabaseSync(join(config.dataDir, 'index.sqlite'))
   db.exec(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS threads (
@@ -41,9 +41,46 @@ function open(): DatabaseSync {
       deleted INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS threads_user_updated ON threads (user_id, deleted, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS push_subscriptions (
+      endpoint TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      subscription TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions (user_id);
+    CREATE TABLE IF NOT EXISTS artifacts (
+      thread_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      html TEXT NOT NULL,
+      wait INTEGER NOT NULL DEFAULT 0,
+      state TEXT NOT NULL DEFAULT 'open',
+      response TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (thread_id, name, version)
+    );
+    CREATE TABLE IF NOT EXISTS attachments (
+      id TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      asset_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      mime TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      text TEXT,
+      error TEXT,
+      created_at INTEGER NOT NULL
+    );
   `)
+  database = db
   return db
 }
+
+/** The index database, for modules that keep their own tables in it. */
+export const db = open
 
 export function threadFile(id: string): string {
   return join(config.dataDir, 'threads', `${id}.sqlite`)
@@ -107,4 +144,33 @@ export function updateThread(
 
 export function deleteThread(id: string): void {
   open().prepare('UPDATE threads SET deleted = 1 WHERE id = ?').run(id)
+}
+
+/** A browser's Web Push subscription, as PushSubscription.toJSON() gives it. */
+export type PushSubscriptionJson = {
+  endpoint: string
+  keys: { p256dh: string; auth: string }
+}
+
+export function savePushSubscription(userId: number, subscription: PushSubscriptionJson): void {
+  open()
+    .prepare(
+      'INSERT INTO push_subscriptions (endpoint, user_id, subscription, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, subscription = excluded.subscription'
+    )
+    .run(subscription.endpoint, userId, JSON.stringify(subscription), Date.now())
+}
+
+export function deletePushSubscription(endpoint: string, userId?: number): void {
+  if (userId === undefined) {
+    open().prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(endpoint)
+    return
+  }
+  open().prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').run(endpoint, userId)
+}
+
+export function pushSubscriptions(userId: number): PushSubscriptionJson[] {
+  const rows = open()
+    .prepare('SELECT subscription FROM push_subscriptions WHERE user_id = ?')
+    .all(userId) as { subscription: string }[]
+  return rows.map((row) => JSON.parse(row.subscription) as PushSubscriptionJson)
 }

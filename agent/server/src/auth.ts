@@ -27,7 +27,7 @@ function sessionCookie(header: string | undefined): string {
 
 export const sessionAuth = createMiddleware<AuthEnv>(async (c, next) => {
   if (config.devUserId) {
-    c.set('user', { id: config.devUserId, username: 'dev', role: 1, group: 'default' })
+    c.set('user', { id: config.devUserId, username: 'dev', role: 1, group: 'default', agent_allowed: true })
     return next()
   }
   const cookie = sessionCookie(c.req.header('cookie'))

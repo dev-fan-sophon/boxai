@@ -1,5 +1,11 @@
 import { CircleNotch, NotePencil, WarningCircle } from '@phosphor-icons/react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+
+import { disablePush, enablePush, pushState } from '../push'
+import type { PushState } from '../push'
+import { Switch } from './liquid-glass/controls/Switch'
+import { toast } from './liquid-glass/glass-toast'
 
 import type { Thread } from '../api'
 import { GlassButton } from './liquid-glass/glass-button'
@@ -13,6 +19,51 @@ function groupOf(thread: Thread, now: number): string {
 }
 
 const ORDER = ['Running', 'Today', 'This week', 'Earlier']
+
+/** The notifications toggle: tells the user when a task finishes or needs them. */
+function Notifications() {
+  const { t } = useTranslation()
+  const [state, setState] = useState<PushState | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    void pushState().then(setState, () => setState('unsupported'))
+  }, [])
+  if (!state || state === 'unsupported') return null
+  const change = async (on: boolean) => {
+    setBusy(true)
+    try {
+      setState(on ? await enablePush() : await disablePush())
+    } catch (error) {
+      toast.error(t('Could not change notifications'), { description: error instanceof Error ? error.message : '' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className='border-t border-black/[0.06] px-4 py-3'>
+      {state === 'needs-install' ? (
+        <p className='text-[12px] leading-snug text-neutral-500'>
+          {t('To get notifications on iPhone, tap Share, then Add to Home Screen, and open BoxAI Agent from there.')}
+        </p>
+      ) : (
+        <>
+          <Switch
+            size='sm'
+            checked={state === 'on'}
+            disabled={busy || state === 'denied'}
+            onChange={(on) => void change(on)}
+            label={t('Notifications')}
+          />
+          <p className='mt-1 text-[12px] leading-snug text-neutral-500'>
+            {state === 'denied'
+              ? t('Notifications are blocked in your browser settings.')
+              : t('Get notified when a task finishes or needs your answer.')}
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
 
 /** Threads grouped by what needs attention: running work first, then by recency. */
 export function Sidebar({
@@ -79,6 +130,9 @@ export function Sidebar({
             </ul>
           </section>
         ))}
+      </div>
+      <div className='pb-[env(safe-area-inset-bottom)]'>
+        <Notifications />
       </div>
     </nav>
   )

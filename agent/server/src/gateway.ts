@@ -11,6 +11,8 @@ export type GatewayUser = {
   username: string
   role: number
   group: string
+  /** Administrators, plus the allowlist in the admin console's BoxAI Agent settings. */
+  agent_allowed?: boolean
 }
 
 export class GatewayError extends Error {
@@ -245,4 +247,52 @@ export async function relayBlob(
     throw new GatewayError(`gateway ${path} responded ${response.status}`)
   }
   return response.blob()
+}
+
+export type DocumentParse = {
+  status: 'processing' | 'needs_ocr' | 'done' | 'failed'
+  text?: string
+  error?: string
+  ocr?: {
+    model: string
+    prompt: string
+    page_count: number
+    page_urls: string[]
+    execution_token: string
+  }
+}
+
+export function assetParse(userId: number, assetId: number, signal?: AbortSignal): Promise<DocumentParse> {
+  return gatewayFetch<DocumentParse>(`/api/internal/playground/assets/${assetId}/parse`, {
+    actAsUserId: userId,
+    signal,
+  })
+}
+
+export function ensureAssetParse(
+  userId: number,
+  assetId: number,
+  group: string,
+  signal?: AbortSignal
+): Promise<DocumentParse> {
+  return gatewayFetch<DocumentParse>(`/api/internal/playground/assets/${assetId}/ensure-parse`, {
+    method: 'POST',
+    actAsUserId: userId,
+    body: JSON.stringify({ group }),
+    signal,
+  })
+}
+
+export function importAssetParse(
+  userId: number,
+  assetId: number,
+  body: { execution_token: string; text?: string; error?: string },
+  signal?: AbortSignal
+): Promise<DocumentParse> {
+  return gatewayFetch<DocumentParse>(`/api/internal/playground/assets/${assetId}/parse/import`, {
+    method: 'POST',
+    actAsUserId: userId,
+    body: JSON.stringify(body),
+    signal,
+  })
 }

@@ -1,12 +1,16 @@
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
 import type { Models } from '@earendil-works/pi-ai'
 import { Harness } from '@earendil-works/pi-durable'
-import type { Conversation } from '@earendil-works/pi-durable'
+import type { Conversation, InputEntry, InputSubmissionDraft } from '@earendil-works/pi-durable'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 
 import { PROVIDER_ID, userModels } from './models.ts'
 import { runningThreads, threadFile, updateThread } from './store.ts'
 import type { Thread } from './store.ts'
+import { notifyUser } from './push.ts'
+import { waitingArtifacts } from './artifacts.ts'
+
+type EntryQuery = Parameters<Conversation['entries']>[0]
 import { chatRegistry, INSTRUCTIONS } from './tools/index.ts'
 
 /**
@@ -49,7 +53,7 @@ async function open(thread: Thread): Promise<Runtime> {
     await openNodeSqliteStorage(threadFile(thread.id)),
     {
       models: () => runtime.models,
-      registry: chatRegistry(thread.user_id),
+      registry: chatRegistry(thread),
     },
     ctx
   )
@@ -86,6 +90,7 @@ function track(runtime: Runtime): void {
       runtime.running = false
       runtime.lastUsed = Date.now()
       updateThread(runtime.thread.id, { status: 'idle' })
+      if (runtime.watchers === 0) void notifyFinished(runtime)
     },
     (error: unknown) => {
       runtime.running = false
@@ -94,6 +99,41 @@ function track(runtime: Runtime): void {
       updateThread(runtime.thread.id, { status: 'error' })
     }
   )
+}
+
+/** Tells the user's devices the task finished, with the start of the answer, or what it waits on. */
+async function notifyFinished(runtime: Runtime): Promise<void> {
+  try {
+    const waiting = waitingArtifacts(runtime.thread.id)[0]
+    if (waiting) {
+      await notifyUser(runtime.thread.user_id, {
+        title: runtime.thread.title,
+        body: `❓ ${waiting.title}`,
+        url: `/agent/t/${runtime.thread.id}`,
+        tag: runtime.thread.id,
+      })
+      return
+    }
+    const page = await runtime.root.entries({ order: 'descending' } as EntryQuery, 10, undefined, ctx)
+    let answer = ''
+    for (const entry of page.items) {
+      const message = (entry as { kind: string; model?: { role: string; content: unknown }[] }).model?.[0]
+      if (entry.kind !== 'pi.assistant' || !Array.isArray(message?.content)) continue
+      answer = (message.content as { type: string; text?: string }[])
+        .map((part) => (part.type === 'text' ? (part.text ?? '') : ''))
+        .join('')
+        .trim()
+      if (answer) break
+    }
+    await notifyUser(runtime.thread.user_id, {
+      title: runtime.thread.title,
+      body: Array.from(answer.replace(/\s+/g, ' ')).slice(0, 140).join('') || 'Task finished',
+      url: `/agent/t/${runtime.thread.id}`,
+      tag: runtime.thread.id,
+    })
+  } catch (error) {
+    console.error('agent finish notification failed:', error)
+  }
 }
 
 async function useModel(runtime: Runtime, model: string): Promise<void> {
@@ -107,10 +147,15 @@ async function useModel(runtime: Runtime, model: string): Promise<void> {
   updateThread(runtime.thread.id, { model })
 }
 
-export async function submit(
-  thread: Thread,
-  input: { content: string; requestId: string; model?: string }
-): Promise<void> {
+export type SubmitInput = {
+  content: InputSubmissionDraft['content']
+  requestId: string
+  model?: string
+  /** Shown instead of a plain user message: attachments, or an answer to an artifact. */
+  entry?: InputEntry
+}
+
+export async function submit(thread: Thread, input: SubmitInput): Promise<void> {
   const runtime = await runtimeFor(thread)
   if (input.model) await useModel(runtime, input.model)
   await runtime.root.submit(
@@ -119,6 +164,7 @@ export async function submit(
       content: input.content,
       requestId: input.requestId,
       whenBusy: 'steer',
+      entry: input.entry,
     },
     ctx
   )
@@ -146,7 +192,7 @@ export async function watch(thread: Thread, signal: AbortSignal) {
 export async function entriesBefore(thread: Thread, before: number, limit: number) {
   const runtime = await runtimeFor(thread)
   const page = await runtime.root.entries(
-    { maxEntryId: before - 1, order: 'descending' } as Parameters<Conversation['entries']>[0],
+    { maxEntryId: before - 1, order: 'descending' } as EntryQuery,
     limit,
     undefined,
     ctx

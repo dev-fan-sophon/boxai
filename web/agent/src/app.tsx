@@ -78,7 +78,18 @@ export function App() {
       })
     const onPop = () => setThreadId(threadIdFromPath())
     window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
+    // A tapped notification opens its task in this window.
+    const onWorker = (event: MessageEvent<{ type?: string; url?: string }>) => {
+      if (event.data?.type !== 'open' || !event.data.url) return
+      const url = new URL(event.data.url, window.location.origin)
+      window.history.pushState(null, '', url.pathname)
+      setThreadId(threadIdFromPath())
+    }
+    navigator.serviceWorker?.addEventListener('message', onWorker)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      navigator.serviceWorker?.removeEventListener('message', onWorker)
+    }
   }, [])
 
   const open = useCallback((id: string | null) => {
@@ -123,7 +134,7 @@ export function App() {
     localStorage.setItem(MODEL_KEY, value)
   }
 
-  const send = async (text: string): Promise<boolean> => {
+  const send = async (text: string, attachments: string[] = []): Promise<boolean> => {
     if (!model) {
       toast.error(t('No model is available for your account.'))
       return false
@@ -131,9 +142,9 @@ export function App() {
     stickToBottom.current = true
     try {
       if (threadId) {
-        await api.send(threadId, text, model)
+        await api.send(threadId, text, attachments, model)
       } else {
-        const created = await api.createThread(text, model)
+        const created = await api.createThread(text, attachments, model)
         setThreads((list) => [created, ...list])
         open(created.id)
       }
@@ -277,7 +288,7 @@ export function App() {
                   </div>
                 )}
                 {view ? (
-                  <Transcript entries={entries} live={view.live} />
+                  <Transcript threadId={threadId} entries={entries} live={view.live} />
                 ) : (
                   <p className='text-[13px] text-neutral-400'>{t('Loading…')}</p>
                 )}

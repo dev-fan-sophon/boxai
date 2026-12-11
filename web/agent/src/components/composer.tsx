@@ -1,16 +1,27 @@
-import { ArrowUp, Stop } from '@phosphor-icons/react'
-import { useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import { ArrowUp, CircleNotch, Paperclip, Stop, WarningCircle, X } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
+import type { ClipboardEvent, DragEvent, KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { api, attachmentUrl } from '../api'
+import type { Attachment } from '../api'
 import { GlassButton } from './liquid-glass/glass-button'
 import { GlassCard } from './liquid-glass/glass-card'
+import { toast } from './liquid-glass/glass-toast'
 
 const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches
 
+const MAX_ATTACHMENTS = 10
+const MAX_FILE_BYTES = 20 * 1024 * 1024
+const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json'
+
+/** An attachment in the box: uploading (no id yet) or uploaded and maybe still being read. */
+type Pending = { key: string; name: string; mime: string; attachment?: Attachment; error?: string }
+
 /**
  * The message box. Sending while the agent works steers the current run;
- * on touch screens Enter adds a line and the button sends.
+ * on touch screens Enter adds a line and the button sends. Files attach by
+ * the clip button, paste, or drop; a message waits until documents are read.
  */
 export function Composer({
   running,
@@ -22,22 +33,79 @@ export function Composer({
   running: boolean
   disabled?: boolean
   autoFocus?: boolean
-  onSend: (text: string) => Promise<boolean>
+  onSend: (text: string, attachments: string[]) => Promise<boolean>
   onStop: () => void
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
+  const [files, setFiles] = useState<Pending[]>([])
   const [sending, setSending] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
-  const canSend = text.trim().length > 0 && !sending && !disabled
+  const picker = useRef<HTMLInputElement>(null)
+
+  const busy = files.some((file) => !file.error && file.attachment?.status !== 'ready')
+  const ready = files.filter((file) => file.attachment?.status === 'ready')
+  const canSend = (text.trim().length > 0 || ready.length > 0) && !busy && !sending && !disabled
+
+  // Documents are read in the background: check the ones still processing.
+  const processing = files.filter((file) => file.attachment?.status === 'processing').map((file) => file.attachment!.id)
+  const processingKey = processing.join(',')
+  useEffect(() => {
+    if (!processingKey) return
+    const timer = setInterval(async () => {
+      for (const id of processingKey.split(',')) {
+        const attachment = await api.attachment(id).catch(() => undefined)
+        if (!attachment || attachment.status === 'processing') continue
+        setFiles((list) =>
+          list.map((file) =>
+            file.attachment?.id === id
+              ? { ...file, attachment, error: attachment.status === 'failed' ? attachment.error || t('Could not read the file') : undefined }
+              : file
+          )
+        )
+      }
+    }, 2500)
+    return () => clearInterval(timer)
+  }, [processingKey, t])
+
+  const add = (list: FileList | File[]) => {
+    const chosen = [...list]
+    if (files.length + chosen.length > MAX_ATTACHMENTS) {
+      toast.error(t('You can attach up to {{count}} files', { count: MAX_ATTACHMENTS }))
+      return
+    }
+    for (const file of chosen) {
+      const key = crypto.randomUUID()
+      if (file.size > MAX_FILE_BYTES) {
+        toast.error(t('{{name}} is larger than 20 MB', { name: file.name }))
+        continue
+      }
+      setFiles((current) => [...current, { key, name: file.name, mime: file.type }])
+      api.upload(file).then(
+        (attachment) =>
+          setFiles((current) => current.map((item) => (item.key === key ? { ...item, attachment } : item))),
+        (error: unknown) =>
+          setFiles((current) =>
+            current.map((item) =>
+              item.key === key ? { ...item, error: error instanceof Error ? error.message : t('Upload failed') } : item
+            )
+          )
+      )
+    }
+  }
 
   const send = async () => {
     if (!canSend) return
     setSending(true)
-    const sent = await onSend(text.trim())
+    const sent = await onSend(
+      text.trim(),
+      ready.map((file) => file.attachment!.id)
+    )
     setSending(false)
     if (!sent) return
     setText('')
+    setFiles([])
     box.current?.focus()
   }
 
@@ -48,46 +116,124 @@ export function Composer({
     void send()
   }
 
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (event.clipboardData.files.length === 0) return
+    event.preventDefault()
+    add(event.clipboardData.files)
+  }
+
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    setDragging(false)
+    if (event.dataTransfer.files.length > 0) add(event.dataTransfer.files)
+  }
+
   return (
-    <GlassCard className='rounded-[26px] p-2 pl-4'>
-      <div className='flex items-end gap-2'>
-        <label className='sr-only' htmlFor='agent-message'>
-          {t('Message')}
-        </label>
-        <textarea
-          id='agent-message'
-          ref={box}
-          value={text}
-          rows={1}
-          autoFocus={autoFocus}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={running ? t('Add to the current task…') : t('Describe a task…')}
-          className='field-sizing-content max-h-48 min-h-11 flex-1 resize-none bg-transparent py-2.5 leading-6 text-neutral-900 outline-none placeholder:text-neutral-400'
-        />
-        {running && !canSend ? (
-          <GlassButton
-            size='md'
-            material='tinted'
-            aria-label={t('Stop')}
-            className='w-10 shrink-0 !px-0 bg-neutral-900 text-white'
-            onClick={onStop}
-          >
-            <Stop size={16} weight='fill' />
-          </GlassButton>
-        ) : (
-          <GlassButton
-            size='md'
-            material='tinted'
-            aria-label={t('Send')}
-            disabled={!canSend}
-            className='w-10 shrink-0 !px-0 bg-[#0a7cff] text-white disabled:opacity-40'
-            onClick={() => void send()}
-          >
-            <ArrowUp size={18} weight='bold' />
-          </GlassButton>
+    <div
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        setDragging(true)
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={onDrop}
+    >
+      <GlassCard className={`rounded-[26px] p-2 pl-2 ${dragging ? 'ring-2 ring-[#0a7cff]/50' : ''}`}>
+        {files.length > 0 && (
+          <ul className='flex flex-wrap gap-1.5 px-1 pt-1 pb-1.5' aria-label={t('Attachments')}>
+            {files.map((file) => {
+              const image = file.mime.startsWith('image/') && file.attachment
+              const loading = !file.error && file.attachment?.status !== 'ready'
+              return (
+                <li
+                  key={file.key}
+                  className={`flex max-w-56 items-center gap-1.5 rounded-xl border bg-white/80 py-1 pr-1 pl-1.5 text-[12px] ${file.error ? 'border-rose-200 text-rose-700' : 'border-black/[0.07] text-neutral-700'}`}
+                  title={file.error ?? file.name}
+                >
+                  {image ? (
+                    <img src={attachmentUrl(file.attachment!.id)} alt='' className='size-7 shrink-0 rounded-md object-cover' />
+                  ) : loading ? (
+                    <CircleNotch size={15} className='shrink-0 animate-spin text-neutral-400' />
+                  ) : file.error ? (
+                    <WarningCircle size={15} weight='fill' className='shrink-0 text-rose-500' />
+                  ) : (
+                    <Paperclip size={15} className='shrink-0 text-neutral-500' />
+                  )}
+                  <span className='min-w-0 truncate'>{file.name}</span>
+                  {loading && file.attachment && <span className='shrink-0 text-neutral-400'>{t('Reading…')}</span>}
+                  <button
+                    type='button'
+                    aria-label={t('Remove {{name}}', { name: file.name })}
+                    onClick={() => setFiles((list) => list.filter((item) => item.key !== file.key))}
+                    className='shrink-0 rounded-md p-0.5 text-neutral-400 hover:bg-black/[0.05] hover:text-neutral-700'
+                  >
+                    <X size={12} />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
         )}
-      </div>
-    </GlassCard>
+        <div className='flex items-end gap-1'>
+          <input
+            ref={picker}
+            type='file'
+            multiple
+            accept={ACCEPT}
+            className='hidden'
+            onChange={(event) => {
+              if (event.target.files) add(event.target.files)
+              event.target.value = ''
+            }}
+          />
+          <button
+            type='button'
+            aria-label={t('Attach files')}
+            disabled={disabled}
+            onClick={() => picker.current?.click()}
+            className='flex size-10 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-black/[0.05] hover:text-neutral-800'
+          >
+            <Paperclip size={19} />
+          </button>
+          <label className='sr-only' htmlFor='agent-message'>
+            {t('Message')}
+          </label>
+          <textarea
+            id='agent-message'
+            ref={box}
+            value={text}
+            rows={1}
+            autoFocus={autoFocus}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+            placeholder={running ? t('Add to the current task…') : t('Describe a task…')}
+            className='field-sizing-content max-h-48 min-h-11 flex-1 resize-none bg-transparent py-2.5 leading-6 text-neutral-900 outline-none placeholder:text-neutral-400'
+          />
+          {running && !canSend ? (
+            <GlassButton
+              size='md'
+              material='tinted'
+              aria-label={t('Stop')}
+              className='w-10 shrink-0 !px-0 bg-neutral-900 text-white'
+              onClick={onStop}
+            >
+              <Stop size={16} weight='fill' />
+            </GlassButton>
+          ) : (
+            <GlassButton
+              size='md'
+              material='tinted'
+              aria-label={t('Send')}
+              disabled={!canSend}
+              className='w-10 shrink-0 !px-0 bg-[#0a7cff] text-white disabled:opacity-40'
+              onClick={() => void send()}
+            >
+              <ArrowUp size={18} weight='bold' />
+            </GlassButton>
+          )}
+        </div>
+      </GlassCard>
+    </div>
   )
 }

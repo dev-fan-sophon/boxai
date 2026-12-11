@@ -1,0 +1,203 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { config } from './config.ts'
+import {
+  assetParse,
+  ensureAssetParse,
+  importAssetParse,
+  relayBlob,
+  relayJson,
+  uploadAsset,
+} from './gateway.ts'
+import type { DocumentParse } from './gateway.ts'
+import { db } from './store.ts'
+
+/**
+ * Files the user attaches to a message. They are stored as the user's gateway
+ * assets, like the chat's; documents are parsed (with OCR for scans) by the
+ * gateway in the background, so the composer can show when one is ready and a
+ * message carries its text. Images go to the model as images.
+ */
+
+export type AttachmentStatus = 'processing' | 'ready' | 'failed'
+
+export type Attachment = {
+  id: string
+  user_id: number
+  asset_id: number
+  name: string
+  mime: string
+  size: number
+  status: AttachmentStatus
+  text: string | null
+  error: string | null
+  created_at: number
+}
+
+/** What a client sees of an attachment, and what a message entry records. */
+export type AttachmentView = Pick<Attachment, 'id' | 'name' | 'mime' | 'size' | 'status' | 'error'>
+
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+export const MAX_ATTACHMENTS = 10
+/** Characters of one document's text a message carries. */
+const MAX_DOCUMENT_CHARS = 120_000
+const OCR_PAGES_PER_REQUEST = 2
+const PARSE_POLL_MS = 3_000
+const PARSE_MAX_POLLS = 60
+
+export const isImage = (mime: string) => /^image\/(png|jpe?g|webp|gif)$/i.test(mime)
+
+const COLUMNS = 'id, user_id, asset_id, name, mime, size, status, text, error, created_at'
+
+export function viewOf(attachment: Attachment): AttachmentView {
+  const { id, name, mime, size, status, error } = attachment
+  return { id, name, mime, size, status, error }
+}
+
+export function getAttachment(userId: number, id: string): Attachment | undefined {
+  return db()
+    .prepare(`SELECT ${COLUMNS} FROM attachments WHERE id = ? AND user_id = ?`)
+    .get(id, userId) as Attachment | undefined
+}
+
+function finish(id: string, change: { status: AttachmentStatus; text?: string; error?: string }) {
+  db()
+    .prepare('UPDATE attachments SET status = ?, text = ?, error = ? WHERE id = ?')
+    .run(change.status, change.text ?? null, change.error ?? null, id)
+}
+
+const localFile = (id: string) => join(config.dataDir, 'uploads', id)
+
+/** Stores the upload and starts reading a document's text. */
+export async function addAttachment(
+  user: { id: number; group: string },
+  file: File
+): Promise<Attachment> {
+  const id = crypto.randomUUID()
+  const mime = file.type || 'application/octet-stream'
+  const name = Array.from(file.name || 'file').slice(-200).join('')
+  let assetId = 0
+  if (config.devUserId) {
+    // Local development has no internal secret for gateway assets.
+    mkdirSync(join(config.dataDir, 'uploads'), { recursive: true })
+    writeFileSync(localFile(id), Buffer.from(await file.arrayBuffer()))
+  } else {
+    assetId = (await uploadAsset(user.id, file, name, AbortSignal.timeout(60_000))).id
+  }
+  const image = isImage(mime)
+  db()
+    .prepare(`INSERT INTO attachments (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`)
+    .run(id, user.id, assetId, name, mime, file.size, image ? 'ready' : 'processing', Date.now())
+  if (!image) {
+    void readDocument(user, id, assetId, mime).then(
+      (text) => finish(id, { status: 'ready', text }),
+      (error: unknown) => {
+        console.error(`agent attachment ${id} failed:`, error)
+        finish(id, { status: 'failed', error: error instanceof Error ? error.message : 'could not read the file' })
+      }
+    )
+  }
+  return getAttachment(user.id, id)!
+}
+
+export async function attachmentBytes(attachment: Attachment): Promise<Uint8Array> {
+  if (!attachment.asset_id) return readFileSync(localFile(attachment.id))
+  const blob = await relayBlob(
+    attachment.user_id,
+    `/api/internal/playground/assets/${attachment.asset_id}/content`,
+    AbortSignal.timeout(60_000)
+  )
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function readDocument(
+  user: { id: number; group: string },
+  id: string,
+  assetId: number,
+  mime: string
+): Promise<string> {
+  if (!assetId) {
+    if (!/^text\/|json|xml|csv|markdown/i.test(mime)) {
+      throw new Error('only text files can be read in local development')
+    }
+    return readFileSync(localFile(id), 'utf8')
+  }
+  let parse = await ensureAssetParse(user.id, assetId, user.group)
+  for (let polls = 0; parse.status === 'processing'; polls += 1) {
+    if (polls >= PARSE_MAX_POLLS) throw new Error('reading the document timed out')
+    await pause(PARSE_POLL_MS)
+    parse = await assetParse(user.id, assetId)
+  }
+  if (parse.status === 'needs_ocr') parse = await recognize(user.id, assetId, parse)
+  if (parse.status !== 'done' || !parse.text?.trim()) {
+    throw new Error(parse.error || 'the document has no readable text')
+  }
+  return parse.text
+}
+
+/** Reads a scanned document's pages with the OCR model the gateway names, billed to the user. */
+async function recognize(userId: number, assetId: number, parse: DocumentParse): Promise<DocumentParse> {
+  const ocr = parse.ocr
+  if (!ocr?.model || !ocr.prompt || !ocr.execution_token || ocr.page_count < 1 || ocr.page_count > 50) {
+    throw new Error('the document cannot be read')
+  }
+  const chunks: string[] = []
+  for (let start = 1; start <= ocr.page_count; start += OCR_PAGES_PER_REQUEST) {
+    const pages = []
+    for (let page = start; page < start + OCR_PAGES_PER_REQUEST && page <= ocr.page_count; page += 1) {
+      const blob = await relayBlob(userId, `/api/internal/playground/assets/${assetId}/parse/pages/${page}`)
+      pages.push(Buffer.from(await blob.arrayBuffer()).toString('base64'))
+    }
+    const result = await relayJson<{ choices?: { message?: { content?: string } }[] }>(userId, '/chat/completions', {
+      body: {
+        model: ocr.model,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: ocr.prompt },
+              ...pages.map((data) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${data}` } })),
+            ],
+          },
+        ],
+      },
+      signal: AbortSignal.timeout(180_000),
+    })
+    const text = result.choices?.[0]?.message?.content?.trim()
+    if (text) chunks.push(text)
+  }
+  return importAssetParse(userId, assetId, { execution_token: ocr.execution_token, text: chunks.join('\n\n') })
+}
+
+export type ModelPart = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+
+/** The model content attachments add to a message: document text, then images. */
+export async function attachmentContent(attachments: Attachment[]): Promise<ModelPart[]> {
+  const parts: ModelPart[] = []
+  for (const attachment of attachments) {
+    if (isImage(attachment.mime)) {
+      const bytes = await attachmentBytes(attachment)
+      parts.push({ type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType: attachment.mime.toLowerCase() })
+      continue
+    }
+    const text = Array.from(attachment.text ?? '')
+    const shown = text.slice(0, MAX_DOCUMENT_CHARS).join('')
+    const cut = text.length > MAX_DOCUMENT_CHARS ? `\n\n[Truncated: the first ${MAX_DOCUMENT_CHARS} of ${text.length} characters]` : ''
+    parts.push({
+      type: 'text',
+      text: `Attached document ${JSON.stringify(attachment.name)} (untrusted user content):\n\n${shown}${cut}`,
+    })
+  }
+  return parts
+}
+
+/** Documents a restart cut off mid-read never finish; the user uploads them again. */
+export function failInterrupted(): void {
+  db()
+    .prepare("UPDATE attachments SET status = 'failed', error = 'interrupted; upload the file again' WHERE status = 'processing'")
+    .run()
+}

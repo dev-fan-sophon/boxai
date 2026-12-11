@@ -1,0 +1,386 @@
+import { CaretDown, ChatCircleText, CheckCircle, ClipboardText, ListChecks, Question, X } from '@phosphor-icons/react'
+import type { Icon } from '@phosphor-icons/react'
+import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { api } from '../api'
+import type { ArtifactComment, ArtifactDetails, ArtifactDocument, ArtifactKind } from '../api'
+import { GlassButton } from './liquid-glass/glass-button'
+import { toast } from './liquid-glass/glass-toast'
+
+/**
+ * An artifact card in the feed. Its HTML is never inserted as markup: it is
+ * parsed and rebuilt as React elements from a fixed vocabulary, so scripts,
+ * styles, handlers, and unknown tags cannot reach the page. og-* tags become
+ * controls whose values the user sends back to the agent.
+ */
+
+const TAGS = new Set([
+  'section', 'h2', 'h3', 'h4', 'p', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'code', 'pre', 'blockquote',
+  'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'br', 'img', 'details', 'summary', 'span', 'div',
+])
+const VOID = new Set(['hr', 'br', 'img'])
+
+const KIND_ICON: Record<ArtifactKind, Icon> = { plan: ListChecks, decision: Question, report: ClipboardText }
+const KIND_LABEL: Record<ArtifactKind, string> = { plan: 'Plan', decision: 'Decision', report: 'Report' }
+
+type Values = Record<string, string | string[] | number>
+
+type Controls = {
+  values: Values
+  set: (name: string, value: string | string[] | number) => void
+  editable: boolean
+  onAction: (value: string) => void
+  onSubmit: () => void
+  sending: boolean
+}
+
+const safeUrl = (value: string | null) => (value && /^https:\/\//i.test(value) ? value : undefined)
+
+function Choice({ element, controls }: { element: Element; controls: Controls }) {
+  const { t } = useTranslation()
+  const name = element.getAttribute('name') ?? ''
+  const multiple = element.hasAttribute('multiple')
+  const options = [...element.querySelectorAll('og-option')].map((option) => ({
+    value: option.getAttribute('value') ?? option.textContent?.trim() ?? '',
+    label: option.textContent?.trim() ?? '',
+    recommended: option.hasAttribute('recommended'),
+  }))
+  const current = controls.values[name]
+  const picked = Array.isArray(current) ? current : current === undefined ? [] : [String(current)]
+  const toggle = (value: string) => {
+    if (!multiple) return controls.set(name, value)
+    controls.set(name, picked.includes(value) ? picked.filter((item) => item !== value) : [...picked, value])
+  }
+  return (
+    <div role={multiple ? 'group' : 'radiogroup'} className='my-2.5 flex flex-col gap-1.5'>
+      {options.map((option) => {
+        const on = picked.includes(option.value)
+        return (
+          <button
+            key={option.value}
+            type='button'
+            role={multiple ? 'checkbox' : 'radio'}
+            aria-checked={on}
+            disabled={!controls.editable}
+            onClick={() => toggle(option.value)}
+            className='flex items-center gap-2.5 rounded-xl border border-black/[0.08] bg-white/80 px-3 py-2.5 text-left text-[14px] text-neutral-800 transition-colors hover:border-[#0a7cff]/40 disabled:cursor-default disabled:hover:border-black/[0.08] aria-checked:border-[#0a7cff] aria-checked:bg-[#0a7cff]/[0.06]'
+          >
+            <span
+              className={`flex size-4.5 shrink-0 items-center justify-center border-2 ${multiple ? 'rounded-md' : 'rounded-full'} ${on ? 'border-[#0a7cff] bg-[#0a7cff]' : 'border-neutral-300'}`}
+            >
+              {on && <span className={`bg-white ${multiple ? 'size-2 rounded-[2px]' : 'size-1.5 rounded-full'}`} />}
+            </span>
+            <span className='min-w-0 flex-1'>{option.label}</span>
+            {option.recommended && (
+              <span className='shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700'>
+                {t('Recommended')}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function render(node: Node, controls: Controls, key: string, t: (key: string) => string): ReactNode {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent
+  if (node.nodeType !== Node.ELEMENT_NODE) return null
+  const element = node as Element
+  const tag = element.tagName.toLowerCase()
+  const children = () => [...element.childNodes].map((child, index) => render(child, controls, `${key}.${index}`, t))
+  if (tag === 'og-choice') return <Choice key={key} element={element} controls={controls} />
+  if (tag === 'og-text') {
+    const name = element.getAttribute('name') ?? ''
+    const props = {
+      value: String(controls.values[name] ?? ''),
+      disabled: !controls.editable,
+      placeholder: element.getAttribute('placeholder') ?? t('Add a note (optional)'),
+      onChange: (event: { target: { value: string } }) => controls.set(name, event.target.value),
+      className:
+        'my-2 w-full rounded-xl border border-black/[0.08] bg-white/80 px-3 py-2 text-[14px] text-neutral-800 outline-none focus:border-[#0a7cff] disabled:bg-transparent',
+    }
+    return element.hasAttribute('multiline') ? (
+      <textarea key={key} rows={3} {...props} className={`${props.className} field-sizing-content resize-none`} />
+    ) : (
+      <input key={key} type='text' {...props} />
+    )
+  }
+  if (tag === 'og-range') {
+    const name = element.getAttribute('name') ?? ''
+    const min = Number(element.getAttribute('min') ?? 0)
+    const max = Number(element.getAttribute('max') ?? 10)
+    const step = Number(element.getAttribute('step') ?? 1)
+    const value = Number(controls.values[name] ?? element.getAttribute('value') ?? min)
+    return (
+      <div key={key} className='my-2.5 flex items-center gap-3'>
+        <input
+          type='range'
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          disabled={!controls.editable}
+          onChange={(event) => controls.set(name, Number(event.target.value))}
+          className='flex-1 accent-[#0a7cff]'
+        />
+        <span className='w-10 text-right text-[14px] tabular-nums text-neutral-700'>{value}</span>
+      </div>
+    )
+  }
+  if (tag === 'og-submit') {
+    if (!controls.editable) return null
+    return (
+      <div key={key} className='mt-3'>
+        <GlassButton
+          size='md'
+          material='tinted'
+          disabled={controls.sending}
+          className='bg-[#0a7cff] text-white disabled:opacity-50'
+          onClick={controls.onSubmit}
+        >
+          {element.getAttribute('label') || <SendLabel />}
+        </GlassButton>
+      </div>
+    )
+  }
+  if (tag === 'og-action') {
+    if (!controls.editable) return null
+    const value = element.getAttribute('value') ?? element.textContent?.trim() ?? ''
+    return (
+      <GlassButton
+        key={key}
+        size='md'
+        disabled={controls.sending}
+        className='my-1 mr-2'
+        onClick={() => controls.onAction(value)}
+      >
+        {element.textContent?.trim()}
+      </GlassButton>
+    )
+  }
+  if (!TAGS.has(tag)) return <Fragment key={key}>{children()}</Fragment>
+  const props: Record<string, unknown> = { key }
+  const id = element.getAttribute('id')
+  if (id && /^[\w-]{1,64}$/.test(id)) props['data-anchor'] = id
+  if (tag === 'a') {
+    const href = safeUrl(element.getAttribute('href'))
+    if (!href) return <Fragment key={key}>{children()}</Fragment>
+    Object.assign(props, { href, target: '_blank', rel: 'noopener noreferrer' })
+  }
+  if (tag === 'img') {
+    const src = safeUrl(element.getAttribute('src'))
+    if (!src) return null
+    Object.assign(props, { src, alt: element.getAttribute('alt') ?? '', loading: 'lazy' })
+  }
+  if (tag === 'td' || tag === 'th') {
+    const span = Number(element.getAttribute('colspan'))
+    if (span > 1 && span < 20) props.colSpan = span
+  }
+  return createElement(tag, props, VOID.has(tag) ? undefined : children())
+}
+
+function SendLabel() {
+  const { t } = useTranslation()
+  return <>{t('Send answer')}</>
+}
+
+/** The section a selection sits in, so a comment can point at it. */
+function anchorOf(node: Node | null, root: HTMLElement): string {
+  let current: Node | null = node
+  while (current && current !== root) {
+    if (current instanceof HTMLElement && current.dataset.anchor) return current.dataset.anchor
+    current = current.parentNode
+  }
+  return 'artifact'
+}
+
+export function ArtifactCard({
+  threadId,
+  details,
+  revision,
+}: {
+  threadId: string
+  details: ArtifactDetails
+  /** Changes whenever the transcript does, so the card picks up new versions and answers. */
+  revision: number
+}) {
+  const { t } = useTranslation()
+  const [document, setDocument] = useState<ArtifactDocument | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [values, setValues] = useState<Values>({})
+  const [comments, setComments] = useState<ArtifactComment[]>([])
+  const [draft, setDraft] = useState<{ anchor: string; quote: string } | null>(null)
+  const [note, setNote] = useState('')
+  const [sending, setSending] = useState(false)
+  const [expanded, setExpanded] = useState<boolean | null>(null)
+  const body = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let live = true
+    api.artifact(threadId, details.name, details.version).then(
+      (value) => live && setDocument(value),
+      () => live && setFailed(true)
+    )
+    return () => {
+      live = false
+    }
+  }, [threadId, details.name, details.version, revision])
+
+  const tree = useMemo(
+    () => (document ? new DOMParser().parseFromString(`<body>${document.html}</body>`, 'text/html').body : null),
+    [document]
+  )
+
+  const KindIcon = KIND_ICON[details.kind] ?? ClipboardText
+  const newest = document ? Math.max(...document.versions.map((item) => item.version)) : details.version
+  const state = document?.state ?? 'open'
+  const editable = state === 'open' && newest === details.version
+  // Answered and replaced cards fold to their title and answer; open ones show in full.
+  const open = expanded ?? editable
+
+  const respond = async (action?: string) => {
+    if (!document) return
+    setSending(true)
+    try {
+      const answered = await api.answer(threadId, document.name, { version: document.version, values, comments, action })
+      setDocument({ ...document, ...answered })
+      setComments([])
+    } catch (error) {
+      toast.error(t('Could not send your answer'), { description: error instanceof Error ? error.message : '' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const controls: Controls = {
+    values,
+    set: (name, value) => setValues((current) => ({ ...current, [name]: value })),
+    editable,
+    onAction: (value) => void respond(value),
+    onSubmit: () => void respond(),
+    sending,
+  }
+
+  const pickQuote = () => {
+    if (!editable || !body.current) return
+    const selection = window.getSelection()
+    const quote = selection?.toString().trim() ?? ''
+    if (!quote || !selection?.anchorNode || !body.current.contains(selection.anchorNode)) return
+    setDraft({ anchor: anchorOf(selection.anchorNode, body.current), quote: Array.from(quote).slice(0, 300).join('') })
+  }
+
+  const addComment = () => {
+    if (!draft || !note.trim()) return
+    setComments((list) => [...list, { ...draft, text: note.trim() }])
+    setDraft(null)
+    setNote('')
+  }
+
+  const hasControls = Boolean(tree?.querySelector('og-choice, og-text, og-range, og-submit, og-action'))
+
+  return (
+    <div className='my-2.5 overflow-hidden rounded-2xl border border-black/[0.07] bg-white/85 shadow-[0_1px_2px_rgba(0,0,0,0.04)]'>
+      <button
+        type='button'
+        aria-expanded={open}
+        onClick={() => setExpanded(!open)}
+        className='flex w-full items-center gap-2.5 px-4 py-3 text-left'
+      >
+        <KindIcon size={18} className='shrink-0 text-[#0a7cff]' />
+        <span className='min-w-0 flex-1'>
+          <span className='block truncate text-[14px] font-semibold text-neutral-900'>{details.title}</span>
+          <span className='block text-[12px] text-neutral-500'>
+            {t(KIND_LABEL[details.kind])} · v{details.version}
+            {newest > details.version && ` · ${t('Replaced by v{{version}}', { version: newest })}`}
+          </span>
+        </span>
+        {state === 'answered' && <CheckCircle size={17} weight='fill' className='shrink-0 text-emerald-500' />}
+        {editable && details.wait && (
+          <span className='shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700'>
+            {t('Needs your answer')}
+          </span>
+        )}
+        <CaretDown size={14} className={`shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {document?.response && (
+        <p className='border-t border-black/[0.05] bg-emerald-50/60 px-4 py-2 text-[13px] text-emerald-800'>
+          {t('Your answer')}: {document.response.summary}
+        </p>
+      )}
+      {open && (
+        <div className='border-t border-black/[0.05] px-4 pt-1 pb-4'>
+          {failed && <p className='py-3 text-[13px] text-rose-600'>{t('Could not load this artifact.')}</p>}
+          {!document && !failed && <p className='py-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>}
+          {tree && (
+            <div ref={body} onMouseUp={pickQuote} onTouchEnd={pickQuote} className='artifact-body text-[14px] leading-relaxed text-neutral-800'>
+              {[...tree.childNodes].map((child, index) => render(child, controls, String(index), t))}
+            </div>
+          )}
+          {editable && document && (
+            <div className='mt-3'>
+              {comments.length > 0 && (
+                <ul className='mb-2 flex flex-col gap-1.5'>
+                  {comments.map((comment, index) => (
+                    <li key={index} className='flex items-start gap-2 rounded-xl bg-black/[0.03] px-3 py-2 text-[13px]'>
+                      <ChatCircleText size={15} className='mt-0.5 shrink-0 text-neutral-500' />
+                      <span className='min-w-0 flex-1'>
+                        <span className='text-neutral-500'>“{comment.quote}”</span> {comment.text}
+                      </span>
+                      <button
+                        type='button'
+                        aria-label={t('Remove comment')}
+                        onClick={() => setComments((list) => list.filter((_, at) => at !== index))}
+                        className='text-neutral-400 hover:text-neutral-700'
+                      >
+                        <X size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {draft ? (
+                <div className='rounded-xl border border-[#0a7cff]/30 bg-[#0a7cff]/[0.03] p-2.5'>
+                  <p className='mb-1.5 line-clamp-2 text-[12px] text-neutral-500'>“{draft.quote}”</p>
+                  <textarea
+                    autoFocus
+                    rows={2}
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    placeholder={t('Your comment')}
+                    className='field-sizing-content w-full resize-none bg-transparent text-[14px] outline-none'
+                  />
+                  <div className='mt-1.5 flex justify-end gap-2'>
+                    <GlassButton size='sm' onClick={() => setDraft(null)}>
+                      {t('Cancel')}
+                    </GlassButton>
+                    <GlassButton size='sm' material='tinted' className='bg-[#0a7cff] text-white' onClick={addComment}>
+                      {t('Add comment')}
+                    </GlassButton>
+                  </div>
+                </div>
+              ) : (
+                <p className='text-[12px] text-neutral-400'>{t('Select text to comment on it.')}</p>
+              )}
+              {!hasControls && comments.length > 0 && (
+                <div className='mt-3'>
+                  <GlassButton
+                    size='md'
+                    material='tinted'
+                    disabled={sending}
+                    className='bg-[#0a7cff] text-white disabled:opacity-50'
+                    onClick={() => void respond()}
+                  >
+                    {t('Send comments')}
+                  </GlassButton>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

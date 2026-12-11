@@ -1,5 +1,9 @@
 import {
   ArrowSquareOut,
+  Bell,
+  ChatCircleText,
+  Paperclip,
+  Question,
   CaretRight,
   CheckCircle,
   CircleNotch,
@@ -11,28 +15,46 @@ import {
   Wrench,
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
+import { createContext, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { attachmentUrl } from '../api'
 import type {
+  AnswerEntryData,
+  ArtifactDetails,
   AssistantMessage,
   Entry,
+  UserEntryData,
   Live,
   LiveTool,
   ToolCallPart,
   ToolResultMessage,
   UserMessage,
 } from '../api'
+import { ArtifactCard } from './artifact'
 import { Markdown } from './markdown'
 
 type Asset = { asset_id: number; url: string; name?: string; mime?: string }
 type Source = { url: string; title: string; domain: string }
 
 const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed: string; arg: string }> = {
+  read_artifact: { icon: FileText, running: 'Reading an artifact', done: 'Read an artifact', failed: 'Could not read the artifact', arg: 'name' },
+  list_artifacts: { icon: FileText, running: 'Listing artifacts', done: 'Listed artifacts', failed: 'Could not list artifacts', arg: 'name' },
+  notify_user: { icon: Bell, running: 'Notifying you', done: 'Sent you a notification', failed: 'Notification not sent', arg: 'message' },
+  publish_artifact: { icon: FileText, running: 'Writing an artifact', done: 'Wrote an artifact', failed: 'Could not publish the artifact', arg: 'title' },
+  ask_user: { icon: Question, running: 'Asking you', done: 'Asked you', failed: 'Could not ask', arg: 'prompt' },
   web_search: { icon: Globe, running: 'Searching the web', done: 'Searched the web', failed: 'Web search failed', arg: 'query' },
   generate_image: { icon: ImageSquare, running: 'Creating an image', done: 'Created an image', failed: 'Image creation failed', arg: 'prompt' },
   generate_video: { icon: FilmSlate, running: 'Creating a video', done: 'Created a video', failed: 'Video creation failed', arg: 'prompt' },
   generate_document: { icon: FileText, running: 'Building a file', done: 'Built a file', failed: 'File creation failed', arg: 'request' },
 }
+
+const ARTIFACT_TOOLS = new Set(['publish_artifact', 'ask_user'])
+
+/** The open thread and a counter that changes with its transcript, for artifact cards. */
+const ThreadContext = createContext<{ id: string; revision: number } | null>(null)
+const useThreadId = () => useContext(ThreadContext)?.id
+const useRevision = () => useContext(ThreadContext)?.revision ?? 0
 
 /** A tool error as the harness reports it to the model, without its framing. */
 function toolError(result: ToolResultMessage): string {
@@ -71,6 +93,12 @@ function ToolCard({
   active: boolean
 }) {
   const { t } = useTranslation()
+  const threadId = useThreadId()
+  const revision = useRevision()
+  const artifact = (result?.isError ? undefined : (result?.details as ArtifactDetails | undefined))
+  if (ARTIFACT_TOOLS.has(call.name) && artifact?.name && threadId) {
+    return <ArtifactCard threadId={threadId} details={artifact} revision={revision} />
+  }
   const tool = TOOLS[call.name]
   const ToolIcon = tool?.icon ?? Wrench
   const argument = tool ? call.arguments[tool.arg] : undefined
@@ -212,7 +240,39 @@ function Assistant({
 }
 
 /** The conversation as the user sees it: their messages, and each answer with its tool calls inline. */
-export function Transcript({ entries, live }: { entries: Entry[]; live: Live }) {
+function UserBubble({ text, attachments }: { text: string; attachments: UserEntryData['attachments'] }) {
+  return (
+    <div className='flex flex-col items-end gap-1.5'>
+      {attachments.length > 0 && (
+        <div className='flex max-w-[85%] flex-wrap justify-end gap-1.5'>
+          {attachments.map((attachment) =>
+            attachment.mime.startsWith('image/') ? (
+              <a key={attachment.id} href={attachmentUrl(attachment.id)} target='_blank' rel='noopener noreferrer'>
+                <img src={attachmentUrl(attachment.id)} alt={attachment.name} className='size-28 rounded-2xl bg-black/5 object-cover' />
+              </a>
+            ) : (
+              <a
+                key={attachment.id}
+                href={attachmentUrl(attachment.id)}
+                className='flex max-w-60 items-center gap-1.5 rounded-2xl border border-black/[0.07] bg-white/80 px-3 py-2 text-[13px] text-neutral-700'
+              >
+                <Paperclip size={14} className='shrink-0' />
+                <span className='truncate'>{attachment.name}</span>
+              </a>
+            )
+          )}
+        </div>
+      )}
+      {text && (
+        <div className='max-w-[85%] rounded-3xl rounded-br-lg bg-[#0a7cff] px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white'>
+          {text}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Transcript({ threadId, entries, live }: { threadId: string; entries: Entry[]; live: Live }) {
   const { t } = useTranslation()
   const results = new Map<string, ToolResultMessage>()
   for (const entry of entries) {
@@ -223,19 +283,34 @@ export function Transcript({ entries, live }: { entries: Entry[]; live: Live }) 
   const partial = live.generation?.message
   const running = Boolean(live.run)
 
+  const revision = (entries.at(-1)?.id ?? 0) * 2 + (running ? 1 : 0)
+
   return (
+    <ThreadContext.Provider value={{ id: threadId, revision }}>
     <div className='flex flex-col gap-5'>
       {entries.map((entry) => {
         const message = entry.model?.[0]
         if (!message) return null
-        if (message.role === 'user') {
+        if (entry.kind === 'boxai.answer') {
+          const answer = entry.data as AnswerEntryData
           return (
             <div key={entry.id} className='flex justify-end'>
-              <div className='max-w-[85%] rounded-3xl rounded-br-lg bg-[#0a7cff] px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white'>
-                {userText(message)}
+              <div className='flex max-w-[85%] items-start gap-2 rounded-3xl rounded-br-lg bg-[#0a7cff] px-4 py-2.5 text-[15px] leading-relaxed text-white'>
+                <ChatCircleText size={17} className='mt-1 shrink-0 opacity-80' />
+                <span>
+                  <span className='block truncate text-[12px] opacity-80'>{answer.title}</span>
+                  {answer.summary}
+                </span>
               </div>
             </div>
           )
+        }
+        if (entry.kind === 'boxai.user') {
+          const data = entry.data as UserEntryData
+          return <UserBubble key={entry.id} text={data.text} attachments={data.attachments ?? []} />
+        }
+        if (message.role === 'user') {
+          return <UserBubble key={entry.id} text={userText(message)} attachments={[]} />
         }
         if (message.role === 'assistant') {
           return <Assistant key={entry.id} message={message} results={results} live={liveTools} streaming={running} />
@@ -252,5 +327,6 @@ export function Transcript({ entries, live }: { entries: Entry[]; live: Live }) 
         </div>
       )}
     </div>
+    </ThreadContext.Provider>
   )
 }
