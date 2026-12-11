@@ -110,12 +110,13 @@ test('conditional actions follow the task’s fields', () => {
   const space = spaces.createSpace(manager, { name: 'Expenses' })
   const definition = box.validateBox({
     title: 'Expenses',
-    stages: [{ id: 'submitted', label: 'Submitted' }, { id: 'approved', label: 'Approved', final: true }],
+    stages: [{ id: 'submitted', label: 'Submitted' }, { id: 'approved', label: 'Approved' }, { id: 'paid', label: 'Paid', final: true }],
     fields: [{ id: 'amount', label: 'Amount', type: 'number' }],
     roles: [{ id: 'director', label: 'Director' }],
     actions: [
       { id: 'approve', label: 'Approve', from: ['submitted'], to: 'approved', by: ['manager'], if: { field: 'amount', op: 'lte', value: 5_000_000 } },
       { id: 'approve_big', label: 'Director approves', from: ['submitted'], to: 'approved', by: ['role:director'], if: { field: 'amount', op: 'gt', value: 5_000_000 } },
+      { id: 'pay', label: 'Pay', from: ['approved'], to: 'paid', by: ['manager'] },
     ],
     views: [{ id: 'all', title: 'All', type: 'list' }],
   })
@@ -126,6 +127,10 @@ test('conditional actions follow the task’s fields', () => {
   task = box.editTask(manager, space, task, { fields: { amount: 8_000_000 } }, task.version)
   assert.deepEqual(box.allowedActions(manager, space, task).map((action) => action.id), [], 'over the limit a manager cannot approve')
   assert.deepEqual(box.allowedActions(director, space, task).map((action) => action.id), ['approve_big'])
+  task = box.act(director, space, task, 'approve_big', task.version, '')
+  assert.throws(() => box.editTask(person(2, 50), space, task, { fields: { amount: 50_000_000 } }, task.version), box.BoxProblem, 'the requester cannot change an approved amount')
+  task = box.act(manager, space, task, 'pay', task.version, '')
+  assert.throws(() => box.editTask(manager, space, task, { fields: { amount: 1 } }, task.version), box.BoxProblem, 'nobody edits a finished task')
 })
 
 test('reminders go once per level, and overdue also to managers', () => {

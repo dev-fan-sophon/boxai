@@ -531,10 +531,17 @@ export function allowedActions(user: GatewayUser, space: Space, task: Task, defi
   )
 }
 
-/** Whether `user` may edit the task's assignee, due date, and fields. */
+/**
+ * Whether `user` may edit the task's due date and fields. The requester edits
+ * only while the task is in its first stage, so an approved amount cannot
+ * change behind its approver; nobody edits a finished task.
+ */
 export function canEditTask(user: GatewayUser, space: Space, task: Task): boolean {
+  const definition = boxOf(space.id).definition
+  if (isFinal(definition, task.stage)) return false
   const mine = principals(user, space, task)
-  return mine.has('manager') || mine.has('assignee') || mine.has('requester')
+  if (mine.has('manager') || mine.has('assignee')) return true
+  return mine.has('requester') && (task.stage === DRAFT || task.stage === definition.stages[0]!.id)
 }
 
 function checkVersion(task: Task, version: unknown): void {
