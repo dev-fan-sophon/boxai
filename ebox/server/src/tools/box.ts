@@ -179,7 +179,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
   fields: [{ id, label, type: "text" | "number" | "date" }],
   roles: [{ id, label }] (managers assign people to them),
   actions: [{ id, label, from: [stage], to: stage, by: ["requester" | "assignee" | "manager" | "role:<id>"], note?: true, if?: { field, op: "gt"|"gte"|"lt"|"lte", value } }],
-  views: [{ id, title, type: "list" | "board" | "due", stages?, mine?: "assigned" | "requested", days? }],
+  views: [{ id, title, type: "overview" | "list" | "board" | "due" | "calendar" | "stats" | "files", stages?, mine?: "assigned" | "requested", days?, field? (stats: a number field to sum), by?: "stage" | "month" | "assignee" (stats) }] (overview first: counts and a chart by stage; files: recent file versions and what changed),
   remind_days: [days before due] }
 Ids are lowercase letters, digits, and _. Labels use the team's language.`,
     parameters: {

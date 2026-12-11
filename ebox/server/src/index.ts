@@ -69,12 +69,21 @@ import {
 import type { Space, SpaceInput } from './spaces.ts'
 import {
   addSpaceFile,
+  decideSupersede,
   deleteSpaceFile,
+  fileVersions,
   getSpaceFile,
   listSpaceFiles,
   migrateSpaceIndex,
+  pendingSupersessions,
+  reactivate,
+  recentFileVersions,
+  replacementCandidates,
   searchSpaceFiles,
+  setEffectiveFrom,
   spaceFileAttachment,
+  summarizeMissing,
+  supersede,
 } from './space-files.ts'
 import type { GatewayUser } from './gateway.ts'
 import { waitingArtifacts } from './artifacts.ts'
@@ -102,6 +111,7 @@ import {
   pendingKnowledge,
   setBoxRoles,
   spaceTasks,
+  parseDue,
   startTask,
   taskAudience,
   taskEvents,
@@ -631,7 +641,9 @@ api.post('/spaces/:id/files', async (c) => {
     if (file.size > MAX_UPLOAD_BYTES) return c.json({ success: false, message: 'file is larger than 20 MB' }, 413)
     const added = await addSpaceFile(c.get('user'), space, file, form?.get('folder'))
     touchSpace(space.id)
-    return c.json({ success: true, data: added })
+    // Documents this one may replace, for the uploader to confirm; a new version of the same path needs no question.
+    const candidates = added.version === 1 ? replacementCandidates(space.id, added.id) : []
+    return c.json({ success: true, data: { ...added, candidates } })
   } catch (error) {
     if (error instanceof SpaceProblem) return spaceError(c, error)
     console.error('ebox space upload failed:', error)
@@ -650,6 +662,79 @@ api.delete('/spaces/:id/files/:fileId', (c) => {
       return c.json({ success: false, message: 'only who uploaded this file can delete it' }, 403)
     }
     deleteSpaceFile(space.id, file.id)
+    return c.json({ success: true })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+/** Every version of a document, newest first. */
+api.get('/spaces/:id/files/:fileId/versions', (c) => {
+  try {
+    const space = getSpace(c.get('user'), c.req.param('id'))
+    const file = getSpaceFile(space.id, c.req.param('fileId'))
+    if (!file) return c.json({ success: false, message: 'file not found' }, 404)
+    return c.json({ success: true, data: fileVersions(space.id, file.path) })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+/**
+ * People who can write mark a document replaced by a newer one
+ * (`superseded_by`: its path), make it active again (`superseded_by`: null),
+ * or set the date it takes effect.
+ */
+api.patch('/spaces/:id/files/:fileId', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+    const file = getSpaceFile(space.id, c.req.param('fileId'))
+    if (!file) return c.json({ success: false, message: 'file not found' }, 404)
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { superseded_by?: unknown; effective_from?: unknown }
+    let next = file
+    if (body.effective_from !== undefined) next = setEffectiveFrom(space.id, file.id, body.effective_from)
+    if (typeof body.superseded_by === 'string') next = supersede(space.id, file.path, body.superseded_by)
+    else if (body.superseded_by === null) next = reactivate(space.id, file.id)
+    return c.json({ success: true, data: next })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+/** A person turns a date found in a document into a task in the Box. */
+api.post('/spaces/:id/files/:fileId/tasks', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+    const file = getSpaceFile(space.id, c.req.param('fileId'))
+    if (!file) return c.json({ success: false, message: 'file not found' }, 404)
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { title?: unknown; due?: unknown; model?: unknown }
+    const title = Array.from(String(body.title ?? '').replace(/\s+/g, ' ').trim()).slice(0, 200).join('')
+    if (!title) return c.json({ success: false, message: 'title is required' }, 400)
+    if (typeof body.model !== 'string' || !body.model) return c.json({ success: false, message: 'model is required' }, 400)
+    const due = typeof body.due === 'string' ? body.due : null
+    parseDue(due)
+    const thread = createThread(user.id, title, body.model, space.id)
+    addParticipant(thread.id, user.id, user.username)
+    const task = startTask(thread, space, { id: user.id, name: user.username }, due, `${file.path} · v${file.version}`)
+    touchSpace(space.id)
+    return c.json({ success: true, data: taskView(user, space, task) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** A person confirms or dismisses a replacement the agent proposed. */
+api.post('/spaces/:id/supersessions/:proposalId', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { accept?: unknown }
+    decideSupersede(space.id, c.req.param('proposalId'), body.accept === true)
     return c.json({ success: true })
   } catch (error) {
     return spaceError(c, error)
@@ -712,6 +797,8 @@ api.get('/spaces/:id/box', (c) => {
         draft: draft ?? null,
         history: manager ? boxHistory(space.id).map(({ definition: _d, ...rest }) => rest) : [],
         knowledge: manager ? pendingKnowledge(space.id) : [],
+        supersessions: canWrite(user, space) ? pendingSupersessions(space.id) : [],
+        files: recentFileVersions(space.id),
       },
     })
   } catch (error) {
@@ -968,6 +1055,7 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
 
 failInterrupted()
 migrateSpaceIndex()
+summarizeMissing()
 backfillTasks()
 await recover()
 

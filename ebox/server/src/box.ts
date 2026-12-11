@@ -37,11 +37,20 @@ export type BoxAction = {
 export type BoxView = {
   id: string
   title: string
-  type: 'list' | 'board' | 'due'
+  /**
+   * overview: counts and a per-stage chart; calendar: tasks by due date;
+   * stats: a number field summed, or tasks counted, by stage, month, or
+   * assignee; files: the Space folder's recent versions and changes.
+   */
+  type: 'overview' | 'list' | 'board' | 'due' | 'calendar' | 'stats' | 'files'
   stages?: string[]
   mine?: 'assigned' | 'requested'
   /** For a due view: tasks due within this many days, and overdue ones. */
   days?: number
+  /** For a stats view: the number field to sum; omit to count tasks. */
+  field?: string
+  /** For a stats view: how to group. */
+  by?: 'stage' | 'month' | 'assignee'
 }
 export type BoxDefinition = {
   title: string
@@ -55,6 +64,8 @@ export type BoxDefinition = {
   /** Days before the due date to remind the assignee; overdue tasks also remind managers. */
   remind_days: number[]
 }
+
+const VIEW_TYPES: BoxView['type'][] = ['overview', 'list', 'board', 'due', 'calendar', 'stats', 'files']
 
 export const DEFAULT_BOX: BoxDefinition = {
   title: 'Box',
@@ -75,9 +86,12 @@ export const DEFAULT_BOX: BoxDefinition = {
     { id: 'reopen', label: 'Reopen', from: ['done', 'cancelled'], to: 'open', by: ['manager'] },
   ],
   views: [
+    { id: 'overview', title: 'Overview', type: 'overview' },
     { id: 'mine', title: 'My tasks', type: 'list', mine: 'assigned', stages: ['open', 'waiting'] },
     { id: 'due', title: 'Due soon', type: 'due', days: 14 },
     { id: 'board', title: 'Board', type: 'board' },
+    { id: 'calendar', title: 'Calendar', type: 'calendar' },
+    { id: 'files', title: 'Files', type: 'files' },
   ],
   remind_days: [3, 0],
 }
@@ -267,8 +281,10 @@ export function validateBox(input: unknown): BoxDefinition {
   })
   const views = ids(raw.views, 'views', 8, (item) => {
     const type = item.type
-    if (type !== 'list' && type !== 'board' && type !== 'due') throw new BoxProblem('a view type is list, board, or due')
-    const view: BoxView = { id: String(item.id ?? ''), title: label(item.title, 'a view title'), type }
+    if (typeof type !== 'string' || !VIEW_TYPES.includes(type as BoxView['type'])) {
+      throw new BoxProblem(`a view type is ${VIEW_TYPES.join(', ')}`)
+    }
+    const view: BoxView = { id: String(item.id ?? ''), title: label(item.title, 'a view title'), type: type as BoxView['type'] }
     if (item.stages !== undefined) {
       if (!Array.isArray(item.stages) || item.stages.some((stage) => !stageIds.has(String(stage)))) {
         throw new BoxProblem(`view ${view.id}: stages must be known stages`)
@@ -277,6 +293,14 @@ export function validateBox(input: unknown): BoxDefinition {
     }
     if (item.mine === 'assigned' || item.mine === 'requested') view.mine = item.mine
     if (type === 'due') view.days = Math.min(365, Math.max(1, Number(item.days) || 14))
+    if (type === 'stats') {
+      if (item.field !== undefined) {
+        const field = fields.find((candidate) => candidate.id === item.field)
+        if (!field || field.type !== 'number') throw new BoxProblem(`view ${view.id}: field must be a number field`)
+        view.field = field.id
+      }
+      view.by = item.by === 'month' || item.by === 'assignee' ? item.by : 'stage'
+    }
     return view
   })
   if (views.length === 0) throw new BoxProblem('a Box needs at least one view')
@@ -428,11 +452,11 @@ function insertTask(thread: Thread, space: Space, stage: string, requester: { id
 }
 
 /** Records a Space thread as a task, in the Box's first stage. */
-export function startTask(thread: Thread, space: Space, requester: { id: number; name: string }): Task {
+export function startTask(thread: Thread, space: Space, requester: { id: number; name: string }, due: string | null = null, note = ''): Task {
   const existing = findTask(thread.id)
   if (existing) return existing
-  const task = insertTask(thread, space, boxOf(space.id).definition.stages[0]!.id, requester, null)
-  record(task, { id: requester.id, name: requester.name, via: 'user' }, 'create', '')
+  const task = insertTask(thread, space, boxOf(space.id).definition.stages[0]!.id, requester, parseDue(due))
+  record(task, { id: requester.id, name: requester.name, via: 'user' }, 'create', note.slice(0, 1000))
   return task
 }
 

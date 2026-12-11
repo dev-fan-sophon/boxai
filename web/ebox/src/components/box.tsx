@@ -1,8 +1,8 @@
-import { ArrowsOutSimple, CaretLeft, Lightbulb, Sparkle, WarningCircle, X } from '@phosphor-icons/react'
+import { ArrowsOutSimple, CaretLeft, CaretRight, FileText, Lightbulb, Sparkle, Swap, WarningCircle, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { boxApi, workspaceApi } from '../api'
+import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
 import { Button } from './button'
 import { toast } from './liquid-glass/glass-toast'
@@ -15,6 +15,312 @@ const stageLabel = (definition: BoxDefinition, stage: string) =>
   stage === 'draft' ? 'Draft' : (definition.stages.find((item) => item.id === stage)?.label ?? stage)
 
 const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
+
+const DAY = 24 * 60 * 60 * 1000
+/** The Box's dates are Vietnam days, like due dates. */
+const vnDay = (time: number) => new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+
+/** Horizontal bars with labels and values, plain CSS so the sidebar stays light. */
+function Bars(props: {
+  rows: { key: string; label: string; value: number; tone?: string }[]
+  format?: (value: number) => string
+  selected?: string | null
+  onSelect?: (key: string | null) => void
+}) {
+  const max = Math.max(1, ...props.rows.map((row) => row.value))
+  return (
+    <ul className='grid gap-1.5'>
+      {props.rows.map((row) => {
+        const active = props.selected === row.key
+        const body = (
+          <>
+            <span className='w-24 shrink-0 truncate text-left text-[12px] text-neutral-600'>{row.label}</span>
+            <span className='h-5 min-w-0 flex-1 rounded-md bg-black/[0.04]'>
+              <span
+                className={`block h-full rounded-md ${row.tone ?? 'bg-[#0a7cff]/70'} ${active ? 'ring-2 ring-[#0a7cff]' : ''}`}
+                style={{ width: `${row.value === 0 ? 0 : Math.max(4, (row.value / max) * 100)}%` }}
+              />
+            </span>
+            <span className='w-16 shrink-0 text-right text-[12px] text-neutral-800 tabular-nums'>{props.format ? props.format(row.value) : row.value}</span>
+          </>
+        )
+        return (
+          <li key={row.key}>
+            {props.onSelect ? (
+              <button
+                type='button'
+                aria-pressed={active}
+                className='flex w-full items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-black/[0.03]'
+                onClick={() => props.onSelect!(active ? null : row.key)}
+              >
+                {body}
+              </button>
+            ) : (
+              <span className='flex items-center gap-2 px-1 py-0.5'>{body}</span>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function Stat(props: { label: string; value: number; tone?: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type='button'
+      aria-pressed={props.active}
+      onClick={props.onClick}
+      className={`rounded-xl border bg-white px-3 py-2 text-left hover:bg-black/[0.02] ${props.active ? 'border-[#0a7cff]' : 'border-black/[0.07]'}`}
+    >
+      <span className={`block text-[20px] font-semibold tabular-nums ${props.tone ?? 'text-neutral-900'}`}>{props.value}</span>
+      <span className='block text-[12px] text-neutral-500'>{props.label}</span>
+    </button>
+  )
+}
+
+type Pick = (id: string) => void
+
+/** Counts that matter today and every stage as a bar; a count or bar filters the list below. */
+function Overview(props: { state: BoxState; me: Me; onSelect: Pick }) {
+  const { t } = useTranslation()
+  const [filter, setFilter] = useState<string | null>(null)
+  const { definition } = props.state
+  const now = Date.now()
+  const tasks = props.state.tasks.filter((task) => task.stage !== 'draft')
+  const open = tasks.filter((task) => !isFinal(definition, task.stage))
+  const month = vnDay(now).slice(0, 7)
+  const groups: Record<string, BoxTask[]> = {
+    mine: open.filter((task) => task.assignee_id === props.me.id),
+    overdue: open.filter((task) => task.overdue),
+    week: open.filter((task) => task.due_at !== null && !task.overdue && task.due_at < now + 7 * DAY),
+    done: tasks.filter((task) => isFinal(definition, task.stage) && vnDay(task.updated_at).slice(0, 7) === month),
+  }
+  const shown = filter === null ? [] : (groups[filter] ?? tasks.filter((task) => task.stage === filter))
+  const pick = (key: string) => setFilter((current) => (current === key ? null : key))
+  const cards = [
+    { key: 'mine', label: t('Assigned to me'), tone: undefined },
+    { key: 'overdue', label: t('Overdue'), tone: 'text-rose-600' },
+    { key: 'week', label: t('Due this week'), tone: 'text-amber-600' },
+    { key: 'done', label: t('Done this month'), tone: 'text-emerald-600' },
+  ]
+  return (
+    <div className='grid gap-3 px-3'>
+      <div className='grid grid-cols-2 gap-2'>
+        {cards.map((card) => (
+          <Stat
+            key={card.key}
+            label={card.label}
+            value={groups[card.key]!.length}
+            tone={groups[card.key]!.length ? card.tone : undefined}
+            active={filter === card.key}
+            onClick={() => pick(card.key)}
+          />
+        ))}
+      </div>
+      <section>
+        <h3 className='mb-1 px-1 text-[12px] font-semibold text-neutral-500'>{t('By stage')}</h3>
+        <Bars
+          rows={definition.stages.map((stage) => ({
+            key: stage.id,
+            label: t(stage.label),
+            value: tasks.filter((task) => task.stage === stage.id).length,
+            tone: stage.final ? 'bg-emerald-500/60' : undefined,
+          }))}
+          selected={filter}
+          onSelect={setFilter}
+        />
+      </section>
+      {filter !== null &&
+        (shown.length === 0 ? (
+          <p className='px-2 text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
+        ) : (
+          <ul>
+            {shown.map((task) => (
+              <TaskRow key={task.thread_id} task={task} definition={definition} selected={false} onSelect={() => props.onSelect(task.thread_id)} />
+            ))}
+          </ul>
+        ))}
+    </div>
+  )
+}
+
+/** A month of due dates; a day lists its tasks. */
+function Calendar(props: { state: BoxState; onSelect: Pick }) {
+  const { t, i18n } = useTranslation()
+  const today = vnDay(Date.now())
+  const [month, setMonth] = useState(today.slice(0, 7))
+  const [day, setDay] = useState<string | null>(null)
+  const due = props.state.tasks.filter((task) => task.stage !== 'draft' && task.due_date)
+  const [year, monthNumber] = month.split('-').map(Number) as [number, number]
+  const first = new Date(Date.UTC(year, monthNumber - 1, 1))
+  const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+  const lead = (first.getUTCDay() + 6) % 7
+  const shift = (by: number) => {
+    setMonth(new Date(Date.UTC(year, monthNumber - 1 + by, 1)).toISOString().slice(0, 7))
+    setDay(null)
+  }
+  const weekdays = Array.from({ length: 7 }, (_, i) =>
+    new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(i18n.language, { weekday: 'narrow', timeZone: 'UTC' })
+  )
+  const listed = day
+    ? due.filter((task) => task.due_date === day)
+    : due.filter((task) => task.due_date!.startsWith(month)).sort((a, b) => a.due_date!.localeCompare(b.due_date!))
+  return (
+    <div className='grid gap-2 px-3'>
+      <div className='flex items-center gap-2'>
+        <button type='button' aria-label={t('Previous month')} className='rounded-full p-1 text-neutral-500 hover:bg-black/[0.05]' onClick={() => shift(-1)}>
+          <CaretLeft size={14} />
+        </button>
+        <span className='flex-1 text-center text-[13px] font-medium text-neutral-800'>
+          {first.toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' })}
+        </span>
+        <button type='button' aria-label={t('Next month')} className='rounded-full p-1 text-neutral-500 hover:bg-black/[0.05]' onClick={() => shift(1)}>
+          <CaretRight size={14} />
+        </button>
+      </div>
+      <div className='grid grid-cols-7 gap-1 text-center text-[11px] text-neutral-400'>
+        {weekdays.map((name, i) => (
+          <span key={i}>{name}</span>
+        ))}
+        {Array.from({ length: lead }, (_, i) => (
+          <span key={`lead-${i}`} />
+        ))}
+        {Array.from({ length: days }, (_, i) => {
+          const date = `${month}-${String(i + 1).padStart(2, '0')}`
+          const on = due.filter((task) => task.due_date === date)
+          const late = on.some((task) => task.overdue)
+          return (
+            <button
+              key={date}
+              type='button'
+              aria-pressed={day === date}
+              aria-label={on.length ? `${date}: ${t('{{count}} due', { count: on.length })}` : date}
+              onClick={() => setDay(day === date ? null : date)}
+              className={`flex aspect-square flex-col items-center justify-center rounded-lg text-[12px] ${day === date ? 'bg-neutral-900 text-white' : date === today ? 'bg-[#0a7cff]/10 text-[#0a7cff]' : 'text-neutral-700 hover:bg-black/[0.04]'}`}
+            >
+              {i + 1}
+              <span className={`mt-0.5 h-1.5 w-1.5 rounded-full ${on.length === 0 ? 'bg-transparent' : late ? 'bg-rose-500' : 'bg-[#0a7cff]'}`} />
+            </button>
+          )
+        })}
+      </div>
+      {listed.length === 0 ? (
+        <p className='px-2 text-[13px] text-neutral-500'>{t('Nothing due.')}</p>
+      ) : (
+        <ul>
+          {listed.map((task) => (
+            <TaskRow key={task.thread_id} task={task} definition={props.state.definition} selected={false} onSelect={() => props.onSelect(task.thread_id)} />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** A number field summed, or tasks counted, by stage, month, or assignee. */
+function Stats(props: { state: BoxState; view: BoxView }) {
+  const { t, i18n } = useTranslation()
+  const { definition } = props.state
+  const tasks = props.state.tasks.filter((task) => task.stage !== 'draft')
+  const field = definition.fields.find((item) => item.id === props.view.field)
+  const by = props.view.by ?? 'stage'
+  const totals = new Map<string, { label: string; value: number }>()
+  if (by === 'stage') for (const stage of definition.stages) totals.set(stage.id, { label: t(stage.label), value: 0 })
+  for (const task of tasks) {
+    const key = by === 'stage' ? task.stage : by === 'month' ? vnDay(task.created_at).slice(0, 7) : String(task.assignee_id ?? 0)
+    const label = by === 'stage' ? t(stageLabel(definition, task.stage)) : by === 'month' ? key : (task.assignee_name ?? t('Unassigned'))
+    const row = totals.get(key) ?? { label, value: 0 }
+    row.value += field ? Number(task.fields[field.id]) || 0 : 1
+    totals.set(key, row)
+  }
+  let rows = [...totals.entries()].map(([key, row]) => ({ key, ...row }))
+  if (by === 'month') rows = rows.sort((a, b) => a.key.localeCompare(b.key)).slice(-12)
+  if (by === 'assignee') rows = rows.sort((a, b) => b.value - a.value)
+  const total = rows.reduce((sum, row) => sum + row.value, 0)
+  const format = (number: number) => number.toLocaleString(i18n.language)
+  return (
+    <div className='grid gap-2 px-3'>
+      <p className='px-1 text-[12px] text-neutral-500'>
+        {field ? t('Total {{field}}: {{value}}', { field: field.label, value: format(total) }) : t('{{count}} tasks', { count: total })}
+      </p>
+      {rows.length === 0 ? <p className='px-1 text-[13px] text-neutral-500'>{t('Nothing here.')}</p> : <Bars rows={rows} format={format} />}
+    </div>
+  )
+}
+
+/** The folder's newest uploads with what changed, so a new rule is seen where the work happens. */
+function FileActivity(props: { spaceId: string; state: BoxState }) {
+  const { t } = useTranslation()
+  if (props.state.files.length === 0) return <p className='px-5 text-[13px] text-neutral-500'>{t('No files yet.')}</p>
+  return (
+    <ol className='grid gap-2 px-3'>
+      {props.state.files.map((file) => (
+        <li key={file.id} className={`rounded-xl border border-black/[0.06] bg-white px-3 py-2 ${file.current && file.state === 'active' ? '' : 'opacity-60'}`}>
+          <a href={spaceFileUrl(props.spaceId, file.id)} className='flex items-center gap-1.5 text-[13px] font-medium text-neutral-900'>
+            <FileText size={14} className='shrink-0 text-neutral-400' />
+            <span className='min-w-0 flex-1 truncate'>{file.path}</span>
+            <span className='shrink-0 rounded-md bg-black/[0.05] px-1.5 text-[11px] text-neutral-600'>v{file.version}</span>
+          </a>
+          <p className='text-[12px] text-neutral-500'>
+            {file.uploader_name} · {new Date(file.created_at).toLocaleDateString()}
+            {file.effective_from && ` · ${t('from {{date}}', { date: file.effective_from })}`}
+            {file.state === 'superseded' && ` · ${t('Replaced')}`}
+          </p>
+          {file.changes ? (
+            <ul className='mt-1 list-disc pl-4 text-[12px] text-neutral-700'>
+              {file.changes.split('\n').map((line, index) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ul>
+          ) : (
+            file.summary && <p className='mt-1 line-clamp-2 text-[12px] text-neutral-600'>{file.summary}</p>
+          )}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Replacements Ebox proposed when two documents disagree; a person confirms which applies. */
+function SupersedeQueue(props: { spaceId: string; state: BoxState; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  if (props.state.supersessions.length === 0) return null
+  const decide = async (id: string, accept: boolean) => {
+    setBusy(true)
+    try {
+      await spaceApi.decideSupersede(props.spaceId, id, accept)
+      props.onChanged()
+    } catch (error) {
+      toast.error(t(message(error)))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className='grid gap-2 px-3'>
+      {props.state.supersessions.map((item) => (
+        <div key={item.id} className='rounded-xl border border-sky-200 bg-sky-50 p-3 text-[13px]'>
+          <p className='flex items-start gap-1 font-medium break-all text-sky-900'>
+            <Swap size={14} className='mt-0.5 shrink-0' />
+            {t('Does {{new}} replace {{old}}?', { new: item.new_path, old: item.old_path })}
+          </p>
+          {item.reason && <p className='mt-1 text-sky-800'>{item.reason}</p>}
+          <p className='mt-1 text-[12px] text-sky-700'>{t('Until someone confirms, Ebox treats both as in force.')}</p>
+          <div className='mt-2 flex gap-2'>
+            <Button size='sm' variant='primary' disabled={busy} onClick={() => void decide(item.id, true)}>
+              {t('Yes, it replaces it')}
+            </Button>
+            <Button size='sm' disabled={busy} onClick={() => void decide(item.id, false)}>
+              {t('No, both apply')}
+            </Button>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 /** Which tasks a view shows, in the order it shows them. */
 function select(view: BoxView, state: BoxState, me: Me): BoxTask[] {
@@ -370,6 +676,8 @@ export function BoxPanel(props: {
   onOpenThread: (id: string) => void
   onClose?: () => void
   onExpand?: () => void
+  /** The sidebar is expanded, so the board lays its stages out as columns. */
+  wide?: boolean
 }) {
   const { t } = useTranslation()
   const [state, setState] = useState<BoxState | null>(null)
@@ -444,6 +752,7 @@ export function BoxPanel(props: {
         ) : (
           <div className='grid gap-3 pb-6'>
             {manager && <ManagerQueue spaceId={props.spaceId} state={state} onChanged={load} />}
+            <SupersedeQueue spaceId={props.spaceId} state={state} onChanged={load} />
             {drafts.length > 0 && (
               <div className='px-3'>
                 <h3 className='px-2.5 text-[12px] font-semibold tracking-wide text-violet-700 uppercase'>{t('Drafted by Ebox')}</h3>
@@ -468,12 +777,23 @@ export function BoxPanel(props: {
                 </button>
               ))}
             </div>
-            {view.type === 'board' ? (
-              <div className='grid gap-3 px-3'>
+            {view.type === 'overview' ? (
+              <Overview state={state} me={props.me} onSelect={setSelected} />
+            ) : view.type === 'calendar' ? (
+              <Calendar state={state} onSelect={setSelected} />
+            ) : view.type === 'stats' ? (
+              <Stats state={state} view={view} />
+            ) : view.type === 'files' ? (
+              <FileActivity spaceId={props.spaceId} state={state} />
+            ) : view.type === 'board' ? (
+              <div
+                className={props.wide ? 'grid gap-2 overflow-x-auto px-3' : 'grid gap-3 px-3'}
+                style={props.wide ? { gridTemplateColumns: `repeat(${state.definition.stages.length}, minmax(160px, 1fr))` } : undefined}
+              >
                 {state.definition.stages.map((stage) => {
                   const inStage = tasks.filter((task) => task.stage === stage.id)
                   return (
-                    <section key={stage.id}>
+                    <section key={stage.id} className={props.wide ? 'rounded-xl bg-black/[0.025] py-2' : ''}>
                       <h3 className='px-2.5 text-[12px] font-semibold text-neutral-500'>
                         {t(stage.label)} <span className='text-neutral-400'>{inStage.length}</span>
                       </h3>

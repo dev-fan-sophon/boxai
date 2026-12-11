@@ -515,6 +515,7 @@ export function App() {
             focus={threadId}
             onOpenThread={openTask}
             onExpand={() => setBoxWide((wide) => !wide)}
+            wide={boxWide}
             onClose={() => toggleBox(false)}
           />
         </aside>

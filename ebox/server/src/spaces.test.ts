@@ -8,6 +8,7 @@ process.env.EBOX_DATA_DIR = mkdtempSync(join(tmpdir(), 'ebox-spaces-'))
 // Local development stores uploads on disk and reads text files itself.
 process.env.EBOX_DEV_USER_ID = '1'
 process.env.EBOX_DEV_API_KEY = 'test'
+process.env.EBOX_SUMMARY_MODEL = 'off'
 const store = await import('./store.ts')
 const spaces = await import('./spaces.ts')
 const files = await import('./space-files.ts')
@@ -76,17 +77,76 @@ test('the folder finds text without tones, keeps Spaces apart, and forgets delet
   assert.deepEqual(files.searchSpaceFiles(a.id, 'đ').map((hit) => hit.line), [2, 3], 'short queries scan the folder')
   assert.deepEqual(files.searchSpaceFiles(a.id, 'luong co ban', 50, 'contracts'), [], 'a folder filter excludes others')
 
-  const again = await files.addSpaceFile(user, a, text('Bảng lương.txt', 'v2'), 'hr/2026')
-  assert.equal(again.path, 'hr/2026/Bảng lương (2).txt', 'a second upload never replaces the first')
+  const again = await files.addSpaceFile(user, a, text('Bảng lương.txt', 'Lương cơ bản: 9.500.000 đ'), 'hr/2026')
+  await settle()
+  assert.equal(again.path, payroll.path, 'uploading to a path adds its next version')
+  assert.equal(again.version, 2)
+  assert.deepEqual(files.fileVersions(a.id, payroll.path).map((file) => [file.version, file.current]), [[2, true], [1, false]])
+  assert.deepEqual(files.listSpaceFiles(a.id).map((file) => file.id), [again.id], 'the folder lists the current version once')
+  assert.deepEqual(files.searchSpaceFiles(a.id, '9.000.000'), [], 'search reads current versions by default')
+  assert.deepEqual(files.searchSpaceFiles(a.id, '9.000.000', 50, '', true).map((hit) => [hit.version, hit.old]), [[1, true]])
 
   const [list, , read] = spaceFileTools(a.id) as [ReturnType<typeof spaceFileTools>[number], unknown, ReturnType<typeof spaceFileTools>[number]]
-  const listed = await list.execute({ pattern: 'hr/**/*.txt' }, undefined as never, {} as never)
-  assert.match(JSON.stringify(listed), /Bảng lương \(2\)\.txt/)
-  const page = await read.execute({ path: payroll.path, offset: 2, limit: 1 }, undefined as never, {} as never)
-  assert.match(JSON.stringify(page), /2\\tLương cơ bản/)
-  assert.doesNotMatch(JSON.stringify(page), /Phụ cấp/, 'limit stops the read')
+  const page = await read.execute({ path: payroll.path }, undefined as never, {} as never)
+  assert.match(JSON.stringify(page), /Bảng lương\.txt · v2/, 'reads cite the version')
+  assert.match(JSON.stringify(page), /9\.500\.000/)
+  const old = await read.execute({ path: payroll.path, version: 1, offset: 2, limit: 1 }, undefined as never, {} as never)
+  assert.match(JSON.stringify(old), /OLD VERSION/)
+  assert.match(JSON.stringify(old), /2\\tLương cơ bản: 9\.000\.000/)
+  assert.doesNotMatch(JSON.stringify(old), /Phụ cấp/, 'limit stops the read')
 
-  files.deleteSpaceFile(a.id, payroll.id)
-  assert.deepEqual(files.searchSpaceFiles(a.id, 'luong co ban'), [])
+  files.deleteSpaceFile(a.id, again.id)
+  assert.deepEqual(files.fileVersions(a.id, payroll.path), [], 'deleting a document deletes its versions')
+  assert.deepEqual(files.searchSpaceFiles(a.id, 'luong co ban', 50, '', true), [])
   assert.throws(() => files.normalizeFolder('../etc'), spaces.SpaceProblem)
+  void list
+})
+
+test('a newer document replaces an older one only when a person says so, and then the agent reads the newer', async () => {
+  const user = { id: 1, username: 'u1', group: 'default' }
+  const space = spaces.createSpace(person(1, 30), { name: 'Rules' })
+  const text = (name: string, body: string) => new File([body], name, { type: 'text/plain' })
+  const older = await files.addSpaceFile(user, space, text('quy-dinh-phu-cap-2025.txt', 'Phụ cấp ca đêm: 300.000 đ'), 'hr')
+  await files.addSpaceFile(user, space, text('hop-dong-thue-xe.txt', 'Thuê xe 2025'), 'hr')
+  await files.addSpaceFile(user, space, text('quy-dinh-phu-cap-2025.txt', 'Phụ cấp ca đêm: 300.000 đ'), 'other')
+  const newer = await files.addSpaceFile(user, space, text('quy-dinh-phu-cap-2026.txt', 'Phụ cấp ca đêm: 350.000 đ'), 'hr')
+  await settle()
+
+  assert.deepEqual(
+    files.replacementCandidates(space.id, newer.id).map((file) => file.path),
+    [older.path],
+    'only a same-folder document whose name differs by the year is a candidate'
+  )
+  assert.equal(files.searchSpaceFiles(space.id, 'ca dem', 50, 'hr').length, 2, 'both stay active until a person decides')
+
+  const proposal = files.proposeSupersede(space.id, older.path, newer.path, 'Agent', '2026 raises the allowance')
+  assert.throws(() => files.proposeSupersede(space.id, older.path, newer.path, 'Agent', 'again'), spaces.SpaceProblem)
+  assert.equal(files.searchSpaceFiles(space.id, 'ca dem', 50, 'hr').length, 2, 'a proposal changes nothing by itself')
+  files.decideSupersede(space.id, proposal.id, true)
+
+  const replaced = files.getSpaceFile(space.id, older.id)!
+  assert.equal(replaced.state, 'superseded')
+  assert.equal(replaced.superseded_by, newer.path)
+  assert.deepEqual(files.searchSpaceFiles(space.id, 'ca dem', 50, 'hr').map((hit) => hit.path), [newer.path])
+  const [list] = spaceFileTools(space.id)
+  assert.doesNotMatch(JSON.stringify(await list!.execute({ folder: 'hr' }, undefined as never, {} as never)), /2025/)
+  assert.match(JSON.stringify(await list!.execute({ folder: 'hr', include_old: true }, undefined as never, {} as never)), /REPLACED by hr\/quy-dinh-phu-cap-2026/)
+  assert.throws(() => files.supersede(space.id, newer.path, newer.path), spaces.SpaceProblem)
+
+  files.reactivate(space.id, older.id)
+  assert.equal(files.searchSpaceFiles(space.id, 'ca dem', 50, 'hr').length, 2)
+})
+
+test('summaries keep only well-formed parts of what the model answers', () => {
+  const parsed = files.parseSummary(
+    'Here: {"summary": "Quy định phụ cấp 2026.", "effective_from": "2026-01-01", "key_facts": ["350.000 đ", 7], "due_dates": [{"date": "2026-13-40", "what": "x"}, {"date": "2026-06-30", "what": "Hết hạn"}], "changes": ["300k → 350k"]}'
+  )
+  assert.deepEqual(parsed, {
+    summary: 'Quy định phụ cấp 2026.',
+    effective_from: '2026-01-01',
+    facts: { key_facts: ['350.000 đ'], due_dates: [{ date: '2026-06-30', what: 'Hết hạn' }] },
+    changes: '300k → 350k',
+  })
+  assert.equal(files.parseSummary('{"summary": ""}'), null)
+  assert.equal(files.parseSummary('not json'), null)
 })

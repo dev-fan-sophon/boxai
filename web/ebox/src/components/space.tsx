@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleNotch, File, MagnifyingGlass, Question, Trash, UploadSimple, WarningCircle } from '@phosphor-icons/react'
+import { ArrowLeft, CircleNotch, File as FileIcon, Folder, MagnifyingGlass, Question, Trash, UploadSimple, WarningCircle, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -160,32 +160,205 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
   )
 }
 
-/** The Space's shared folder: upload, find, download, and delete files. */
-function Files(props: { space: SpaceDetail; me: Me }) {
+/** Folders that hold files, with their parents, in tree order. */
+function folderTree(files: SpaceFile[]): string[] {
+  const folders = new Set<string>()
+  for (const file of files) {
+    const parts = file.path.split('/').slice(0, -1)
+    for (let i = 1; i <= parts.length; i += 1) folders.add(parts.slice(0, i).join('/'))
+  }
+  return [...folders].sort()
+}
+
+const leaf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+/** One document: its summary and key facts, dates to track, whether it is in force, and its versions. */
+function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFile[]; model: string; onClose: () => void; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const { file } = props
+  const [versions, setVersions] = useState<SpaceFile[]>([])
+  const [busy, setBusy] = useState(false)
+  const [replacement, setReplacement] = useState('')
+  const writer = props.space.role !== 'viewer'
+  useEffect(() => {
+    spaceApi.versions(props.space.id, file.id).then(setVersions, () => setVersions([]))
+  }, [props.space.id, file.id, file.version])
+  const run = async (work: () => Promise<unknown>, done?: string) => {
+    setBusy(true)
+    try {
+      await work()
+      if (done) toast.success(done)
+      props.onChanged()
+    } catch (error) {
+      toast.error(t(message(error)))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const others = props.files.filter((other) => other.path !== file.path && other.state === 'active')
+  return (
+    <div className='mt-3 grid gap-3 rounded-xl border border-black/[0.08] bg-neutral-50 p-3 text-[13px]'>
+      <div className='flex items-start gap-2'>
+        <div className='min-w-0 flex-1'>
+          <p className='font-semibold break-all text-neutral-900'>{file.path}</p>
+          <p className='text-[12px] text-neutral-500'>
+            v{file.version} · {size(file.size)} · {file.uploader_name}
+            {file.effective_from && ` · ${t('from {{date}}', { date: file.effective_from })}`}
+          </p>
+        </div>
+        <a href={spaceFileUrl(props.space.id, file.id)} className='shrink-0 text-[13px] text-[#0a7cff]'>
+          {t('Download')}
+        </a>
+        <button type='button' aria-label={t('Close')} className='shrink-0 rounded-full p-1 text-neutral-500 hover:bg-black/[0.05]' onClick={props.onClose}>
+          <X size={14} />
+        </button>
+      </div>
+      {file.state === 'superseded' && (
+        <p className='rounded-lg bg-amber-50 px-2 py-1.5 text-amber-800'>
+          {t('Replaced by {{path}}. Ebox reads it only when asked about the past.', { path: file.superseded_by ?? '' })}
+        </p>
+      )}
+      {file.summary ? (
+        <p className='text-neutral-800'>{file.summary}</p>
+      ) : (
+        file.status === 'ready' && <p className='text-neutral-400'>{t('Summarizing…')}</p>
+      )}
+      {file.facts && file.facts.key_facts.length > 0 && (
+        <ul className='list-disc pl-5 text-neutral-700'>
+          {file.facts.key_facts.map((fact, index) => (
+            <li key={index}>{fact}</li>
+          ))}
+        </ul>
+      )}
+      {file.facts && file.facts.due_dates.length > 0 && (
+        <div>
+          <h4 className='text-[12px] font-semibold text-neutral-600'>{t('Dates in this file')}</h4>
+          <ul className='mt-1 grid gap-1'>
+            {file.facts.due_dates.map((item) => (
+              <li key={`${item.date}${item.what}`} className='flex items-center gap-2'>
+                <span className='shrink-0 text-neutral-500 tabular-nums'>{item.date}</span>
+                <span className='min-w-0 flex-1 truncate text-neutral-800'>{item.what}</span>
+                {writer && (
+                  <Button
+                    size='sm'
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() => spaceApi.fileTask(props.space.id, file.id, `${item.what} · ${leaf(file.path)}`, item.date, props.model), t('Added to the Box'))
+                    }
+                  >
+                    {t('Track in Box')}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {writer && (
+        <div className='grid gap-2'>
+          <label className='flex flex-wrap items-center gap-2 text-neutral-600'>
+            {t('In force from')}
+            <input
+              type='date'
+              className='rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
+              value={file.effective_from ?? ''}
+              disabled={busy}
+              onChange={(event) => void run(() => spaceApi.updateFile(props.space.id, file.id, { effective_from: event.target.value || null }))}
+            />
+          </label>
+          {file.state === 'superseded' ? (
+            <div>
+              <Button size='sm' disabled={busy} onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { superseded_by: null }))}>
+                {t('Put back in force')}
+              </Button>
+            </div>
+          ) : (
+            others.length > 0 && (
+              <div className='flex flex-wrap items-center gap-2'>
+                <select
+                  className='min-w-0 flex-1 rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
+                  value={replacement}
+                  onChange={(event) => setReplacement(event.target.value)}
+                >
+                  <option value=''>{t('Replaced by…')}</option>
+                  {others.map((other) => (
+                    <option key={other.id} value={other.path}>
+                      {other.path}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size='sm'
+                  disabled={busy || !replacement}
+                  onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { superseded_by: replacement }))}
+                >
+                  {t('Mark replaced')}
+                </Button>
+              </div>
+            )
+          )}
+        </div>
+      )}
+      <div>
+        <h4 className='text-[12px] font-semibold text-neutral-600'>{t('Versions')}</h4>
+        <ol className='mt-1 grid gap-2'>
+          {versions.map((version) => (
+            <li key={version.id} className='border-l-2 border-black/[0.08] pl-2'>
+              <a href={spaceFileUrl(props.space.id, version.id)} className='font-medium text-neutral-900'>
+                v{version.version}
+              </a>
+              <span className='text-[12px] text-neutral-500'>
+                {' '}
+                · {version.uploader_name} · {new Date(version.created_at).toLocaleString()}
+              </span>
+              {version.changes && (
+                <ul className='list-disc pl-5 text-[12px] text-neutral-700'>
+                  {version.changes.split('\n').map((line, index) => (
+                    <li key={index}>{line}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  )
+}
+
+/** The Space's shared folder: browse by folder, see what each document says and whether it is in force, and its versions. */
+function Files(props: { space: SpaceDetail; me: Me; model: string }) {
   const { t } = useTranslation()
   const [files, setFiles] = useState<SpaceFile[] | null>(null)
   const [folder, setFolder] = useState('')
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SpaceSearchHit[] | null>(null)
   const [uploading, setUploading] = useState(0)
+  const [showOld, setShowOld] = useState(false)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [questions, setQuestions] = useState<{ file: SpaceFile; old: SpaceFile }[]>([])
   const picker = useRef<HTMLInputElement>(null)
+  const writer = props.space.role !== 'viewer'
   const load = useCallback(() => {
     spaceApi.files(props.space.id).then(setFiles, (error: unknown) => toast.error(t(message(error))))
   }, [props.space.id, t])
   useEffect(load, [load])
-  // Documents are read into text in the background; refresh until they are.
+  // Documents are read and summarized in the background; refresh until they are.
   useEffect(() => {
-    if (!files?.some((file) => file.status === 'processing')) return
+    if (!files?.some((file) => file.status === 'processing' || (file.status === 'ready' && !file.summary && Date.now() - file.created_at < 5 * 60_000))) return
     const timer = setTimeout(load, 4000)
     return () => clearTimeout(timer)
   }, [files, load])
 
   const upload = async (list: FileList | null) => {
     if (!list) return
+    const target = normalize(folder)
     for (const file of Array.from(list)) {
       setUploading((count) => count + 1)
       try {
-        await spaceApi.upload(props.space.id, file, folder)
+        const added = await spaceApi.upload(props.space.id, file, target)
+        if (added.version > 1) toast.success(t('{{name}} is now version {{version}}', { name: leaf(added.path), version: added.version }))
+        if (added.candidates.length > 0) setQuestions((items) => [...items, ...added.candidates.map((old) => ({ file: added, old }))])
       } catch (error) {
         toast.error(t('Could not upload {{name}}', { name: file.name }), { description: t(message(error)) })
       } finally {
@@ -193,6 +366,16 @@ function Files(props: { space: SpaceDetail; me: Me }) {
       }
     }
     load()
+  }
+  const answer = async (question: { file: SpaceFile; old: SpaceFile }, replaces: boolean) => {
+    setQuestions((items) => items.filter((item) => item !== question))
+    if (!replaces) return
+    try {
+      await spaceApi.updateFile(props.space.id, question.old.id, { superseded_by: question.file.path })
+      load()
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
   }
   const search = async (event: FormEvent) => {
     event.preventDefault()
@@ -207,31 +390,53 @@ function Files(props: { space: SpaceDetail; me: Me }) {
     }
   }
   const remove = async (file: SpaceFile) => {
-    if (!window.confirm(t('Delete {{name}}?', { name: file.path }))) return
+    if (!window.confirm(t('Delete {{name}} and all its versions?', { name: file.path }))) return
     try {
       await spaceApi.removeFile(props.space.id, file.id)
+      setOpenId(null)
       load()
     } catch (error) {
       toast.error(t(message(error)))
     }
   }
 
+  const current = normalize(folder)
+  const folders = files ? folderTree(files) : []
+  const replaced = files?.filter((file) => file.state === 'superseded').length ?? 0
+  const shown = (files ?? []).filter(
+    (file) => (showOld || file.state === 'active') && (!current || file.path.startsWith(`${current}/`))
+  )
+  const opened = files?.find((file) => file.id === openId)
   return (
-    <Card
-      title={t('Files')}
-      description={t('Ebox reads every file here when it works on this space’s tasks. Up to 20 MB each.')}
-    >
-      <div className='flex flex-wrap items-end gap-2'>
-        <label className='grid flex-1 gap-1 text-[13px] text-neutral-600'>
-          {t('Folder (optional)')}
-          <input className={field} value={folder} placeholder={t('e.g. contracts/2026')} onChange={(event) => setFolder(event.target.value)} />
-        </label>
-        <input ref={picker} type='file' multiple className='hidden' onChange={(event) => void upload(event.target.files).then(() => (event.target.value = ''))} />
-        <Button variant='primary' className='gap-1.5' disabled={uploading > 0} onClick={() => picker.current?.click()}>
-          {uploading > 0 ? <CircleNotch size={16} className='animate-spin' /> : <UploadSimple size={16} />}
-          {t('Upload')}
-        </Button>
-      </div>
+    <Card title={t('Files')} description={t('Ebox reads every file here when it works on this space’s tasks. Up to 20 MB each.')}>
+      {writer && (
+        <div className='flex flex-wrap items-end gap-2'>
+          <label className='grid flex-1 gap-1 text-[13px] text-neutral-600'>
+            {t('Folder (optional)')}
+            <input className={field} value={folder} placeholder={t('e.g. contracts/2026')} onChange={(event) => setFolder(event.target.value)} />
+          </label>
+          <input ref={picker} type='file' multiple className='hidden' onChange={(event) => void upload(event.target.files).then(() => (event.target.value = ''))} />
+          <Button variant='primary' className='gap-1.5' disabled={uploading > 0} onClick={() => picker.current?.click()}>
+            {uploading > 0 ? <CircleNotch size={16} className='animate-spin' /> : <UploadSimple size={16} />}
+            {t('Upload')}
+          </Button>
+        </div>
+      )}
+      {writer && <p className='mt-1 text-[12px] text-neutral-500'>{t('Uploading a file with the same name in the same folder adds a new version.')}</p>}
+      {questions.map((question) => (
+        <div key={`${question.file.id}-${question.old.id}`} className='mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-[13px]'>
+          <p className='font-medium break-all text-sky-900'>{t('Does {{new}} replace {{old}}?', { new: question.file.path, old: question.old.path })}</p>
+          <p className='mt-1 text-[12px] text-sky-700'>{t('If it does, Ebox stops using the old one unless asked about the past.')}</p>
+          <div className='mt-2 flex gap-2'>
+            <Button size='sm' variant='primary' onClick={() => void answer(question, true)}>
+              {t('Yes, it replaces it')}
+            </Button>
+            <Button size='sm' onClick={() => void answer(question, false)}>
+              {t('No, both apply')}
+            </Button>
+          </div>
+        </div>
+      ))}
       <form className='mt-3 flex gap-2' onSubmit={(event) => void search(event)}>
         <input className={field} value={query} placeholder={t('Search inside the files')} onChange={(event) => setQuery(event.target.value)} />
         <Button type='submit' aria-label={t('Search')}>
@@ -257,35 +462,91 @@ function Files(props: { space: SpaceDetail; me: Me }) {
       ) : files.length === 0 ? (
         <p className='mt-3 text-[13px] text-neutral-500'>{t('No files yet.')}</p>
       ) : (
-        <ul className='mt-3 divide-y divide-black/[0.06]'>
-          {files.map((file) => (
-            <li key={file.id} className='flex items-center gap-3 py-2'>
-              <File size={16} className='shrink-0 text-neutral-400' />
-              <a href={spaceFileUrl(props.space.id, file.id)} className='min-w-0 flex-1'>
-                <span className='block truncate text-[14px] text-neutral-900'>{file.path}</span>
-                <span className='block truncate text-[12px] text-neutral-500'>
-                  {size(file.size)} · {file.uploader_name}
-                  {file.status === 'processing' && ` · ${t('Reading…')}`}
-                  {file.status === 'failed' && ` · ${t('Could not read the text')}`}
-                </span>
-              </a>
-              {(file.uploaded_by === props.me.id || props.space.can_manage) && (
+        <div className='mt-3 grid gap-3 md:grid-cols-[180px_1fr]'>
+          <nav aria-label={t('Folders')} className='flex gap-1 overflow-x-auto md:flex-col md:overflow-visible'>
+            {['', ...folders].map((path) => {
+              const depth = path ? path.split('/').length : 0
+              return (
                 <button
+                  key={path || '/'}
                   type='button'
-                  aria-label={t('Delete file')}
-                  className='rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05] hover:text-rose-600'
-                  onClick={() => void remove(file)}
+                  aria-current={current === path}
+                  onClick={() => setFolder(path)}
+                  style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-lg py-1 pr-2 text-left text-[13px] ${current === path ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-black/[0.04]'}`}
                 >
-                  <Trash size={16} />
+                  <Folder size={14} className='shrink-0' />
+                  <span className='truncate'>{path ? leaf(path) : t('All files')}</span>
                 </button>
-              )}
-            </li>
-          ))}
-        </ul>
+              )
+            })}
+            {replaced > 0 && (
+              <label className='mt-1 flex shrink-0 items-center gap-1.5 px-2 text-[12px] text-neutral-500'>
+                <input type='checkbox' checked={showOld} onChange={(event) => setShowOld(event.target.checked)} />
+                {t('Show replaced ({{count}})', { count: replaced })}
+              </label>
+            )}
+          </nav>
+          <div className='min-w-0'>
+            {shown.length === 0 && <p className='text-[13px] text-neutral-500'>{t('No files here.')}</p>}
+            <ul className='grid gap-2'>
+              {shown.map((file) => {
+                const old = file.state === 'superseded'
+                return (
+                  <li key={file.id} className={`rounded-xl border px-3 py-2 ${openId === file.id ? 'border-[#0a7cff]' : 'border-black/[0.07]'} ${old ? 'bg-neutral-50 opacity-60' : 'bg-white'}`}>
+                    <div className='flex items-start gap-2'>
+                      <button type='button' className='min-w-0 flex-1 text-left' onClick={() => setOpenId(openId === file.id ? null : file.id)}>
+                        <span className='flex items-center gap-1.5'>
+                          <FileIcon size={15} className='shrink-0 text-neutral-400' />
+                          <span className={`min-w-0 truncate text-[14px] font-medium text-neutral-900 ${old ? 'line-through' : ''}`}>{leaf(file.path)}</span>
+                          {file.version > 1 && <span className='shrink-0 rounded-md bg-black/[0.05] px-1.5 text-[11px] text-neutral-600'>v{file.version}</span>}
+                          {old ? (
+                            <span className='shrink-0 rounded-md bg-amber-100 px-1.5 text-[11px] text-amber-800'>{t('Replaced')}</span>
+                          ) : (
+                            file.effective_from && <span className='shrink-0 rounded-md bg-emerald-50 px-1.5 text-[11px] text-emerald-700'>{t('from {{date}}', { date: file.effective_from })}</span>
+                          )}
+                        </span>
+                        <span className='block truncate text-[12px] text-neutral-500'>
+                          {current ? '' : `${file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '/'} · `}
+                          {size(file.size)} · {file.uploader_name} · {new Date(file.created_at).toLocaleDateString()}
+                          {file.status === 'processing' && ` · ${t('Reading…')}`}
+                          {file.status === 'failed' && ` · ${t('Could not read the text')}`}
+                        </span>
+                        {old && file.superseded_by && <span className='block truncate text-[12px] text-amber-700'>→ {file.superseded_by}</span>}
+                        {file.summary && <span className='mt-0.5 line-clamp-2 block text-[13px] text-neutral-700'>{file.summary}</span>}
+                      </button>
+                      {(file.uploaded_by === props.me.id || props.space.can_manage) && (
+                        <button
+                          type='button'
+                          aria-label={t('Delete file')}
+                          className='shrink-0 rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05] hover:text-rose-600'
+                          onClick={() => void remove(file)}
+                        >
+                          <Trash size={16} />
+                        </button>
+                      )}
+                    </div>
+                    {opened?.id === file.id && (
+                      <FileDetail space={props.space} file={opened} files={files} model={props.model} onClose={() => setOpenId(null)} onChanged={load} />
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </div>
       )}
     </Card>
   )
 }
+
+/** A folder as the server stores it: no empty, leading, or trailing parts. */
+const normalize = (path: string) =>
+  path
+    .split('/')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join('/')
 
 /** A Space: its goal, a composer to start a task, the tasks as live cards, its results, and its folder. */
 /** The Space's people: their role here and their roles in the Box. Managers change them. */
@@ -476,7 +737,7 @@ export function SpacePage(props: {
             </ul>
           </Card>
         )}
-        <Files space={space} me={props.me} />
+        <Files space={space} me={props.me} model={props.model} />
         <People space={space} boxRoles={boxRoles} />
       </div>
     </div>

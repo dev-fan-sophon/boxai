@@ -50,7 +50,16 @@ export type SpaceDetail = Space & { can_manage: boolean; role: SpaceRole | null;
 
 export type BoxPrincipal = string
 export type BoxAction = { id: string; label: string; from: string[]; to: string; by: BoxPrincipal[]; note?: boolean }
-export type BoxView = { id: string; title: string; type: 'list' | 'board' | 'due'; stages?: string[]; mine?: 'assigned' | 'requested'; days?: number }
+export type BoxView = {
+  id: string
+  title: string
+  type: 'overview' | 'list' | 'board' | 'due' | 'calendar' | 'stats' | 'files'
+  stages?: string[]
+  mine?: 'assigned' | 'requested'
+  days?: number
+  field?: string
+  by?: 'stage' | 'month' | 'assignee'
+}
 export type BoxDefinition = {
   title: string
   privacy: 'space' | 'own'
@@ -102,7 +111,11 @@ export type BoxState = {
   draft: (BoxVersionInfo & { definition: BoxDefinition }) | null
   history: BoxVersionInfo[]
   knowledge: KnowledgeDraft[]
+  supersessions: SupersedeProposal[]
+  /** The Space folder's newest uploads, any version. */
+  files: SpaceFile[]
 }
+export type SupersedeProposal = { id: string; old_path: string; new_path: string; reason: string; author_name: string; created_at: number }
 export type SpacePerson = { user_id: number; name: string; role: SpaceRole; creator: boolean; box_roles: string[] }
 export type InboxTask = BoxTask & { space_name: string }
 export type SpaceFile = {
@@ -116,8 +129,18 @@ export type SpaceFile = {
   uploaded_by: number
   uploader_name: string
   created_at: number
+  version: number
+  /** Whether this is the newest version of its path. */
+  current: boolean
+  state: 'active' | 'superseded'
+  superseded_by: string | null
+  effective_from: string | null
+  summary: string | null
+  facts: { key_facts: string[]; due_dates: { date: string; what: string }[] } | null
+  /** What changed from the previous version. */
+  changes: string | null
 }
-export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string }
+export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string; version: number; old: boolean }
 export type SpaceInput = { name: string; goal: string; visibility: SpaceVisibility; members: number[] }
 
 export type TextPart = { type: 'text'; text: string }
@@ -312,9 +335,17 @@ export const spaceApi = {
     const form = new FormData()
     form.set('file', file)
     form.set('folder', folder)
-    return request<SpaceFile>(`/spaces/${id}/files`, { method: 'POST', body: form })
+    return request<SpaceFile & { candidates: SpaceFile[] }>(`/spaces/${id}/files`, { method: 'POST', body: form })
   },
   removeFile: (id: string, fileId: string) => request<void>(`/spaces/${id}/files/${fileId}`, { method: 'DELETE' }),
+  versions: (id: string, fileId: string) => request<SpaceFile[]>(`/spaces/${id}/files/${fileId}/versions`),
+  /** Marks a document replaced by the one at `superseded_by` (null: active again), or sets its effective date. */
+  updateFile: (id: string, fileId: string, change: { superseded_by?: string | null; effective_from?: string | null }) =>
+    request<SpaceFile>(`/spaces/${id}/files/${fileId}`, { method: 'PATCH', body: JSON.stringify(change) }),
+  fileTask: (id: string, fileId: string, title: string, due: string, model: string) =>
+    request<BoxTask>(`/spaces/${id}/files/${fileId}/tasks`, { method: 'POST', body: JSON.stringify({ title, due, model }) }),
+  decideSupersede: (id: string, proposalId: string, accept: boolean) =>
+    request<void>(`/spaces/${id}/supersessions/${proposalId}`, { method: 'POST', body: JSON.stringify({ accept }) }),
   search: (id: string, query: string) => request<SpaceSearchHit[]>(`/spaces/${id}/search?q=${encodeURIComponent(query)}`),
   people: (id: string) => request<SpacePerson[]>(`/spaces/${id}/people`),
   setPerson: (id: string, userId: number, change: { role?: SpaceRole | null; box_roles?: string[] }) =>
