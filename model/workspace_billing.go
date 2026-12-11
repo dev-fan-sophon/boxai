@@ -297,7 +297,7 @@ type WorkspaceUsageRow struct {
 func ListWorkspaceUsage(workspaceId int, since string) ([]WorkspaceUsageRow, error) {
 	var rows []WorkspaceUsageRow
 	err := DB.Table("workspace_usages").
-		Select("workspace_usages.day, workspace_usages.user_id, users.username, workspace_usages.model_name, workspace_usages.quota, workspace_usages.requests").
+		Select("workspace_usages.day, workspace_usages.user_id, "+serviceAccountLabel("users")+" AS username, workspace_usages.model_name, workspace_usages.quota, workspace_usages.requests").
 		Joins("LEFT JOIN users ON users.id = workspace_usages.user_id").
 		Where("workspace_usages.workspace_id = ? AND workspace_usages.day >= ?", workspaceId, since).
 		Order("workspace_usages.day DESC, workspace_usages.quota DESC").

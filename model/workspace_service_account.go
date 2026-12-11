@@ -16,6 +16,7 @@ import (
 // status, balance, and monthly limits apply to it like to any member.
 
 const (
+	serviceAccountUsernamePrefix    = "svc-"
 	WorkspaceRoleService            = "service"
 	WorkspaceServiceAccountMaxPerWs = 20
 )
@@ -66,7 +67,7 @@ func CreateWorkspaceServiceAccount(actorId int, name string, ip string) (*Worksp
 			return ErrWorkspaceServiceAccountLimit
 		}
 		user := User{
-			Username:    "svc-" + strings.ToLower(common.GetRandomString(12)),
+			Username:    serviceAccountUsernamePrefix + strings.ToLower(common.GetRandomString(12)),
 			Password:    password,
 			DisplayName: name,
 			Role:        common.RoleCommonUser,
@@ -99,6 +100,12 @@ func CreateWorkspaceServiceAccount(actorId int, name string, ip string) (*Worksp
 		return nil, "", err
 	}
 	return view, "sk-" + key, nil
+}
+
+// serviceAccountLabel is the SQL for how a user is named in team views: a
+// service account by the name its admin gave it, everyone else by username.
+func serviceAccountLabel(table string) string {
+	return "CASE WHEN " + table + ".username LIKE '" + serviceAccountUsernamePrefix + "%' THEN " + table + ".display_name ELSE " + table + ".username END"
 }
 
 func maskServiceKey(key string) string {

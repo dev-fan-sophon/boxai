@@ -158,6 +158,11 @@ func TestServiceAccountRequestsChargeItsTeamUntilDeleted(t *testing.T) {
 	require.NoError(t, model.DB.First(&w, workspaceID).Error)
 	assert.Equal(t, int64(470), w.Quota)
 
+	usage, err := model.ListWorkspaceUsage(workspaceID, "2000-01-01")
+	require.NoError(t, err)
+	require.Len(t, usage, 1)
+	assert.Equal(t, "ERP sync", usage[0].Username, "team views name a service account by its given name")
+
 	members, err := model.ListWorkspaceMembers(workspaceID)
 	require.NoError(t, err)
 	for _, m := range members {

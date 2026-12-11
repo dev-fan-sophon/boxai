@@ -587,7 +587,7 @@ func ListWorkspaceAuditEvents(workspaceId int, offset int, limit int) ([]Workspa
 	}
 	var events []WorkspaceAuditView
 	err := DB.Table("workspace_audit_events").
-		Select("workspace_audit_events.*, actors.username AS actor_username, targets.username AS target_username").
+		Select("workspace_audit_events.*, actors.username AS actor_username, "+serviceAccountLabel("targets")+" AS target_username").
 		Joins("LEFT JOIN users actors ON actors.id = workspace_audit_events.actor_user_id").
 		Joins("LEFT JOIN users targets ON targets.id = workspace_audit_events.target_id AND workspace_audit_events.target_type = ?", "user").
 		Where("workspace_audit_events.workspace_id = ?", workspaceId).

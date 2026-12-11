@@ -31,7 +31,9 @@ function date(seconds: number): string {
 
 /** Quota is the gateway's billing unit; people read dollars. */
 function usd(quota: number, perUnit: number): string {
-  return `$${(quota / perUnit).toFixed(2)}`
+  const dollars = quota / perUnit
+  // Cents hide a single cheap request, so smaller amounts get more digits.
+  return `$${dollars !== 0 && Math.abs(dollars) < 0.01 ? dollars.toFixed(4) : dollars.toFixed(2)}`
 }
 
 /** An admin's monthly-limit field in dollars; empty means no limit. Saves when it loses focus. */
@@ -159,8 +161,8 @@ function Members(props: { me: Me; admin: boolean; perUnit: number; onLeft: () =>
         {members.map((member) => {
           const self = member.user_id === props.me.id
           return (
-            <li key={member.user_id} className='flex flex-wrap items-center gap-3 py-2.5'>
-              <div className='min-w-0 flex-1'>
+            <li key={member.user_id} className='flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5'>
+              <div className='w-full min-w-0 sm:w-auto sm:flex-1'>
                 <p className='truncate text-[14px] text-neutral-900'>
                   {member.display_name || member.username}
                   {self && <span className='ml-1 text-neutral-500'>({t('you')})</span>}
@@ -424,13 +426,15 @@ function ServiceAccounts(props: { perUnit: number }) {
       {accounts.length > 0 && (
         <ul className='mt-4 divide-y divide-black/[0.06]'>
           {accounts.map((account) => (
-            <li key={account.user_id} className='flex flex-wrap items-center gap-3 py-2.5'>
-              <Key size={16} className='shrink-0 text-neutral-400' />
-              <div className='min-w-0 flex-1'>
-                <p className='truncate text-[14px] text-neutral-900'>{account.name}</p>
-                <p className='truncate font-mono text-[12px] text-neutral-500'>
-                  {account.key_preview} · {t('{{used}} this month', { used: usd(account.month_used, props.perUnit) })}
-                </p>
+            <li key={account.user_id} className='flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5'>
+              <div className='flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1'>
+                <Key size={16} className='shrink-0 text-neutral-400' />
+                <div className='min-w-0 flex-1'>
+                  <p className='truncate text-[14px] text-neutral-900'>{account.name}</p>
+                  <p className='truncate font-mono text-[12px] text-neutral-500'>
+                    {account.key_preview} · {t('{{used}} this month', { used: usd(account.month_used, props.perUnit) })}
+                  </p>
+                </div>
               </div>
               <LimitInput
                 limit={account.monthly_limit}
@@ -449,7 +453,7 @@ function ServiceAccounts(props: { perUnit: number }) {
               <button
                 type='button'
                 aria-label={t('Delete key')}
-                className='rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05] hover:text-rose-600'
+                className='ml-auto rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05] hover:text-rose-600'
                 onClick={() => void remove(account)}
               >
                 <Trash size={16} />
@@ -462,7 +466,13 @@ function ServiceAccounts(props: { perUnit: number }) {
   )
 }
 
-function Audit() {
+/** Limits and top-ups are recorded in quota; show them in dollars. */
+function auditDetail(event: WorkspaceAuditEvent, perUnit: number): string {
+  if (event.action !== 'member.limit' && event.action !== 'billing.topup') return event.detail
+  return event.detail.replace(/^([+-]?)(\d+)/, (_, sign: string, quota: string) => sign + usd(Number(quota), perUnit))
+}
+
+function Audit(props: { perUnit: number }) {
   const { t } = useTranslation()
   const [events, setEvents] = useState<WorkspaceAuditEvent[]>([])
   useEffect(() => {
@@ -480,7 +490,7 @@ function Audit() {
               <span className='text-neutral-900'>{event.actor_username || `#${event.actor_user_id}`}</span>
               <span className='font-mono text-neutral-700'>{event.action}</span>
               {event.target_username && <span className='text-neutral-900'>{event.target_username}</span>}
-              {event.detail && <span className='text-neutral-500'>{event.detail}</span>}
+              {event.detail && <span className='text-neutral-500'>{auditDetail(event, props.perUnit)}</span>}
             </li>
           ))}
         </ul>
@@ -590,7 +600,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
             {admin && <Invites />}
             {admin && <Usage perUnit={perUnit} />}
             {admin && <ServiceAccounts perUnit={perUnit} />}
-            {admin && <Audit />}
+            {admin && <Audit perUnit={perUnit} />}
           </>
         )}
       </div>
