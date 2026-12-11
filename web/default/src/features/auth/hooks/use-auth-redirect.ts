@@ -66,6 +66,11 @@ export function useAuthRedirect() {
 
     // Navigate to target page
     const targetPath = normalizeReturnTarget(redirectTo)
+    // BoxAI Agent is a separate app under /agent/, outside this router.
+    if (targetPath === '/agent' || targetPath.startsWith('/agent/')) {
+      window.location.replace(targetPath)
+      return
+    }
     navigate({ to: targetPath, replace: true })
   }
 
