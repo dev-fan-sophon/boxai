@@ -42,16 +42,33 @@ async function flush(): Promise<void> {
   const lang = reader.lang
   const texts = queue
   queue = []
-  for (let start = 0; start < texts.length; start += 40) {
-    const batch = texts.slice(start, start + 40)
-    try {
-      const answers = await api.translate(batch, lang)
-      batch.forEach((text, index) => results.set(`${lang}\u0000${text}`, { state: 'done', text: answers[index] ?? null }))
-    } catch {
-      for (const text of batch) results.set(`${lang}\u0000${text}`, { state: 'failed' })
+  // Requests of about 6000 characters, side by side: each comes back as soon as it is done.
+  const requests: string[][] = []
+  let size = 0
+  for (const text of texts) {
+    if (requests.length === 0 || size + text.length > 6000 || requests.at(-1)!.length >= 40) {
+      requests.push([])
+      size = 0
     }
-    changed()
+    requests.at(-1)!.push(text)
+    size += text.length
   }
+  await Promise.all(
+    requests.map(async (batch) => {
+      try {
+        const answer = await api.translate(batch, lang)
+        batch.forEach((text, index) =>
+          results.set(
+            `${lang}\u0000${text}`,
+            answer.failed.includes(index) ? { state: 'failed' } : { state: 'done', text: answer.texts[index] ?? null }
+          )
+        )
+      } catch {
+        for (const text of batch) results.set(`${lang}\u0000${text}`, { state: 'failed' })
+      }
+      changed()
+    })
+  )
 }
 
 function request(text: string): void {
@@ -85,7 +102,7 @@ export type Translated = {
 export function useTranslated(text: string, skip = false): Translated {
   const lang = useSyncExternalStore(subscribe, () => reader.lang)
   useVersion()
-  const active = reader.on && !skip && text.trim().length > 0 && text.length <= 12_000
+  const active = reader.on && !skip && text.trim().length > 0 && text.length <= 6000
   useEffect(() => {
     if (active) request(text)
   }, [active, text, lang])
@@ -109,7 +126,7 @@ export function useTranslatedMap(texts: string[]): (text: string) => string {
   const joined = texts.join('\u0001')
   useEffect(() => {
     if (!reader.on) return
-    for (const text of joined.split('\u0001')) if (text.trim() && text.length <= 12_000) request(text)
+    for (const text of joined.split('\u0001')) if (text.trim() && text.length <= 6000) request(text)
   }, [joined, key])
   return (text: string) => {
     if (!reader.on) return text

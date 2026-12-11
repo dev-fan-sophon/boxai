@@ -430,12 +430,8 @@ api.post('/translate', async (c) => {
   if (!Array.isArray(texts) || texts.length > MAX_TEXTS || !texts.every((text) => typeof text === 'string' && text.length <= MAX_TEXT_CHARS)) {
     return c.json({ success: false, message: `send at most ${MAX_TEXTS} texts of at most ${MAX_TEXT_CHARS} characters` }, 400)
   }
-  try {
-    return c.json({ success: true, data: await translateTexts(c.get('user').id, texts as string[], body.lang) })
-  } catch (error) {
-    console.error('translation failed:', error)
-    return c.json({ success: false, message: 'translation failed' }, 502)
-  }
+  // Texts whose batch failed are listed in `failed`; the rest still come back.
+  return c.json({ success: true, data: await translateTexts(c.get('user').id, texts as string[], body.lang) })
 })
 
 api.get('/threads', (c) => {

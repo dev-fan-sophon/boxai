@@ -22,7 +22,10 @@ test('a text’s language comes from its letters, so text already in the reader�
   ]
   for (const [text, lang] of cases) assert.equal(languageOf(text), lang, text)
   // Same language or nothing to translate: answered without any model call (none is reachable here).
-  assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026', '@an'], 'vi'), [null, null, null])
+  assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026', '@an'], 'vi'), { texts: [null, null, null], failed: [] })
+  // A text that needs a model nobody can reach is reported as failed, so the reader can retry; it is not cached as "no translation".
+  process.env.EBOX_TRANSLATE_MODEL = process.env.EBOX_TRANSLATE_FALLBACK = 'nonexistent'
+  assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026'], 'en'), { texts: [null, null], failed: [0] })
 })
 
 test('only a JSON array of strings of the same length is taken from the model', () => {

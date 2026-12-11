@@ -22,8 +22,10 @@ const NAMES: Record<Language, string> = {
 }
 
 export const MAX_TEXTS = 60
-export const MAX_TEXT_CHARS = 12_000
-const MAX_BATCH_CHARS = 16_000
+export const MAX_TEXT_CHARS = 6000
+/** Small batches run side by side, so a page of long answers comes back within the proxy's 100 seconds. */
+const MAX_BATCH_CHARS = 2500
+const DEADLINE_MS = 85_000
 
 export function translateModel(): string {
   return process.env.EBOX_TRANSLATE_MODEL?.trim() || 'claude-haiku-4-5'
@@ -98,11 +100,13 @@ export function fallbackModel(): string {
 }
 
 async function callModel(userId: number, lang: Language, texts: string[]): Promise<string[]> {
+  const deadline = Date.now() + DEADLINE_MS
+  const chars = texts.reduce((sum, text) => sum + text.length, 0)
+  // The first model gets time for the length it writes; the second gets what is left.
+  const first = Math.min(15_000 + chars * 12, DEADLINE_MS - 20_000)
   let last: unknown
-  for (const [id, seconds] of [
-    [translateModel(), 15],
-    [fallbackModel(), 45],
-  ] as const) {
+  for (const id of [translateModel(), fallbackModel()]) {
+    const ms = id === translateModel() ? first : deadline - Date.now()
     try {
       const models = userModels(userId, [id])
       const model = models.getModel(PROVIDER_ID, id)
@@ -110,7 +114,7 @@ async function callModel(userId: number, lang: Language, texts: string[]): Promi
       const answer = await models.complete(
         model,
         { systemPrompt: PROMPT(lang), messages: [{ role: 'user', content: JSON.stringify(texts), timestamp: Date.now() }] },
-        { maxTokens: 8000, signal: AbortSignal.timeout(seconds * 1000) }
+        { maxTokens: 8000, signal: AbortSignal.timeout(ms) }
       )
       if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
       const parsed = parseTranslations(answer.content.map((part) => (part.type === 'text' ? part.text : '')).join(''), texts.length)
@@ -142,7 +146,7 @@ export function parseTranslations(raw: string, length: number): string[] | null 
  * Each text in `lang`, or null where it is already in `lang` or has nothing
  * to translate. New translations are billed to `userId`, the reader.
  */
-export async function translateTexts(userId: number, texts: string[], lang: Language): Promise<(string | null)[]> {
+export async function translateTexts(userId: number, texts: string[], lang: Language): Promise<{ texts: (string | null)[]; failed: number[] }> {
   const database = store()
   const result: (string | null)[] = texts.map(() => null)
   const todo: { index: number; text: string; key: string }[] = []
@@ -158,7 +162,7 @@ export async function translateTexts(userId: number, texts: string[], lang: Lang
     }
     const running = pending.get(key)
     if (running) {
-      waits.push(running.then((value) => void (result[index] = value)))
+      waits.push(running.then((value) => void (result[index] = value), () => void failedKeys.add(key)))
       return
     }
     if (!todo.some((item) => item.key === key)) todo.push({ index, text, key })
@@ -176,6 +180,7 @@ export async function translateTexts(userId: number, texts: string[], lang: Lang
     batches.at(-1)!.push(item)
     size += length
   }
+  const failedKeys = new Set<string>()
   const insert = database.prepare('INSERT OR REPLACE INTO translations (key, text, created_at) VALUES (?, ?, ?)')
   await Promise.all(
     batches.map(async (batch) => {
@@ -195,6 +200,9 @@ export async function translateTexts(userId: number, texts: string[], lang: Lang
           insert.run(item.key, values[at]!, Date.now())
           result[item.index] = values[at]!
         })
+      } catch (error) {
+        console.error(`translation of ${batch.length} texts failed:`, error instanceof Error ? error.message : error)
+        for (const item of batch) failedKeys.add(item.key)
       } finally {
         for (const item of batch) pending.delete(item.key)
       }
@@ -207,7 +215,8 @@ export async function translateTexts(userId: number, texts: string[], lang: Lang
     const first = texts.indexOf(text)
     if (first !== index) result[index] = result[first] ?? null
   })
-  return result
+  const failed = texts.flatMap((text, index) => (result[index] === null && failedKeys.has(keyOf(lang, text)) ? [index] : []))
+  return { texts: result, failed }
 }
 
 /** One text for a reader who wants translations, such as a push; the original when it fails. */
@@ -215,7 +224,7 @@ export async function forReader(readerId: number, billTo: number, text: string):
   const prefs = prefsOf(readerId)
   if (!prefs.lang || !prefs.translate || !text.trim()) return text
   try {
-    return (await translateTexts(billTo, [text], prefs.lang))[0] ?? text
+    return (await translateTexts(billTo, [text], prefs.lang)).texts[0] ?? text
   } catch (error) {
     console.error('could not translate for a reader:', error)
     return text

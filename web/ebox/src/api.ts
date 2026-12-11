@@ -298,9 +298,9 @@ export const api = {
   me: () => request<Me>('/me'),
   models: () => request<string[]>('/models'),
   setPrefs: (prefs: { lang: Language; translate: boolean }) => request<Prefs>('/me/prefs', { method: 'PUT', body: JSON.stringify(prefs) }),
-  /** Each text in `lang`; null where it already is. */
+  /** Each text in `lang`; null where it already is, or where it failed (listed in `failed`). */
   translate: (texts: string[], lang: Language) =>
-    request<(string | null)[]>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
+    request<{ texts: (string | null)[]; failed: number[] }>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
   threads: () => request<Thread[]>('/threads'),
   thread: (id: string) => request<ThreadInfo>(`/threads/${id}`),
   createThread: (content: string, attachments: string[], model: string) =>
