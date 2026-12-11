@@ -570,7 +570,8 @@ export function act(user: GatewayUser, space: Space, task: Task, actionId: strin
   const text = typeof note === 'string' ? note.trim().slice(0, 4000) : ''
   if (action.note && !text) throw new BoxProblem('this action needs a note')
   const next = bump(task, { stage: action.to, suggestion: null, reminded: null })
-  record(next, { id: user.id, name: user.username, via: 'user' }, action.id, [`${task.stage} → ${action.to}`, text].filter(Boolean).join(' · '))
+  const named = (stage: string) => definition.stages.find((item) => item.id === stage)?.label ?? stage
+  record(next, { id: user.id, name: user.username, via: 'user' }, action.id, [`${named(task.stage)} → ${named(action.to)}`, text].filter(Boolean).join(' · '))
   return next
 }
 

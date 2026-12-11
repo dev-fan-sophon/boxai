@@ -249,7 +249,8 @@ function TaskDetail(props: {
             <li key={event.id}>
               <span className='text-neutral-400'>{new Date(event.created_at).toLocaleString()}</span>{' '}
               <span className='font-medium text-neutral-800'>{event.actor_name}</span>
-              {event.via === 'agent' && <span className='text-violet-600'> ({t('via Ebox')})</span>} {t(event.action)}
+              {event.via === 'agent' && <span className='text-violet-600'> ({t('via Ebox')})</span>}{' '}
+              {t(definition.actions.find((action) => action.id === event.action)?.label ?? event.action)}
               {event.detail && <span className='text-neutral-500'> · {event.detail}</span>}
             </li>
           ))}
