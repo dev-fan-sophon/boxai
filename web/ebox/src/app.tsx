@@ -25,6 +25,9 @@ import { SpaceForm, SpacePage, SpaceSection } from './components/space'
 import type { SpaceSectionId } from './components/space'
 import { TeamPage } from './components/team'
 import { Transcript } from './components/transcript'
+import { TranslatedText } from './components/translatable'
+import i18n from './i18n'
+import { interfaceLanguage, setReader } from './translation'
 
 const MODEL_KEY = 'ebox-model'
 const SUGGESTIONS = [
@@ -102,6 +105,14 @@ export function App() {
       .then(async (signedIn) => {
         setMe(signedIn)
         setGatewayUser(signedIn.id)
+        // The account's language wins over this device's; a first visit saves the device's.
+        const lang = signedIn.prefs?.lang ?? interfaceLanguage()
+        if (signedIn.prefs?.lang && signedIn.prefs.lang !== interfaceLanguage()) {
+          localStorage.setItem('i18nextLng', lang)
+          void i18n.changeLanguage(lang)
+        }
+        setReader(lang, signedIn.prefs?.translate ?? true)
+        if (!signedIn.prefs?.lang && signedIn.allowed) void api.setPrefs({ lang, translate: true }).catch(() => undefined)
         // An invite link opens for anyone signed in; joining grants access.
         if (!signedIn.allowed) {
           setAccess(joinCode ? 'ok' : 'pilot')
@@ -406,7 +417,7 @@ export function App() {
                 {threadInfo.space.name}
               </button>
             )}
-            {team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? (spaces.find((space) => space.id === spaceId)?.name ?? '') : (thread?.title ?? '')}
+            {team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? (spaces.find((space) => space.id === spaceId)?.name ?? '') : <TranslatedText text={thread?.title ?? ''} />}
           </h1>
           {boxSpace && (
             <button

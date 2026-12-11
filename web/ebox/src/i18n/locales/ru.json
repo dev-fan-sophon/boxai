@@ -346,5 +346,14 @@
   "No roles yet.": "Ролей пока нет.",
   "Common roles": "Частые роли",
   "A role of your own, such as Warehouse": "Своя роль, например Склад",
-  "Add": "Добавить"
+  "Add": "Добавить",
+  "Show translation": "Показать перевод",
+  "Machine translated": "Машинный перевод",
+  "Show original": "Показать оригинал",
+  "Could not translate. Retry": "Не удалось перевести. Повторить",
+  "Translation · the original below is what counts": "Перевод · действует оригинал ниже",
+  "Could not save your language": "Не удалось сохранить язык",
+  "Language": "Язык",
+  "Translate teammates’ messages": "Переводить сообщения коллег",
+  "Messages, answers, and the Box show in your language. The original is what counts.": "Сообщения, ответы и Box показываются на вашем языке. Действует оригинал."
 }

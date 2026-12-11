@@ -15,6 +15,7 @@ type EntryQuery = Parameters<Conversation['entries']>[0]
 import { chatRegistry, instructionsFor } from './tools/index.ts'
 import { unseenEvents } from './box.ts'
 import { unseenChat } from './chat.ts'
+import { forReader } from './translate.ts'
 
 /**
  * One open pi-durable Harness per active conversation. A conversation's file
@@ -126,7 +127,10 @@ async function notifyFinished(runtime: Runtime): Promise<void> {
     const send = (body: string) =>
       Promise.all(
         people.map((userId) =>
-          notifyUser(userId, { title: runtime.thread.title, body, url: `/ebox/t/${runtime.thread.id}`, tag: runtime.thread.id })
+          // Each person reads the push in their language, billed to them as a reader.
+          Promise.all([forReader(userId, userId, runtime.thread.title), forReader(userId, userId, body)]).then(([title, text]) =>
+            notifyUser(userId, { title, body: text, url: `/ebox/t/${runtime.thread.id}`, tag: runtime.thread.id })
+          )
         )
       )
     const waiting = waitingArtifacts(runtime.thread.id)[0]

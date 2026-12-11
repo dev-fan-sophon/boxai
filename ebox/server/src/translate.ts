@@ -1,0 +1,208 @@
+import { createHash } from 'node:crypto'
+
+import { PROVIDER_ID, userModels } from './models.ts'
+import { db } from './store.ts'
+
+/**
+ * People in one team read in different languages. What someone wrote is
+ * stored once, as written; each reader sees it in their own language,
+ * translated by a small model through the gateway and kept, so a text is
+ * translated once per language. The original stays what counts.
+ */
+
+export const LANGUAGES = ['en', 'vi', 'zh', 'fr', 'ru', 'ja'] as const
+export type Language = (typeof LANGUAGES)[number]
+const NAMES: Record<Language, string> = {
+  en: 'English',
+  vi: 'Vietnamese',
+  zh: 'Simplified Chinese',
+  fr: 'French',
+  ru: 'Russian',
+  ja: 'Japanese',
+}
+
+export const MAX_TEXTS = 60
+export const MAX_TEXT_CHARS = 12_000
+const MAX_BATCH_CHARS = 16_000
+
+export function translateModel(): string {
+  return process.env.EBOX_TRANSLATE_MODEL?.trim() || process.env.EBOX_SUMMARY_MODEL?.trim() || 'deepseek-v4.1-flash'
+}
+
+export const isLanguage = (value: unknown): value is Language => typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value)
+
+let ready = false
+function store() {
+  const database = db()
+  if (ready) return database
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS user_prefs (
+      user_id INTEGER PRIMARY KEY,
+      lang TEXT NOT NULL,
+      translate INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS translations (
+      key TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+  `)
+  ready = true
+  return database
+}
+
+export type Prefs = { lang: Language | null; translate: boolean }
+
+export function prefsOf(userId: number): Prefs {
+  const row = store().prepare('SELECT lang, translate FROM user_prefs WHERE user_id = ?').get(userId) as { lang: string; translate: number } | undefined
+  return { lang: row && isLanguage(row.lang) ? row.lang : null, translate: row ? row.translate === 1 : true }
+}
+
+export function setPrefs(userId: number, prefs: { lang: Language; translate: boolean }): void {
+  store()
+    .prepare('INSERT INTO user_prefs (user_id, lang, translate) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET lang = excluded.lang, translate = excluded.translate')
+    .run(userId, prefs.lang, prefs.translate ? 1 : 0)
+}
+
+/**
+ * The language a text is written in, from its letters; '' when it has none
+ * worth translating. Vietnamese is told apart from French by its own
+ * letters, Japanese from Chinese by kana; other Latin text counts as English.
+ */
+export function languageOf(text: string): Language | '' {
+  const letters = text.replace(/https?:\/\/\S+|@[\w.-]+|`[^`]*`/g, '')
+  if (/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(letters)) return 'vi'
+  if (/[\u3040-\u30ff]/.test(letters)) return 'ja'
+  if (/[\u4e00-\u9fff]/.test(letters)) return 'zh'
+  if (/[\u0400-\u04ff]/.test(letters)) return 'ru'
+  if (/[çœèëîïùûàâéêô]/i.test(letters) && /\b(le|la|les|des|est|et|pour|une|vous|nous)\b/i.test(letters)) return 'fr'
+  if (/[a-z]{2,}/i.test(letters)) return 'en'
+  return ''
+}
+
+const keyOf = (lang: Language, text: string) => createHash('sha256').update(`${lang}\u0000${text}`).digest('hex')
+
+const PROMPT = (lang: Language) => `You translate workplace messages for a team whose members read different languages.
+Translate each string of the JSON array the user sends into ${NAMES[lang]}. Reply with only a JSON array of the translations, the same length and order.
+- Keep Markdown, line breaks, and HTML-free structure as they are.
+- Keep exactly as written: people's names, @mentions, numbers, amounts and currencies, dates, times, codes, IDs, file names and paths, URLs, and text in backticks.
+- Translate meaning plainly and keep the tone. Do not add, explain, or leave anything out.
+- A string already in ${NAMES[lang]} comes back unchanged.`
+
+/** Translations under way, so two readers asking at once share one call. */
+const pending = new Map<string, Promise<string>>()
+
+async function callModel(userId: number, lang: Language, texts: string[]): Promise<string[]> {
+  const id = translateModel()
+  const models = userModels(userId, [id])
+  const model = models.getModel(PROVIDER_ID, id)
+  if (!model) throw new Error(`translation model ${id} is not available`)
+  const answer = await models.complete(
+    model,
+    { systemPrompt: PROMPT(lang), messages: [{ role: 'user', content: JSON.stringify(texts), timestamp: Date.now() }] },
+    { maxTokens: 8000, signal: AbortSignal.timeout(90_000) }
+  )
+  if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
+  const raw = answer.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+  const parsed = parseTranslations(raw, texts.length)
+  if (!parsed) throw new Error('the translation was not a JSON array of the same length')
+  return parsed
+}
+
+/** The model's array of strings, from a reply that may wrap it in a code fence; null when it does not fit. */
+export function parseTranslations(raw: string, length: number): string[] | null {
+  const start = raw.indexOf('[')
+  const end = raw.lastIndexOf(']')
+  if (start === -1 || end <= start) return null
+  try {
+    const value = JSON.parse(raw.slice(start, end + 1)) as unknown
+    if (!Array.isArray(value) || value.length !== length || !value.every((item) => typeof item === 'string')) return null
+    return value as string[]
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Each text in `lang`, or null where it is already in `lang` or has nothing
+ * to translate. New translations are billed to `userId`, the reader.
+ */
+export async function translateTexts(userId: number, texts: string[], lang: Language): Promise<(string | null)[]> {
+  const database = store()
+  const result: (string | null)[] = texts.map(() => null)
+  const todo: { index: number; text: string; key: string }[] = []
+  const waits: Promise<void>[] = []
+  texts.forEach((text, index) => {
+    const source = languageOf(text)
+    if (!source || source === lang) return
+    const key = keyOf(lang, text)
+    const cached = database.prepare('SELECT text FROM translations WHERE key = ?').get(key) as { text: string } | undefined
+    if (cached) {
+      result[index] = cached.text
+      return
+    }
+    const running = pending.get(key)
+    if (running) {
+      waits.push(running.then((value) => void (result[index] = value)))
+      return
+    }
+    if (!todo.some((item) => item.key === key)) todo.push({ index, text, key })
+  })
+
+  // Batches small enough for one answer.
+  const batches: (typeof todo)[] = []
+  let size = 0
+  for (const item of todo) {
+    const length = Array.from(item.text).length
+    if (batches.length === 0 || size + length > MAX_BATCH_CHARS) {
+      batches.push([])
+      size = 0
+    }
+    batches.at(-1)!.push(item)
+    size += length
+  }
+  const insert = database.prepare('INSERT OR REPLACE INTO translations (key, text, created_at) VALUES (?, ?, ?)')
+  await Promise.all(
+    batches.map(async (batch) => {
+      const call = callModel(
+        userId,
+        lang,
+        batch.map((item) => item.text)
+      )
+      batch.forEach((item, at) => {
+        const one = call.then((values) => values[at]!)
+        one.catch(() => undefined)
+        pending.set(item.key, one)
+      })
+      try {
+        const values = await call
+        batch.forEach((item, at) => {
+          insert.run(item.key, values[at]!, Date.now())
+          result[item.index] = values[at]!
+        })
+      } finally {
+        for (const item of batch) pending.delete(item.key)
+      }
+    })
+  )
+  await Promise.all(waits)
+  // Duplicates of a text in this request take the first one's translation.
+  texts.forEach((text, index) => {
+    if (result[index] !== null) return
+    const first = texts.indexOf(text)
+    if (first !== index) result[index] = result[first] ?? null
+  })
+  return result
+}
+
+/** One text for a reader who wants translations, such as a push; the original when it fails. */
+export async function forReader(readerId: number, billTo: number, text: string): Promise<string> {
+  const prefs = prefsOf(readerId)
+  if (!prefs.lang || !prefs.translate || !text.trim()) return text
+  try {
+    return (await translateTexts(billTo, [text], prefs.lang))[0] ?? text
+  } catch (error) {
+    console.error('could not translate for a reader:', error)
+    return text
+  }
+}

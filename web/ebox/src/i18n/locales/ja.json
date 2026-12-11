@@ -346,5 +346,14 @@
   "No roles yet.": "ロールはまだありません。",
   "Common roles": "よく使うロール",
   "A role of your own, such as Warehouse": "独自のロール（例：倉庫）",
-  "Add": "追加"
+  "Add": "追加",
+  "Show translation": "翻訳を表示",
+  "Machine translated": "機械翻訳",
+  "Show original": "原文を表示",
+  "Could not translate. Retry": "翻訳できませんでした。再試行",
+  "Translation · the original below is what counts": "翻訳・下の原文が正式です",
+  "Could not save your language": "言語を保存できませんでした",
+  "Language": "言語",
+  "Translate teammates’ messages": "チームのメッセージを翻訳",
+  "Messages, answers, and the Box show in your language. The original is what counts.": "メッセージ、回答、Boxをあなたの言語で表示します。原文が正式です。"
 }

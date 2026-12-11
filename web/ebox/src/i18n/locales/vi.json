@@ -346,5 +346,14 @@
   "No roles yet.": "Chưa có vai trò nào.",
   "Common roles": "Vai trò phổ biến",
   "A role of your own, such as Warehouse": "Vai trò riêng, ví dụ Kho",
-  "Add": "Thêm"
+  "Add": "Thêm",
+  "Show translation": "Xem bản dịch",
+  "Machine translated": "Dịch máy",
+  "Show original": "Xem bản gốc",
+  "Could not translate. Retry": "Không dịch được. Thử lại",
+  "Translation · the original below is what counts": "Bản dịch · bản gốc bên dưới mới có giá trị",
+  "Could not save your language": "Không lưu được ngôn ngữ",
+  "Language": "Ngôn ngữ",
+  "Translate teammates’ messages": "Dịch tin nhắn của đồng nghiệp",
+  "Messages, answers, and the Box show in your language. The original is what counts.": "Tin nhắn, câu trả lời và Box hiển thị bằng ngôn ngữ của bạn. Bản gốc mới có giá trị."
 }

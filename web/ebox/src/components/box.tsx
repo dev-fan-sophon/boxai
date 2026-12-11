@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next'
 import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
 import { Button } from './button'
+import { TranslatedText } from './translatable'
+import { useTranslatedMap } from '../translation'
 import type { SpaceSectionId } from './space'
 import { toast } from './liquid-glass/glass-toast'
 
@@ -17,6 +19,37 @@ const stageLabel = (definition: BoxDefinition, stage: string) =>
   stage === 'draft' ? 'Draft' : (definition.stages.find((item) => item.id === stage)?.label ?? stage)
 
 const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
+
+/** What a Box shows in words: the labels its definition declares, the actions offered, and task titles. */
+function labelsOf(state: BoxState): string[] {
+  const { definition } = state
+  return [
+    definition.title,
+    ...definition.stages.map((stage) => stage.label),
+    ...definition.fields.map((field) => field.label),
+    ...definition.roles.map((role) => role.label),
+    ...definition.actions.map((action) => action.label),
+    ...definition.views.map((view) => view.title),
+    ...state.tasks.flatMap((task) => [task.title, ...task.actions.map((action) => action.label)]),
+  ]
+}
+
+function localized(state: BoxState, tr: (text: string) => string): BoxState {
+  const { definition } = state
+  return {
+    ...state,
+    definition: {
+      ...definition,
+      title: tr(definition.title),
+      stages: definition.stages.map((stage) => ({ ...stage, label: tr(stage.label) })),
+      fields: definition.fields.map((field) => ({ ...field, label: tr(field.label) })),
+      roles: definition.roles.map((role) => ({ ...role, label: tr(role.label) })),
+      actions: definition.actions.map((action) => ({ ...action, label: tr(action.label) })),
+      views: definition.views.map((view) => ({ ...view, title: tr(view.title) })),
+    },
+    tasks: state.tasks.map((task) => ({ ...task, title: tr(task.title), actions: task.actions.map((action) => ({ ...action, label: tr(action.label) })) })),
+  }
+}
 
 /** Fired when the Box or the Space folder changes, so the other side of the page reloads. */
 export const SPACE_CHANGED = 'ebox-space-changed'
@@ -275,11 +308,17 @@ function FileActivity(props: { spaceId: string; state: BoxState }) {
           {file.changes ? (
             <ul className='mt-1 list-disc pl-4 text-[12px] text-neutral-700'>
               {file.changes.split('\n').map((line, index) => (
-                <li key={index}>{line}</li>
+                <li key={index}>
+                  <TranslatedText text={line} />
+                </li>
               ))}
             </ul>
           ) : (
-            file.summary && <p className='mt-1 line-clamp-2 text-[12px] text-neutral-600'>{file.summary}</p>
+            file.summary && (
+              <p className='mt-1 line-clamp-2 text-[12px] text-neutral-600'>
+                <TranslatedText text={file.summary} />
+              </p>
+            )
           )}
         </li>
       ))}
@@ -688,7 +727,10 @@ export function BoxPanel(props: {
   sections?: (section: SpaceSectionId) => ReactNode
 }) {
   const { t } = useTranslation()
-  const [state, setState] = useState<BoxState | null>(null)
+  const [raw, setState] = useState<BoxState | null>(null)
+  // The Box reads in each person's language: its labels and task titles, translated once and kept.
+  const tr = useTranslatedMap(raw ? labelsOf(raw) : [])
+  const state = raw ? localized(raw, tr) : null
   const [viewId, setViewId] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(props.focus)
   const [tab, setTab] = useState<'box' | SpaceSectionId>('box')

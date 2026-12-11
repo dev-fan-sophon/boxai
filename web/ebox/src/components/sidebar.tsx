@@ -4,11 +4,15 @@ import { useTranslation } from 'react-i18next'
 
 import { disablePush, enablePush, pushState } from '../push'
 import type { PushState } from '../push'
+import { LANGUAGES } from '../api'
+import type { Language } from '../api'
+import { chooseLanguage, interfaceLanguage, readerLanguage } from '../translation'
 import { Switch } from './liquid-glass/controls/Switch'
 import { toast } from './liquid-glass/glass-toast'
 
 import type { Space, Thread } from '../api'
 import { GlassButton } from './liquid-glass/glass-button'
+import { TranslatedText } from './translatable'
 
 function groupOf(thread: Thread, now: number): string {
   if (thread.status === 'running') return 'Running'
@@ -61,6 +65,46 @@ function Notifications() {
           </p>
         </>
       )}
+    </div>
+  )
+}
+
+const NATIVE: Record<Language, string> = { en: 'English', vi: 'Tiếng Việt', zh: '中文', fr: 'Français', ru: 'Русский', ja: '日本語' }
+
+/** The reader's language, and whether teammates' writing is translated into it. */
+function LanguageSettings() {
+  const { t } = useTranslation()
+  const [lang, setLang] = useState<Language>(interfaceLanguage)
+  const [on, setOn] = useState(() => readerLanguage().on)
+  const save = async (next: Language, translate: boolean) => {
+    setLang(next)
+    setOn(translate)
+    try {
+      await chooseLanguage(next, translate)
+    } catch (error) {
+      toast.error(t('Could not save your language'), { description: error instanceof Error ? error.message : '' })
+    }
+  }
+  return (
+    <div className='border-t border-black/[0.06] px-4 py-3'>
+      <label className='flex items-center justify-between gap-2 text-[13px] text-neutral-700'>
+        {t('Language')}
+        <select
+          value={lang}
+          onChange={(event) => void save(event.target.value as Language, on)}
+          className='rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
+        >
+          {LANGUAGES.map((code) => (
+            <option key={code} value={code}>
+              {NATIVE[code]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className='mt-2'>
+        <Switch size='sm' checked={on} onChange={(next) => void save(lang, next)} label={t('Translate teammates’ messages')} />
+      </div>
+      <p className='mt-1 text-[12px] leading-snug text-neutral-500'>{t('Messages, answers, and the Box show in your language. The original is what counts.')}</p>
     </div>
   )
 }
@@ -160,7 +204,9 @@ export function Sidebar({
                     aria-current={thread.id === current ? 'page' : undefined}
                     className='flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[14px] text-neutral-700 hover:bg-black/[0.04] aria-[current=page]:bg-black/[0.06] aria-[current=page]:text-neutral-900'
                   >
-                    <span className='min-w-0 flex-1 truncate'>{thread.title}</span>
+                    <span className='min-w-0 flex-1 truncate'>
+                      <TranslatedText text={thread.title} />
+                    </span>
                     {thread.status === 'running' && (
                       <CircleNotch size={14} className='shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />
                     )}
@@ -186,6 +232,7 @@ export function Sidebar({
             <span className='min-w-0 flex-1 truncate'>{teamName ?? t('Team')}</span>
           </button>
         </div>
+        <LanguageSettings />
         <Notifications />
       </div>
     </nav>

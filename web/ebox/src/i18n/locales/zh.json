@@ -346,5 +346,14 @@
   "No roles yet.": "还没有角色。",
   "Common roles": "常用角色",
   "A role of your own, such as Warehouse": "自定义角色，例如仓库",
-  "Add": "添加"
+  "Add": "添加",
+  "Show translation": "查看译文",
+  "Machine translated": "机器翻译",
+  "Show original": "查看原文",
+  "Could not translate. Retry": "翻译失败，点击重试",
+  "Translation · the original below is what counts": "译文 · 以下方原文为准",
+  "Could not save your language": "无法保存语言设置",
+  "Language": "语言",
+  "Translate teammates’ messages": "翻译同事的消息",
+  "Messages, answers, and the Box show in your language. The original is what counts.": "消息、回复和 Box 都以你的语言显示，以原文为准。"
 }

@@ -346,5 +346,14 @@
   "No roles yet.": "Aucun rôle pour l’instant.",
   "Common roles": "Rôles courants",
   "A role of your own, such as Warehouse": "Un rôle à vous, comme Entrepôt",
-  "Add": "Ajouter"
+  "Add": "Ajouter",
+  "Show translation": "Voir la traduction",
+  "Machine translated": "Traduction automatique",
+  "Show original": "Voir l’original",
+  "Could not translate. Retry": "Traduction impossible. Réessayer",
+  "Translation · the original below is what counts": "Traduction · l’original ci-dessous fait foi",
+  "Could not save your language": "Impossible d’enregistrer la langue",
+  "Language": "Langue",
+  "Translate teammates’ messages": "Traduire les messages de l’équipe",
+  "Messages, answers, and the Box show in your language. The original is what counts.": "Messages, réponses et Box s’affichent dans votre langue. L’original fait foi."
 }

@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { attachmentUrl } from '../api'
 import { nameColor } from './name-color'
+import { Translatable } from './translatable'
 import type {
   ChatMessage,
   AnswerEntryData,
@@ -228,7 +229,14 @@ function Assistant({
           return <Thinking key={index} text={part.thinking} active={writing} />
         }
         if (part.type === 'text') {
-          return part.text ? <Markdown key={index} text={part.text} /> : null
+          if (!part.text) return null
+          // A finished answer reads in each reader's language; one still being written stays as it comes.
+          const done = !(streaming && message.stopReason === 'pending')
+          return (
+            <Translatable key={index} text={part.text} skip={!done}>
+              {(shown) => <Markdown text={shown} />}
+            </Translatable>
+          )
         }
         return (
           <ToolCard
@@ -319,9 +327,13 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
         </div>
       )}
       {text && (
-        <div className={`max-w-[85%] rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap ${tone}`}>
-          <Mentions text={text} />
-        </div>
+        <Translatable text={text} skip={mine}>
+          {(shown) => (
+            <div className={`max-w-[85%] rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap ${tone}`}>
+              <Mentions text={shown} />
+            </div>
+          )}
+        </Translatable>
       )}
     </div>
   )

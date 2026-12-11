@@ -123,6 +123,7 @@ import type { Task } from './box.ts'
 import { notifyUser } from './push.ts'
 import { teamMembers } from './gateway.ts'
 import { addChat, callsAgent, onChat, threadChat } from './chat.ts'
+import { forReader, isLanguage, MAX_TEXT_CHARS, MAX_TEXTS, prefsOf, setPrefs, translateTexts } from './translate.ts'
 import type { ChatAttachment } from './chat.ts'
 import { memberTeamRoles, PRESET_ROLES, RoleProblem, setMemberTeamRoles, setTeamRoles, teamRoleHolders, teamRoles } from './roles.ts'
 
@@ -247,7 +248,9 @@ async function mention(c: Context<AuthEnv>, thread: Thread, space: Space, mentio
     .filter((member) => space.visibility === 'workspace' || people.has(member.user_id) || member.user_id === space.created_by)
   for (const person of mentioned) {
     addParticipant(thread.id, person.user_id, person.username)
-    void notifyUser(person.user_id, { title: `${user.username} · ${thread.title}`, body, url: `/ebox/t/${thread.id}`, tag: `${thread.id}-chat` })
+    void forReader(person.user_id, person.user_id, body).then((text) =>
+      notifyUser(person.user_id, { title: `${user.username} · ${thread.title}`, body: text, url: `/ebox/t/${thread.id}`, tag: `${thread.id}-chat` })
+    )
   }
   return mentioned.map((person) => person.user_id)
 }
@@ -312,7 +315,9 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
 function announce(task: Task, who: GatewayUser, body: string): void {
   for (const userId of taskAudience(task)) {
     if (userId === who.id) continue
-    void notifyUser(userId, { title: `#${task.number} ${task.title}`, body: `${who.username}: ${body}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-box` })
+    void Promise.all([forReader(userId, userId, task.title), forReader(userId, userId, body)]).then(([title, text]) =>
+      notifyUser(userId, { title: `#${task.number} ${title}`, body: `${who.username}: ${text}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-box` })
+    )
   }
 }
 
@@ -364,8 +369,17 @@ api.get('/me', (c) => {
       // what the gateway requires to create one.
       can_create_workspace: !user.workspace && (user.agent_allowed ?? user.role >= 10),
       workspace: user.workspace ?? null,
+      prefs: prefsOf(user.id),
     },
   })
+})
+
+/** The reader's language, and whether others' writing is translated into it. */
+api.put('/me/prefs', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { lang?: unknown; translate?: unknown } | null
+  if (!isLanguage(body?.lang) || typeof body?.translate !== 'boolean') return c.json({ success: false, message: 'invalid preferences' }, 400)
+  setPrefs(c.get('user').id, { lang: body.lang, translate: body.translate })
+  return c.json({ success: true, data: prefsOf(c.get('user').id) })
 })
 api.use('*', async (c, next) => {
   const user = c.get('user')
@@ -403,6 +417,25 @@ api.delete('/push/subscriptions', async (c) => {
   if (typeof body?.endpoint !== 'string') return c.json({ success: false, message: 'invalid subscription' }, 400)
   deletePushSubscription(body.endpoint, c.get('user').id)
   return c.json({ success: true })
+})
+
+/**
+ * Texts in the reader's language: null where a text is already in it. New
+ * translations are billed to the reader, through the gateway like any call.
+ */
+api.post('/translate', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { texts?: unknown; lang?: unknown } | null
+  const texts = body?.texts
+  if (!isLanguage(body?.lang)) return c.json({ success: false, message: 'invalid language' }, 400)
+  if (!Array.isArray(texts) || texts.length > MAX_TEXTS || !texts.every((text) => typeof text === 'string' && text.length <= MAX_TEXT_CHARS)) {
+    return c.json({ success: false, message: `send at most ${MAX_TEXTS} texts of at most ${MAX_TEXT_CHARS} characters` }, 400)
+  }
+  try {
+    return c.json({ success: true, data: await translateTexts(c.get('user').id, texts as string[], body.lang) })
+  } catch (error) {
+    console.error('translation failed:', error)
+    return c.json({ success: false, message: 'translation failed' }, 502)
+  }
 })
 
 api.get('/threads', (c) => {

@@ -9,6 +9,7 @@ import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceTempl
 import { SPACE_CHANGED } from './box'
 import { Button } from './button'
 import { Composer } from './composer'
+import { Translatable, TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
 const field =
@@ -183,7 +184,7 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
         <span className='min-w-0 flex-1'>
           <span className='block truncate text-[14px] text-neutral-900'>
             {task.number !== null && <span className='mr-1.5 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>}
-            {task.title}
+            <TranslatedText text={task.title} />
           </span>
           <span className='block truncate text-[12px] text-neutral-500'>
             {task.waiting.length > 0
@@ -258,14 +259,18 @@ function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFi
         </p>
       )}
       {file.summary ? (
-        <p className='text-neutral-800'>{file.summary}</p>
+        <Translatable text={file.summary} className='-mt-2 justify-self-start'>
+          {(shown) => <p className='text-neutral-800'>{shown}</p>}
+        </Translatable>
       ) : (
         file.status === 'ready' && <p className='text-neutral-400'>{t('Summarizing…')}</p>
       )}
       {file.facts && file.facts.key_facts.length > 0 && (
         <ul className='list-disc pl-5 text-neutral-700'>
           {file.facts.key_facts.map((fact, index) => (
-            <li key={index}>{fact}</li>
+            <li key={index}>
+              <TranslatedText text={fact} />
+            </li>
           ))}
         </ul>
       )}
@@ -556,7 +561,11 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
                           {file.status === 'failed' && ` · ${t('Could not read the text')}`}
                         </span>
                         {old && file.superseded_by && <span className='block truncate text-[12px] text-amber-700'>→ {file.superseded_by}</span>}
-                        {file.summary && <span className='mt-0.5 line-clamp-2 block text-[13px] text-neutral-700'>{file.summary}</span>}
+                        {file.summary && (
+                          <span className='mt-0.5 line-clamp-2 block text-[13px] text-neutral-700'>
+                            <TranslatedText text={file.summary} />
+                          </span>
+                        )}
                       </button>
                       {(file.uploaded_by === props.me.id || props.space.can_manage) && (
                         <button

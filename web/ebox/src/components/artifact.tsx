@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api'
 import type { ArtifactComment, ArtifactDetails, ArtifactDocument, ArtifactKind } from '../api'
 import { Button } from './button'
+import { Translatable, TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
 /**
@@ -193,6 +194,18 @@ function anchorOf(node: Node | null, root: HTMLElement): string {
   return 'artifact'
 }
 
+const BLOCKS = new Set(['p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'table', 'ul', 'ol', 'blockquote', 'pre', 'og-choice', 'og-option', 'details', 'summary'])
+
+/** An artifact's words with a line break after each block, to translate as one text. */
+function plainText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
+  if (node.nodeType !== Node.ELEMENT_NODE) return ''
+  const tag = (node as Element).tagName.toLowerCase()
+  if (tag === 'br') return '\n'
+  const inner = [...node.childNodes].map(plainText).join('')
+  return BLOCKS.has(tag) ? `${inner.trim()}\n` : inner
+}
+
 export function ArtifactCard({
   threadId,
   details,
@@ -229,6 +242,8 @@ export function ArtifactCard({
     () => (document ? new DOMParser().parseFromString(`<body>${document.html}</body>`, 'text/html').body : null),
     [document]
   )
+
+  const plain = useMemo(() => (tree ? plainText(tree).replace(/\n{3,}/g, '\n\n').trim() : ''), [tree])
 
   const KindIcon = KIND_ICON[details.kind] ?? ClipboardText
   const newest = document ? Math.max(...document.versions.map((item) => item.version)) : details.version
@@ -287,7 +302,9 @@ export function ArtifactCard({
       >
         <KindIcon size={18} className='shrink-0 text-[#0a7cff]' />
         <span className='min-w-0 flex-1'>
-          <span className='block truncate text-[14px] font-semibold text-neutral-900'>{details.title}</span>
+          <span className='block truncate text-[14px] font-semibold text-neutral-900'>
+            <TranslatedText text={details.title} />
+          </span>
           <span className='block text-[12px] text-neutral-500'>
             {t(KIND_LABEL[details.kind])} · v{details.version}
             {newest > details.version && ` · ${t('Replaced by v{{version}}', { version: newest })}`}
@@ -310,6 +327,19 @@ export function ArtifactCard({
         <div className='border-t border-black/[0.05] px-4 pt-1 pb-4'>
           {failed && <p className='py-3 text-[13px] text-rose-600'>{t('Could not load this artifact.')}</p>}
           {!document && !failed && <p className='py-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>}
+          {plain && (
+            // A decision is taken on the original: the translation sits above it to help read it, never instead.
+            <Translatable text={plain} className='mb-1'>
+              {(shown) =>
+                shown !== plain && (
+                  <div className='my-2 rounded-xl bg-sky-50 px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap text-sky-950'>
+                    <p className='mb-1 text-[11px] font-medium text-sky-700'>{t('Translation · the original below is what counts')}</p>
+                    {shown}
+                  </div>
+                )
+              }
+            </Translatable>
+          )}
           {tree && (
             <div ref={body} onMouseUp={pickQuote} onTouchEnd={pickQuote} className='artifact-body text-[14px] leading-relaxed text-neutral-800'>
               {[...tree.childNodes].map((child, index) => render(child, controls, String(index), t))}

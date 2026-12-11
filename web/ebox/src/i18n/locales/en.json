@@ -346,5 +346,14 @@
   "No roles yet.": "No roles yet.",
   "Common roles": "Common roles",
   "A role of your own, such as Warehouse": "A role of your own, such as Warehouse",
-  "Add": "Add"
+  "Add": "Add",
+  "Show translation": "Show translation",
+  "Machine translated": "Machine translated",
+  "Show original": "Show original",
+  "Could not translate. Retry": "Could not translate. Retry",
+  "Translation · the original below is what counts": "Translation · the original below is what counts",
+  "Could not save your language": "Could not save your language",
+  "Language": "Language",
+  "Translate teammates’ messages": "Translate teammates’ messages",
+  "Messages, answers, and the Box show in your language. The original is what counts.": "Messages, answers, and the Box show in your language. The original is what counts."
 }

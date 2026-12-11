@@ -281,7 +281,12 @@ const requestId = () => crypto.randomUUID()
 
 export type WorkspaceRole = 'admin' | 'member'
 export type SessionWorkspace = { id: number; name: string; short_name: string; status: number; role: WorkspaceRole }
+export type Language = 'en' | 'vi' | 'zh' | 'fr' | 'ru' | 'ja'
+export const LANGUAGES: Language[] = ['en', 'vi', 'zh', 'fr', 'ru', 'ja']
+/** `lang` is null until the reader picks one; others' writing is translated into it while `translate` is on. */
+export type Prefs = { lang: Language | null; translate: boolean }
 export type Me = {
+  prefs: Prefs
   id: number
   username: string
   allowed: boolean
@@ -292,6 +297,10 @@ export type Me = {
 export const api = {
   me: () => request<Me>('/me'),
   models: () => request<string[]>('/models'),
+  setPrefs: (prefs: { lang: Language; translate: boolean }) => request<Prefs>('/me/prefs', { method: 'PUT', body: JSON.stringify(prefs) }),
+  /** Each text in `lang`; null where it already is. */
+  translate: (texts: string[], lang: Language) =>
+    request<(string | null)[]>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
   threads: () => request<Thread[]>('/threads'),
   thread: (id: string) => request<ThreadInfo>(`/threads/${id}`),
   createThread: (content: string, attachments: string[], model: string) =>
