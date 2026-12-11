@@ -26,7 +26,7 @@ export const MAX_TEXT_CHARS = 12_000
 const MAX_BATCH_CHARS = 16_000
 
 export function translateModel(): string {
-  return process.env.EBOX_TRANSLATE_MODEL?.trim() || process.env.EBOX_SUMMARY_MODEL?.trim() || 'deepseek-v4.1-flash'
+  return process.env.EBOX_TRANSLATE_MODEL?.trim() || 'claude-haiku-4-5'
 }
 
 export const isLanguage = (value: unknown): value is Language => typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value)
@@ -94,7 +94,7 @@ const pending = new Map<string, Promise<string>>()
 
 /** The second model, used when the first is slow or fails: an upstream can stall for a minute. */
 export function fallbackModel(): string {
-  return process.env.EBOX_TRANSLATE_FALLBACK?.trim() || 'claude-haiku-4-5'
+  return process.env.EBOX_TRANSLATE_FALLBACK?.trim() || 'deepseek-v4.1-flash'
 }
 
 async function callModel(userId: number, lang: Language, texts: string[]): Promise<string[]> {
