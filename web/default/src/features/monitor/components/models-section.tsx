@@ -234,7 +234,7 @@ function ModelCard(props: {
             <p className='text-muted-foreground mb-3 text-xs'>
               {detail.data.routed
                 ? t('Routed by its model route: tiers are tried in order.')
-                : t('No model route: channels are tried by priority.')}
+                : t('No model route: requests for this model fail until it gets one.')}
             </p>
           )}
           {detail.data && (
@@ -278,10 +278,7 @@ function ModelCard(props: {
 
 function tierName(tier: MonitorTierNode, t: TFunction) {
   if (tier.tier === 'unrouted') return t('Not in route (no traffic)')
-  if (tier.tier.startsWith('T')) {
-    return t('Tier {{n}}', { n: tier.tier.slice(1) })
-  }
-  return t('Priority {{priority}}', { priority: tier.priority })
+  return t('Tier {{n}}', { n: tier.tier.slice(1) })
 }
 
 function Metric(props: { label: string; value: string; warning?: boolean }) {

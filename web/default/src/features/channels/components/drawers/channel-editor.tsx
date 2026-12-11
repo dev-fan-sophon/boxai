@@ -5,33 +5,10 @@ import { type SubmitErrorHandler, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import {
-  sideDrawerContentClassName,
-  sideDrawerFooterClassName,
-  sideDrawerFormClassName,
-  sideDrawerHeaderClassName,
-} from '@/components/drawer-layout'
-import {
-  Boxes,
-  ClipboardPaste,
-  KeyRound,
-  Loader2,
-  Server,
-  Settings,
-} from '@/components/icons'
+import { ClipboardPaste, Loader2 } from '@/components/icons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Form } from '@/components/ui/form'
-import { IconBadge } from '@/components/ui/icon-badge'
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
 import {
   SecureVerificationDialog,
   useSecureVerification,
@@ -62,7 +39,6 @@ import {
 } from '../../api'
 import {
   ADD_MODE_OPTIONS,
-  CHANNEL_STATUS_LABELS,
   CHANNEL_TYPE_OPTIONS,
   CLINE_PASS_DEFAULT_MODELS,
   ELEVENLABS_DEFAULT_MODELS,
@@ -95,7 +71,6 @@ import {
   collectNewDisallowedStatusCodeRedirects,
 } from '../../lib/status-code-risk-guard'
 import type { Channel, RoutePosition } from '../../types'
-import { useChannels } from '../channels-provider'
 import { AdvancedCustomEditorDialog } from '../dialogs/advanced-custom-editor-dialog'
 import {
   ChannelModelsDialog,
@@ -105,24 +80,15 @@ import {
   MissingModelsConfirmationDialog,
   type MissingModelsAction,
 } from '../dialogs/missing-models-confirmation-dialog'
-import { MultiKeyManageDialog } from '../dialogs/multi-key-manage-dialog'
 import { ParamOverrideEditorDialog } from '../dialogs/param-override-editor-dialog'
 import { StatusCodeRiskDialog } from '../dialogs/status-code-risk-dialog'
 import { ChannelAdvancedSettings } from './channel-advanced-settings'
 import { ChannelCredentialsSection } from './channel-credentials-section'
-import { ChannelEditorNav, ChannelTypeLogo } from './channel-editor-shared'
+import { ChannelTypeLogo } from './channel-editor-shared'
 import {
-  ADVANCED_SETTINGS_CHILD_SECTION_IDS,
   ADVANCED_SETTINGS_EXPANDED_KEY,
-  ADVANCED_SETTINGS_SECTION_IDS,
-  CHANNEL_EDITOR_MAIN_SECTION_IDS,
   CHANNEL_EDITOR_SECTION_IDS,
-  type ChannelEditorNavChildItem,
-  type ChannelEditorNavItem,
-  type ChannelEditorSectionStatus,
   createEmptyModelMappingGuardrail,
-  getCompletionStatus,
-  getSectionStatusLabel,
   hasAdvancedSettingsValues,
   hasConfiguredOverrideValue,
   MODEL_MAPPING_PREVIEW_FALLBACK,
@@ -134,10 +100,14 @@ import { ChannelIdentitySection } from './channel-identity-section'
 import { ChannelModelsSectionContent } from './channel-models-section'
 import { ChannelEditorLoadingState } from './sections'
 
-type ChannelMutateDrawerProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  currentRow?: Channel | null
+type ChannelEditorProps = {
+  /** The saved channel to edit; null creates a new channel. */
+  currentRow: Channel | null
+  /** Called after a successful save. */
+  onSaved: () => void
+  onCancel?: () => void
+  /** Shows the channel's key management. */
+  onManageKeys: () => void
 }
 
 const ADVANCED_CUSTOM_ROUTE_TYPE_PREVIEW_LIMIT = 3
@@ -178,14 +148,14 @@ const SENSITIVE_FORM_FIELDS = [
   'upstream_model_update_ignored_models',
 ] satisfies (keyof ChannelFormValues)[]
 
-export function ChannelMutateDrawer({
-  open,
-  onOpenChange,
-  currentRow,
-}: ChannelMutateDrawerProps) {
+/**
+ * The channel configuration form, shown inline in the channel workspace. It is
+ * keyed by channel ID, so switching channels starts a fresh form.
+ */
+export function ChannelEditor(props: ChannelEditorProps) {
+  const currentRow = props.currentRow
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { setOpen } = useChannels()
   const currentUser = useAuthStore((s) => s.auth.user)
   const canWrite = hasPermission(
     currentUser,
@@ -208,7 +178,6 @@ export function ChannelMutateDrawer({
   const [routePosition, setRoutePosition] = useState<RoutePosition>('backup')
   const [channelKey, setChannelKey] = useState<string | null>(null)
   const [isChannelKeyLoading, setIsChannelKeyLoading] = useState(false)
-  const [keysOpen, setKeysOpen] = useState(false)
   const [isCodexCredentialRefreshing, setIsCodexCredentialRefreshing] =
     useState(false)
   const initialModelsRef = useRef<string[]>([])
@@ -226,14 +195,6 @@ export function ChannelMutateDrawer({
   const missingModelsResolveRef = useRef<
     ((action: MissingModelsAction) => void) | null
   >(null)
-  const channelFormRef = useRef<HTMLFormElement>(null)
-  const advancedNavScrollPendingRef = useRef(false)
-  const [activeEditorSectionId, setActiveEditorSectionId] = useState<string>(
-    CHANNEL_EDITOR_SECTION_IDS.identity
-  )
-  const [expandedEditorNavItemId, setExpandedEditorNavItemId] = useState<
-    string | undefined
-  >()
   const [advancedSettingsOpen, setAdvancedSettingsOpen] = useState(false)
   const [paramOverrideEditorOpen, setParamOverrideEditorOpen] = useState(false)
   const [advancedCustomEditorOpen, setAdvancedCustomEditorOpen] =
@@ -283,15 +244,6 @@ export function ChannelMutateDrawer({
     switchMethod: switchVerificationMethod,
   } = useSecureVerification()
 
-  useEffect(() => {
-    if (!open) {
-      setChannelKey(null)
-      setIsChannelKeyLoading(false)
-    } else if (channelId) {
-      setChannelKey(null)
-    }
-  }, [open, channelId])
-
   // Form setup
   const form = useForm<ChannelFormValues>({
     resolver: zodResolver(channelFormSchema),
@@ -303,12 +255,8 @@ export function ChannelMutateDrawer({
   const multiKeyType = form.watch('multi_key_type')
   const currentGroups = form.watch('group')
   const currentType = form.watch('type')
-  const currentStatus = form.watch('status')
   const currentBaseUrl = form.watch('base_url')
-  const currentKey = form.watch('key')
-  const currentOther = form.watch('other')
   const currentModels = form.watch('models')
-  const currentName = form.watch('name')
   const currentModelMapping = form.watch('model_mapping')
   const awsKeyType = form.watch('aws_key_type')
   const vertexKeyType = form.watch('vertex_key_type')
@@ -317,11 +265,8 @@ export function ChannelMutateDrawer({
   )
   const currentSettings = form.watch('settings')
   const currentAdvancedCustom = form.watch('advanced_custom')
-  const currentPriority = form.watch('priority')
-  const currentWeight = form.watch('weight')
   const currentTestModel = form.watch('test_model')
   const currentAutoBan = form.watch('auto_ban')
-  const currentTag = form.watch('tag')
   const currentRemark = form.watch('remark')
   const currentStatusCodeMapping = form.watch('status_code_mapping')
   const currentParamOverride = form.watch('param_override')
@@ -357,7 +302,6 @@ export function ChannelMutateDrawer({
   const {
     unlocked: doubaoApiEditUnlocked,
     handleClick: handleApiConfigSecretClick,
-    reset: resetDoubaoApiUnlock,
   } = useHiddenClickUnlock({
     requiredClicks: 10,
     disabled: currentType !== 45 || sensitiveLocked,
@@ -365,12 +309,6 @@ export function ChannelMutateDrawer({
       toast.info(t('Doubao custom API address editing unlocked'))
     },
   })
-
-  useEffect(() => {
-    if (!open) {
-      resetDoubaoApiUnlock()
-    }
-  }, [open, resetDoubaoApiUnlock])
 
   const applyConnectionInfo = useCallback(
     (connectionInfo: ChannelConnectionInfo) => {
@@ -408,7 +346,7 @@ export function ChannelMutateDrawer({
   }, [applyConnectionInfo, t])
 
   useEffect(() => {
-    if (!open || isEditing) {
+    if (isEditing) {
       setClipboardConnectionInfo(null)
       return
     }
@@ -431,7 +369,7 @@ export function ChannelMutateDrawer({
     return () => {
       cancelled = true
     }
-  }, [isEditing, open])
+  }, [isEditing])
 
   // Helper computed values
   const isBatchMode =
@@ -528,73 +466,13 @@ export function ChannelMutateDrawer({
   }, [currentType, t])
 
   const formErrors = form.formState.errors
-  const identityHasErrors = Boolean(
-    formErrors.name ||
-    formErrors.type ||
-    formErrors.status ||
-    formErrors.openai_organization
-  )
-  const credentialsHaveErrors = Boolean(
-    formErrors.key ||
-    formErrors.base_url ||
-    formErrors.image_generation_via_responses_model ||
-    formErrors.other ||
-    formErrors.multi_key_mode ||
-    formErrors.multi_key_type ||
-    formErrors.vertex_key_type ||
-    formErrors.aws_key_type ||
-    formErrors.azure_responses_version
-  )
-  const modelsHaveErrors = Boolean(
-    formErrors.models || formErrors.group || formErrors.model_mapping
-  )
   const advancedHaveErrors =
     hasAdvancedSettingsErrors(formErrors) || Boolean(formErrors.advanced_custom)
-  const providerRequiresBaseUrl = [3, 8, 36, 45, 59, 60, 61].includes(
-    currentType
-  )
-  const providerRequiresOther = [3, 18, 21, 39, 41, 49].includes(currentType)
-  const identityComplete = Boolean(currentName?.trim() && currentType > 0)
-  const credentialsComplete = Boolean(
-    (isEditing || currentKey?.trim()) &&
-    (!providerRequiresBaseUrl || currentBaseUrl?.trim()) &&
-    (!providerRequiresOther || currentOther?.trim())
-  )
-  const modelsComplete = Boolean(
-    currentModelsArray.length > 0 && currentGroups?.length
-  )
-  const requiredCompletedCount = [
-    identityComplete,
-    credentialsComplete,
-    modelsComplete,
-  ].filter(Boolean).length
-  const currentStatusLabel =
-    CHANNEL_STATUS_LABELS[
-      currentStatus as keyof typeof CHANNEL_STATUS_LABELS
-    ] || 'Unknown'
-  const progressLabel = `${requiredCompletedCount}/3`
-  const identityStatus = getCompletionStatus(
-    identityHasErrors,
-    identityComplete
-  )
-  const credentialsStatus = getCompletionStatus(
-    credentialsHaveErrors,
-    credentialsComplete
-  )
-  const modelsStatus = getCompletionStatus(modelsHaveErrors, modelsComplete)
-  const advancedStatus: ChannelEditorSectionStatus = advancedHaveErrors
-    ? 'error'
-    : 'idle'
   const advancedSummary = advancedHaveErrors ? t('Error') : undefined
   const routingStrategyConfigured = Boolean(
-    currentPriority ||
-    currentWeight ||
-    currentTestModel?.trim() ||
-    (currentAutoBan ?? 1) !== 1
+    currentTestModel?.trim() || (currentAutoBan ?? 1) !== 1
   )
-  const internalNotesConfigured = Boolean(
-    currentTag?.trim() || currentRemark?.trim()
-  )
+  const internalNotesConfigured = Boolean(currentRemark?.trim())
   const overrideRulesConfigured = Boolean(
     hasConfiguredOverrideValue(currentStatusCodeMapping) ||
     hasConfiguredOverrideValue(currentParamOverride) ||
@@ -632,87 +510,6 @@ export function ChannelMutateDrawer({
     currentUpstreamModelUpdateAutoSyncEnabled ||
     currentUpstreamModelUpdateIgnoredModels?.trim()
   )
-  const advancedConfigured = Boolean(
-    routingStrategyConfigured ||
-    internalNotesConfigured ||
-    overrideRulesConfigured ||
-    extraSettingsConfigured ||
-    fieldPassthroughConfigured ||
-    upstreamModelDetectionConfigured
-  )
-  const advancedNavChildren: ChannelEditorNavChildItem[] = [
-    {
-      id: ADVANCED_SETTINGS_SECTION_IDS.routingStrategy,
-      title: t('Routing Strategy'),
-      configured: routingStrategyConfigured,
-    },
-    {
-      id: ADVANCED_SETTINGS_SECTION_IDS.internalNotes,
-      title: t('Internal Notes'),
-      configured: internalNotesConfigured,
-    },
-    {
-      id: ADVANCED_SETTINGS_SECTION_IDS.overrideRules,
-      title: t('Override Rules'),
-      configured: overrideRulesConfigured,
-    },
-    {
-      id: ADVANCED_SETTINGS_SECTION_IDS.extraSettings,
-      title: t('Channel Extra Settings'),
-      configured: extraSettingsConfigured,
-    },
-  ]
-  if (currentType === 1 || currentType === 14 || currentType === 57) {
-    advancedNavChildren.push({
-      id: ADVANCED_SETTINGS_SECTION_IDS.fieldPassthrough,
-      title: t('Field passthrough controls'),
-      configured: fieldPassthroughConfigured,
-    })
-  }
-  if (MODEL_FETCHABLE_TYPES.has(currentType)) {
-    advancedNavChildren.push({
-      id: ADVANCED_SETTINGS_SECTION_IDS.upstreamModelDetection,
-      title: t('Upstream Model Detection Settings'),
-      configured: upstreamModelDetectionConfigured,
-    })
-  }
-  const editorNavItems: ChannelEditorNavItem[] = [
-    {
-      id: CHANNEL_EDITOR_SECTION_IDS.identity,
-      title: t('Basic Information'),
-      description: getSectionStatusLabel(identityStatus, t),
-      statusLabel: getSectionStatusLabel(identityStatus, t),
-      status: identityStatus,
-      icon: <Server className='h-4 w-4' aria-hidden='true' />,
-    },
-    {
-      id: CHANNEL_EDITOR_SECTION_IDS.credentials,
-      title: t('Credentials'),
-      description: getSectionStatusLabel(credentialsStatus, t),
-      statusLabel: getSectionStatusLabel(credentialsStatus, t),
-      status: credentialsStatus,
-      icon: <KeyRound className='h-4 w-4' aria-hidden='true' />,
-    },
-    {
-      id: CHANNEL_EDITOR_SECTION_IDS.models,
-      title: t('Models & Groups'),
-      description: getSectionStatusLabel(modelsStatus, t),
-      statusLabel: getSectionStatusLabel(modelsStatus, t),
-      status: modelsStatus,
-      icon: <Boxes className='h-4 w-4' aria-hidden='true' />,
-    },
-    {
-      id: CHANNEL_EDITOR_SECTION_IDS.advanced,
-      title: t('Advanced Settings'),
-      description: advancedSummary,
-      statusLabel: advancedSummary ?? t('Advanced Settings'),
-      status: advancedStatus,
-      icon: <Settings className='h-4 w-4' aria-hidden='true' />,
-      configured: advancedConfigured,
-      children: advancedNavChildren,
-    },
-  ]
-
   // Transform models to multi-select options
   const modelOptions = useMemo(() => {
     const allModels = new Set([...allModelsList, ...currentModelsArray])
@@ -1150,9 +947,8 @@ export function ChannelMutateDrawer({
         queryKey: channelsQueryKeys.detail(channelId),
       })
     }
-    onOpenChange(false)
-    setOpen(null)
-  }, [channelId, queryClient, onOpenChange, setOpen])
+    props.onSaved()
+  }, [channelId, queryClient, props])
 
   // Show missing models confirmation dialog
   const confirmMissingModelMappings = useCallback(
@@ -1389,10 +1185,6 @@ export function ChannelMutateDrawer({
   )
 
   const handleAdvancedSettingsOpenChange = useCallback((nextOpen: boolean) => {
-    if (!nextOpen) {
-      advancedNavScrollPendingRef.current = false
-      setExpandedEditorNavItemId(undefined)
-    }
     setAdvancedSettingsOpen(nextOpen)
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(
@@ -1401,90 +1193,6 @@ export function ChannelMutateDrawer({
       )
     }
   }, [])
-
-  const handleEditorNavNavigate = useCallback(
-    (targetId: string) => {
-      const isAdvancedTarget =
-        targetId === CHANNEL_EDITOR_SECTION_IDS.advanced ||
-        ADVANCED_SETTINGS_CHILD_SECTION_IDS.includes(targetId)
-
-      if (isAdvancedTarget) {
-        advancedNavScrollPendingRef.current = true
-        handleAdvancedSettingsOpenChange(true)
-        setActiveEditorSectionId(CHANNEL_EDITOR_SECTION_IDS.advanced)
-        setExpandedEditorNavItemId(CHANNEL_EDITOR_SECTION_IDS.advanced)
-      } else {
-        advancedNavScrollPendingRef.current = false
-        setActiveEditorSectionId(targetId)
-        setExpandedEditorNavItemId(undefined)
-      }
-
-      const scrollTargetIntoView = () => {
-        document
-          .querySelector<HTMLElement>(`#${targetId}`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      }
-
-      if (isAdvancedTarget && !advancedSettingsOpen) {
-        window.requestAnimationFrame(scrollTargetIntoView)
-        return
-      }
-
-      scrollTargetIntoView()
-    },
-    [advancedSettingsOpen, handleAdvancedSettingsOpenChange]
-  )
-
-  const updateActiveEditorSection = useCallback(() => {
-    const formElement = channelFormRef.current
-    if (!formElement) return
-
-    const activationY = formElement.getBoundingClientRect().top + 80
-    let nextActiveSectionId: string = CHANNEL_EDITOR_SECTION_IDS.identity
-
-    for (const sectionId of CHANNEL_EDITOR_MAIN_SECTION_IDS) {
-      const sectionElement = document.querySelector<HTMLElement>(
-        `#${sectionId}`
-      )
-      if (!sectionElement) continue
-      if (sectionElement.getBoundingClientRect().top <= activationY) {
-        nextActiveSectionId = sectionId
-      } else {
-        break
-      }
-    }
-
-    setActiveEditorSectionId((current) =>
-      current === nextActiveSectionId ? current : nextActiveSectionId
-    )
-
-    if (nextActiveSectionId === CHANNEL_EDITOR_SECTION_IDS.advanced) {
-      advancedNavScrollPendingRef.current = false
-      setExpandedEditorNavItemId(CHANNEL_EDITOR_SECTION_IDS.advanced)
-      if (!advancedSettingsOpen) {
-        handleAdvancedSettingsOpenChange(true)
-      }
-    } else if (!advancedNavScrollPendingRef.current) {
-      setExpandedEditorNavItemId(undefined)
-    }
-  }, [advancedSettingsOpen, handleAdvancedSettingsOpenChange])
-
-  useEffect(() => {
-    if (!open || isChannelDetailLoading) return
-    const formElement = channelFormRef.current
-    if (!formElement) return
-
-    updateActiveEditorSection()
-    formElement.addEventListener('scroll', updateActiveEditorSection, {
-      passive: true,
-    })
-    window.addEventListener('resize', updateActiveEditorSection)
-
-    return () => {
-      formElement.removeEventListener('scroll', updateActiveEditorSection)
-      window.removeEventListener('resize', updateActiveEditorSection)
-    }
-  }, [isChannelDetailLoading, open, updateActiveEditorSection])
 
   const onInvalid: SubmitErrorHandler<ChannelFormValues> = useCallback(
     (errors) => {
@@ -1496,284 +1204,231 @@ export function ChannelMutateDrawer({
     [handleAdvancedSettingsOpenChange, t]
   )
 
-  // Handle drawer close
-  const handleOpenChange = useCallback(
-    (v: boolean) => {
-      onOpenChange(v)
-      if (!v) {
-        form.reset(CHANNEL_FORM_DEFAULT_VALUES)
-        advancedNavScrollPendingRef.current = false
-        setActiveEditorSectionId(CHANNEL_EDITOR_SECTION_IDS.identity)
-        setExpandedEditorNavItemId(undefined)
-        setAdvancedSettingsOpen(false)
-        setClipboardConnectionInfo(null)
-      }
-    },
-    [onOpenChange, form]
-  )
-
   return (
     <>
-      <Sheet open={open} onOpenChange={handleOpenChange}>
-        <SheetContent className={sideDrawerContentClassName('sm:max-w-5xl')}>
-          <SheetHeader className={sideDrawerHeaderClassName()}>
-            {/* `pe-8` keeps the paste action clear of the sheet's close button. */}
-            <div className='flex flex-col gap-3 pe-8 sm:flex-row sm:items-start sm:justify-between'>
-              <div className='min-w-0'>
-                <SheetTitle className='flex items-center gap-3'>
-                  <IconBadge tone='info' size='title'>
-                    <ChannelTypeLogo type={currentType} size={22} />
-                  </IconBadge>
-                  <span className='min-w-0'>
-                    {isEditing ? t('Edit Channel') : t('Create Channel')}
-                    <span className='text-muted-foreground ms-2 text-sm font-normal'>
-                      {t(currentTypeLabel)}
-                    </span>
-                  </span>
-                </SheetTitle>
-                <SheetDescription className='mt-1'>
-                  {isEditing
-                    ? t(
-                        "Update channel configuration and click save when you're done."
-                      )
-                    : t(
-                        'Add a new channel by providing the necessary information.'
-                      )}
-                </SheetDescription>
-              </div>
-              {!isEditing && (
+      <div className='flex flex-col gap-4'>
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <div className='flex min-w-0 items-center gap-2'>
+            <ChannelTypeLogo type={currentType} size={20} />
+            <span className='truncate font-semibold'>
+              {isEditing ? t('Channel configuration') : t('Create Channel')}
+            </span>
+            <span className='text-muted-foreground text-sm'>
+              {t(currentTypeLabel)}
+            </span>
+          </div>
+          {!isEditing && (
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              className='shrink-0'
+              onClick={pasteConnectionInfoFromClipboard}
+            >
+              <ClipboardPaste data-icon='inline-start' />
+              <span>{t('Paste Connection Info')}</span>
+            </Button>
+          )}
+        </div>
+
+        {sensitiveLocked && (
+          <Alert className='border-warning/25 bg-warning-subtle text-warning-subtle-foreground'>
+            <AlertDescription>
+              {t('Sensitive channel settings are read-only for your account.')}{' '}
+              {t(
+                'You can still edit non-sensitive operations fields such as models, groups, priority, and weight.'
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {!isEditing && clipboardConnectionInfo && (
+          <Alert>
+            <AlertDescription className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+              <span>{t('Connection info detected in clipboard')}</span>
+              <span className='flex shrink-0 gap-2'>
                 <Button
                   type='button'
-                  variant='outline'
                   size='sm'
-                  className='shrink-0'
-                  onClick={pasteConnectionInfoFromClipboard}
+                  onClick={() => applyConnectionInfo(clipboardConnectionInfo)}
                 >
-                  <ClipboardPaste data-icon='inline-start' />
-                  <span>{t('Paste Connection Info')}</span>
+                  {t('Fill in')}
                 </Button>
-              )}
-            </div>
-          </SheetHeader>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='sm'
+                  onClick={() => setClipboardConnectionInfo(null)}
+                >
+                  {t('Ignore')}
+                </Button>
+              </span>
+            </AlertDescription>
+          </Alert>
+        )}
 
-          {sensitiveLocked && (
-            <Alert className='border-warning/25 bg-warning-subtle text-warning-subtle-foreground'>
-              <AlertDescription>
-                {t(
-                  'Sensitive channel settings are read-only for your account.'
-                )}{' '}
-                {t(
-                  'You can still edit non-sensitive operations fields such as models, groups, priority, and weight.'
-                )}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {!isEditing && clipboardConnectionInfo && (
-            <Alert>
-              <AlertDescription className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-                <span>{t('Connection info detected in clipboard')}</span>
-                <span className='flex shrink-0 gap-2'>
-                  <Button
-                    type='button'
-                    size='sm'
-                    onClick={() => applyConnectionInfo(clipboardConnectionInfo)}
-                  >
-                    {t('Fill in')}
-                  </Button>
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    size='sm'
-                    onClick={() => setClipboardConnectionInfo(null)}
-                  >
-                    {t('Ignore')}
-                  </Button>
-                </span>
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <Form {...form}>
-            <form
-              id='channel-form'
-              ref={channelFormRef}
-              onSubmit={form.handleSubmit(onSubmit, onInvalid)}
-              className={sideDrawerFormClassName('gap-5')}
-            >
-              {isChannelDetailLoading ? (
-                <ChannelEditorLoadingState />
-              ) : (
-                <div className='grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start'>
-                  <ChannelEditorNav
-                    providerLogo={
-                      <ChannelTypeLogo type={currentType} size={18} />
-                    }
-                    providerLabel={t(currentTypeLabel)}
-                    statusLabel={t(currentStatusLabel)}
-                    progressLabel={progressLabel}
-                    navigationLabel={t('Channels')}
-                    items={editorNavItems}
-                    activeItemId={activeEditorSectionId}
-                    expandedItemId={expandedEditorNavItemId}
-                    onNavigate={handleEditorNavNavigate}
+        <Form {...form}>
+          <form
+            id='channel-form'
+            onSubmit={form.handleSubmit(onSubmit, onInvalid)}
+            className='flex flex-col gap-5'
+          >
+            {isChannelDetailLoading ? (
+              <ChannelEditorLoadingState />
+            ) : (
+              <div className='flex min-w-0 flex-col gap-5'>
+                {/* ── Basic Information ── */}
+                <div
+                  id={CHANNEL_EDITOR_SECTION_IDS.identity}
+                  className='scroll-mt-4'
+                >
+                  <ChannelIdentitySection
+                    sensitiveLocked={sensitiveLocked}
+                    isEditing={isEditing}
+                    currentType={currentType}
+                    channelTypeOptions={channelTypeOptions}
                   />
-                  <div className='flex min-w-0 flex-col gap-5'>
-                    {/* ── Basic Information ── */}
-                    <div
-                      id={CHANNEL_EDITOR_SECTION_IDS.identity}
-                      className='scroll-mt-4'
-                    >
-                      <ChannelIdentitySection
-                        sensitiveLocked={sensitiveLocked}
-                        isEditing={isEditing}
-                        currentType={currentType}
-                        channelTypeOptions={channelTypeOptions}
-                      />
-                    </div>
-
-                    {/* ── API Access ── */}
-                    <div
-                      id={CHANNEL_EDITOR_SECTION_IDS.credentials}
-                      className='scroll-mt-4'
-                    >
-                      <ChannelCredentialsSection
-                        sensitiveLocked={sensitiveLocked}
-                        isEditing={isEditing}
-                        isBatchMode={isBatchMode}
-                        currentType={currentType}
-                        channelId={channelId}
-                        vertexKeyType={vertexKeyType}
-                        awsKeyType={awsKeyType}
-                        multiKeyMode={multiKeyMode}
-                        multiKeyType={multiKeyType}
-                        canRevealChannelKey={canRevealChannelKey}
-                        channelKey={channelKey}
-                        isChannelKeyLoading={isChannelKeyLoading}
-                        verificationLoading={verificationState.loading}
-                        doubaoApiEditUnlocked={doubaoApiEditUnlocked}
-                        isCodexCredentialRefreshing={
-                          isCodexCredentialRefreshing
-                        }
-                        advancedCustomStats={advancedCustomStats}
-                        advancedCustomRouteTypeLabels={
-                          advancedCustomRouteTypeLabels
-                        }
-                        hiddenAdvancedCustomRouteTypeCount={
-                          hiddenAdvancedCustomRouteTypeCount
-                        }
-                        advancedCustomRouteTypeTitle={
-                          advancedCustomRouteTypeTitle
-                        }
-                        addModeOptions={addModeOptions}
-                        onApiConfigSecretClick={handleApiConfigSecretClick}
-                        onOpenAdvancedCustomEditor={() =>
-                          setAdvancedCustomEditorOpen(true)
-                        }
-                        onDeduplicateKeys={handleDeduplicateKeys}
-                        onRevealKey={handleRevealKey}
-                        onCopyKey={copyToClipboard}
-                        onRefreshCodexCredential={handleRefreshCodexCredential}
-                        onManageKeys={() => setKeysOpen(true)}
-                      />
-                    </div>
-
-                    {/* ── Models & Groups ── */}
-                    <div
-                      id={CHANNEL_EDITOR_SECTION_IDS.models}
-                      className='scroll-mt-4'
-                    >
-                      <ChannelModelsSectionContent
-                        currentType={currentType}
-                        isEditing={isEditing}
-                        isSubmitting={isSubmitting}
-                        canEditSensitive={canEditSensitive}
-                        currentModelsArray={currentModelsArray}
-                        modelOptions={modelOptions}
-                        modelMappingGuardrail={modelMappingGuardrail}
-                        mappingPreviewPairs={mappingPreviewPairs}
-                        remainingMappingCount={remainingMappingCount}
-                        basicModels={basicModels}
-                        allModelsList={allModelsList}
-                        prefillGroups={prefillGroups}
-                        groupOptions={groupOptions}
-                        isLoadingGroups={isLoadingGroups}
-                        onModelsChange={handleModelsChange}
-                        onUpdateModels={updateModels}
-                        onFillRelatedModels={handleFillRelatedModels}
-                        onFillAllModels={handleFillAllModels}
-                        onFetchModels={handleFetchModels}
-                        onTestModels={() => setModelsDialogMode('test')}
-                        routePosition={routePosition}
-                        onRoutePositionChange={setRoutePosition}
-                        onCopyModels={handleCopyModels}
-                        onClearModels={handleClearModels}
-                        onAddPrefillGroup={handleAddPrefillGroup}
-                      />
-                    </div>
-
-                    {/* ── Advanced Settings ── */}
-                    <div
-                      id={CHANNEL_EDITOR_SECTION_IDS.advanced}
-                      className='scroll-mt-4'
-                    >
-                      <ChannelAdvancedSettings
-                        open={advancedSettingsOpen}
-                        onOpenChange={handleAdvancedSettingsOpenChange}
-                        summary={advancedSummary}
-                        currentType={currentType}
-                        sensitiveLocked={sensitiveLocked}
-                        isSubmitting={isSubmitting}
-                        routingStrategyConfigured={routingStrategyConfigured}
-                        internalNotesConfigured={internalNotesConfigured}
-                        overrideRulesConfigured={overrideRulesConfigured}
-                        extraSettingsConfigured={extraSettingsConfigured}
-                        fieldPassthroughConfigured={fieldPassthroughConfigured}
-                        upstreamModelDetectionConfigured={
-                          upstreamModelDetectionConfigured
-                        }
-                        upstreamModelUpdateCheckEnabled={
-                          upstreamModelUpdateCheckEnabled
-                        }
-                        upstreamUpdateMeta={upstreamUpdateMeta}
-                        upstreamDetectedModelsPreview={
-                          upstreamDetectedModelsPreview
-                        }
-                        upstreamDetectedModelsOmittedCount={
-                          upstreamDetectedModelsOmittedCount
-                        }
-                        onOpenParamOverrideEditor={() =>
-                          setParamOverrideEditorOpen(true)
-                        }
-                      />
-                    </div>
-                  </div>
                 </div>
-              )}
-            </form>
-          </Form>
 
-          <SheetFooter className={sideDrawerFooterClassName()}>
-            <SheetClose
-              render={<Button variant='outline' disabled={isSubmitting} />}
+                {/* ── API Access ── */}
+                <div
+                  id={CHANNEL_EDITOR_SECTION_IDS.credentials}
+                  className='scroll-mt-4'
+                >
+                  <ChannelCredentialsSection
+                    sensitiveLocked={sensitiveLocked}
+                    isEditing={isEditing}
+                    isBatchMode={isBatchMode}
+                    currentType={currentType}
+                    channelId={channelId}
+                    vertexKeyType={vertexKeyType}
+                    awsKeyType={awsKeyType}
+                    multiKeyMode={multiKeyMode}
+                    multiKeyType={multiKeyType}
+                    canRevealChannelKey={canRevealChannelKey}
+                    channelKey={channelKey}
+                    isChannelKeyLoading={isChannelKeyLoading}
+                    verificationLoading={verificationState.loading}
+                    doubaoApiEditUnlocked={doubaoApiEditUnlocked}
+                    isCodexCredentialRefreshing={isCodexCredentialRefreshing}
+                    advancedCustomStats={advancedCustomStats}
+                    advancedCustomRouteTypeLabels={
+                      advancedCustomRouteTypeLabels
+                    }
+                    hiddenAdvancedCustomRouteTypeCount={
+                      hiddenAdvancedCustomRouteTypeCount
+                    }
+                    advancedCustomRouteTypeTitle={advancedCustomRouteTypeTitle}
+                    addModeOptions={addModeOptions}
+                    onApiConfigSecretClick={handleApiConfigSecretClick}
+                    onOpenAdvancedCustomEditor={() =>
+                      setAdvancedCustomEditorOpen(true)
+                    }
+                    onDeduplicateKeys={handleDeduplicateKeys}
+                    onRevealKey={handleRevealKey}
+                    onCopyKey={copyToClipboard}
+                    onRefreshCodexCredential={handleRefreshCodexCredential}
+                    onManageKeys={props.onManageKeys}
+                  />
+                </div>
+
+                {/* ── Models & Groups ── */}
+                <div
+                  id={CHANNEL_EDITOR_SECTION_IDS.models}
+                  className='scroll-mt-4'
+                >
+                  <ChannelModelsSectionContent
+                    currentType={currentType}
+                    isEditing={isEditing}
+                    isSubmitting={isSubmitting}
+                    canEditSensitive={canEditSensitive}
+                    currentModelsArray={currentModelsArray}
+                    modelOptions={modelOptions}
+                    modelMappingGuardrail={modelMappingGuardrail}
+                    mappingPreviewPairs={mappingPreviewPairs}
+                    remainingMappingCount={remainingMappingCount}
+                    basicModels={basicModels}
+                    allModelsList={allModelsList}
+                    prefillGroups={prefillGroups}
+                    groupOptions={groupOptions}
+                    isLoadingGroups={isLoadingGroups}
+                    onModelsChange={handleModelsChange}
+                    onUpdateModels={updateModels}
+                    onFillRelatedModels={handleFillRelatedModels}
+                    onFillAllModels={handleFillAllModels}
+                    onFetchModels={handleFetchModels}
+                    onTestModels={() => setModelsDialogMode('test')}
+                    routePosition={routePosition}
+                    onRoutePositionChange={setRoutePosition}
+                    onCopyModels={handleCopyModels}
+                    onClearModels={handleClearModels}
+                    onAddPrefillGroup={handleAddPrefillGroup}
+                  />
+                </div>
+
+                {/* ── Advanced Settings ── */}
+                <div
+                  id={CHANNEL_EDITOR_SECTION_IDS.advanced}
+                  className='scroll-mt-4'
+                >
+                  <ChannelAdvancedSettings
+                    open={advancedSettingsOpen}
+                    onOpenChange={handleAdvancedSettingsOpenChange}
+                    summary={advancedSummary}
+                    currentType={currentType}
+                    sensitiveLocked={sensitiveLocked}
+                    isSubmitting={isSubmitting}
+                    routingStrategyConfigured={routingStrategyConfigured}
+                    internalNotesConfigured={internalNotesConfigured}
+                    overrideRulesConfigured={overrideRulesConfigured}
+                    extraSettingsConfigured={extraSettingsConfigured}
+                    fieldPassthroughConfigured={fieldPassthroughConfigured}
+                    upstreamModelDetectionConfigured={
+                      upstreamModelDetectionConfigured
+                    }
+                    upstreamModelUpdateCheckEnabled={
+                      upstreamModelUpdateCheckEnabled
+                    }
+                    upstreamUpdateMeta={upstreamUpdateMeta}
+                    upstreamDetectedModelsPreview={
+                      upstreamDetectedModelsPreview
+                    }
+                    upstreamDetectedModelsOmittedCount={
+                      upstreamDetectedModelsOmittedCount
+                    }
+                    onOpenParamOverrideEditor={() =>
+                      setParamOverrideEditorOpen(true)
+                    }
+                  />
+                </div>
+              </div>
+            )}
+          </form>
+        </Form>
+
+        <div className='bg-background/95 sticky bottom-0 z-10 flex justify-end gap-2 border-t py-3 backdrop-blur'>
+          {props.onCancel && (
+            <Button
+              type='button'
+              variant='outline'
+              disabled={isSubmitting}
+              onClick={props.onCancel}
             >
               {t('Cancel')}
-            </SheetClose>
-            <Button
-              form='channel-form'
-              type='submit'
-              disabled={
-                isSubmitting || (isEditing ? !canWrite : !canEditSensitive)
-              }
-            >
-              {isSubmitting && (
-                <Loader2 className='mr-2 h-4 w-4 animate-spin' />
-              )}
-              {isEditing ? t('Update Channel') : t('Save changes')}
             </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+          )}
+          <Button
+            form='channel-form'
+            type='submit'
+            disabled={
+              isSubmitting || (isEditing ? !canWrite : !canEditSensitive)
+            }
+          >
+            {isSubmitting && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
+            {isEditing ? t('Save changes') : t('Create Channel')}
+          </Button>
+        </div>
+      </div>
 
       {paramOverrideEditorOpen && !sensitiveLocked && (
         <ParamOverrideEditorDialog
@@ -1835,7 +1490,6 @@ export function ChannelMutateDrawer({
         onOpenChange={setMissingModelsDialogOpen}
       />
 
-      <MultiKeyManageDialog open={keysOpen} onOpenChange={setKeysOpen} />
       <StatusCodeRiskDialog
         open={statusCodeRiskOpen}
         onOpenChange={(v) => {

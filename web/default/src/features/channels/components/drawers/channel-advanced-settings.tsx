@@ -95,52 +95,6 @@ export function ChannelAdvancedSettings(props: ChannelAdvancedSettingsProps) {
             icon={<Route className='h-3.5 w-3.5' />}
             iconTone='info'
           />
-          <div className='grid gap-4 sm:grid-cols-2'>
-            <FormField
-              control={form.control}
-              name='priority'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Priority')}</FormLabel>
-                  <FormControl>
-                    <Input
-                      type='number'
-                      placeholder='0'
-                      {...field}
-                      onChange={(e) => field.onChange(Number(e.target.value))}
-                    />
-                  </FormControl>
-                  <FormDescription>
-                    {t(FIELD_DESCRIPTIONS.PRIORITY)}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name='weight'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Weight')}</FormLabel>
-                  <FormControl>
-                    <Input
-                      type='number'
-                      placeholder='0'
-                      {...field}
-                      onChange={(e) => field.onChange(Number(e.target.value))}
-                    />
-                  </FormControl>
-                  <FormDescription>
-                    {t(FIELD_DESCRIPTIONS.WEIGHT)}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
-
           <FormField
             control={form.control}
             name='test_model'
@@ -197,43 +151,26 @@ export function ChannelAdvancedSettings(props: ChannelAdvancedSettingsProps) {
             icon={<FileText className='h-3.5 w-3.5' />}
             iconTone='chart-3'
           />
-          <div className='grid gap-4 sm:grid-cols-2'>
-            <FormField
-              control={form.control}
-              name='tag'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Tag')}</FormLabel>
-                  <FormControl>
-                    <Input placeholder={t(FIELD_PLACEHOLDERS.TAG)} {...field} />
-                  </FormControl>
-                  <FormDescription>{t(FIELD_DESCRIPTIONS.TAG)}</FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name='remark'
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{t('Remark')}</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder={t(FIELD_PLACEHOLDERS.REMARK)}
-                      rows={2}
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormDescription>
-                    {t(FIELD_DESCRIPTIONS.REMARK)}
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </div>
+          <FormField
+            control={form.control}
+            name='remark'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('Remark')}</FormLabel>
+                <FormControl>
+                  <Textarea
+                    placeholder={t(FIELD_PLACEHOLDERS.REMARK)}
+                    rows={2}
+                    {...field}
+                  />
+                </FormControl>
+                <FormDescription>
+                  {t(FIELD_DESCRIPTIONS.REMARK)}
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
         </div>
 
         <div

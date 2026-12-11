@@ -123,7 +123,6 @@ export type MonitorChannelNode = {
 
 export type MonitorTierNode = {
   tier: string
-  priority: number
   /** The route tier that serves traffic now. */
   active: boolean
   traffic_share: number

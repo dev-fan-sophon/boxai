@@ -278,7 +278,7 @@ function ChannelDetail(props: {
             variant='outline'
             size='sm'
             className='ms-auto'
-            render={<Link to='/channels' search={{ filter: channel.name }} />}
+            render={<Link to='/channels' search={{ id: channel.channel_id }} />}
           >
             {t('Open in channels')}
           </Button>

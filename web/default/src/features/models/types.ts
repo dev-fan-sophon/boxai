@@ -96,18 +96,6 @@ export interface GetModelsParams {
 }
 
 /**
- * Search models parameters
- */
-export interface SearchModelsParams {
-  keyword?: string
-  vendor?: string // vendor ID to filter by
-  status?: string // filter by status
-  sync_official?: string // filter by sync_official status
-  p?: number
-  page_size?: number
-}
-
-/**
  * Get models response
  */
 export interface GetModelsResponse {

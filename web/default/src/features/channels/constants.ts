@@ -104,19 +104,6 @@ export const CHANNEL_STATUS = {
   AUTO_DISABLED: 3,
 } as const
 
-export const CHANNEL_STATUS_LABELS = {
-  [CHANNEL_STATUS.UNKNOWN]: 'Unknown',
-  [CHANNEL_STATUS.ENABLED]: 'Enabled',
-  [CHANNEL_STATUS.MANUAL_DISABLED]: 'Disabled',
-  [CHANNEL_STATUS.AUTO_DISABLED]: 'Auto Disabled',
-} as const
-
-export const CHANNEL_STATUS_OPTIONS = [
-  { value: 'all', label: 'All Status' },
-  { value: 'enabled', label: 'Enabled' },
-  { value: 'disabled', label: 'Disabled' },
-] as const
-
 export const CHANNEL_STATUS_CONFIG = {
   [CHANNEL_STATUS.UNKNOWN]: {
     variant: 'neutral' as const,

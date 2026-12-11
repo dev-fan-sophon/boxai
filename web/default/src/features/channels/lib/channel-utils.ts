@@ -1,5 +1,5 @@
 import { CHANNEL_TYPES, TYPE_TO_KEY_PROMPT } from '../constants'
-import type { Channel, ChannelSettings } from '../types'
+import type { Channel } from '../types'
 
 // ============================================================================
 // Channel Type Utilities
@@ -102,90 +102,13 @@ export function isChannelEnabled(channel: Channel): boolean {
   return channel.status === 1
 }
 
-/**
- * Check if channel is multi-key
- */
-export function isMultiKeyChannel(channel: Channel): boolean {
-  return channel.channel_info?.is_multi_key || false
-}
-
 // ============================================================================
 // Model & Group Parsing
 // ============================================================================
 
-/**
- * Parse comma-separated models list
- */
-export function parseModelsList(models: string): string[] {
-  if (!models) {
-    return []
-  }
-  return models
-    .split(',')
-    .map((m) => m.trim())
-    .filter((m) => m.length > 0)
-}
-
-/**
- * Parse comma-separated groups list.
- * Sorts with 'default' group first, then locale-sorted alphabetically.
- */
-export function parseGroupsList(groups: string): string[] {
-  if (!groups) {
-    return []
-  }
-  const list = groups
-    .split(',')
-    .map((g) => g.trim())
-    .filter((g) => g.length > 0)
-  return list.sort((a, b) => {
-    if (a === 'default') {
-      return -1
-    }
-    if (b === 'default') {
-      return 1
-    }
-    return a.localeCompare(b)
-  })
-}
-
 // ============================================================================
 // Settings Parsing
 // ============================================================================
-
-/**
- * Parse channel settings JSON
- */
-export function parseChannelSettings(
-  settingStr: string | null | undefined
-): ChannelSettings {
-  if (!settingStr) {
-    return {}
-  }
-  try {
-    return JSON.parse(settingStr) as ChannelSettings
-  } catch {
-    return {}
-  }
-}
-
-/**
- * Get balance status color
- */
-export function getBalanceVariant(
-  balance: number
-): 'success' | 'warning' | 'danger' | 'neutral' {
-  if (balance === 0) {
-    return 'neutral'
-  }
-  if (balance < 1) {
-    return 'danger'
-  }
-  if (balance < 10) {
-    return 'warning'
-  }
-  return 'success'
-}
 
 // ============================================================================
 // Response Time Utilities
@@ -274,111 +197,6 @@ export function formatRelativeTime(
   } catch {
     return 'Unknown'
   }
-}
-
-// ============================================================================
-// Tag Aggregation Utilities
-// ============================================================================
-
-/**
- * Tag row type (extends Channel with children)
- */
-export type TagRow = Channel & {
-  children: Channel[]
-}
-
-/**
- * Type guard to check whether a row is a tag aggregate row
- */
-export function isTagAggregateRow(row: Channel | TagRow): row is TagRow {
-  return Array.isArray((row as TagRow).children)
-}
-
-/**
- * Aggregate channels by tag for tag mode display
- * Converts flat array into tree structure grouped by tag
- */
-export function aggregateChannelsByTag(
-  channels: Channel[]
-): (Channel | TagRow)[] {
-  const tagMap = new Map<string, TagRow>()
-  const result: (Channel | TagRow)[] = []
-
-  for (const channel of channels) {
-    const tag = channel.tag || ''
-
-    if (!tagMap.has(tag)) {
-      // Create tag aggregate row
-      const tagRow = {
-        ...channel,
-        key: tag,
-        id: tag as unknown as number,
-        tag,
-        name: tag,
-        type: 0,
-        status: undefined as unknown as number,
-        group: '',
-        used_quota: 0,
-        priority: -1 as unknown as number | null,
-        weight: -1 as unknown as number | null,
-        balance: 0,
-        test_time: 0,
-        created_time: 0,
-        balance_updated_time: 0,
-        models: '',
-        children: [],
-      } as TagRow
-      tagMap.set(tag, tagRow)
-      result.push(tagRow)
-    }
-
-    const tagRow = tagMap.get(tag)
-    if (!tagRow) {
-      continue
-    }
-
-    // Add to children
-    tagRow.children.push(channel)
-
-    // Aggregate used_quota (sum)
-    tagRow.used_quota += channel.used_quota
-
-    // Aggregate priority (same value or null if different)
-    if (tagRow.priority === -1) {
-      tagRow.priority = channel.priority
-    } else if (tagRow.priority !== channel.priority) {
-      tagRow.priority = null
-    }
-
-    // Aggregate weight (same value or null if different)
-    if (tagRow.weight === -1) {
-      tagRow.weight = channel.weight
-    } else if (tagRow.weight !== channel.weight) {
-      tagRow.weight = null
-    }
-
-    // Aggregate group (concatenate and deduplicate)
-    if (tagRow.group === '') {
-      tagRow.group = channel.group
-    } else {
-      const existingGroups = new Set(tagRow.group.split(',').filter(Boolean))
-      const newGroups = channel.group.split(',').filter(Boolean)
-      newGroups.forEach((g) => {
-        if (!existingGroups.has(g)) {
-          tagRow.group += `,${g}`
-        }
-      })
-    }
-
-    // Aggregate status (enabled if any child is enabled)
-    if (channel.status === 1) {
-      tagRow.status = 1
-    } else if (tagRow.status === undefined) {
-      tagRow.status = channel.status
-    }
-  }
-
-  return result
 }
 
 // ============================================================================

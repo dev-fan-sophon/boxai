@@ -1,4 +1,4 @@
-import type { GetModelsParams, SearchModelsParams } from '../types'
+import type { GetModelsParams } from '../types'
 
 /**
  * React Query cache keys for models
@@ -6,7 +6,7 @@ import type { GetModelsParams, SearchModelsParams } from '../types'
 export const modelsQueryKeys = {
   all: ['models'] as const,
   lists: () => [...modelsQueryKeys.all, 'list'] as const,
-  list: (filters: GetModelsParams | SearchModelsParams) =>
+  list: (filters: GetModelsParams) =>
     [...modelsQueryKeys.lists(), filters] as const,
   detail: (id: number) => [...modelsQueryKeys.all, 'detail', id] as const,
   missing: () => [...modelsQueryKeys.all, 'missing'] as const,

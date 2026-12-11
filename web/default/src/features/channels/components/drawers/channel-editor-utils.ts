@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react'
-
 import { cn } from '@/lib/utils'
 
 import type { ChannelFormValues } from '../../lib'
@@ -9,29 +7,6 @@ export type ModelMappingGuardrail = {
   entries: Array<{ source: string; target: string }>
   missingSourceModels: string[]
   exposedTargetModels: string[]
-}
-
-export type ChannelEditorSectionStatus =
-  | 'complete'
-  | 'configured'
-  | 'error'
-  | 'idle'
-
-export type ChannelEditorNavChildItem = {
-  id: string
-  title: string
-  configured?: boolean
-}
-
-export type ChannelEditorNavItem = {
-  id: string
-  title: string
-  description?: string
-  statusLabel: string
-  status: ChannelEditorSectionStatus
-  icon: ReactNode
-  configured?: boolean
-  children?: ChannelEditorNavChildItem[]
 }
 
 export const createEmptyModelMappingGuardrail = (): ModelMappingGuardrail => ({
@@ -57,12 +32,6 @@ export const CHANNEL_EDITOR_SECTION_IDS = {
   models: 'channel-section-models',
   advanced: 'channel-section-advanced',
 } as const
-export const CHANNEL_EDITOR_MAIN_SECTION_IDS = [
-  CHANNEL_EDITOR_SECTION_IDS.identity,
-  CHANNEL_EDITOR_SECTION_IDS.credentials,
-  CHANNEL_EDITOR_SECTION_IDS.models,
-  CHANNEL_EDITOR_SECTION_IDS.advanced,
-]
 export const ADVANCED_SETTINGS_SECTION_IDS = {
   routingStrategy: 'channel-section-advanced-routing-strategy',
   internalNotes: 'channel-section-advanced-internal-notes',
@@ -71,10 +40,6 @@ export const ADVANCED_SETTINGS_SECTION_IDS = {
   fieldPassthrough: 'channel-section-advanced-field-passthrough',
   upstreamModelDetection: 'channel-section-advanced-upstream-model-detection',
 } as const
-export const ADVANCED_SETTINGS_CHILD_SECTION_IDS: string[] = Object.values(
-  ADVANCED_SETTINGS_SECTION_IDS
-)
-
 export function readAdvancedSettingsPreference(): boolean {
   if (typeof window === 'undefined') return false
   return window.localStorage.getItem(ADVANCED_SETTINGS_EXPANDED_KEY) === 'true'
@@ -104,10 +69,7 @@ export function hasAdvancedSettingsValues(values: ChannelFormValues): boolean {
     hasConfiguredOverrideValue(values.header_override) ||
     values.advanced_custom?.trim() ||
     hasConfiguredOverrideValue(values.status_code_mapping) ||
-    values.tag?.trim() ||
     values.remark?.trim() ||
-    values.priority ||
-    values.weight ||
     values.proxy?.trim() ||
     values.system_prompt?.trim() ||
     values.force_format ||
@@ -152,22 +114,4 @@ export function configuredAdvancedSectionClassName(
     'border-border/60 rounded-lg border p-3 transition-colors',
     configured && 'border-primary/35 ring-primary/20 ring-1'
   )
-}
-
-export function getCompletionStatus(
-  hasErrors: boolean,
-  isComplete: boolean
-): ChannelEditorSectionStatus {
-  if (hasErrors) return 'error'
-  if (isComplete) return 'complete'
-  return 'idle'
-}
-
-export function getSectionStatusLabel(
-  status: ChannelEditorSectionStatus,
-  t: (key: string) => string
-): string {
-  if (status === 'error') return t('Error')
-  if (status === 'complete' || status === 'configured') return t('Ready')
-  return t('Incomplete')
 }

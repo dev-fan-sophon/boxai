@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -24,45 +23,36 @@ import { TierLanes } from './tier-lanes'
 
 type RouteGroupEditorProps = {
   model: string
-  /** The model's saved route, or null when it follows channel priority. */
+  /** The model's saved route, or null when it has none and is not served. */
   group: RouteGroup | null
   /** Enabled channels serving the model, used to start a new route. */
   channels: RouteCandidate[]
-  onClose: () => void
 }
 
-/** A new route starts as the model's channel priorities: one tier per level. */
-function routeFromPriorities(
-  model: string,
-  channels: RouteCandidate[]
-): RouteGroupDraft {
-  const levels = [...new Set(channels.map((c) => c.priority))].sort(
-    (a, b) => b - a
-  )
+/** A new route starts with every serving channel in one tier. */
+function newRoute(model: string, channels: RouteCandidate[]): RouteGroupDraft {
   return {
     id: 0,
     name: model,
     models: [model],
-    tiers:
-      levels.length > 0
-        ? levels.map((level) => ({
-            members: channels
-              .filter((c) => c.priority === level)
-              .map((c) => ({ channel_id: c.id, weight: 100 })),
-          }))
-        : [{ members: [] }],
+    tiers: [
+      { members: channels.map((c) => ({ channel_id: c.id, weight: 100 })) },
+    ],
     first_token_timeout_seconds: 0,
     enabled: true,
     revision: 0,
   }
 }
 
-/** Edits a model's route with a live preview and a change review before save. */
+/**
+ * Edits a model's route inline with a live preview and a change review
+ * before save. Keyed by model and revision, so a saved route starts fresh.
+ */
 export function RouteGroupEditor(props: RouteGroupEditorProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState<RouteGroupDraft>(
-    () => props.group ?? routeFromPriorities(props.model, props.channels)
+    () => props.group ?? newRoute(props.model, props.channels)
   )
   const [reviewing, setReviewing] = useState(false)
   const [problems, setProblems] = useState<string[]>([])
@@ -78,7 +68,7 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
     onSuccess: () => {
       toast.success(t('Route group saved'))
       queryClient.invalidateQueries({ queryKey: routeGroupQueryKeys.all })
-      props.onClose()
+      setReviewing(false)
     },
     onError: (error) => {
       setReviewing(false)
@@ -93,32 +83,7 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
 
   return (
     <>
-      <Dialog
-        open
-        onOpenChange={(open) => !open && props.onClose()}
-        title={t('Route for {{model}}', { model: props.model })}
-        description={t(
-          'Requests for this model try the tiers in order. Channels left out of the route never serve it.'
-        )}
-        contentClassName='sm:max-w-6xl'
-        contentHeight='min(80vh, 820px)'
-        bodyClassName='space-y-4'
-        footer={
-          <>
-            <Button variant='outline' onClick={props.onClose}>
-              {t('Cancel')}
-            </Button>
-            <Button
-              disabled={
-                (props.group !== null && changes.length === 0) || save.isPending
-              }
-              onClick={() => setReviewing(true)}
-            >
-              {t('Review and save')}
-            </Button>
-          </>
-        }
-      >
+      <div className='flex flex-col gap-4'>
         <div className='flex flex-wrap items-end gap-4'>
           <div className='space-y-1'>
             <Label htmlFor='route-group-timeout'>
@@ -159,7 +124,7 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
           </ul>
         )}
 
-        <div className='grid min-w-0 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]'>
+        <div className='grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]'>
           <div className='min-w-0 space-y-2'>
             <h3 className='text-sm font-medium'>{t('Tiers')}</h3>
             <TierLanes
@@ -173,7 +138,26 @@ export function RouteGroupEditor(props: RouteGroupEditorProps) {
             <RoutePreviewPanel draft={previewDraft} />
           </div>
         </div>
-      </Dialog>
+        <div className='flex justify-end gap-2 border-t pt-3'>
+          <Button
+            variant='outline'
+            disabled={changes.length === 0 || save.isPending}
+            onClick={() =>
+              setDraft(props.group ?? newRoute(props.model, props.channels))
+            }
+          >
+            {t('Discard changes')}
+          </Button>
+          <Button
+            disabled={
+              (props.group !== null && changes.length === 0) || save.isPending
+            }
+            onClick={() => setReviewing(true)}
+          >
+            {props.group ? t('Review and save') : t('Create route')}
+          </Button>
+        </div>
+      </div>
 
       <ConfirmDialog
         open={reviewing}

@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -24,13 +24,17 @@ import { useModels } from './models-provider'
 
 export function ModelsPrimaryButtons() {
   const { t } = useTranslation()
-  const { setOpen, setCurrentRow } = useModels()
+  const { setOpen } = useModels()
+  const navigate = useNavigate()
   const isSuperAdmin =
     useAuthStore((state) => state.auth.user?.role) === ROLE.SUPER_ADMIN
 
   const handleCreateModel = () => {
-    setCurrentRow(null)
-    setOpen('create-model')
+    void navigate({
+      to: '/models/$section',
+      params: { section: 'metadata' },
+      search: (previous) => ({ ...previous, id: 'new' as const }),
+    })
   }
 
   const handleSync = () => {

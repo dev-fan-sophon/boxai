@@ -36,7 +36,6 @@ export type RouteCandidate = {
   name: string
   type: number
   status: number
-  priority: number
   is_multi_key: boolean
   multi_key_size: number
 }
@@ -68,7 +67,7 @@ export type RouteGroupPreview = {
   tiers: RouteTierPreview[]
 }
 
-/** A live model with its route, or null while it follows channel priority. */
+/** A live model with its route; a model without one serves no requests. */
 export type ModelRoute = {
   model: string
   route: RouteGroup | null

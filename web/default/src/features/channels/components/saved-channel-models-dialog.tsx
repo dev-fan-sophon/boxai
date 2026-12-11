@@ -10,7 +10,7 @@ import {
   extractMappingSourceModels,
   parseModelsString,
 } from '../lib'
-import { useChannels } from './channels-provider'
+import type { Channel } from '../types'
 import {
   ChannelModelsDialog,
   type ChannelModelsSource,
@@ -18,15 +18,16 @@ import {
 
 const CHANNEL_TYPE_OLLAMA = 4
 
-/** The models workbench for the channel selected in the list. */
+/** The models workbench for a saved channel: discover, select, test, save. */
 export function SavedChannelModelsDialog(props: {
+  channel: Channel
   open: boolean
   autoDiscover: boolean
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { currentRow } = useChannels()
+  const currentRow = props.channel
 
   const source = useMemo<ChannelModelsSource | null>(() => {
     if (!currentRow) return null

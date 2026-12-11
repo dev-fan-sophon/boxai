@@ -48,18 +48,6 @@ export function getNameRuleConfig(
   }
 }
 
-// ============================================================================
-// Model Status
-// ============================================================================
-
-export function getModelStatusOptions(t: TFunction) {
-  return [
-    { label: t('All Status'), value: 'all' },
-    { label: t('Enabled'), value: 'enabled' },
-    { label: t('Disabled'), value: 'disabled' },
-  ] as const
-}
-
 export function getModelStatusConfig(
   t: TFunction
 ): Record<ModelStatus, { label: string; variant: 'success' | 'neutral' }> {
@@ -67,18 +55,6 @@ export function getModelStatusConfig(
     1: { label: t('Enabled'), variant: 'success' },
     0: { label: t('Disabled'), variant: 'neutral' },
   }
-}
-
-// ============================================================================
-// Sync Status Options
-// ============================================================================
-
-export function getSyncStatusOptions(t: TFunction) {
-  return [
-    { label: t('All Sync Status'), value: 'all' },
-    { label: t('Official Sync'), value: 'yes' },
-    { label: t('No Sync'), value: 'no' },
-  ] as const
 }
 
 // ============================================================================

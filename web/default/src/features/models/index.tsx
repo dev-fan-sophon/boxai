@@ -15,7 +15,7 @@ import { CreateDeploymentDrawer } from './components/dialogs/create-deployment-d
 import { ModelsDialogs } from './components/models-dialogs'
 import { ModelsPrimaryButtons } from './components/models-primary-buttons'
 import { ModelsProvider, useModels } from './components/models-provider'
-import { ModelsTable } from './components/models-table'
+import { ModelsWorkspace } from './components/models-workspace'
 import { useModelDeploymentSettings } from './hooks/use-model-deployment-settings'
 import { deploymentsQueryKeys } from './lib'
 import {
@@ -100,7 +100,7 @@ function ModelsContent() {
             </Tabs>
             <div className='min-h-0 flex-1'>
               {activeSection === 'metadata' ? (
-                <ModelsTable />
+                <ModelsWorkspace />
               ) : (
                 <DeploymentsSection />
               )}

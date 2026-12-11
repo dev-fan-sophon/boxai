@@ -10,12 +10,11 @@ import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 const modelsSearchSchema = z.object({
-  page: z.number().optional().catch(1),
-  pageSize: z.number().optional().catch(10),
-  filter: z.string().optional().catch(''),
-  vendor: z.array(z.string()).optional().catch([]),
-  status: z.array(z.string()).optional().catch([]),
-  sync: z.array(z.string()).optional().catch([]),
+  /** The selected model, or 'new' while creating one. */
+  id: z
+    .union([z.number(), z.literal('new')])
+    .optional()
+    .catch(undefined),
   dPage: z.number().optional().catch(1),
   dPageSize: z.number().optional().catch(10),
   dFilter: z.string().optional().catch(''),

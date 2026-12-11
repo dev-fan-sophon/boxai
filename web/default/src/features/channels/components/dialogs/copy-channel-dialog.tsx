@@ -10,25 +10,27 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 import { handleCopyChannel } from '../../lib'
-import { useChannels } from '../channels-provider'
+import type { Channel } from '../../types'
 
 type CopyChannelDialogProps = {
+  channel: Channel
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Called with the new channel's ID after a successful copy. */
+  onCopied?: (id: number) => void
 }
 
 export function CopyChannelDialog({
+  channel: currentRow,
   open,
   onOpenChange,
+  onCopied,
 }: CopyChannelDialogProps) {
   const { t } = useTranslation()
-  const { currentRow } = useChannels()
   const queryClient = useQueryClient()
   const [suffix, setSuffix] = useState('_copy')
   const [resetBalance, setResetBalance] = useState(true)
   const [isCopying, setIsCopying] = useState(false)
-
-  if (!currentRow) return null
 
   const handleCopy = async () => {
     setIsCopying(true)
@@ -40,8 +42,9 @@ export function CopyChannelDialog({
         reset_balance: resetBalance,
       },
       queryClient,
-      () => {
+      (newId) => {
         onOpenChange(false)
+        onCopied?.(newId)
         setSuffix('_copy')
         setResetBalance(true)
       }

@@ -8,7 +8,6 @@ import type {
   Model,
   ModelMutationRequest,
   Vendor,
-  SearchModelsParams,
   SyncUpstreamResponse,
   PrefillGroupsResponse,
   SyncLocale,
@@ -29,16 +28,6 @@ export async function getModels(
   params: GetModelsParams = {}
 ): Promise<GetModelsResponse> {
   const res = await api.get('/api/models/', { params })
-  return res.data
-}
-
-/**
- * Search models with filters
- */
-export async function searchModels(
-  params: SearchModelsParams
-): Promise<GetModelsResponse> {
-  const res = await api.get('/api/models/search', { params })
   return res.data
 }
 

@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { Dialog } from '@/components/dialog'
 import { History, Loader2 } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { formatTimestampToDate } from '@/lib/format'
@@ -14,18 +13,15 @@ import {
 } from '../api'
 import type { RouteGroup } from '../types'
 
-type RouteGroupRevisionsDialogProps = {
-  group: RouteGroup | null
-  onOpenChange: (open: boolean) => void
+type RouteRevisionsProps = {
+  group: RouteGroup
 }
 
 /** Saved versions of a route group; restoring one saves it as a new revision. */
-export function RouteGroupRevisionsDialog(
-  props: RouteGroupRevisionsDialogProps
-) {
+export function RouteRevisions(props: RouteRevisionsProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const groupId = props.group?.id ?? 0
+  const groupId = props.group.id
   const revisions = useQuery({
     queryKey: routeGroupQueryKeys.revisions(groupId),
     queryFn: () => listRouteGroupRevisions(groupId),
@@ -36,25 +32,18 @@ export function RouteGroupRevisionsDialog(
     onSuccess: () => {
       toast.success(t('Route group restored'))
       queryClient.invalidateQueries({ queryKey: routeGroupQueryKeys.all })
-      props.onOpenChange(false)
     },
     onError: (error) => toast.error(error.message),
   })
 
   return (
-    <Dialog
-      open={props.group !== null}
-      onOpenChange={props.onOpenChange}
-      title={t('Revision history')}
-      description={props.group?.name}
-      contentClassName='max-w-xl'
-    >
+    <div>
       {revisions.isLoading && (
         <div className='flex justify-center py-6'>
           <Loader2 className='text-muted-foreground h-5 w-5 animate-spin' />
         </div>
       )}
-      <ul className='divide-y'>
+      <ul className='divide-y rounded-lg border px-3'>
         {(revisions.data ?? []).map((revision) => (
           <li
             key={revision.id}
@@ -66,7 +55,7 @@ export function RouteGroupRevisionsDialog(
                 {formatTimestampToDate(revision.created_at)}
               </span>
             </span>
-            {revision.revision === props.group?.revision ? (
+            {revision.revision === props.group.revision ? (
               <span className='text-muted-foreground text-xs'>
                 {t('Current')}
               </span>
@@ -84,6 +73,6 @@ export function RouteGroupRevisionsDialog(
           </li>
         ))}
       </ul>
-    </Dialog>
+    </div>
   )
 }

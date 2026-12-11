@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { getRouteApi, Link } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -11,10 +11,7 @@ import {
   Route,
   Settings2,
   Trash2,
-  Tags,
   TestTube,
-  DollarSign,
-  ListChecks,
   RefreshCw,
   ArrowUpFromLine,
 } from '@/components/icons'
@@ -22,15 +19,11 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Label } from '@/components/ui/label'
-import { Separator } from '@/components/ui/separator'
-import { Switch } from '@/components/ui/switch'
 import {
   Tooltip,
   TooltipContent,
@@ -43,33 +36,21 @@ import {
 } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
+import type { useChannelUpstreamUpdates } from '../hooks/use-channel-upstream-updates'
 import {
   handleDeleteAllDisabled,
   handleFixAbilities,
   handleTestAllChannels,
-  handleUpdateAllBalances,
 } from '../lib'
-import type { ChannelSortBy } from '../types'
-import { ChannelSortControl } from './channel-priority-controls'
-import { useChannels } from './channels-provider'
 
-const route = getRouteApi('/_authenticated/channels/')
+type ChannelsPrimaryButtonsProps = {
+  upstream: ReturnType<typeof useChannelUpstreamUpdates>
+  onCreate: () => void
+}
 
-export function ChannelsPrimaryButtons() {
+export function ChannelsPrimaryButtons(props: ChannelsPrimaryButtonsProps) {
   const { t } = useTranslation()
-  const navigate = route.useNavigate()
-  const {
-    setOpen,
-    setCurrentRow,
-    enableTagMode,
-    setEnableTagMode,
-    sorting,
-    setSorting,
-    batchMode,
-    setBatchMode,
-    setPriorityActionContainer,
-    upstream,
-  } = useChannels()
+  const upstream = props.upstream
   const queryClient = useQueryClient()
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [showConsistencyDialog, setShowConsistencyDialog] = useState(false)
@@ -91,66 +72,9 @@ export function ChannelsPrimaryButtons() {
     ADMIN_PERMISSION_ACTIONS.SENSITIVE_WRITE
   )
 
-  const handleTagModeToggle = (checked: boolean) => {
-    localStorage.setItem('enable-tag-mode', String(checked))
-    setEnableTagMode(checked)
-  }
-
-  const handleBatchModeToggle = (checked: boolean) => {
-    setBatchMode(checked)
-  }
-
   return (
     <>
       <div className='flex flex-wrap items-center gap-2'>
-        <div ref={setPriorityActionContainer} className='empty:hidden' />
-        {/* Desktop: Toggle switches visible */}
-        <div className='bg-muted/40 hidden h-8 shrink-0 items-center gap-2.5 rounded-lg border px-2.5 sm:flex'>
-          <div className='text-muted-foreground has-data-checked:text-foreground flex items-center gap-2'>
-            <Label
-              htmlFor='channel-batch-mode'
-              className='cursor-pointer gap-1.5 text-xs whitespace-nowrap'
-            >
-              <ListChecks className='size-3.5' aria-hidden />
-              {t('Batch Operations')}
-            </Label>
-            <Switch
-              id='channel-batch-mode'
-              size='sm'
-              checked={batchMode}
-              onCheckedChange={handleBatchModeToggle}
-            />
-          </div>
-          <Separator orientation='vertical' className='my-2' />
-          <div className='text-muted-foreground has-data-checked:text-foreground flex items-center gap-2'>
-            <Label
-              htmlFor='tag-mode'
-              className='cursor-pointer gap-1.5 text-xs whitespace-nowrap'
-            >
-              <Tags className='size-3.5' aria-hidden />
-              {t('Tag Mode')}
-            </Label>
-            <Switch
-              id='tag-mode'
-              size='sm'
-              checked={enableTagMode}
-              onCheckedChange={handleTagModeToggle}
-            />
-          </div>
-        </div>
-
-        <ChannelSortControl
-          field={(sorting[0]?.id ?? 'priority') as ChannelSortBy}
-          desc={sorting[0]?.desc ?? true}
-          onChange={(field, desc) => {
-            setSorting([{ id: field, desc }])
-            void navigate({
-              search: (previous) => ({ ...previous, page: 1 }),
-              replace: true,
-            })
-          }}
-        />
-
         <Button
           variant='outline'
           size='sm'
@@ -184,8 +108,7 @@ export function ChannelsPrimaryButtons() {
             <Button
               onClick={() => {
                 if (!canEditSensitive) return
-                setCurrentRow(null)
-                setOpen('create-channel')
+                props.onCreate()
               }}
               disabled={!canEditSensitive}
             >
@@ -210,27 +133,6 @@ export function ChannelsPrimaryButtons() {
             <MoreHorizontal className='size-4' aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align='end' className='w-56'>
-            {/* Mobile-only: toggle switches */}
-            <DropdownMenuCheckboxItem
-              className='sm:hidden'
-              checked={batchMode}
-              onCheckedChange={handleBatchModeToggle}
-            >
-              <ListChecks className='mr-2 h-4 w-4' />
-              {t('Batch Operations')}
-            </DropdownMenuCheckboxItem>
-
-            <DropdownMenuCheckboxItem
-              className='sm:hidden'
-              checked={enableTagMode}
-              onCheckedChange={handleTagModeToggle}
-            >
-              <Tags className='mr-2 h-4 w-4' />
-              {t('Tag Mode')}
-            </DropdownMenuCheckboxItem>
-
-            <DropdownMenuSeparator className='sm:hidden' />
-
             <DropdownMenuItem
               disabled={!canOperate}
               onClick={() => {
@@ -241,19 +143,6 @@ export function ChannelsPrimaryButtons() {
               {t('Test All Channels')}
               <DropdownMenuShortcut>
                 <TestTube className='h-4 w-4' />
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-
-            <DropdownMenuItem
-              disabled={!canOperate}
-              onClick={() => {
-                if (!canOperate) return
-                handleUpdateAllBalances(queryClient)
-              }}
-            >
-              {t('Update All Balances')}
-              <DropdownMenuShortcut>
-                <DollarSign className='h-4 w-4' />
               </DropdownMenuShortcut>
             </DropdownMenuItem>
 
@@ -344,7 +233,7 @@ export function ChannelsPrimaryButtons() {
         onOpenChange={setShowConsistencyDialog}
         title={t('Repair channel consistency?')}
         desc={t(
-          'This will rebuild the channel routing index from every channel configuration, including supported models, groups, priorities, and weights. Routing may be briefly incomplete while the rebuild is running. Continue?'
+          'This will rebuild the channel routing index from every channel configuration, including supported models and groups. Routing may be briefly incomplete while the rebuild is running. Continue?'
         )}
         confirmText={t('Repair')}
         isLoading={isRepairingConsistency}

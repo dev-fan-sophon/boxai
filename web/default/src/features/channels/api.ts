@@ -3,15 +3,10 @@ import { t } from 'i18next'
 import { getGroups as getUserGroups } from '@/features/users/api'
 import { api, type ApiRequestConfig } from '@/lib/api'
 
-import type { PriorityMove, PriorityOrder } from './lib/channel-priority-order'
 import type {
   AddChannelRequest,
-  BatchDeleteParams,
-  BatchSetTagParams,
   Channel,
-  ChannelBalanceResponse,
   ChannelKeyHealth,
-  ChannelOpsResponse,
   ChannelRouteChanges,
   ChannelTestResponse,
   CopyChannelParams,
@@ -21,14 +16,10 @@ import type {
   GetChannelsParams,
   GetChannelsResponse,
   KeyHealth,
-  KeyHealthSummary,
   KeyProbeResult,
   MultiKeyManageParams,
   MultiKeyStatusResponse,
   RoutePosition,
-  SearchChannelsParams,
-  SearchChannelsResponse,
-  TagOperationParams,
 } from './types'
 
 const channelActionConfig = (
@@ -38,46 +29,6 @@ const channelActionConfig = (
   skipBusinessError: true,
   skipErrorHandler: true,
 })
-
-export async function getChannelPriorityOrder(): Promise<PriorityOrder> {
-  const response = await api.get<{
-    success: boolean
-    message?: string
-    data: PriorityOrder
-  }>('/api/channel/priority/order', {
-    disableDuplicate: true,
-    skipBusinessError: true,
-  })
-  if (!response.data.success) {
-    throw new Error(t(response.data.message || 'Request failed'))
-  }
-  return response.data.data
-}
-
-export async function reorderChannelPriority(
-  move: PriorityMove
-): Promise<PriorityOrder> {
-  const response = await api.post<{
-    success: boolean
-    message?: string
-    data: PriorityOrder
-  }>('/api/channel/priority/reorder', move, { skipBusinessError: true })
-  if (!response.data.success) {
-    throw new Error(t(response.data.message || 'Request failed'))
-  }
-  return response.data.data
-}
-
-export type CodexUsageResponse = {
-  success: boolean
-  message?: string
-  upstream_status?: number
-  data?: Record<string, unknown>
-}
-
-export type CodexResetCreditsResponse = CodexUsageResponse
-
-export type CodexUsageResetResponse = CodexUsageResponse
 
 export type CodexCredentialRefreshResponse = {
   success: boolean
@@ -108,28 +59,10 @@ export async function getChannels(
 }
 
 /**
- * Search channels with filters
- */
-export async function searchChannels(
-  params: SearchChannelsParams
-): Promise<SearchChannelsResponse> {
-  const res = await api.get('/api/channel/search', { params })
-  return res.data
-}
-
-/**
  * Get single channel by ID
  */
 export async function getChannel(id: number): Promise<GetChannelResponse> {
   const res = await api.get(`/api/channel/${id}`)
-  return res.data
-}
-
-/**
- * Get channel operations summary for administrators
- */
-export async function getChannelOps(): Promise<ChannelOpsResponse> {
-  const res = await api.get('/api/channel/ops', channelActionConfig())
   return res.data
 }
 
@@ -182,51 +115,12 @@ export async function updateChannelStatus(
 }
 
 /**
- * Batch update channel enabled/disabled status.
- */
-export async function batchUpdateChannelStatus(
-  ids: number[],
-  status: number
-): Promise<{ success: boolean; message?: string; data?: number }> {
-  const res = await api.post(
-    '/api/channel/status/batch',
-    { ids, status },
-    channelActionConfig()
-  )
-  return res.data
-}
-
-/**
  * Delete single channel
  */
 export async function deleteChannel(
   id: number
 ): Promise<{ success: boolean; message?: string }> {
   const res = await api.delete(`/api/channel/${id}`, channelActionConfig())
-  return res.data
-}
-
-/**
- * Batch delete channels
- */
-export async function batchDeleteChannels(
-  data: BatchDeleteParams
-): Promise<{ success: boolean; message?: string; data?: number }> {
-  const res = await api.post('/api/channel/batch', data, channelActionConfig())
-  return res.data
-}
-
-/**
- * Batch set tag for channels
- */
-export async function batchSetChannelTag(
-  data: BatchSetTagParams
-): Promise<{ success: boolean; message?: string; data?: number }> {
-  const res = await api.post(
-    '/api/channel/batch/tag',
-    data,
-    channelActionConfig()
-  )
   return res.data
 }
 
@@ -262,19 +156,6 @@ export async function testDraftChannel(data: {
   const res = await api.post(
     '/api/channel/test_draft',
     data,
-    channelActionConfig()
-  )
-  return res.data
-}
-
-/**
- * Update channel balance
- */
-export async function updateChannelBalance(
-  id: number
-): Promise<ChannelBalanceResponse> {
-  const res = await api.get(
-    `/api/channel/update_balance/${id}`,
     channelActionConfig()
   )
   return res.data
@@ -367,37 +248,6 @@ export async function refreshCodexCredential(
   return res.data
 }
 
-export async function getCodexUsage(
-  channelId: number
-): Promise<CodexUsageResponse> {
-  const res = await api.get(
-    `/api/channel/${channelId}/codex/usage`,
-    channelActionConfig({ disableDuplicate: true })
-  )
-  return res.data
-}
-
-export async function getCodexResetCredits(
-  channelId: number
-): Promise<CodexResetCreditsResponse> {
-  const res = await api.get(
-    `/api/channel/${channelId}/codex/usage/reset-credits`,
-    channelActionConfig({ disableDuplicate: true })
-  )
-  return res.data
-}
-
-export async function resetCodexUsage(
-  channelId: number
-): Promise<CodexUsageResetResponse> {
-  const res = await api.post(
-    `/api/channel/${channelId}/codex/usage/reset`,
-    {},
-    channelActionConfig({ disableDuplicate: true })
-  )
-  return res.data
-}
-
 // ============================================================================
 // Key Health
 // ============================================================================
@@ -417,16 +267,6 @@ export async function getChannelKeyHealth(
   const res = await api.get<ApiEnvelope<ChannelKeyHealth>>(
     `/api/channel/${channelId}/key_health`,
     channelActionConfig()
-  )
-  return unwrap(res.data)
-}
-
-export async function getKeyHealthSummaries(
-  channelIds: number[]
-): Promise<Record<number, KeyHealthSummary>> {
-  const res = await api.get<ApiEnvelope<Record<number, KeyHealthSummary>>>(
-    '/api/channel/key_health/summary',
-    channelActionConfig({ params: { ids: channelIds.join(',') } })
   )
   return unwrap(res.data)
 }
@@ -583,54 +423,6 @@ export async function deleteDisabledMultiKeys(
 // Tag Operations
 // ============================================================================
 
-/**
- * Enable all channels with a specific tag
- */
-export async function enableTagChannels(
-  tag: string
-): Promise<{ success: boolean; message?: string }> {
-  const res = await api.post(
-    '/api/channel/tag/enabled',
-    { tag },
-    channelActionConfig()
-  )
-  return res.data
-}
-
-/**
- * Disable all channels with a specific tag
- */
-export async function disableTagChannels(
-  tag: string
-): Promise<{ success: boolean; message?: string }> {
-  const res = await api.post(
-    '/api/channel/tag/disabled',
-    { tag },
-    channelActionConfig()
-  )
-  return res.data
-}
-
-/**
- * Edit all channels with a specific tag
- */
-export async function editTagChannels(
-  params: TagOperationParams
-): Promise<{ success: boolean; message?: string }> {
-  const res = await api.put('/api/channel/tag', params, channelActionConfig())
-  return res.data
-}
-
-/**
- * Get models for a specific tag
- */
-export async function getTagModels(
-  tag: string
-): Promise<{ success: boolean; message?: string; data?: string }> {
-  const res = await api.get('/api/channel/tag/models', { params: { tag } })
-  return res.data
-}
-
 // ============================================================================
 // Utility Functions
 // ============================================================================
@@ -677,20 +469,6 @@ export async function testAllChannels(): Promise<{
   message?: string
 }> {
   const res = await api.get('/api/channel/test', channelActionConfig())
-  return res.data
-}
-
-/**
- * Update balance for all enabled channels
- */
-export async function updateAllChannelsBalance(): Promise<{
-  success: boolean
-  message?: string
-}> {
-  const res = await api.get(
-    '/api/channel/update_balance',
-    channelActionConfig()
-  )
   return res.data
 }
 

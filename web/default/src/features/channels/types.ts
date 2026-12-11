@@ -151,13 +151,6 @@ export interface ChannelTestResponse {
   }
 }
 
-export interface ChannelBalanceResponse {
-  success: boolean
-  message?: string
-  balance?: number
-  currency?: string
-}
-
 export interface FetchModelsResponse {
   success: boolean
   message?: string
@@ -250,20 +243,12 @@ export interface MultiKeyStatusResponse {
 // API Request Parameters
 // ============================================================================
 
-export type ChannelSortBy = 'id' | 'name' | 'priority' | 'balance' | 'test_time'
-
-type ChannelSortOrder = 'asc' | 'desc'
-
 export interface GetChannelsParams {
   p?: number
   page_size?: number
   status?: string // 'enabled', 'disabled', or empty for all
   type?: number
   group?: string
-  id_sort?: boolean
-  tag_mode?: boolean
-  sort_by?: ChannelSortBy
-  sort_order?: ChannelSortOrder
 }
 
 export interface SearchChannelsParams {
@@ -272,10 +257,6 @@ export interface SearchChannelsParams {
   model?: string
   status?: string
   type?: number
-  id_sort?: boolean
-  tag_mode?: boolean
-  sort_by?: ChannelSortBy
-  sort_order?: ChannelSortOrder
   p?: number
   page_size?: number
 }
@@ -300,25 +281,6 @@ export interface MultiKeyManageParams {
   page?: number
   page_size?: number
   status?: number // 1=enabled, 2=manual_disabled, 3=auto_disabled
-}
-
-export interface BatchDeleteParams {
-  ids: number[]
-}
-
-export interface BatchSetTagParams {
-  ids: number[]
-  tag: string | null
-}
-
-export interface TagOperationParams {
-  tag: string
-  new_tag?: string
-  priority?: number
-  weight?: number
-  model_mapping?: string
-  models?: string
-  groups?: string
 }
 
 // ============================================================================

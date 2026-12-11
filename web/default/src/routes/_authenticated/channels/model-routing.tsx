@@ -1,8 +1,14 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import z from 'zod'
 
 import { ModelRouting } from '@/features/route-groups'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
+
+const modelRoutingSearchSchema = z.object({
+  /** The selected model. */
+  model: z.string().optional().catch(undefined),
+})
 
 export const Route = createFileRoute('/_authenticated/channels/model-routing')({
   beforeLoad: () => {
@@ -14,5 +20,6 @@ export const Route = createFileRoute('/_authenticated/channels/model-routing')({
       })
     }
   },
+  validateSearch: modelRoutingSearchSchema,
   component: ModelRouting,
 })
