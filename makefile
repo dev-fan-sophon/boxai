@@ -14,7 +14,7 @@ export REDIS_CONN_STRING ?= redis://127.0.0.1:6379/0
 
 .PHONY: all build-web start-api \
 	dev-infra dev-api dev-web dev-web-local dev \
-	reset-setup deploy deploy-bootstrap deploy-web \
+	reset-setup deploy deploy-bootstrap deploy-web deploy-agent \
 	connect-dev connect-check connect-build
 
 all: build-web start-api
@@ -67,6 +67,10 @@ deploy-bootstrap:
 # rebuild Go or restart the gateway. Requires WEB_DIST_DIR (set in unit).
 deploy-web:
 	@bash ./scripts/deploy-web.sh
+
+# BoxAI Agent (agent/server + web/agent) only; restarts boxai-agent.service.
+deploy-agent:
+	@bash ./scripts/deploy-agent.sh
 
 # Connect starts from the complete upstream Magpie Go/Wails project.
 connect-dev:

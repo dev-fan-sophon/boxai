@@ -2,7 +2,8 @@
   "name": "boxai-web-workspace",
   "private": true,
   "workspaces": [
-    "default"
+    "default",
+    "agent"
   ],
   "catalog": {
     "@lobehub/icons": "^5.10.1",

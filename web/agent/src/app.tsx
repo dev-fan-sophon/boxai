@@ -1,0 +1,330 @@
+import { List, Trash } from '@phosphor-icons/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { api, ApiError, watchThread } from './api'
+import type { Entry, Thread, View } from './api'
+import { Composer } from './components/composer'
+import { GlassButton } from './components/liquid-glass/glass-button'
+import {
+  createConfirm,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from './components/liquid-glass/glass-dialog'
+import { GlassStyles } from './components/liquid-glass/glass-layer'
+import { GlassSelect } from './components/liquid-glass/glass-select'
+import { GlassToaster, toast } from './components/liquid-glass/glass-toast'
+import { Sidebar } from './components/sidebar'
+import { Transcript } from './components/transcript'
+
+const MODEL_KEY = 'boxai-agent-model'
+const SUGGESTIONS = [
+  'Research this week’s AI news in Vietnam and summarize it',
+  'Draw a poster for a coffee shop in Da Nang',
+  'Make a one-page PDF with a 3-day Hoi An itinerary',
+]
+
+function threadIdFromPath(): string | null {
+  const match = /^\/agent\/t\/([\w-]+)/.exec(window.location.pathname)
+  return match?.[1] ?? null
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+type Access = 'checking' | 'ok' | 'login' | 'pilot'
+
+export function App() {
+  const { t } = useTranslation()
+  const [access, setAccess] = useState<Access>('checking')
+  const [threads, setThreads] = useState<Thread[]>([])
+  const [models, setModels] = useState<string[]>([])
+  const [model, setModel] = useState<string>(() => localStorage.getItem(MODEL_KEY) ?? '')
+  const [threadId, setThreadId] = useState<string | null>(threadIdFromPath)
+  const [view, setView] = useState<View | null>(null)
+  const [earlier, setEarlier] = useState<Entry[]>([])
+  const [noMoreEarlier, setNoMoreEarlier] = useState(false)
+  const [drawer, setDrawer] = useState(false)
+  const [confirmDelete] = useState(() => createConfirm())
+  const scroller = useRef<HTMLDivElement>(null)
+  const stickToBottom = useRef(true)
+
+  const refreshThreads = useCallback(async () => {
+    try {
+      setThreads(await api.threads())
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) setAccess('login')
+    }
+  }, [])
+
+  useEffect(() => {
+    api
+      .me()
+      .then(async () => {
+        setAccess('ok')
+        const [list, available] = await Promise.all([api.threads(), api.models()])
+        setThreads(list)
+        setModels(available)
+        setModel((current) => (available.includes(current) ? current : (available[0] ?? '')))
+      })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 403) setAccess('pilot')
+        else setAccess('login')
+      })
+    const onPop = () => setThreadId(threadIdFromPath())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  const open = useCallback((id: string | null) => {
+    window.history.pushState(null, '', id ? `/agent/t/${id}` : '/agent/')
+    setThreadId(id)
+    setDrawer(false)
+  }, [])
+
+  useEffect(() => {
+    setView(null)
+    setEarlier([])
+    setNoMoreEarlier(false)
+    stickToBottom.current = true
+    if (!threadId) return
+    return watchThread(threadId, setView)
+  }, [threadId])
+
+  const running = Boolean(view?.live.run)
+  useEffect(() => {
+    void refreshThreads()
+  }, [running, refreshThreads])
+
+  const thread = threads.find((item) => item.id === threadId)
+  useEffect(() => {
+    if (thread?.model && models.includes(thread.model)) setModel(thread.model)
+  }, [thread?.model, models])
+
+  const entries = useMemo(() => {
+    const byId = new Map<number, Entry>()
+    for (const entry of [...earlier, ...(view?.entries ?? [])]) byId.set(entry.id, entry)
+    return [...byId.values()].sort((a, b) => a.id - b.id)
+  }, [earlier, view])
+
+  useEffect(() => {
+    const element = scroller.current
+    if (element && stickToBottom.current) element.scrollTop = element.scrollHeight
+  }, [entries, view?.live])
+
+  const chooseModel = (value: string | null) => {
+    if (!value) return
+    setModel(value)
+    localStorage.setItem(MODEL_KEY, value)
+  }
+
+  const send = async (text: string): Promise<boolean> => {
+    if (!model) {
+      toast.error(t('No model is available for your account.'))
+      return false
+    }
+    stickToBottom.current = true
+    try {
+      if (threadId) {
+        await api.send(threadId, text, model)
+      } else {
+        const created = await api.createThread(text, model)
+        setThreads((list) => [created, ...list])
+        open(created.id)
+      }
+      return true
+    } catch (error) {
+      toast.error(t('Could not send the message'), { description: message(error) })
+      return false
+    }
+  }
+
+  const stop = async () => {
+    if (!threadId) return
+    try {
+      await api.stop(threadId)
+    } catch (error) {
+      toast.error(t('Could not stop the task'), { description: message(error) })
+    }
+  }
+
+  const remove = async () => {
+    if (!threadId || !(await confirmDelete())) return
+    try {
+      await api.remove(threadId)
+      setThreads((list) => list.filter((item) => item.id !== threadId))
+      open(null)
+    } catch (error) {
+      toast.error(t('Could not delete the task'), { description: message(error) })
+    }
+  }
+
+  const loadEarlier = async () => {
+    const oldest = entries[0]
+    if (!threadId || !oldest) return
+    stickToBottom.current = false
+    try {
+      const page = await api.earlier(threadId, oldest.id)
+      if (page.length === 0) setNoMoreEarlier(true)
+      setEarlier((list) => [...page, ...list])
+    } catch (error) {
+      toast.error(t('Could not load earlier messages'), { description: message(error) })
+    }
+  }
+
+  if (access === 'checking') return <GlassStyles />
+  if (access !== 'ok') {
+    return (
+      <main className='flex h-full items-center justify-center p-6'>
+        <GlassStyles />
+        <div className='max-w-sm text-center'>
+          <img src='/agent/logo.png' alt='' className='mx-auto size-12 rounded-xl' />
+          <h1 className='mt-4 text-xl font-semibold'>BoxAI Agent</h1>
+          <p className='mt-2 text-[15px] text-neutral-600'>
+            {access === 'login'
+              ? t('Sign in to BoxAI to use the agent.')
+              : t('BoxAI Agent is in a private pilot. Your account is not in it yet.')}
+          </p>
+          {access === 'login' && (
+            <GlassButton asChild size='lg' material='tinted' className='mt-6 bg-[#0a7cff] text-white'>
+              <a href='/sign-in?redirect=/agent/'>{t('Sign in')}</a>
+            </GlassButton>
+          )}
+        </div>
+      </main>
+    )
+  }
+
+  const modelOptions = models.map((id) => ({ value: id, label: id }))
+  const hasEarlier = view?.before !== null && view?.before !== undefined && !noMoreEarlier
+
+  return (
+    <div className='flex h-full'>
+      <GlassStyles />
+      <GlassToaster />
+      <aside className='hidden w-72 shrink-0 border-r border-black/[0.06] bg-white/60 md:block'>
+        <Sidebar threads={threads} current={threadId} onOpen={open} onNew={() => open(null)} />
+      </aside>
+      {drawer && (
+        <div className='fixed inset-0 z-40 md:hidden'>
+          <button
+            type='button'
+            aria-label={t('Close menu')}
+            className='absolute inset-0 bg-black/20'
+            onClick={() => setDrawer(false)}
+          />
+          <aside className='absolute inset-y-0 left-0 w-[82%] max-w-80 bg-[#f7f7f9] pt-[env(safe-area-inset-top)] shadow-xl'>
+            <Sidebar threads={threads} current={threadId} onOpen={open} onNew={() => open(null)} />
+          </aside>
+        </div>
+      )}
+
+      <main className='relative flex min-w-0 flex-1 flex-col'>
+        <header className='flex items-center gap-2 px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2 md:px-6'>
+          <button
+            type='button'
+            aria-label={t('Open menu')}
+            className='rounded-full p-2 text-neutral-700 md:hidden'
+            onClick={() => setDrawer(true)}
+          >
+            <List size={20} />
+          </button>
+          <h1 className='min-w-0 flex-1 truncate text-[15px] font-semibold text-neutral-900'>
+            {thread?.title ?? ''}
+          </h1>
+          {modelOptions.length > 0 && (
+            <GlassSelect
+              label={<span className='sr-only'>{t('Model')}</span>}
+              options={modelOptions}
+              value={model}
+              onValueChange={chooseModel}
+              className='!w-40 !gap-0 sm:!w-56 [&_button]:!h-10 [&_button]:!pl-4 [&_button]:!pr-3 [&_button]:text-[14px] [&_button>span]:truncate [&_button]:whitespace-nowrap'
+            />
+          )}
+          {threadId && (
+            <button
+              type='button'
+              aria-label={t('Delete task')}
+              className='rounded-full p-2 text-neutral-500 hover:bg-black/[0.05] hover:text-neutral-800'
+              onClick={() => void remove()}
+            >
+              <Trash size={18} />
+            </button>
+          )}
+        </header>
+
+        {threadId ? (
+          <>
+            <div
+              ref={scroller}
+              className='min-h-0 flex-1 overflow-y-auto'
+              onScroll={(event) => {
+                const element = event.currentTarget
+                stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+              }}
+            >
+              <div className='mx-auto w-full max-w-3xl px-4 pt-4 pb-40 md:px-6'>
+                {hasEarlier && (
+                  <div className='mb-4 flex justify-center'>
+                    <GlassButton size='sm' onClick={() => void loadEarlier()}>
+                      {t('Load earlier messages')}
+                    </GlassButton>
+                  </div>
+                )}
+                {view ? (
+                  <Transcript entries={entries} live={view.live} />
+                ) : (
+                  <p className='text-[13px] text-neutral-400'>{t('Loading…')}</p>
+                )}
+              </div>
+            </div>
+            <div className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
+              <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
+                <Composer running={running} onSend={send} onStop={() => void stop()} />
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className='flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]'>
+            <div className='w-full max-w-2xl'>
+              <h2 className='mb-6 text-center text-[26px] font-semibold tracking-tight text-neutral-900'>
+                {t('What should I work on?')}
+              </h2>
+              <Composer running={false} autoFocus onSend={send} onStop={() => undefined} />
+              <div className='mt-4 flex flex-wrap justify-center gap-2'>
+                {SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type='button'
+                    onClick={() => void send(t(suggestion))}
+                    className='rounded-full border border-black/[0.07] bg-white/70 px-3.5 py-1.5 text-[13px] text-neutral-600 hover:bg-white hover:text-neutral-900'
+                  >
+                    {t(suggestion)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      <GlassDialog alert controller={confirmDelete.controller}>
+        <GlassDialogContent>
+          <GlassDialogTitle>{t('Delete this task?')}</GlassDialogTitle>
+          <GlassDialogDescription>{t('Its messages and results will be removed. You can’t undo this.')}</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>{t('Cancel')}</GlassDialogClose>
+            <GlassDialogClose variant='destructive' value='confirm'>
+              {t('Delete')}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    </div>
+  )
+}
