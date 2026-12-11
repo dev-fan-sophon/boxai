@@ -58,6 +58,15 @@ const ThreadContext = createContext<{ id: string; revision: number } | null>(nul
 const useThreadId = () => useContext(ThreadContext)?.id
 const useRevision = () => useContext(ThreadContext)?.revision ?? 0
 
+/** A URL with its percent-encoding decoded, for display: H%E1%BB%99i_An reads as Hội_An. */
+function readableUrl(url: string): string {
+  try {
+    return decodeURI(url)
+  } catch {
+    return url
+  }
+}
+
 /** A tool error as the harness reports it to the model, without its framing. */
 function toolError(result: ToolResultMessage): string {
   return result.content
@@ -104,7 +113,7 @@ function ToolCard({
   const tool = TOOLS[call.name]
   const ToolIcon = tool?.icon ?? Wrench
   const raw = tool ? call.arguments[tool.arg] : undefined
-  const argument = Array.isArray(raw) ? raw.map(String).join(', ') : raw
+  const argument = Array.isArray(raw) ? raw.map((url) => readableUrl(String(url))).join(', ') : raw
   const failed = result?.isError === true
   const running = !result && active
   const interrupted = !result && !active

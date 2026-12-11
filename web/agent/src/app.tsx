@@ -148,7 +148,7 @@ export function App() {
         setThreads((list) => [created, ...list])
         open(created.id)
         // The server names a new task a few seconds after it starts.
-        for (const delay of [5_000, 15_000]) setTimeout(() => void refreshThreads(), delay)
+        for (const delay of [5_000, 15_000, 45_000, 100_000]) setTimeout(() => void refreshThreads(), delay)
       }
       return true
     } catch (error) {

@@ -21,14 +21,18 @@ export async function nameThread(thread: Thread, message: string): Promise<void>
           'You name conversations. Reply with only a title of at most 6 words for the conversation that starts with the user message, in the language of that message. No quotes, no trailing period.',
         messages: [{ role: 'user', content: text, timestamp: Date.now() }],
       },
-      { maxTokens: 400, signal: AbortSignal.timeout(30_000) }
+      { maxTokens: 400, signal: AbortSignal.timeout(120_000) }
     )
     const title = answer.content
       .map((part) => (part.type === 'text' ? part.text : ''))
       .join('')
       .replace(/\s+/g, ' ')
       .replace(/^["'“”「『#*\s]+|["'“”」』*.。\s]+$/g, '')
-    if (!title || answer.stopReason === 'error') return
+    if (answer.stopReason === 'error' || answer.stopReason === 'aborted') {
+      console.error(`agent could not name thread ${thread.id}: ${answer.errorMessage ?? answer.stopReason}`)
+      return
+    }
+    if (!title) return
     // Only replace the placeholder: the user may have renamed it meanwhile.
     if (getThread(thread.user_id, thread.id)?.title !== thread.title) return
     updateThread(thread.id, { title: Array.from(title).slice(0, 80).join('') })
