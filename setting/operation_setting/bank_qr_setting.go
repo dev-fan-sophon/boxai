@@ -84,7 +84,7 @@ func IsBankQRConfigured() bool {
 }
 
 func IsBankQRSettingConfigured(s BankQRSetting) bool {
-	return s.Enabled && GetQuotaDisplayType() == QuotaDisplayTypeVND && USDExchangeRate > 0 && ValidateBankQRSetting(s) == nil
+	return s.Enabled && USDExchangeRate > 0 && ValidateBankQRSetting(s) == nil
 }
 
 func ValidateBankQRSetting(s BankQRSetting) error {

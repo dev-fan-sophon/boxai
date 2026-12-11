@@ -89,7 +89,6 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/oauth/telegram/bind", middleware.CriticalRateLimit(), controller.TelegramBind)
 		// Standard OAuth providers (GitHub, Discord, OIDC, LinuxDO) - unified route
 		apiRouter.GET("/oauth/:provider", middleware.CriticalRateLimit(), controller.HandleOAuth)
-		apiRouter.GET("/ratio_config", middleware.CriticalRateLimit(), controller.GetRatioConfig)
 
 		apiRouter.POST("/stripe/webhook", anonymousRequestBodyLimit, controller.StripeWebhook)
 		apiRouter.POST("/creem/webhook", anonymousRequestBodyLimit, controller.CreemWebhook)
@@ -389,16 +388,6 @@ func SetApiRouter(router *gin.Engine) {
 			performanceRoute.GET("/logs", controller.GetLogFiles)
 			performanceRoute.DELETE("/logs", controller.CleanupLogFiles)
 		}
-		pricingRoute := apiRouter.Group("/admin/pricing")
-		pricingRoute.Use(middleware.RootAuth())
-		{
-			pricingRoute.GET("/models", controller.GetAdminModelPricing)
-			pricingRoute.GET("/models/reference", controller.GetAdminModelPricingReference)
-			pricingRoute.PUT("/models", controller.PutAdminModelPricing)
-			pricingRoute.POST("/models/bulk", controller.BulkAdminModelPricing)
-			pricingRoute.GET("/references/channels", controller.GetSyncableChannels)
-			pricingRoute.POST("/references/preview", controller.FetchUpstreamRatios)
-		}
 		registerChannelRoutes(apiRouter)
 		registerRouteGroupRoutes(apiRouter)
 		registerAuthzRoutes(apiRouter)
@@ -693,6 +682,8 @@ func SetApiRouter(router *gin.Engine) {
 			modelsRoute.GET("/", controller.GetAllModelsMeta)
 			modelsRoute.GET("/search", controller.SearchModelsMeta)
 			modelsRoute.GET("/:id", controller.GetModelMeta)
+			modelsRoute.GET("/:id/official-pricing", controller.GetModelOfficialPricing)
+			modelsRoute.PUT("/:id/pricing", middleware.RootAuth(), controller.UpdateModelPricing)
 			modelsRoute.POST("/", controller.CreateModelMeta)
 			modelsRoute.PUT("/", controller.UpdateModelMeta)
 			modelsRoute.DELETE("/:id", controller.DeleteModelMeta)

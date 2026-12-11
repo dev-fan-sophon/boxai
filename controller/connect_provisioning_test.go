@@ -230,7 +230,7 @@ func TestConnectorProvisioningReturnsAccountCallableModelsAndAuthoritativeData(t
 		ModelName: "zz-connector-chat", Description: "Authoritative description", Icon: "model-icon",
 		DisplayName: "Connector Chat", ContextLength: 200000, MaxOutputTokens: 64000,
 		InputModalities: `["text","image","bad\nmodality"]`, Capabilities: `["tools","bad\u007fcapability"]`,
-		Tags: "zeta, alpha,alpha", VendorID: vendor.Id, Status: 1,
+		Tags: "zeta, alpha,alpha", VendorID: vendor.Id, Status: 1, ModelPrice: testRequestPrice(0.01),
 	}).Error)
 	now := common.GetTimestamp()
 	plan := model.SubscriptionPlan{Title: "Connector plan", TotalAmount: 500, QuotaResetPeriod: model.SubscriptionResetNever}
@@ -640,12 +640,12 @@ func TestConnectProvisioningModelMetadataStaysScopedToTheAccountCatalog(t *testi
 	}).Error)
 	require.NoError(t, db.Create(&[]model.Model{
 		{
-			ModelName: "zz-connect-meta-model", Status: 1, NameRule: model.NameRuleExact,
+			ModelName: "zz-connect-meta-model", Status: 1, ModelPrice: testRequestPrice(0.01),
 			DisplayName: "Connect Meta Model", ContextLength: 200000, MaxOutputTokens: 64000,
 			InputModalities: `["text","image"]`, Capabilities: `["tools"]`, ReasoningEfforts: `["low","high"]`,
 		},
 		{
-			ModelName: "zz-connect-secret-model", Status: 1, NameRule: model.NameRuleExact,
+			ModelName: "zz-connect-secret-model", Status: 1, ModelPrice: testRequestPrice(0.01),
 			DisplayName: "Withheld Model", ContextLength: 128000,
 		},
 	}).Error)

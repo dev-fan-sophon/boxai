@@ -41,12 +41,11 @@ func sePayHTTPFixture(t *testing.T) *gin.Engine {
 	require.NoError(t, i18n.Init())
 	oldDB, oldRate, oldQuota := model.DB, operation_setting.USDExchangeRate, common.QuotaPerUnit
 	oldConfig, oldBank := operation_setting.GetSePaySetting(), operation_setting.GetBankQRSetting()
-	oldDisplay, oldAddress := operation_setting.GetGeneralSetting().QuotaDisplayType, system_setting.ServerAddress
+	oldAddress := system_setting.ServerAddress
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "sepay.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.Option{}, &model.User{}, &model.TopUp{}, &model.SubscriptionOrder{}, &model.SubscriptionPlan{}, &model.UserSubscription{}, &model.SePayEvent{}, &model.SePaySettlementLock{}, &model.TopUpSubmission{}, &model.TopUpPromotion{}, &model.TopUpCoupon{}))
 	model.DB, operation_setting.USDExchangeRate, common.QuotaPerUnit = db, 25000, 100
-	operation_setting.GetGeneralSetting().QuotaDisplayType = operation_setting.QuotaDisplayTypeVND
 	system_setting.ServerAddress = "https://you-box.com"
 	operation_setting.SetBankQRSetting(operation_setting.BankQRSetting{MinTopUp: 10000, TransferPrefix: "MANUAL"})
 	operation_setting.SetSePaySetting(operation_setting.SePaySetting{MinTopUp: 10000, TransferPrefix: "SEPAY"})
@@ -54,7 +53,7 @@ func sePayHTTPFixture(t *testing.T) *gin.Engine {
 		model.DB, operation_setting.USDExchangeRate, common.QuotaPerUnit = oldDB, oldRate, oldQuota
 		operation_setting.SetSePaySetting(oldConfig)
 		operation_setting.SetBankQRSetting(oldBank)
-		operation_setting.GetGeneralSetting().QuotaDisplayType, system_setting.ServerAddress = oldDisplay, oldAddress
+		system_setting.ServerAddress = oldAddress
 		sqlDB, err := db.DB()
 		require.NoError(t, err)
 		require.NoError(t, sqlDB.Close())

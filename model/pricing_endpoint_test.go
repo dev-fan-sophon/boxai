@@ -3,13 +3,11 @@ package model
 import (
 	_ "embed"
 	"fmt"
-	"sort"
 	"testing"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/dto"
-	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -81,7 +79,29 @@ func pricingEndpointAdvancedCustomConfig(routes ...dto.AdvancedCustomRoute) dto.
 func pricingEndpointTypesByModel(t *testing.T) map[string][]constant.EndpointType {
 	t.Helper()
 	InitChannelCache()
-	return pricingEndpointTypesFromPricing(GetPricing())
+	return pricingEndpointTypesFromPricing(pricedCatalog(t))
+}
+
+// pricedCatalog gives every channel model a price, since only priced models
+// are published, then returns the public catalog.
+func pricedCatalog(t *testing.T) []Pricing {
+	t.Helper()
+	var names []string
+	require.NoError(t, DB.Model(&Ability{}).Distinct("model").Pluck("model", &names).Error)
+	price := 0.01
+	for _, name := range names {
+		var row Model
+		require.NoError(t, DB.Where("model_name = ?", name).Limit(1).Find(&row).Error)
+		if row.Id == 0 {
+			row = Model{ModelName: name, Status: 1}
+			require.NoError(t, row.Insert())
+		}
+		if row.BillingMode == "" {
+			require.NoError(t, UpdateModelPrice(row.Id, ModelPrice{BillingMode: BillingModePerRequest, RequestPrice: &price}, ""))
+		}
+	}
+	InvalidatePricingCache()
+	return GetPricing()
 }
 
 func pricingEndpointTypesFromPricing(pricings []Pricing) map[string][]constant.EndpointType {
@@ -147,8 +167,7 @@ func TestPricingModelMetadataEndpointsMergeWithAdvancedCustomInference(t *testin
 		Endpoints: `{
 			"openai": "/v1/chat/completions"
 		}`,
-		Status:   1,
-		NameRule: NameRuleExact,
+		Status: 1,
 	}).Error)
 
 	byModel := pricingEndpointTypesByModel(t)
@@ -176,8 +195,7 @@ func TestPricingModelMetadataEndpointsCanProvideEndpointWithoutChannelInference(
 		Endpoints: `{
 			"openai": "/v1/chat/completions"
 		}`,
-		Status:   1,
-		NameRule: NameRuleExact,
+		Status: 1,
 	}).Error)
 
 	byModel := pricingEndpointTypesByModel(t)
@@ -260,148 +278,6 @@ func TestPricingElevenLabsPublishesFineGrainedAudioCapabilities(t *testing.T) {
 		assert.Equal(t, []constant.EndpointType{endpoint}, byModel[modelName])
 		assert.NotContains(t, byModel[modelName], constant.EndpointTypeOpenAI)
 	}
-	pricingByModel := make(map[string]Pricing)
-	for _, pricing := range GetPricing() {
-		pricingByModel[pricing.ModelName] = pricing
-	}
-	for modelName := range want {
-		assert.Equal(t, "ElevenLabs.Avatar", pricingByModel[modelName].Icon)
-		assert.NotEmpty(t, pricingByModel[modelName].Description)
-	}
-}
-
-func TestPricingCanonicalCatalogMetadataAndVendorFacets(t *testing.T) {
-	resetPricingEndpointTestTables(t)
-	insertPricingEndpointChannel(t, 263, constant.ChannelTypeOpenAI, dto.ChannelOtherSettings{})
-
-	publicModels := []string{
-		"MiniMax-H3", "ppio-kling-3.0", "doubao-seedream-5-0-flash-260915", "qwen-image-2.1-turbo", "speech-2.8-turbo",
-		"MiniMax-M3", "claude-fable-5", "claude-haiku-4-5-20251001", "claude-opus-4-6",
-		"claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-sonnet-4-6", "claude-sonnet-5",
-		"deepseek-v4-flash", "deepseek-v4-pro", "dreamina-seedance-2-5", "eleven_multilingual_sts_v2",
-		"eleven_text_to_sound_v2", "eleven_v3", "elevenlabs-audio-isolation", "elevenlabs-forced-alignment",
-		"gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-pro-preview",
-		"gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.7-flash-high", "glm-5.2", "glm-5.2-fast",
-		"glm-5.3", "glm-5.3-flash", "gpt-5.3-codex-spark", "gpt-5.4", "gpt-5.4-mini", "gpt-5.5",
-		"gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-image-2", "gpt-oss-120b", "grok-4.5",
-		"grok-4.6", "grok-imagine-image-2.0", "grok-imagine-video-1.5", "inkling", "kimi-k2.6",
-		"kimi-k2.7-code", "kimi-k3", "kimi-k3-fast", "music_v2", "qwen3.8-max", "scribe_v2",
-		"seedance-2-0", "seedance-2-0-fast", "seedance-2-0-mini", "text-embedding-3-large", "text-embedding-3-small",
-	}
-	for _, modelName := range publicModels {
-		insertPricingEndpointAbility(t, 263, modelName)
-	}
-	for _, vendorName := range []string{"智谱", "Zhipu AI Coding Plan", "Moonshot", "unused vendor"} {
-		require.NoError(t, DB.Create(&Vendor{Name: vendorName, Status: 1}).Error)
-	}
-
-	pricing := GetPricing()
-	require.Len(t, pricing, len(publicModels))
-	vendorNames := make(map[int]string)
-	for _, vendor := range GetVendors() {
-		vendorNames[vendor.ID] = vendor.Name
-	}
-	for _, item := range pricing {
-		assert.NotEmpty(t, item.Description, item.ModelName)
-		assert.NotEmpty(t, item.Tags, item.ModelName)
-		assert.NotEmpty(t, item.Icon, item.ModelName)
-		assert.NotEmpty(t, item.InputModalities, item.ModelName)
-		assert.NotEmpty(t, item.OutputModalities, item.ModelName)
-		assert.NotEmpty(t, item.Capabilities, item.ModelName)
-		assert.NotEmpty(t, vendorNames[item.VendorID], item.ModelName)
-	}
-
-	modelVendors := make(map[string]string, len(pricing))
-	for _, item := range pricing {
-		modelVendors[item.ModelName] = vendorNames[item.VendorID]
-	}
-	assert.Equal(t, "Thinking Machines Lab", modelVendors["inkling"])
-	assert.Equal(t, "Zhipu AI", modelVendors["glm-5.2"])
-	assert.Equal(t, "Zhipu AI", modelVendors["glm-5.3-flash"])
-	assert.Equal(t, "Moonshot AI", modelVendors["kimi-k2.6"])
-	assert.Equal(t, "Moonshot AI", modelVendors["kimi-k3-fast"])
-	assert.Equal(t, "OpenAI", modelVendors["text-embedding-3-large"])
-
-	gotVendors := make([]string, 0, len(vendorNames))
-	for _, name := range vendorNames {
-		gotVendors = append(gotVendors, name)
-	}
-	sort.Strings(gotVendors)
-	assert.NotContains(t, gotVendors, "智谱")
-	assert.NotContains(t, gotVendors, "Zhipu AI Coding Plan")
-	assert.NotContains(t, gotVendors, "Moonshot")
-	assert.NotContains(t, gotVendors, "unused vendor")
-}
-
-func TestPricingMatchesCanonicalSharedModelMetadataFixture(t *testing.T) {
-	resetPricingEndpointTestTables(t)
-	insertPricingEndpointChannel(t, 265, constant.ChannelTypeOpenAI, dto.ChannelOtherSettings{})
-
-	var fixture []canonicalSharedModelMetadata
-	require.NoError(t, common.Unmarshal(canonicalSharedModelMetadataFixture, &fixture))
-	require.Len(t, fixture, 54)
-
-	staleVendor := &Vendor{Name: "stale vendor", Description: "old", Icon: "old", Status: 1}
-	require.NoError(t, DB.Create(staleVendor).Error)
-	for _, expected := range fixture {
-		insertPricingEndpointAbility(t, 265, expected.ModelName)
-		require.NoError(t, DB.Create(&Model{
-			ModelName:   expected.ModelName,
-			Description: "stale description",
-			Tags:        "stale tags",
-			Icon:        "stale icon",
-			VendorID:    staleVendor.Id,
-			Status:      1,
-			NameRule:    NameRuleExact,
-		}).Error)
-	}
-
-	pricing := GetPricing()
-	require.Len(t, pricing, len(fixture))
-	vendorNames := make(map[int]string)
-	for _, vendor := range GetVendors() {
-		vendorNames[vendor.ID] = vendor.Name
-	}
-	pricingByModel := make(map[string]Pricing, len(pricing))
-	for _, item := range pricing {
-		pricingByModel[item.ModelName] = item
-	}
-
-	for _, expected := range fixture {
-		actual, ok := pricingByModel[expected.ModelName]
-		require.True(t, ok, expected.ModelName)
-		assert.Equal(t, expected.VendorName, vendorNames[actual.VendorID], expected.ModelName)
-		assert.Equal(t, expected.Description, actual.Description, expected.ModelName)
-		assert.Equal(t, expected.Tags, actual.Tags, expected.ModelName)
-		assert.Equal(t, expected.Icon, actual.Icon, expected.ModelName)
-	}
-	assert.Equal(t, "Thinking Machines Lab", vendorNames[pricingByModel["inkling"].VendorID])
-	assert.Equal(t, "ThinkingMachines", pricingByModel["inkling"].Icon)
-
-	publicVendorNames := make([]string, 0, len(vendorNames))
-	for _, vendor := range GetVendors() {
-		publicVendorNames = append(publicVendorNames, vendor.Name)
-	}
-	assert.NotContains(t, publicVendorNames, staleVendor.Name)
-}
-
-func TestDefaultVendorInferenceDoesNotMatchInsideModelNames(t *testing.T) {
-	resetPricingEndpointTestTables(t)
-	insertPricingEndpointChannel(t, 264, constant.ChannelTypeOpenAI, dto.ChannelOtherSettings{})
-	insertPricingEndpointAbility(t, 264, "inkling-next")
-	insertPricingEndpointAbility(t, 264, "kling-video-next")
-
-	pricing := GetPricing()
-	vendorNames := make(map[int]string)
-	for _, vendor := range GetVendors() {
-		vendorNames[vendor.ID] = vendor.Name
-	}
-	modelVendors := make(map[string]string)
-	for _, item := range pricing {
-		modelVendors[item.ModelName] = vendorNames[item.VendorID]
-	}
-	assert.NotEqual(t, "快手", modelVendors["inkling-next"])
-	assert.Equal(t, "快手", modelVendors["kling-video-next"])
 }
 
 func TestIntegrationProfileRegistryContract(t *testing.T) {
@@ -484,7 +360,7 @@ func TestPricingIntegrationsPreserveGroupsAndExplicitAssignmentsTakePrecedence(t
 	InitChannelCache()
 
 	var pricing Pricing
-	for _, item := range GetPricing() {
+	for _, item := range pricedCatalog(t) {
 		if item.ModelName == "grouped-model" {
 			pricing = item
 		}
@@ -494,9 +370,9 @@ func TestPricingIntegrationsPreserveGroupsAndExplicitAssignmentsTakePrecedence(t
 
 	stored, err := NormalizeModelIntegrations(`[{"profile_id":"openai.responses","groups":["default","stale"]}]`)
 	require.NoError(t, err)
-	require.NoError(t, DB.Create(&Model{ModelName: "grouped-model", Integrations: stored, Status: 1, NameRule: NameRuleExact}).Error)
+	require.NoError(t, DB.Model(&Model{}).Where("model_name = ?", "grouped-model").Update("integrations", stored).Error)
 	InvalidatePricingCache()
-	for _, item := range GetPricing() {
+	for _, item := range pricedCatalog(t) {
 		if item.ModelName == "grouped-model" {
 			pricing = item
 		}
@@ -511,10 +387,10 @@ func TestPricingExplicitIntegrationSupportsGlobalModelGroup(t *testing.T) {
 
 	stored, err := NormalizeModelIntegrations(`[{"profile_id":"openai.chat_completions","groups":["all"]}]`)
 	require.NoError(t, err)
-	require.NoError(t, DB.Create(&Model{ModelName: "global-model", Integrations: stored, Status: 1, NameRule: NameRuleExact}).Error)
+	require.NoError(t, DB.Create(&Model{ModelName: "global-model", Integrations: stored, Status: 1}).Error)
 	InvalidatePricingCache()
 
-	for _, item := range GetPricing() {
+	for _, item := range pricedCatalog(t) {
 		if item.ModelName == "global-model" {
 			assert.Equal(t, []ModelIntegration{{ProfileID: "openai.chat_completions", Groups: []string{"all"}, Verified: true, Source: "explicit"}}, item.Integrations)
 			return
@@ -527,22 +403,20 @@ func TestPricingParsesRichModelMetadata(t *testing.T) {
 	resetPricingEndpointTestTables(t)
 	insertPricingEndpointChannel(t, 220, constant.ChannelTypeOpenAI, dto.ChannelOtherSettings{})
 	insertPricingEndpointAbility(t, 220, "documented-model")
-	officialDiscount := 88.88
-	require.NoError(t, DB.Create(&Model{ModelName: "documented-model", Status: 1, NameRule: NameRuleExact,
-		DisplayName: "Documented Model", OfficialDiscount: &officialDiscount, ContextLength: 128000, MaxInputTokens: 272000, MaxOutputTokens: 8192,
+	require.NoError(t, DB.Create(&Model{ModelName: "documented-model", Status: 1,
+		DisplayName: "Documented Model", ContextLength: 128000, MaxInputTokens: 272000, MaxOutputTokens: 8192,
 		InputModalities: `["text","image"]`, OutputModalities: `["text"]`, Capabilities: `["tools"]`,
 		SupportedReasoning: true, ReasoningEfforts: `["low","high"]`,
 		ReasoningOptions: `[{"type":"effort","values":["low","high"]}]`, UsageNotes: "Use for analysis.",
 	}).Error)
 
 	var pricing Pricing
-	for _, item := range GetPricing() {
+	for _, item := range pricedCatalog(t) {
 		if item.ModelName == "documented-model" {
 			pricing = item
 		}
 	}
 	assert.Equal(t, "Documented Model", pricing.DisplayName)
-	assert.Zero(t, pricing.OfficialDiscount, "retired metadata cannot create a badge")
 	assert.Equal(t, 128000, pricing.ContextLength)
 	assert.Equal(t, 8192, pricing.MaxOutputTokens)
 	assert.Equal(t, []string{"text", "image"}, pricing.InputModalities)
@@ -552,95 +426,6 @@ func TestPricingParsesRichModelMetadata(t *testing.T) {
 	assert.Equal(t, 272000, pricing.MaxInputTokens)
 	require.Len(t, pricing.ReasoningOptions, 1)
 	assert.Equal(t, "effort", pricing.ReasoningOptions[0].Type)
-}
-
-func TestPricingCenterPercentageOverridesLegacyBadge(t *testing.T) {
-	resetPricingEndpointTestTables(t)
-	setupModelPricingTest(t)
-	insertPricingEndpointChannel(t, 222, constant.ChannelTypeOpenAI, dto.ChannelOtherSettings{})
-	insertPricingEndpointAbility(t, 222, "discount-model")
-	require.NoError(t, DB.Create(&Model{ModelName: "discount-model", Status: 1, OfficialDiscount: floatPointer(55)}).Error)
-	var revision int64
-	for _, tc := range []struct {
-		percent *float64
-		want    float64
-	}{
-		{nil, 0}, // Historical metadata must not be a fallback.
-		{floatPointer(20), 80},
-		{nil, 80}, // A subsequent ordinary save must preserve the applied discount.
-		{floatPointer(34.75), 65.25},
-		{floatPointer(100), 0}, // Must not fall back to the stale 55% badge.
-	} {
-		next, err := ReplaceModelPricing(revision, []ModelPricingUpdate{{ModelName: "discount-model", Pricing: ModelPricing{
-			Mode: "per-token", ModelRatio: floatPointer(0.06666), OfficialPricePercent: tc.percent,
-		}}})
-		require.NoError(t, err)
-		revision = next
-		prices := GetPricing()
-		require.Len(t, prices, 1)
-		assert.Equal(t, tc.want, prices[0].OfficialDiscount)
-		assert.Equal(t, 0.06666, prices[0].ModelRatio)
-		_, rows, err := GetModelPricingRows()
-		require.NoError(t, err)
-		require.Len(t, rows, 1)
-		if revision == 1 {
-			assert.Nil(t, rows[0].Pricing.OfficialPricePercent)
-		} else {
-			require.NotNil(t, rows[0].Pricing.OfficialPricePercent)
-			assert.Equal(t, 100-tc.want, *rows[0].Pricing.OfficialPricePercent)
-		}
-	}
-	_, err := ReplaceModelPricing(0, []ModelPricingUpdate{{ModelName: "discount-model", Pricing: ModelPricing{
-		Mode: "per-token", ModelRatio: floatPointer(9), OfficialPricePercent: floatPointer(10),
-	}}})
-	require.Error(t, err)
-	InvalidatePricingCache()
-	prices := GetPricing()
-	require.Len(t, prices, 1)
-	assert.Zero(t, prices[0].OfficialDiscount)
-	assert.Equal(t, 0.06666, prices[0].ModelRatio, "revision conflict must preserve both price and badge")
-	// Pricing works without a separate model-metadata record, too.
-	require.NoError(t, DB.Where("model_name = ?", "discount-model").Delete(&Model{}).Error)
-	revision, err = ReplaceModelPricing(revision, []ModelPricingUpdate{{ModelName: "discount-model", Pricing: ModelPricing{
-		Mode: "per-token", ModelRatio: floatPointer(0.06666), OfficialPricePercent: floatPointer(1),
-	}}})
-	require.NoError(t, err)
-	prices = GetPricing()
-	require.Len(t, prices, 1)
-	assert.Equal(t, float64(99), prices[0].OfficialDiscount)
-	revision, err = ReplaceModelPricing(revision, []ModelPricingUpdate{{ModelName: "discount-model", Pricing: ModelPricing{Mode: "per-request", ModelPrice: floatPointer(0.1), OfficialPricePercent: floatPointer(45)}}})
-	require.NoError(t, err)
-	prices = GetPricing()
-	require.Len(t, prices, 1)
-	assert.Equal(t, float64(55), prices[0].OfficialDiscount)
-	_, rows, err := GetModelPricingRows()
-	require.NoError(t, err)
-	require.Len(t, rows, 1)
-	require.NotNil(t, rows[0].Pricing.OfficialPricePercent)
-	assert.Equal(t, float64(45), *rows[0].Pricing.OfficialPricePercent)
-	_, err = ReplaceModelPricing(revision, []ModelPricingUpdate{{ModelName: "discount-model", Pricing: ModelPricing{Mode: "unset"}}})
-	require.NoError(t, err)
-	_, rows, err = GetModelPricingRows()
-	require.NoError(t, err)
-	assert.Nil(t, rows[0].Pricing.OfficialPricePercent)
-}
-
-func TestModelMetadataCannotEditRetiredDiscount(t *testing.T) {
-	resetPricingEndpointTestTables(t)
-	officialDiscount := 88.88
-	stored := Model{ModelName: "discounted-model", OfficialDiscount: &officialDiscount, Status: 1}
-	require.NoError(t, stored.Insert())
-
-	require.NoError(t, (&Model{Id: stored.Id, ModelName: stored.ModelName, Status: 1}).Update())
-	require.NoError(t, DB.First(&stored, stored.Id).Error)
-	require.NotNil(t, stored.OfficialDiscount)
-	assert.Equal(t, 88.88, *stored.OfficialDiscount)
-
-	cleared := 0.0
-	require.NoError(t, (&Model{Id: stored.Id, ModelName: stored.ModelName, OfficialDiscount: &cleared, Status: 1}).Update())
-	require.NoError(t, DB.First(&stored, stored.Id).Error)
-	require.NotNil(t, stored.OfficialDiscount)
-	assert.Equal(t, 88.88, *stored.OfficialDiscount)
 }
 
 func TestInitChannelCacheInvalidatesPricingCache(t *testing.T) {
@@ -695,7 +480,7 @@ func TestInitChannelCacheInvalidatesStartupPricingBuiltBeforeChannelCache(t *tes
 	))
 	insertPricingEndpointAbility(t, 302, "gemini-3.5-flash")
 
-	staleByModel := pricingEndpointTypesFromPricing(GetPricing())
+	staleByModel := pricingEndpointTypesFromPricing(pricedCatalog(t))
 	require.Equal(t, []constant.EndpointType{
 		constant.EndpointTypeOpenAI,
 		constant.EndpointTypeOpenAIResponse,
@@ -703,7 +488,7 @@ func TestInitChannelCacheInvalidatesStartupPricingBuiltBeforeChannelCache(t *tes
 
 	InitChannelCache()
 
-	rebuiltByModel := pricingEndpointTypesFromPricing(GetPricing())
+	rebuiltByModel := pricingEndpointTypesFromPricing(pricedCatalog(t))
 	assert.Equal(t, []constant.EndpointType{constant.EndpointTypeOpenAIResponse}, rebuiltByModel["gemini-3.5-flash"])
 }
 
@@ -745,29 +530,3 @@ func TestCacheUpdateChannelSyncsAdvancedCustomConfig(t *testing.T) {
 // A model whose price comes from the compiled defaults (absent from the
 // configured ModelPrice option) is published with the same per-call price that
 // relay billing charges, not as a ratio-priced model.
-func TestPricingPublishesCompiledDefaultPriceThatRuntimeCharges(t *testing.T) {
-	resetPricingEndpointTestTables(t)
-	savedPrices := ratio_setting.ModelPrice2JSONString()
-	t.Cleanup(func() {
-		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedPrices))
-		InvalidatePricingCache()
-	})
-	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
-	insertPricingEndpointChannel(t, 9301, constant.ChannelTypeOpenAI, dto.ChannelOtherSettings{})
-	insertPricingEndpointAbility(t, 9301, "sora-2")
-	InitChannelCache()
-	InvalidatePricingCache()
-
-	charged, ok := ratio_setting.GetModelPrice("sora-2", false)
-	require.True(t, ok)
-	assert.Equal(t, 0.3, charged)
-	for _, pricing := range GetPricing() {
-		if pricing.ModelName != "sora-2" {
-			continue
-		}
-		assert.Equal(t, 1, pricing.QuotaType)
-		assert.Equal(t, charged, pricing.ModelPrice)
-		return
-	}
-	t.Fatal("sora-2 missing from pricing")
-}

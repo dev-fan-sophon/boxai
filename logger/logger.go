@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/dev-fan-sophon/boxai/common"
-	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
 
 	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/gin-gonic/gin"
@@ -118,57 +117,13 @@ func logHelper(ctx context.Context, level string, msg string) {
 	}
 }
 
+// LogQuota and FormatQuota show quota in USD, the currency it is stored in.
 func LogQuota(quota int) string {
-	// 新逻辑：根据额度展示类型输出
-	q := float64(quota)
-	switch operation_setting.GetQuotaDisplayType() {
-	case operation_setting.QuotaDisplayTypeCNY, operation_setting.QuotaDisplayTypeVND:
-		usd := q / common.QuotaPerUnit
-		value := usd * operation_setting.USDExchangeRate
-		return fmt.Sprintf("%s%.6f 额度", operation_setting.GetCurrencySymbol(), value)
-	case operation_setting.QuotaDisplayTypeCustom:
-		usd := q / common.QuotaPerUnit
-		rate := operation_setting.GetGeneralSetting().CustomCurrencyExchangeRate
-		symbol := operation_setting.GetGeneralSetting().CustomCurrencySymbol
-		if symbol == "" {
-			symbol = "¤"
-		}
-		if rate <= 0 {
-			rate = 1
-		}
-		v := usd * rate
-		return fmt.Sprintf("%s%.6f 额度", symbol, v)
-	case operation_setting.QuotaDisplayTypeTokens:
-		return fmt.Sprintf("%d 点额度", quota)
-	default: // USD
-		return fmt.Sprintf("＄%.6f 额度", q/common.QuotaPerUnit)
-	}
+	return fmt.Sprintf("＄%.6f 额度", float64(quota)/common.QuotaPerUnit)
 }
 
 func FormatQuota(quota int) string {
-	q := float64(quota)
-	switch operation_setting.GetQuotaDisplayType() {
-	case operation_setting.QuotaDisplayTypeCNY, operation_setting.QuotaDisplayTypeVND:
-		usd := q / common.QuotaPerUnit
-		value := usd * operation_setting.USDExchangeRate
-		return fmt.Sprintf("%s%.6f", operation_setting.GetCurrencySymbol(), value)
-	case operation_setting.QuotaDisplayTypeCustom:
-		usd := q / common.QuotaPerUnit
-		rate := operation_setting.GetGeneralSetting().CustomCurrencyExchangeRate
-		symbol := operation_setting.GetGeneralSetting().CustomCurrencySymbol
-		if symbol == "" {
-			symbol = "¤"
-		}
-		if rate <= 0 {
-			rate = 1
-		}
-		v := usd * rate
-		return fmt.Sprintf("%s%.6f", symbol, v)
-	case operation_setting.QuotaDisplayTypeTokens:
-		return fmt.Sprintf("%d", quota)
-	default:
-		return fmt.Sprintf("＄%.6f", q/common.QuotaPerUnit)
-	}
+	return fmt.Sprintf("＄%.6f", float64(quota)/common.QuotaPerUnit)
 }
 
 // LogJson 仅供测试使用 only for test

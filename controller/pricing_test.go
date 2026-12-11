@@ -3,7 +3,6 @@ package controller
 import (
 	"testing"
 
-	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/stretchr/testify/assert"
@@ -77,13 +76,6 @@ func TestNormalizeModelMetadataRejectsUnsupportedEndpointShapes(t *testing.T) {
 	}
 }
 
-func TestModelMetadataIgnoresRetiredDiscountInput(t *testing.T) {
-	var metadata model.Model
-	require.NoError(t, common.UnmarshalJsonStr(`{"model_name":"glm-5.3","official_discount":55}`, &metadata))
-	require.NoError(t, normalizeModelMetadata(&metadata))
-	assert.Nil(t, metadata.OfficialDiscount)
-}
-
 func TestNormalizeModelMetadataCanonicalizesReasoningEfforts(t *testing.T) {
 	metadata := model.Model{ReasoningEfforts: `["xhigh","none","medium","none","minimal"]`}
 	require.NoError(t, normalizeModelMetadata(&metadata))
@@ -105,33 +97,4 @@ func TestNormalizeModelMetadataAcceptsMaxReasoningEffort(t *testing.T) {
 	metadata := model.Model{ReasoningEfforts: `["max","high","low"]`}
 	require.NoError(t, normalizeModelMetadata(&metadata))
 	assert.Equal(t, `["low","high","max"]`, metadata.ReasoningEfforts)
-}
-
-func TestPricingReferenceDifferencesOnlyIncludeChannelModels(t *testing.T) {
-	local := map[string]any{
-		"model_ratio": map[string]float64{
-			"gpt-4-gizmo-*":    15,
-			"price-only-model": 3,
-			"service-model":    1,
-		},
-	}
-	channels := []struct {
-		name string
-		data map[string]any
-	}{{
-		name: "reference",
-		data: map[string]any{
-			"model_ratio": map[string]float64{
-				"gpt-4-gizmo-*":       20,
-				"upstream-only-model": 4,
-				"service-model":       2,
-			},
-		},
-	}}
-
-	differences := buildDifferences(local, channels, []string{"service-model"})
-	assert.NotContains(t, differences, "gpt-4-gizmo-*")
-	assert.NotContains(t, differences, "price-only-model")
-	assert.NotContains(t, differences, "upstream-only-model")
-	assert.Contains(t, differences, "service-model")
 }

@@ -8,39 +8,22 @@ import (
 	"github.com/dev-fan-sophon/boxai/setting/config"
 )
 
-// 额度展示类型
-const (
-	QuotaDisplayTypeUSD     = "USD"
-	QuotaDisplayTypeCNY     = "CNY"
-	QuotaDisplayTypeVND     = "VND"
-	QuotaDisplayTypeTokens  = "TOKENS"
-	QuotaDisplayTypeCustom  = "CUSTOM"
-	DefaultBusinessTimezone = "Asia/Ho_Chi_Minh"
-)
+const DefaultBusinessTimezone = "Asia/Ho_Chi_Minh"
 
 type GeneralSetting struct {
 	DocsLink            string `json:"docs_link"`
 	PingIntervalEnabled bool   `json:"ping_interval_enabled"`
 	PingIntervalSeconds int    `json:"ping_interval_seconds"`
-	// 当前站点额度展示类型：USD / CNY / VND / TOKENS / CUSTOM
-	QuotaDisplayType string `json:"quota_display_type"`
-	// 自定义货币符号，用于 CUSTOM 展示类型
-	CustomCurrencySymbol string `json:"custom_currency_symbol"`
-	// 自定义货币与美元汇率（1 USD = X Custom）
-	CustomCurrencyExchangeRate float64 `json:"custom_currency_exchange_rate"`
 	// 业务日期边界使用的 IANA 时区；数据库时间仍统一存储为 UTC/Unix 时间戳。
 	BusinessTimezone string `json:"business_timezone"`
 }
 
 // 默认配置
 var generalSetting = GeneralSetting{
-	DocsLink:                   "https://you-box.com",
-	PingIntervalEnabled:        false,
-	PingIntervalSeconds:        60,
-	QuotaDisplayType:           QuotaDisplayTypeVND,
-	CustomCurrencySymbol:       "¤",
-	CustomCurrencyExchangeRate: 1.0,
-	BusinessTimezone:           DefaultBusinessTimezone,
+	DocsLink:            "https://you-box.com",
+	PingIntervalEnabled: false,
+	PingIntervalSeconds: 60,
+	BusinessTimezone:    DefaultBusinessTimezone,
 }
 
 func init() {
@@ -77,50 +60,4 @@ func GetBusinessLocation() *time.Location {
 		return time.FixedZone("ICT", 7*60*60)
 	}
 	return location
-}
-
-// IsCurrencyDisplay 是否以货币形式展示（美元或人民币）
-func IsCurrencyDisplay() bool {
-	return generalSetting.QuotaDisplayType != QuotaDisplayTypeTokens
-}
-
-// GetQuotaDisplayType 返回额度展示类型
-func GetQuotaDisplayType() string {
-	return generalSetting.QuotaDisplayType
-}
-
-// GetCurrencySymbol 返回当前展示类型对应符号
-func GetCurrencySymbol() string {
-	switch generalSetting.QuotaDisplayType {
-	case QuotaDisplayTypeUSD:
-		return "$"
-	case QuotaDisplayTypeCNY:
-		return "¥"
-	case QuotaDisplayTypeVND:
-		return "₫"
-	case QuotaDisplayTypeCustom:
-		if generalSetting.CustomCurrencySymbol != "" {
-			return generalSetting.CustomCurrencySymbol
-		}
-		return "¤"
-	default:
-		return ""
-	}
-}
-
-// GetUsdToCurrencyRate 返回 1 USD = X <currency> 的 X（TOKENS 不适用）
-func GetUsdToCurrencyRate(usdExchangeRate float64) float64 {
-	switch generalSetting.QuotaDisplayType {
-	case QuotaDisplayTypeUSD:
-		return 1
-	case QuotaDisplayTypeCNY, QuotaDisplayTypeVND:
-		return usdExchangeRate
-	case QuotaDisplayTypeCustom:
-		if generalSetting.CustomCurrencyExchangeRate > 0 {
-			return generalSetting.CustomCurrencyExchangeRate
-		}
-		return 1
-	default:
-		return 1
-	}
 }

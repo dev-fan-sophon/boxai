@@ -3,7 +3,6 @@ package model
 import (
 	"fmt"
 	"maps"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -168,17 +167,9 @@ func InitOptionMap() {
 	common.OptionMap["CloudflareApiToken"] = ""
 	common.OptionMap["CloudflareZoneId"] = ""
 	common.OptionMap["CloudflareAccountId"] = ""
-	common.OptionMap["ModelRatio"] = ratio_setting.ModelRatio2JSONString()
-	common.OptionMap["ModelPrice"] = ratio_setting.ModelPrice2JSONString()
-	common.OptionMap["CacheRatio"] = ratio_setting.CacheRatio2JSONString()
-	common.OptionMap["CreateCacheRatio"] = ratio_setting.CreateCacheRatio2JSONString()
 	common.OptionMap["GroupRatio"] = ratio_setting.GroupRatio2JSONString()
 	common.OptionMap["GroupGroupRatio"] = ratio_setting.GroupGroupRatio2JSONString()
 	common.OptionMap["UserUsableGroups"] = setting.UserUsableGroups2JSONString()
-	common.OptionMap["CompletionRatio"] = ratio_setting.CompletionRatio2JSONString()
-	common.OptionMap["ImageRatio"] = ratio_setting.ImageRatio2JSONString()
-	common.OptionMap["AudioRatio"] = ratio_setting.AudioRatio2JSONString()
-	common.OptionMap["AudioCompletionRatio"] = ratio_setting.AudioCompletionRatio2JSONString()
 	common.OptionMap["TopUpLink"] = common.TopUpLink
 	//common.OptionMap["ChatLink"] = common.ChatLink
 	//common.OptionMap["ChatLink2"] = common.ChatLink2
@@ -200,7 +191,6 @@ func InitOptionMap() {
 	common.OptionMap["AutomaticDisableKeywords"] = operation_setting.AutomaticDisableKeywordsToString()
 	common.OptionMap["AutomaticDisableStatusCodes"] = operation_setting.AutomaticDisableStatusCodesToString()
 	common.OptionMap["AutomaticRetryStatusCodes"] = operation_setting.AutomaticRetryStatusCodesToString()
-	common.OptionMap["ExposeRatioEnabled"] = strconv.FormatBool(ratio_setting.IsExposeRatioEnabled())
 
 	// 自动添加所有注册的模型配置
 	modelConfigs := config.GlobalConfig.ExportAllConfigs()
@@ -239,49 +229,29 @@ func SyncOptions(frequency int) {
 		time.Sleep(time.Duration(frequency) * time.Second)
 		common.SysLog("syncing options from database")
 		loadOptionsFromDatabase()
+		if err := LoadModelPricing(); err != nil {
+			common.SysError("failed to load model prices: " + err.Error())
+		}
 	}
 }
 
 // isRetiredOption reports options whose mechanism was removed. Their stored
 // rows are kept but no longer loaded, exposed or accepted:
-//   - DisplayInCurrencyEnabled: general_setting.quota_display_type
+//   - DisplayInCurrencyEnabled and the general_setting display currency:
+//     each viewer picks VND or USD, and payments are always in VND
 //   - Notice, console_setting.announcements*: published system notices
 //   - perf_metrics_setting.*: the relay monitor
+//   - the pricing options: model prices are stored on models
 func isRetiredOption(key string) bool {
 	switch key {
-	case "DisplayInCurrencyEnabled", "Notice", "console_setting.announcements", "console_setting.announcements_enabled":
+	case "DisplayInCurrencyEnabled", "general_setting.quota_display_type", "general_setting.custom_currency_symbol", "general_setting.custom_currency_exchange_rate",
+		"Notice", "console_setting.announcements", "console_setting.announcements_enabled":
+		return true
+	case "ModelPrice", "ModelRatio", "CompletionRatio", "CacheRatio", "CreateCacheRatio", "ImageRatio", "AudioRatio", "AudioCompletionRatio",
+		"OfficialPricePercent", "ModelPricingRevision", "ExposeRatioEnabled", legacyBillingModeKey, legacyBillingExprKey, modelPriceStorageKey:
 		return true
 	}
 	return strings.HasPrefix(key, "perf_metrics_setting.")
-}
-
-// migrateQuotaDisplayType carries the retired DisplayInCurrencyEnabled option
-// into general_setting.quota_display_type once, when the latter was never
-// saved: true showed USD and false showed token counts. The old row stays.
-func migrateQuotaDisplayType() error {
-	var options []Option
-	if err := DB.Where(commonKeyCol+" IN ?", []string{"DisplayInCurrencyEnabled", "general_setting.quota_display_type"}).Find(&options).Error; err != nil {
-		return err
-	}
-	legacy := ""
-	for _, option := range options {
-		if option.Key == "general_setting.quota_display_type" {
-			return nil
-		}
-		legacy = option.Value
-	}
-	if legacy == "" {
-		return nil
-	}
-	displayInCurrency, err := strconv.ParseBool(legacy)
-	if err != nil {
-		return nil
-	}
-	displayType := operation_setting.QuotaDisplayTypeUSD
-	if !displayInCurrency {
-		displayType = operation_setting.QuotaDisplayTypeTokens
-	}
-	return DB.Create(&Option{Key: "general_setting.quota_display_type", Value: displayType}).Error
 }
 
 func validateOptionValue(key string, value string) error {
@@ -314,38 +284,6 @@ func UpdateOption(key string, value string) error {
 	}
 	if err := validateOptionValue(key, value); err != nil {
 		return err
-	}
-	if IsCanonicalPricingOption(key) {
-		committedRevision := int64(0)
-		err := DB.Transaction(func(tx *gorm.DB) error {
-			revision := Option{Key: ModelPricingRevisionKey, Value: "0"}
-			if err := tx.FirstOrCreate(&revision, Option{Key: ModelPricingRevisionKey}).Error; err != nil {
-				return err
-			}
-			if err := lockForUpdate(tx).Where("key = ?", ModelPricingRevisionKey).First(&revision).Error; err != nil {
-				return err
-			}
-			current, err := strconv.ParseInt(revision.Value, 10, 64)
-			if err != nil || current < 0 {
-				return fmt.Errorf("invalid model pricing revision %q", revision.Value)
-			}
-			if current == math.MaxInt64 {
-				return fmt.Errorf("model pricing revision overflow")
-			}
-			if err := tx.Save(&Option{Key: key, Value: value}).Error; err != nil {
-				return err
-			}
-			committedRevision = current + 1
-			revision.Value = strconv.FormatInt(committedRevision, 10)
-			return tx.Save(&revision).Error
-		})
-		if err != nil {
-			return err
-		}
-		if err := updateOptionMap(key, value); err != nil {
-			return err
-		}
-		return updateOptionMap(ModelPricingRevisionKey, strconv.FormatInt(committedRevision, 10))
 	}
 	// Save to database first
 	option := Option{
@@ -539,8 +477,6 @@ func updateOptionMap(key string, value string) (err error) {
 			system_setting.WorkerAllowHttpImageRequestEnabled = boolValue
 		case "DefaultUseAutoGroup":
 			setting.DefaultUseAutoGroup = boolValue
-		case "ExposeRatioEnabled":
-			ratio_setting.SetExposeRatioEnabled(boolValue)
 		}
 	}
 	switch key {
@@ -741,28 +677,12 @@ func updateOptionMap(key string, value string) (err error) {
 		common.DataExportInterval, _ = strconv.Atoi(value)
 	case "DataExportDefaultTime":
 		common.DataExportDefaultTime = value
-	case "ModelRatio":
-		err = ratio_setting.UpdateModelRatioByJSONString(value)
 	case "GroupRatio":
 		err = ratio_setting.UpdateGroupRatioByJSONString(value)
 	case "GroupGroupRatio":
 		err = ratio_setting.UpdateGroupGroupRatioByJSONString(value)
 	case "UserUsableGroups":
 		err = setting.UpdateUserUsableGroupsByJSONString(value)
-	case "CompletionRatio":
-		err = ratio_setting.UpdateCompletionRatioByJSONString(value)
-	case "ModelPrice":
-		err = ratio_setting.UpdateModelPriceByJSONString(value)
-	case "CacheRatio":
-		err = ratio_setting.UpdateCacheRatioByJSONString(value)
-	case "CreateCacheRatio":
-		err = ratio_setting.UpdateCreateCacheRatioByJSONString(value)
-	case "ImageRatio":
-		err = ratio_setting.UpdateImageRatioByJSONString(value)
-	case "AudioRatio":
-		err = ratio_setting.UpdateAudioRatioByJSONString(value)
-	case "AudioCompletionRatio":
-		err = ratio_setting.UpdateAudioCompletionRatioByJSONString(value)
 	case "TopUpLink":
 		common.TopUpLink = value
 	//case "ChatLink":
@@ -829,9 +749,6 @@ func handleConfigUpdate(key, value string) bool {
 		performance_setting.UpdateAndSync()
 	} else if configName == "tool_price_setting" {
 		operation_setting.RebuildToolPriceIndex()
-	} else if configName == "billing_setting" {
-		InvalidatePricingCache()
-		ratio_setting.InvalidateExposedDataCache()
 	}
 
 	return true // 已处理

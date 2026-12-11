@@ -289,6 +289,22 @@ func parseModelsDevSnapshot(body []byte) (*officialRatioSnapshot, error) {
 	}, nil
 }
 
+// ResolveOfficialPricing returns the official price a model is compared with:
+// its manual override when set, otherwise the provider's published price.
+func ResolveOfficialPricing(m *Model) (*OfficialModelPricingReference, string) {
+	if m.OfficialPricing != "" {
+		var reference OfficialModelPricingReference
+		if err := common.UnmarshalJsonStr(m.OfficialPricing, &reference); err == nil {
+			reference.ModelName = m.ModelName
+			return &reference, "manual"
+		}
+	}
+	if reference, ok := GetOfficialModelPricingReference(m.ModelName); ok {
+		return reference, "provider"
+	}
+	return nil, ""
+}
+
 func GetOfficialModelPricingReference(modelName string) (*OfficialModelPricingReference, bool) {
 	if reference, ok := documentedOfficialPricingReferences[officialPricingModelName(modelName)]; ok {
 		reference.ModelName = modelName

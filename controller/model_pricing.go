@@ -2,90 +2,61 @@ package controller
 
 import (
 	"errors"
-	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
-type modelPricingPutRequest struct {
-	Revision int64                    `json:"revision"`
-	Model    model.ModelPricingUpdate `json:"model"`
+type modelPricingRequest struct {
+	model.ModelPrice
+	OfficialPricing string `json:"official_pricing"`
 }
 
-type modelPricingBulkRequest struct {
-	Revision int64                      `json:"revision"`
-	Models   []model.ModelPricingUpdate `json:"models"`
-}
-
-func GetAdminModelPricing(c *gin.Context) {
-	revision, rows, err := model.GetModelPricingRows()
+// UpdateModelPricing sets what a model sells for, in USD.
+func UpdateModelPricing(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
+		common.ApiErrorMsg(c, "invalid model id")
+		return
+	}
+	var request modelPricingRequest
+	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	if err := model.UpdateModelPrice(id, request.ModelPrice, request.OfficialPricing); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			common.ApiErrorMsg(c, "model not found")
+			return
+		}
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	var updated model.Model
+	if err := model.DB.First(&updated, id).Error; err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	configured := 0
-	for _, row := range rows {
-		if row.Configured {
-			configured++
-		}
-	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{
-		"revision": revision,
-		"summary":  gin.H{"total": len(rows), "configured": configured, "unconfigured": len(rows) - configured},
-		"models":   rows,
-	}})
+	model.RefreshPricing()
+	recordManageAudit(c, "pricing.update", map[string]interface{}{"model_name": updated.ModelName, "billing_mode": updated.BillingMode})
+	common.ApiSuccess(c, &updated)
 }
 
-func GetAdminModelPricingReference(c *gin.Context) {
-	modelName := strings.TrimSpace(c.Query("model_name"))
-	if !model.IsConcretePricingModel(modelName) {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "model_name must be a concrete service model"})
-		return
-	}
-	reference, _ := model.GetOfficialModelPricingReference(modelName)
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"reference": reference}})
-}
-
-func PutAdminModelPricing(c *gin.Context) {
-	var request modelPricingPutRequest
-	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid request body"})
-		return
-	}
-	writeAdminModelPricing(c, request.Revision, []model.ModelPricingUpdate{request.Model})
-}
-
-func BulkAdminModelPricing(c *gin.Context) {
-	var request modelPricingBulkRequest
-	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid request body"})
-		return
-	}
-	if len(request.Models) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "models must not be empty"})
-		return
-	}
-	writeAdminModelPricing(c, request.Revision, request.Models)
-}
-
-func writeAdminModelPricing(c *gin.Context, revision int64, updates []model.ModelPricingUpdate) {
-	next, err := model.ReplaceModelPricing(revision, updates)
+// GetModelOfficialPricing returns the official price the model is compared with.
+func GetModelOfficialPricing(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
-		var conflict *model.PricingRevisionConflict
-		if errors.As(err, &conflict) {
-			c.JSON(http.StatusConflict, gin.H{"success": false, "message": err.Error(), "data": gin.H{"revision": conflict.CurrentRevision}})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		common.ApiErrorMsg(c, "invalid model id")
 		return
 	}
-	auditData := map[string]interface{}{"revision": next, "count": len(updates)}
-	if len(updates) == 1 {
-		auditData["model_name"] = updates[0].ModelName
+	var m model.Model
+	if err := model.DB.First(&m, id).Error; err != nil {
+		common.ApiError(c, err)
+		return
 	}
-	recordManageAudit(c, "pricing.update", auditData)
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": gin.H{"revision": next}})
+	reference, source := model.ResolveOfficialPricing(&m)
+	common.ApiSuccess(c, gin.H{"reference": reference, "source": source})
 }

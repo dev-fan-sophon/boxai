@@ -178,7 +178,7 @@ func initDefaultVendorMapping(metaMap map[string]*Model, vendorMap map[int]*Vend
 	for _, ability := range enableAbilities {
 		modelName := ability.Model
 		if metadata, ok := defaultModelCatalogMetadataByName[modelName]; ok {
-			meta := &Model{ModelName: modelName, Status: 1, NameRule: NameRuleExact}
+			meta := &Model{ModelName: modelName, Status: 1}
 			if existing := metaMap[modelName]; existing != nil {
 				copy := *existing
 				meta = &copy
@@ -215,7 +215,7 @@ func initDefaultVendorMapping(metaMap map[string]*Model, vendorMap map[int]*Vend
 				break
 			}
 		}
-		metaMap[modelName] = &Model{ModelName: modelName, VendorID: vendorID, Status: 1, NameRule: NameRuleExact}
+		metaMap[modelName] = &Model{ModelName: modelName, VendorID: vendorID, Status: 1}
 	}
 }
 

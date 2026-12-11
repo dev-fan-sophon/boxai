@@ -5,7 +5,6 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/setting/billing_setting"
-	"github.com/dev-fan-sophon/boxai/setting/config"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -267,35 +266,18 @@ func TestEstimatePlaygroundCost_SeedanceAndGeminiUseExplicitResolution(t *testin
 
 func TestEstimatePlaygroundCost_TieredExpr(t *testing.T) {
 	savedPrices := ratio_setting.ModelPrice2JSONString()
-	savedModesBytes, err := common.Marshal(billing_setting.GetBillingModeCopy())
-	require.NoError(t, err)
-	savedExprsBytes, err := common.Marshal(billing_setting.GetBillingExprCopy())
-	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(savedPrices))
-		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-			"billing_setting.billing_mode": string(savedModesBytes),
-			"billing_setting.billing_expr": string(savedExprsBytes),
-		}))
+		billing_setting.ReplaceTieredExprs(nil)
 	})
 
 	// A per-call price must not shadow the expression: relay pricing checks
 	// tiered_expr first, so the estimate must too.
 	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"pg-test-tiered": 9}`))
-	modeBytes, err := common.Marshal(map[string]string{
-		"pg-test-tiered":         billing_setting.BillingModeTieredExpr,
-		"gemini-3.1-flash-image": billing_setting.BillingModeTieredExpr,
-	})
-	require.NoError(t, err)
-	exprBytes, err := common.Marshal(map[string]string{
+	billing_setting.ReplaceTieredExprs(map[string]string{
 		"pg-test-tiered":         "p * 2 + c * 4",
 		"gemini-3.1-flash-image": "p * 1 + img_o * 60",
 	})
-	require.NoError(t, err)
-	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"billing_setting.billing_mode": string(modeBytes),
-		"billing_setting.billing_expr": string(exprBytes),
-	}))
 
 	chatRes := EstimatePlaygroundCost(PlaygroundEstimateRequest{
 		Modality:     "chat",

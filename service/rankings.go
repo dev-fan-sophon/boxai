@@ -259,8 +259,6 @@ func buildRankingModelMeta() map[string]rankingModelMeta {
 		if vendor, ok := vendorByID[pricing.VendorID]; ok {
 			item.vendor = vendor.Name
 			item.vendorIcon = vendor.Icon
-		} else if pricing.OwnerBy != "" {
-			item.vendor = pricing.OwnerBy
 		}
 		meta[pricing.ModelName] = item
 	}

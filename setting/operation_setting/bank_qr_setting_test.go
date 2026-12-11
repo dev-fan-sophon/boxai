@@ -20,11 +20,10 @@ func TestBankQRConfigChangesArePublishedAsOneSnapshot(t *testing.T) {
 
 func TestIsBankQRConfigured(t *testing.T) {
 	original := GetBankQRSetting()
-	originalDisplay := generalSetting.QuotaDisplayType
 	originalRate := USDExchangeRate
 	t.Cleanup(func() {
 		SetBankQRSetting(original)
-		generalSetting.QuotaDisplayType, USDExchangeRate = originalDisplay, originalRate
+		USDExchangeRate = originalRate
 	})
 
 	setting := BankQRSetting{
@@ -32,7 +31,6 @@ func TestIsBankQRConfigured(t *testing.T) {
 		AccountName: "BOX AI", MinTopUp: 5, TransferPrefix: " box-ai_ ",
 	}
 	SetBankQRSetting(setting)
-	generalSetting.QuotaDisplayType = QuotaDisplayTypeVND
 	USDExchangeRate = 26000
 	assert.True(t, IsBankQRConfigured())
 	assert.Equal(t, "BOXAI", NormalizeBankQRTransferPrefix(setting.TransferPrefix))
@@ -42,9 +40,7 @@ func TestIsBankQRConfigured(t *testing.T) {
 	assert.False(t, IsBankQRConfigured())
 	setting.BankBIN = "970436"
 	SetBankQRSetting(setting)
-	generalSetting.QuotaDisplayType = QuotaDisplayTypeUSD
-	assert.False(t, IsBankQRConfigured())
-	generalSetting.QuotaDisplayType = QuotaDisplayTypeVND
+	assert.True(t, IsBankQRConfigured())
 	USDExchangeRate = 0
 	assert.False(t, IsBankQRConfigured())
 }

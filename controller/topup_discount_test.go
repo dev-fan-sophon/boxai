@@ -20,18 +20,15 @@ import (
 
 func TestBankQRDiscountHTTPContract(t *testing.T) {
 	oldDB, oldRate, oldBank := model.DB, operation_setting.USDExchangeRate, operation_setting.GetBankQRSetting()
-	oldDisplay := operation_setting.GetGeneralSetting().QuotaDisplayType
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "api.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.User{}, &model.TopUp{}, &model.TopUpPromotion{}, &model.TopUpCoupon{}, &model.TopUpSubmission{}, &model.SubscriptionOrder{}))
 	model.DB, operation_setting.USDExchangeRate = db, 25000
-	operation_setting.GetGeneralSetting().QuotaDisplayType = operation_setting.QuotaDisplayTypeVND
 	bank := operation_setting.BankQRSetting{Enabled: true, BankName: "Test Bank", BankBIN: "970422", AccountNumber: "123456789", AccountName: "TEST", MinTopUp: 10000, TransferPrefix: "BOXAI"}
 	operation_setting.SetBankQRSetting(bank)
 	t.Cleanup(func() {
 		model.DB, operation_setting.USDExchangeRate = oldDB, oldRate
 		operation_setting.SetBankQRSetting(oldBank)
-		operation_setting.GetGeneralSetting().QuotaDisplayType = oldDisplay
 		sqlDB, e := db.DB()
 		if e == nil {
 			_ = sqlDB.Close()

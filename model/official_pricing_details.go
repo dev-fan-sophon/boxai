@@ -130,3 +130,88 @@ func officialTokenPriceRates(cost modelsDevCost, outputModalities []string) []Of
 	}
 	return rates
 }
+
+// OfficialPrice is the published price a model is compared with, in USD per
+// 1M tokens, or per RequestUnit for media models.
+type OfficialPrice struct {
+	InputPrice      *float64            `json:"input_price,omitempty"`
+	OutputPrice     *float64            `json:"output_price,omitempty"`
+	CacheReadPrice  *float64            `json:"cache_read_price,omitempty"`
+	CacheWritePrice *float64            `json:"cache_write_price,omitempty"`
+	RequestPrice    *float64            `json:"request_price,omitempty"`
+	RequestUnit     string              `json:"request_unit,omitempty"`
+	SourceURL       string              `json:"source_url,omitempty"`
+	VerifiedAt      string              `json:"verified_at,omitempty"`
+	Rates           []OfficialPriceRate `json:"rates,omitempty"`
+}
+
+// perRequestOfficialUnits are the units a per-call sale price is compared with.
+var perRequestOfficialUnits = map[string]struct{}{"second": {}, "image": {}, "request": {}}
+
+func summarizeOfficialPrice(reference *OfficialModelPricingReference) *OfficialPrice {
+	official := &OfficialPrice{SourceURL: reference.SourceURL, VerifiedAt: reference.VerifiedAt, Rates: reference.Rates}
+	requestRates := 0
+	for _, rate := range reference.Rates {
+		// The base price applies to the shortest context with no variant.
+		if rate.ContextMinExclusive != nil || rate.Variant != "" || rate.Condition != "" {
+			continue
+		}
+		price := rate.Price
+		switch {
+		case rate.Category == "text_input" && rate.Unit == "million_tokens" && official.InputPrice == nil:
+			official.InputPrice = &price
+		case rate.Category == "text_output" && rate.Unit == "million_tokens" && official.OutputPrice == nil:
+			official.OutputPrice = &price
+		case rate.Category == "cache_read" && rate.Unit == "million_tokens" && official.CacheReadPrice == nil:
+			official.CacheReadPrice = &price
+		case rate.Category == "cache_write" && rate.Unit == "million_tokens" && official.CacheWritePrice == nil:
+			official.CacheWritePrice = &price
+		}
+		if _, ok := perRequestOfficialUnits[rate.Unit]; ok {
+			requestRates++
+			official.RequestPrice = &price
+			official.RequestUnit = rate.Unit
+		}
+	}
+	if requestRates != 1 {
+		official.RequestPrice = nil
+		official.RequestUnit = ""
+	}
+	if official.InputPrice == nil && reference.InputPrice > 0 {
+		input := reference.InputPrice
+		official.InputPrice = &input
+	}
+	if official.OutputPrice == nil {
+		official.OutputPrice = reference.OutputPrice
+	}
+	if official.CacheReadPrice == nil {
+		official.CacheReadPrice = reference.CacheReadPrice
+	}
+	return official
+}
+
+// officialSavingsPercent compares a sale price with the official price. Token
+// prices compare a blend of 3 parts input to 1 part output, a typical chat.
+func officialSavingsPercent(price ModelPrice, official *OfficialPrice) *int {
+	var ours, theirs float64
+	switch price.BillingMode {
+	case BillingModePerToken:
+		if price.InputPrice == nil || price.OutputPrice == nil || official.InputPrice == nil || official.OutputPrice == nil {
+			return nil
+		}
+		ours = 3**price.InputPrice + *price.OutputPrice
+		theirs = 3**official.InputPrice + *official.OutputPrice
+	case BillingModePerRequest:
+		if price.RequestPrice == nil || official.RequestPrice == nil {
+			return nil
+		}
+		ours, theirs = *price.RequestPrice, *official.RequestPrice
+	default:
+		return nil
+	}
+	if theirs <= 0 {
+		return nil
+	}
+	savings := int(math.Round((1 - ours/theirs) * 100))
+	return &savings
+}

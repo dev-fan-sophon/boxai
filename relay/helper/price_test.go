@@ -28,10 +28,8 @@ func TestModelPriceHelperTieredUsesPreloadedRequestInput(t *testing.T) {
 		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
 	})
 
-	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"billing_setting.billing_mode": `{"tiered-test-model":"tiered_expr"}`,
-		"billing_setting.billing_expr": `{"tiered-test-model":"param(\"stream\") == true ? tier(\"stream\", p * 3) : tier(\"base\", p * 2)"}`,
-	}))
+	billing_setting.ReplaceTieredExprs(map[string]string{"tiered-test-model": `param("stream") == true ? tier("stream", p * 3) : tier("base", p * 2)`})
+	t.Cleanup(func() { billing_setting.ReplaceTieredExprs(nil) })
 
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
@@ -77,10 +75,10 @@ func TestModelPriceHelperTieredPreConsumeMaxTokensFallback(t *testing.T) {
 	})
 
 	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"billing_setting.billing_mode":    `{"tiered-fallback-model":"tiered_expr"}`,
-		"billing_setting.billing_expr":    `{"tiered-fallback-model":"tier(\"base\", p * 3 + c * 15)"}`,
 		"group_ratio_setting.group_ratio": `{"default":1,"free":0}`,
 	}))
+	billing_setting.ReplaceTieredExprs(map[string]string{"tiered-fallback-model": `tier("base", p * 3 + c * 15)`})
+	t.Cleanup(func() { billing_setting.ReplaceTieredExprs(nil) })
 
 	const promptTokens = 1000
 
@@ -155,10 +153,10 @@ func TestModelPriceHelperTieredRejectsPreConsumeOverflow(t *testing.T) {
 	})
 
 	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"billing_setting.billing_mode":    `{"tiered-overflow-model":"tiered_expr"}`,
-		"billing_setting.billing_expr":    `{"tiered-overflow-model":"tier(\"overflow\", p * 1000000000000000)"}`,
 		"group_ratio_setting.group_ratio": `{"default":1}`,
 	}))
+	billing_setting.ReplaceTieredExprs(map[string]string{"tiered-overflow-model": `tier("overflow", p * 1000000000000000)`})
+	t.Cleanup(func() { billing_setting.ReplaceTieredExprs(nil) })
 
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)

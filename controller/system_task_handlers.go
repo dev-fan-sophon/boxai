@@ -229,7 +229,7 @@ type exchangeRateSyncHandler struct{}
 func (exchangeRateSyncHandler) Type() string { return model.SystemTaskTypeExchangeRateSync }
 
 func (exchangeRateSyncHandler) Enabled() bool {
-	return operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeVND
+	return true
 }
 
 func (exchangeRateSyncHandler) Interval() time.Duration {

@@ -64,7 +64,7 @@ func UpdateSePaySettings(c *gin.Context) {
 
 func isSePayTopUpEnabled() bool {
 	s := operation_setting.GetSePaySetting()
-	if !s.Enabled || !isPaymentComplianceConfirmed() || operation_setting.GetQuotaDisplayType() != operation_setting.QuotaDisplayTypeVND || operation_setting.ValidateSePaySetting(s) != nil {
+	if !s.Enabled || !isPaymentComplianceConfirmed() || operation_setting.ValidateSePaySetting(s) != nil {
 		return false
 	}
 	_, err := model.QuoteVNDTopUp(s.MinTopUp)

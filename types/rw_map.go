@@ -51,6 +51,13 @@ func (m *RWMap[K, V]) AddAll(other map[K]V) {
 	}
 }
 
+// Replace swaps in a new map in one step, so readers never see it half-filled.
+func (m *RWMap[K, V]) Replace(data map[K]V) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	m.data = data
+}
+
 func (m *RWMap[K, V]) Clear() {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()

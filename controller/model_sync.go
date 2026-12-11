@@ -28,7 +28,6 @@ type upstreamModel struct {
 	Description        string
 	Icon               string
 	ModelName          string
-	NameRule           int
 	Status             int
 	Tags               string
 	VendorName         string
@@ -254,7 +253,6 @@ func catalogEntryToUpstreamModel(entry modelsdev.CatalogEntry) upstreamModel {
 	return upstreamModel{
 		Description:        entry.Description,
 		ModelName:          entry.ModelName,
-		NameRule:           model.NameRuleExact,
 		Status:             1,
 		Tags:               strings.Join(tags, ","),
 		VendorName:         entry.VendorName,
@@ -488,7 +486,6 @@ func newModelFromUpstream(name string, vendorID int, up upstreamModel) *model.Mo
 		ModelName: name,
 		VendorID:  vendorID,
 		Status:    chooseStatus(up.Status, 1),
-		NameRule:  up.NameRule,
 	}
 	applyOfficialCatalogFields(mi, vendorID, up)
 	return mi
@@ -537,10 +534,6 @@ func applyOfficialCatalogFields(local *model.Model, vendorID int, up upstreamMod
 	setString(&local.Interleaved, up.Interleaved)
 	if vendorID != 0 && local.VendorID != vendorID {
 		local.VendorID = vendorID
-		changed = true
-	}
-	if up.NameRule != 0 && local.NameRule != up.NameRule {
-		local.NameRule = up.NameRule
 		changed = true
 	}
 	if up.Temperature == nil {
@@ -669,9 +662,6 @@ func SyncUpstreamPreview(c *gin.Context) {
 		localVendor := idToVendorName[local.VendorID]
 		if strings.TrimSpace(localVendor) != strings.TrimSpace(up.VendorName) {
 			fields = append(fields, conflictField{Field: "vendor", Local: localVendor, Upstream: up.VendorName})
-		}
-		if local.NameRule != up.NameRule {
-			fields = append(fields, conflictField{Field: "name_rule", Local: local.NameRule, Upstream: up.NameRule})
 		}
 		if local.Status != chooseStatus(up.Status, local.Status) {
 			fields = append(fields, conflictField{Field: "status", Local: local.Status, Upstream: up.Status})

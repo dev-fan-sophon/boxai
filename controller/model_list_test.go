@@ -13,7 +13,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/model"
 	"github.com/dev-fan-sophon/boxai/setting"
-	"github.com/dev-fan-sophon/boxai/setting/config"
+	"github.com/dev-fan-sophon/boxai/setting/billing_setting"
 	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 	"github.com/gin-contrib/sessions"
@@ -99,28 +99,22 @@ func initModelListColumnNames(t *testing.T) {
 func withTieredBillingConfig(t *testing.T, modes map[string]string, exprs map[string]string) {
 	t.Helper()
 
-	saved := map[string]string{}
-	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
-		if strings.HasPrefix(key, "billing_setting.") {
-			saved[key] = value
+	tiered := map[string]string{}
+	for name, mode := range modes {
+		if mode == billing_setting.BillingModeTieredExpr {
+			tiered[name] = exprs[name]
 		}
-		return nil
-	}))
+	}
+	billing_setting.ReplaceTieredExprs(tiered)
 	t.Cleanup(func() {
-		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+		billing_setting.ReplaceTieredExprs(nil)
 		model.InvalidatePricingCache()
 	})
-
-	modeBytes, err := common.Marshal(modes)
-	require.NoError(t, err)
-	exprBytes, err := common.Marshal(exprs)
-	require.NoError(t, err)
-
-	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"billing_setting.billing_mode": string(modeBytes),
-		"billing_setting.billing_expr": string(exprBytes),
-	}))
 	model.InvalidatePricingCache()
+}
+
+func testRequestPrice(usd float64) model.ModelPrice {
+	return model.ModelPrice{BillingMode: model.BillingModePerRequest, RequestPrice: &usd}
 }
 
 func withSelfUseModeDisabled(t *testing.T) {
@@ -269,15 +263,6 @@ func TestGetUserModelsExpandsAutoGroupsInConfiguredOrder(t *testing.T) {
 
 func TestListModelsIncludesTieredBillingModel(t *testing.T) {
 	withSelfUseModeDisabled(t)
-	withTieredBillingConfig(t, map[string]string{
-		"zz-tiered-visible-model":      "tiered_expr",
-		"zz-tiered-empty-expr-model":   "tiered_expr",
-		"zz-tiered-missing-expr-model": "tiered_expr",
-	}, map[string]string{
-		"zz-tiered-visible-model":    `tier("base", p * 1 + c * 2)`,
-		"zz-tiered-empty-expr-model": "   ",
-	})
-
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.Create(&model.User{
 		Id:       1001,
@@ -288,10 +273,14 @@ func TestListModelsIncludesTieredBillingModel(t *testing.T) {
 	}).Error)
 	require.NoError(t, db.Create(&[]model.Ability{
 		{Group: "default", Model: "zz-tiered-visible-model", ChannelId: 1, Enabled: true},
-		{Group: "default", Model: "zz-tiered-empty-expr-model", ChannelId: 1, Enabled: true},
-		{Group: "default", Model: "zz-tiered-missing-expr-model", ChannelId: 1, Enabled: true},
 		{Group: "default", Model: "zz-unpriced-model", ChannelId: 1, Enabled: true},
 	}).Error)
+	require.NoError(t, db.Create(&[]model.Model{
+		{ModelName: "zz-tiered-visible-model", Status: 1, ModelPrice: model.ModelPrice{BillingMode: model.BillingModeTiered, BillingExpr: `tier("base", p * 1 + c * 2)`}},
+		{ModelName: "zz-unpriced-model", Status: 1},
+	}).Error)
+	require.NoError(t, model.LoadModelPricing())
+	t.Cleanup(func() { require.NoError(t, model.LoadModelPricing()) })
 
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
@@ -302,25 +291,14 @@ func TestListModelsIncludesTieredBillingModel(t *testing.T) {
 
 	ids := decodeListModelsResponse(t, recorder)
 	require.Contains(t, ids, "zz-tiered-visible-model")
-	require.NotContains(t, ids, "zz-tiered-empty-expr-model")
-	require.NotContains(t, ids, "zz-tiered-missing-expr-model")
 	require.NotContains(t, ids, "zz-unpriced-model")
 
 	pricingByName := pricingByModelName(model.GetPricing())
 	visiblePricing, ok := pricingByName["zz-tiered-visible-model"]
 	require.True(t, ok)
-	require.Equal(t, "tiered_expr", visiblePricing.BillingMode)
+	require.Equal(t, model.BillingModeTiered, visiblePricing.BillingMode)
 	require.NotEmpty(t, visiblePricing.BillingExpr)
-
-	emptyExprPricing, ok := pricingByName["zz-tiered-empty-expr-model"]
-	require.True(t, ok)
-	require.Empty(t, emptyExprPricing.BillingMode)
-	require.Empty(t, emptyExprPricing.BillingExpr)
-
-	missingExprPricing, ok := pricingByName["zz-tiered-missing-expr-model"]
-	require.True(t, ok)
-	require.Empty(t, missingExprPricing.BillingMode)
-	require.Empty(t, missingExprPricing.BillingExpr)
+	require.NotContains(t, pricingByName, "zz-unpriced-model")
 }
 
 func TestListModelsExposesModelsDevCatalogFields(t *testing.T) {
@@ -335,7 +313,7 @@ func TestListModelsExposesModelsDevCatalogFields(t *testing.T) {
 	}).Error)
 	temperature := false
 	require.NoError(t, db.Create(&model.Model{
-		ModelName: "gpt-5.4", Status: 1, NameRule: model.NameRuleExact,
+		ModelName: "gpt-5.4", Status: 1, ModelPrice: testRequestPrice(0.01),
 		DisplayName: "GPT-5.4", Description: "Agent-ready GPT", Tags: "family:gpt",
 		ContextLength: 1050000, MaxInputTokens: 922000, MaxOutputTokens: 128000,
 		KnowledgeCutoff: "2025-08-31", ReleaseDate: "2026-03-05", LastUpdated: "2026-03-05",
@@ -360,8 +338,9 @@ func TestListModelsExposesModelsDevCatalogFields(t *testing.T) {
 	item := payload.Data[0]
 	assert.Equal(t, "gpt-5.4", item.Id)
 	assert.Equal(t, "GPT-5.4", item.DisplayName)
-	assert.Equal(t, "Agent-ready GPT model for coding, computer-use workflows, research, tools, and multimodal knowledge work.", item.Description)
-	assert.Empty(t, item.Family, "the shared catalog intentionally owns tags without a synthetic family tag")
+	// The stored model row is the only source of catalog facts.
+	assert.Equal(t, "Agent-ready GPT", item.Description)
+	assert.Equal(t, "gpt", item.Family)
 	assert.True(t, item.SupportedReasoning)
 	assert.Equal(t, []string{"none", "low", "medium", "high", "xhigh"}, item.ReasoningEfforts)
 	require.Len(t, item.ReasoningOptions, 1)

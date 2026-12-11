@@ -3,67 +3,38 @@ package billing_setting
 import (
 	"fmt"
 
+	"sync/atomic"
+
 	"github.com/dev-fan-sophon/boxai/pkg/billingexpr"
-	"github.com/dev-fan-sophon/boxai/setting/config"
-	"github.com/samber/lo"
 )
 
 const (
 	BillingModeRatio      = "ratio"
 	BillingModeTieredExpr = "tiered_expr"
-	BillingModeField      = "billing_mode"
-	BillingExprField      = "billing_expr"
 )
 
-// BillingSetting is managed by config.GlobalConfig.Register.
-// DB keys: billing_setting.billing_mode, billing_setting.billing_expr
-type BillingSetting struct {
-	BillingMode map[string]string `json:"billing_mode"`
-	BillingExpr map[string]string `json:"billing_expr"`
-}
+// tieredExprs holds the billing expression of every model priced by tiers. The
+// model package replaces it whenever model prices load.
+var tieredExprs atomic.Pointer[map[string]string]
 
-var billingSetting = BillingSetting{
-	BillingMode: make(map[string]string),
-	BillingExpr: make(map[string]string),
+func ReplaceTieredExprs(exprs map[string]string) {
+	tieredExprs.Store(&exprs)
 }
-
-func init() {
-	config.GlobalConfig.Register("billing_setting", &billingSetting)
-}
-
-// ---------------------------------------------------------------------------
-// Read accessors (hot path, must be fast)
-// ---------------------------------------------------------------------------
 
 func GetBillingMode(model string) string {
-	if mode, ok := billingSetting.BillingMode[model]; ok {
-		return mode
+	if _, ok := GetBillingExpr(model); ok {
+		return BillingModeTieredExpr
 	}
 	return BillingModeRatio
 }
 
 func GetBillingExpr(model string) (string, bool) {
-	expr, ok := billingSetting.BillingExpr[model]
+	exprs := tieredExprs.Load()
+	if exprs == nil {
+		return "", false
+	}
+	expr, ok := (*exprs)[model]
 	return expr, ok
-}
-
-func GetBillingModeCopy() map[string]string {
-	return lo.Assign(billingSetting.BillingMode)
-}
-
-func GetBillingExprCopy() map[string]string {
-	return lo.Assign(billingSetting.BillingExpr)
-}
-
-func GetPricingSyncData(base map[string]any) map[string]any {
-	extra := make(map[string]any, 2)
-	if modes := GetBillingModeCopy(); len(modes) > 0 {
-		extra[BillingModeField] = modes
-	}
-	if exprs := GetBillingExprCopy(); len(exprs) > 0 {
-		extra[BillingExprField] = exprs
-	}
-	return lo.Assign(base, extra)
 }
 
 // ---------------------------------------------------------------------------
