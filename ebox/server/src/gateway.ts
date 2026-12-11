@@ -47,6 +47,8 @@ export function actAsHeaders(userId: number): Record<string, string> {
     'X-BoxAI-Act-As-User': String(userId),
     // Members' Ebox usage is paid by their team when they have one.
     'X-BoxAI-Workspace-Funding': '1',
+    // Files Ebox creates live in OVH Object Storage, not the main site's R2.
+    'X-BoxAI-Storage-Backend': 'ovh',
   }
 }
 
@@ -58,6 +60,7 @@ async function gatewayFetch<T>(
   headers.set('X-BoxAI-Internal-Secret', config.internalSecret)
   if (init.actAsUserId) {
     headers.set('X-BoxAI-Act-As-User', String(init.actAsUserId))
+    headers.set('X-BoxAI-Storage-Backend', 'ovh')
   }
   if (typeof init.body === 'string' && !headers.has('content-type')) {
     headers.set('content-type', 'application/json')

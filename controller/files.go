@@ -104,7 +104,7 @@ func UploadFile(c *gin.Context) {
 	}
 	defer func() { _ = src.Close() }()
 
-	storageKey, backend, mimeType, kind, contentHash, err := service.SavePlaygroundAssetFile(userId, file.Filename, declared, src, file.Size)
+	storageKey, backend, mimeType, kind, contentHash, err := service.SavePlaygroundAssetFile(c.Request.Context(), userId, file.Filename, declared, src, file.Size)
 	if err != nil {
 		fileAPIError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return

@@ -355,6 +355,22 @@ R2_PUBLIC_BASE_URL=https://assets.you-box.com
 R2_PRESIGN_TTL=600
 ```
 
+**Ebox files go to OVH Object Storage.** Uploads and generated files that Ebox
+creates through the gateway (`X-BoxAI-Storage-Backend: ovh` on internal
+requests) are stored in the private bucket `ebox-files` in OVH Public Cloud
+project `boxai` (`62671d8aa6074d10a08c1cabe4c829e1`), region SGP, owned by the
+object-storage-only OpenStack user `ebox-storage`. Their assets record
+`backend = "ovh"`. The main site, parse pages and document-build output stay on
+R2.
+
+```text
+OVH_S3_ENDPOINT=https://s3.sgp.io.cloud.ovh.net
+OVH_S3_REGION=sgp
+OVH_S3_BUCKET=ebox-files
+OVH_S3_ACCESS_KEY_ID=<ebox-storage S3 access key>
+OVH_S3_SECRET_ACCESS_KEY=<ebox-storage S3 secret>
+```
+
 **Delivery model (CORS-safe):**
 
 - **Private** objects (`uploads/`, `outputs/`) are always streamed

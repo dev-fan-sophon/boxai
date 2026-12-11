@@ -82,7 +82,7 @@ func PersistPlaygroundOutputContent(ctx context.Context, userId int, modality st
 	ext := safeExtFromName("", mimeType)
 	key := path.Join("outputs", fmt.Sprintf("%d", userId), uuid.New().String()+ext)
 
-	store := storage.Default()
+	store := storage.ForWrite(ctx)
 	if err := store.Put(ctx, key, bytes.NewReader(content), int64(len(content)), mimeType); err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func persistPlaygroundOutputStream(ctx context.Context, userId int, modality str
 	}
 	ext := safeExtFromName("", mimeType)
 	key := path.Join("outputs", fmt.Sprintf("%d", userId), uuid.New().String()+ext)
-	store := storage.Default()
+	store := storage.ForWrite(ctx)
 	limited := io.LimitReader(io.MultiReader(bytes.NewReader(header), body), max+1)
 	counting := &countingReader{r: limited}
 	if err := store.Put(ctx, key, counting, contentLength, mimeType); err != nil {

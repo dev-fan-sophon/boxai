@@ -240,7 +240,7 @@ func MaxBytesForPlaygroundKind(kind string) int64 {
 // enforce the MIME allowlist (declared is only a hint) and caps size by kind.
 // contentHash (sha256 hex) is only computed for document kinds, where it keys
 // the shared parse cache.
-func SavePlaygroundAssetFile(userId int, originalName, declaredMime string, r io.Reader, size int64) (storageKey string, backend string, mimeType string, kind string, contentHash string, err error) {
+func SavePlaygroundAssetFile(ctx context.Context, userId int, originalName, declaredMime string, r io.Reader, size int64) (storageKey string, backend string, mimeType string, kind string, contentHash string, err error) {
 	// Browsers report an empty or generic type for office files picked from
 	// some file managers; the extension is then the only usable hint.
 	declaredMime = normalizeDeclaredDocumentMime(originalName, declaredMime)
@@ -266,8 +266,8 @@ func SavePlaygroundAssetFile(userId int, originalName, declaredMime string, r io
 	// and a copied buffer in the API process. Documents retain hashing below.
 	if kind == "video" {
 		storageKey = path.Join("uploads", fmt.Sprintf("%d", userId), uuid.New().String()+safeExtFromName(originalName, mimeType))
-		store := storage.Default()
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		store := storage.ForWrite(ctx)
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		defer cancel()
 		counting := &countingReader{r: io.LimitReader(io.MultiReader(bytes.NewReader(header), r), max+1)}
 		err = store.Put(ctx, storageKey, counting, -1, mimeType)
@@ -307,8 +307,8 @@ func SavePlaygroundAssetFile(userId int, originalName, declaredMime string, r io
 	ext := safeExtFromName(originalName, mimeType)
 	storageKey = path.Join("uploads", fmt.Sprintf("%d", userId), uuid.New().String()+ext)
 
-	store := storage.Default()
-	if err := store.Put(context.Background(), storageKey, bytes.NewReader(content), int64(len(content)), mimeType); err != nil {
+	store := storage.ForWrite(ctx)
+	if err := store.Put(ctx, storageKey, bytes.NewReader(content), int64(len(content)), mimeType); err != nil {
 		return "", "", "", "", "", err
 	}
 	return storageKey, store.Backend(), mimeType, kind, contentHash, nil

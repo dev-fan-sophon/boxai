@@ -118,7 +118,7 @@ func TestSaveAndResolvePlaygroundAssetFile(t *testing.T) {
 		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
 		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
 	}
-	key, backend, mimeType, kind, _, err := SavePlaygroundAssetFile(42, "shot.png", "image/png", bytes.NewReader(data), int64(len(data)))
+	key, backend, mimeType, kind, _, err := SavePlaygroundAssetFile(context.Background(), 42, "shot.png", "image/png", bytes.NewReader(data), int64(len(data)))
 	require.NoError(t, err)
 	assert.Equal(t, "image", kind)
 	assert.Equal(t, "image/png", mimeType)
@@ -165,7 +165,7 @@ func TestPublishPlaygroundAssetObjectLocal(t *testing.T) {
 		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
 		0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
 	}
-	key, _, mimeType, _, _, err := SavePlaygroundAssetFile(7, "shot.png", "image/png", bytes.NewReader(data), int64(len(data)))
+	key, _, mimeType, _, _, err := SavePlaygroundAssetFile(context.Background(), 7, "shot.png", "image/png", bytes.NewReader(data), int64(len(data)))
 	require.NoError(t, err)
 
 	publicKey, publicURL, err := PublishPlaygroundAssetObject(context.Background(), 7, "local", key, mimeType, int64(len(data)))
@@ -194,7 +194,7 @@ func TestSavePlaygroundAssetFile_SizeLimit(t *testing.T) {
 	storage.Reset()
 	t.Cleanup(storage.Reset)
 	big := bytes.Repeat([]byte("a"), int(PlaygroundAssetMaxImageBytes)+10)
-	_, _, _, _, _, err := SavePlaygroundAssetFile(1, "big.png", "image/png", bytes.NewReader(big), int64(len(big)))
+	_, _, _, _, _, err := SavePlaygroundAssetFile(context.Background(), 1, "big.png", "image/png", bytes.NewReader(big), int64(len(big)))
 	assert.Error(t, err)
 }
 
@@ -218,7 +218,7 @@ func TestReferenceVideo200MiBBoundary(t *testing.T) {
 		{(200 << 20) + 1, (200 << 20) + 1, false},
 		{(200 << 20) + 1, -1, false},
 	} {
-		key, _, _, kind, hash, err := SavePlaygroundAssetFile(991, "reference.mp4", "video/mp4", io.NewSectionReader(f, 0, tc.size), tc.declared)
+		key, _, _, kind, hash, err := SavePlaygroundAssetFile(context.Background(), 991, "reference.mp4", "video/mp4", io.NewSectionReader(f, 0, tc.size), tc.declared)
 		if tc.accepted {
 			require.NoError(t, err)
 			assert.Equal(t, "video", kind)
@@ -247,7 +247,7 @@ func TestOpenPlaygroundAssetContentNeverPresignRedirects(t *testing.T) {
 		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
 	}
-	key, backend, _, _, _, err := SavePlaygroundAssetFile(3, "a.png", "image/png", bytes.NewReader(data), int64(len(data)))
+	key, backend, _, _, _, err := SavePlaygroundAssetFile(context.Background(), 3, "a.png", "image/png", bytes.NewReader(data), int64(len(data)))
 	require.NoError(t, err)
 	require.Equal(t, "local", backend)
 

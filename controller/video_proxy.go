@@ -421,7 +421,7 @@ func streamPlaygroundVideoAsset(c *gin.Context, asset *model.PlaygroundAsset) {
 	forceDownload := c.Query("download") == "1"
 	// R2 supports byte ranges at the object endpoint. Proxy that response for
 	// clients that did not opt into redirects, without buffering the object.
-	if asset.Backend == "r2" {
+	if asset.Backend == "r2" || asset.Backend == "ovh" {
 		store, err := storage.ForBackend(asset.Backend)
 		if err != nil {
 			videoProxyError(c, http.StatusBadGateway, "server_error", "Video storage unavailable")

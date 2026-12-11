@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -59,9 +60,35 @@ func ForBackend(backend string) (AssetStore, error) {
 		return NewLocalStore(LocalRoot()), nil
 	case "r2", "s3":
 		return NewR2Store()
+	case "ovh":
+		return newOVHStore()
 	default:
 		return nil, fmt.Errorf("storage: unsupported backend %q", backend)
 	}
+}
+
+type writeBackendKey struct{}
+
+// WithWriteBackend makes ForWrite place new objects created under ctx on
+// backend. Ebox sets "ovh" so its files live in OVH Object Storage while the
+// main site keeps STORAGE_BACKEND.
+func WithWriteBackend(ctx context.Context, backend string) context.Context {
+	return context.WithValue(ctx, writeBackendKey{}, backend)
+}
+
+// ForWrite returns the store for new objects created under ctx: the backend
+// chosen with WithWriteBackend, else Default. A misconfigured backend fails
+// closed instead of silently writing elsewhere.
+func ForWrite(ctx context.Context) AssetStore {
+	backend, _ := ctx.Value(writeBackendKey{}).(string)
+	if backend == "" {
+		return Default()
+	}
+	store, err := ForBackend(backend)
+	if err != nil {
+		return &unavailableStore{backend: backend, err: err}
+	}
+	return store
 }
 
 // Reset clears the cached default store. Intended for tests that mutate

@@ -8,6 +8,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
 	"github.com/dev-fan-sophon/boxai/model"
+	"github.com/dev-fan-sophon/boxai/service/storage"
 
 	"github.com/gin-gonic/gin"
 )
@@ -25,6 +26,9 @@ const (
 	// internalWorkspaceFundingHeader asks the gateway to bill the acted-as
 	// user's team instead of their own wallet (sent by Ebox).
 	internalWorkspaceFundingHeader = "X-BoxAI-Workspace-Funding"
+	// internalStorageHeader asks the gateway to store files this request
+	// creates on another backend (Ebox sends "ovh").
+	internalStorageHeader = "X-BoxAI-Storage-Backend"
 )
 
 func internalServiceSecret() string {
@@ -98,6 +102,9 @@ func authenticateInternalService(c *gin.Context) bool {
 	c.Set("internal_service", true)
 	if c.Request.Header.Get(internalWorkspaceFundingHeader) == "1" {
 		c.Set(string(constant.ContextKeyWorkspaceFunding), true)
+	}
+	if c.Request.Header.Get(internalStorageHeader) == "ovh" {
+		c.Request = c.Request.WithContext(storage.WithWriteBackend(c.Request.Context(), "ovh"))
 	}
 	return true
 }

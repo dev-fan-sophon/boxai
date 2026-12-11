@@ -18,8 +18,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
-// r2Store is an S3-compatible object store backed by Cloudflare R2.
+// r2Store is an S3-compatible object store: Cloudflare R2 for the main site,
+// or OVH Object Storage for Ebox files.
 type r2Store struct {
+	backend    string
 	client     *s3.Client
 	presign    *s3.PresignClient
 	bucket     string
@@ -28,16 +30,26 @@ type r2Store struct {
 }
 
 func newR2Store() (*r2Store, error) {
-	endpoint := strings.TrimSpace(common.GetEnvOrDefaultString("R2_ENDPOINT", ""))
-	bucket := strings.TrimSpace(common.GetEnvOrDefaultString("R2_BUCKET", ""))
-	accessKey := strings.TrimSpace(common.GetEnvOrDefaultString("R2_ACCESS_KEY_ID", ""))
-	secretKey := strings.TrimSpace(common.GetEnvOrDefaultString("R2_SECRET_ACCESS_KEY", ""))
+	return newS3Store("r2", "R2_", "auto")
+}
+
+// newOVHStore builds the Ebox file store from OVH_S3_* variables. OVH needs
+// its real region (for example "sgp") in the signature.
+func newOVHStore() (*r2Store, error) {
+	return newS3Store("ovh", "OVH_S3_", common.GetEnvOrDefaultString("OVH_S3_REGION", "sgp"))
+}
+
+func newS3Store(backend, prefix, region string) (*r2Store, error) {
+	endpoint := strings.TrimSpace(common.GetEnvOrDefaultString(prefix+"ENDPOINT", ""))
+	bucket := strings.TrimSpace(common.GetEnvOrDefaultString(prefix+"BUCKET", ""))
+	accessKey := strings.TrimSpace(common.GetEnvOrDefaultString(prefix+"ACCESS_KEY_ID", ""))
+	secretKey := strings.TrimSpace(common.GetEnvOrDefaultString(prefix+"SECRET_ACCESS_KEY", ""))
 	if endpoint == "" || bucket == "" || accessKey == "" || secretKey == "" {
-		return nil, errors.New("r2: R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are required")
+		return nil, fmt.Errorf("%s: %sENDPOINT, %sBUCKET, %sACCESS_KEY_ID and %sSECRET_ACCESS_KEY are required", backend, prefix, prefix, prefix, prefix)
 	}
 
 	client := s3.New(s3.Options{
-		Region:       "auto",
+		Region:       region,
 		BaseEndpoint: aws.String(endpoint),
 		UsePathStyle: true,
 		Credentials:  credentials.NewStaticCredentialsProvider(accessKey, secretKey, ""),
@@ -46,21 +58,22 @@ func newR2Store() (*r2Store, error) {
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
 
-	ttl := time.Duration(common.GetEnvOrDefault("R2_PRESIGN_TTL", 600)) * time.Second
+	ttl := time.Duration(common.GetEnvOrDefault(prefix+"PRESIGN_TTL", 600)) * time.Second
 	if ttl <= 0 {
 		ttl = 600 * time.Second
 	}
 
 	return &r2Store{
+		backend:    backend,
 		client:     client,
 		presign:    s3.NewPresignClient(client),
 		bucket:     bucket,
-		publicBase: strings.TrimRight(common.GetEnvOrDefaultString("R2_PUBLIC_BASE_URL", ""), "/"),
+		publicBase: strings.TrimRight(common.GetEnvOrDefaultString(prefix+"PUBLIC_BASE_URL", ""), "/"),
 		presignTTL: ttl,
 	}, nil
 }
 
-func (s *r2Store) Backend() string { return "r2" }
+func (s *r2Store) Backend() string { return s.backend }
 
 func (s *r2Store) inspectUpload(ctx context.Context, key string, size int64) ([]byte, error) {
 	if _, err := cleanKey(key); err != nil {

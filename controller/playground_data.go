@@ -189,7 +189,7 @@ func UploadPlaygroundAsset(c *gin.Context) {
 	}
 	defer src.Close()
 
-	storageKey, backend, mimeType, kind, contentHash, err := service.SavePlaygroundAssetFile(userId, file.Filename, declared, src, file.Size)
+	storageKey, backend, mimeType, kind, contentHash, err := service.SavePlaygroundAssetFile(c.Request.Context(), userId, file.Filename, declared, src, file.Size)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -744,7 +744,7 @@ func UploadPlaygroundUploadSessionFile(c *gin.Context) {
 		return
 	}
 	defer src.Close()
-	storageKey, backend, mimeType, kind, contentHash, err := service.SavePlaygroundAssetFile(s.UserId, file.Filename, declared, src, file.Size)
+	storageKey, backend, mimeType, kind, contentHash, err := service.SavePlaygroundAssetFile(c.Request.Context(), s.UserId, file.Filename, declared, src, file.Size)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -1479,7 +1479,7 @@ func CreatePlaygroundVoice(c *gin.Context) {
 		return
 	}
 	defer src.Close()
-	storageKey, backend, mimeType, kind, _, err := service.SavePlaygroundAssetFile(userId, file.Filename, declared, src, file.Size)
+	storageKey, backend, mimeType, kind, _, err := service.SavePlaygroundAssetFile(c.Request.Context(), userId, file.Filename, declared, src, file.Size)
 	if err != nil {
 		common.ApiError(c, err)
 		return
