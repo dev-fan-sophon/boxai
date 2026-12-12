@@ -5,7 +5,7 @@ import type { Attachment, AttachmentStatus } from './attachments.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
 import { SpaceProblem } from './spaces.ts'
 import type { Space } from './spaces.ts'
-import { createThread, db } from './store.ts'
+import { addParticipant, createThread, db } from './store.ts'
 
 /**
  * A Space's folder. Originals are stored like attachments (the uploader's
@@ -531,6 +531,7 @@ async function summarize(fileId: string): Promise<void> {
   if (!spaceRow) return
   for (const due of parsed.facts.due_dates.filter((item) => item.date >= today && !known.has(item.date)).slice(0, 3)) {
     const thread = createThread(row.uploaded_by, Array.from(due.what).slice(0, 200).join(''), id, row.space_id)
+    addParticipant(thread.id, row.uploaded_by, row.uploader_name)
     draftTask(thread, spaceRow, { id: row.uploaded_by, name: row.uploader_name }, due.date, `${row.path}: ${due.what}`)
   }
 }
