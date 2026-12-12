@@ -284,6 +284,9 @@ test('nobody approves or pays their own request, and its history outlives the re
   box.decideBox(manager, space, box.draftBox(space.id, { ...definition, self_approve: true }, { name: 'u1', via: 'user' }).version, true)
   const filed = newTask(space, manager, 'candidate the manager filed')
   assert.deepEqual(box.allowedActions(manager, space, filed).map((action) => action.id).sort(), ['approve', 'withdraw'])
+  box.setBoxRoles(space.id, 2, [])
+  const approved = box.act(manager, space, filed, 'approve', filed.version, '')
+  assert.deepEqual(box.allowedActions(manager, space, approved).map((action) => action.id), ['pay'], 'with nobody in a role, the manager steps in on their own case too')
 })
 
 test('publishing a Box that drops stages moves their tasks instead of refusing', () => {

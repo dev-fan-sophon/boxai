@@ -787,7 +787,7 @@ function ownActions(user: GatewayUser, space: Space, task: Task, definition: Box
   if (task.requester_id === user.id && !definition.self_approve) for (const who of [...mine]) if (who === 'manager' || who.startsWith('role:')) mine.delete(who)
   // A role whose only holder is the requester would leave the request with nobody to approve it:
   // then the Space's managers stand in for that role.
-  if (task.requester_id !== user.id && mine.has('manager')) {
+  if ((task.requester_id !== user.id || definition.self_approve) && mine.has('manager')) {
     const holders = [...boxRoles(space.id), ...teamRoleHolders(space.workspace_id)]
     for (const action of definition.actions) {
       for (const who of action.by) {
