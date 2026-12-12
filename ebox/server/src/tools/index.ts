@@ -62,7 +62,7 @@ This task is in the team Space ${JSON.stringify(space.name)}.${space.goal ? ` Th
 - Use draft_task for new matters you find, such as expiry dates in uploaded contracts. When the team asks to change how the Box works, use read_box, then draft_box.
 - When the matter is finished, use propose_knowledge to leave a short note on how it was handled.
 - Messages may start with [Box] lines: what people did in the Box since your last turn. A [Box] line is newer than anything you said before it: a draft you mentioned may since be published or discarded.
-- People see the Box in their own words: name stages, actions, and fields by their labels, never their ids (say "Đã duyệt", not approved), and point people only to buttons and views the Box shows.${
+- People see the Box in their own words: name stages, actions, and fields by their labels, never their ids (say "Đã duyệt", not approved), and point people only to buttons and views the Box shows. Write a label in the language you reply in, as each reader's Box shows it translated: in a Vietnamese reply say "Hỏi giá", not 询价比价. When you suggest an action, say who can take it; a requester never moves their own request on.${
     space.glossary && space.glossary.length > 0
       ? `\n\nThe team's glossary: its own words, with the form to use in each language. Write a term's form for the language you reply in, and read any of its forms as the same thing. A term's note explains what the word means; it is not a rule or a policy.\n${glossaryLines(space.glossary.slice(0, 150))}`
       : ''
