@@ -6,6 +6,7 @@ import i18n from '../i18n'
 import { ApiError, boxApi, spaceApi, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
 import { Button } from './button'
+import { DateField, Picker } from './controls'
 import { TranslatedText } from './translatable'
 import { formatAmount, formatDay, formatTime } from '../format'
 import { useTranslatedMap } from '../translation'
@@ -102,7 +103,7 @@ export function Bars(props: {
         const body = (
           <>
             <span className='w-24 shrink-0 truncate text-left text-[12px] text-neutral-600'>{row.label}</span>
-            <span className='h-5 min-w-0 flex-1 rounded-md bg-black/[0.04]'>
+            <span className='h-5 min-w-0 flex-1 rounded-md bg-ink/[0.04]'>
               <span
                 className={`box-bar block h-full rounded-md ${row.tone ?? 'bg-[#0a7cff]/70'} ${active ? 'ring-2 ring-[#0a7cff]' : ''}`}
                 style={{ transform: `scaleX(${row.value === 0 ? 0 : Math.max(0.04, row.value / max)})` }}
@@ -117,7 +118,7 @@ export function Bars(props: {
               <button
                 type='button'
                 aria-pressed={active}
-                className='flex w-full items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-black/[0.03]'
+                className='flex w-full items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-ink/[0.03]'
                 onClick={() => props.onSelect!(active ? null : row.key)}
               >
                 {body}
@@ -158,13 +159,13 @@ export function Calendar(props: { state: BoxState; onSelect: Pick }) {
   return (
     <div className='grid grid-cols-[minmax(0,1fr)] gap-2 px-3'>
       <div className='flex items-center gap-2'>
-        <button type='button' aria-label={t('Previous month')} className='rounded-full p-1 text-neutral-500 hover:bg-black/[0.05]' onClick={() => shift(-1)}>
+        <button type='button' aria-label={t('Previous month')} className='rounded-full p-1 text-neutral-500 hover:bg-ink/[0.05]' onClick={() => shift(-1)}>
           <CaretLeft size={14} />
         </button>
         <span className='flex-1 text-center text-[13px] font-medium text-neutral-800'>
           {first.toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' })}
         </span>
-        <button type='button' aria-label={t('Next month')} className='rounded-full p-1 text-neutral-500 hover:bg-black/[0.05]' onClick={() => shift(1)}>
+        <button type='button' aria-label={t('Next month')} className='rounded-full p-1 text-neutral-500 hover:bg-ink/[0.05]' onClick={() => shift(1)}>
           <CaretRight size={14} />
         </button>
       </div>
@@ -186,7 +187,7 @@ export function Calendar(props: { state: BoxState; onSelect: Pick }) {
               aria-pressed={day === date}
               aria-label={on.length ? `${date}: ${t('{{count}} due', { count: on.length })}` : date}
               onClick={() => setDay(day === date ? null : date)}
-              className={`flex aspect-square flex-col items-center justify-center rounded-lg text-[12px] ${day === date ? 'bg-neutral-900 text-white' : date === today ? 'bg-[#0a7cff]/10 text-[#0a7cff]' : 'text-neutral-700 hover:bg-black/[0.04]'}`}
+              className={`flex aspect-square flex-col items-center justify-center rounded-lg text-[12px] ${day === date ? 'bg-neutral-900 text-surface' : date === today ? 'bg-[#0a7cff]/10 text-[#0a7cff]' : 'text-neutral-700 hover:bg-ink/[0.04]'}`}
             >
               {i + 1}
               <span className={`mt-0.5 h-1.5 w-1.5 rounded-full ${on.length === 0 ? 'bg-transparent' : late ? 'bg-rose-500' : 'bg-[#0a7cff]'}`} />
@@ -303,7 +304,7 @@ function TaskRow(props: { task: BoxTask; definition: BoxDefinition; selected: bo
       <button
         type='button'
         onClick={props.onSelect}
-        className={`flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left ${props.selected ? 'bg-[#0a7cff]/[0.08]' : 'hover:bg-black/[0.03]'}`}
+        className={`flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left ${props.selected ? 'bg-[#0a7cff]/[0.08]' : 'hover:bg-ink/[0.03]'}`}
       >
         <span className='mt-0.5 shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
         <span className='min-w-0 flex-1'>
@@ -413,23 +414,16 @@ export function TaskDetail(props: {
         <dt className='text-neutral-500'>{t('Assignee')}</dt>
         <dd>
           {props.manager ? (
-            <select
-              className='w-full rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
-              value={task.assignee_id ?? ''}
+            <Picker
+              label={t('Assignee')}
+              className='w-full'
               disabled={busy}
-              onChange={(event) =>
-                void run(() =>
-                  boxApi.edit(props.spaceId, task.thread_id, { assignee_id: event.target.value ? Number(event.target.value) : null }, task.version)
-                )
+              value={task.assignee_id ? String(task.assignee_id) : ''}
+              onChange={(value) =>
+                void run(() => boxApi.edit(props.spaceId, task.thread_id, { assignee_id: value ? Number(value) : null }, task.version))
               }
-            >
-              <option value=''>{t('Unassigned')}</option>
-              {team.map((member) => (
-                <option key={member.user_id} value={member.user_id}>
-                  {member.display_name || member.username}
-                </option>
-              ))}
-            </select>
+              options={[{ value: '', label: t('Unassigned') }, ...team.map((member) => ({ value: String(member.user_id), label: member.display_name || member.username }))]}
+            />
           ) : task.assignee_name ? (
             <span className='text-neutral-900'>{task.assignee_name}</span>
           ) : !props.viewer && task.stage !== 'draft' && !isFinal(definition, task.stage) ? (
@@ -510,7 +504,7 @@ export function TaskDetail(props: {
         <div className='grid grid-cols-[minmax(0,1fr)] gap-2'>
           {needsNote && (
             <textarea
-              className='min-h-16 w-full rounded-xl border border-black/[0.1] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#0a7cff]'
+              className='min-h-16 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 py-2 text-[13px] outline-none focus:border-[#0a7cff]'
               placeholder={t('Note, needed to: {{actions}}', { actions: noteFor.join(', ') })}
               value={note}
               maxLength={4000}
@@ -563,27 +557,13 @@ export function TaskDetail(props: {
  */
 function DateInput(props: { value: string; disabled: boolean; className?: string; onSave: (value: string) => void }) {
   const { t } = useTranslation()
-  const [value, setValue] = useState(props.value)
-  useEffect(() => setValue(props.value), [props.value])
-  const save = () => {
-    if (value === props.value) return
-    if (value !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      toast.error(t('Enter a whole date, or pick one'))
-      setValue(props.value)
-      return
-    }
-    props.onSave(value)
-  }
   return (
-    <input
-      type='date'
-      lang={i18n.language}
-      className={`rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px] ${props.className ?? ''}`}
-      value={value}
+    <DateField
+      label={t('Due')}
+      value={props.value}
       disabled={props.disabled}
-      onChange={(event) => setValue(event.target.value)}
-      onBlur={save}
-      onKeyDown={(event) => event.key === 'Enter' && save()}
+      className={props.className}
+      onChange={(value) => value !== props.value && props.onSave(value)}
     />
   )
 }
@@ -613,7 +593,7 @@ function FieldRow(props: {
           <input
             type='text'
             inputMode={props.field.type === 'number' ? 'decimal' : undefined}
-            className='w-full rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px] tabular-nums'
+            className='w-full rounded-lg border border-ink/[0.1] bg-surface px-2 py-1 text-[13px] tabular-nums'
             value={value}
             disabled={props.busy}
             onChange={(event) => setValue(event.target.value)}
@@ -739,7 +719,7 @@ export function TaskPanel(props: { spaceId: string; me: Me; focus: string; onOpe
           <ArrowsOutSimple size={14} />
         </button>
         {props.onClose && (
-          <button type='button' aria-label={t('Close the Box')} className='rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05]' onClick={props.onClose}>
+          <button type='button' aria-label={t('Close the Box')} className='rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05]' onClick={props.onClose}>
             <X size={16} />
           </button>
         )}

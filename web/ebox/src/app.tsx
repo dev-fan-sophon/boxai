@@ -21,7 +21,9 @@ import {
 } from './components/liquid-glass/glass-dialog'
 import { GlassStyles } from './components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from './components/liquid-glass/glass-toast'
+import { SettingsPage } from './components/settings'
 import { Sidebar } from './components/sidebar'
+import { applyLook } from './appearance'
 import { SpaceForm, SpaceSection } from './components/space'
 import type { SpaceSectionId } from './components/space'
 import { TeamPage } from './components/team'
@@ -50,6 +52,7 @@ function joinCodeFromPath(): string | null {
 }
 
 const onTeamPath = () => /^\/ebox\/team\/?$/.test(window.location.pathname)
+const onSettingsPath = () => /^\/ebox\/settings\/?$/.test(window.location.pathname)
 
 /** The Space in the path: its ID, 'new' for the create form, or null. */
 function spaceIdFromPath(): string | null {
@@ -72,6 +75,7 @@ export function App() {
   const [threadId, setThreadId] = useState<string | null>(threadIdFromPath)
   const [me, setMe] = useState<Me | null>(null)
   const [team, setTeam] = useState(onTeamPath)
+  const [settings, setSettings] = useState(onSettingsPath)
   const [spaceId, setSpaceId] = useState(spaceIdFromPath)
   const [spaces, setSpaces] = useState<Space[]>([])
   const [threadInfo, setThreadInfo] = useState<ThreadInfo | null>(null)
@@ -108,6 +112,7 @@ export function App() {
       .then(async (signedIn) => {
         setMe(signedIn)
         setGatewayUser(signedIn.id)
+        if (signedIn.prefs) applyLook(signedIn.prefs)
         // The account's language wins over this device's; a first visit saves the device's.
         const lang = signedIn.prefs?.lang ?? interfaceLanguage()
         if (signedIn.prefs?.lang && signedIn.prefs.lang !== interfaceLanguage()) {
@@ -126,7 +131,9 @@ export function App() {
         setThreads(list)
         refreshSpaces()
         setModels(available)
-        setModel((current) => (available.includes(current) ? current : (available[0] ?? '')))
+        // The account's default model, then this device's last pick, then the first.
+        const preferred = signedIn.prefs?.model
+        setModel((current) => (preferred && available.includes(preferred) ? preferred : available.includes(current) ? current : (available[0] ?? '')))
       })
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 403) setAccess('pilot')
@@ -135,6 +142,7 @@ export function App() {
     const onPop = () => {
       setThreadId(threadIdFromPath())
       setTeam(onTeamPath())
+      setSettings(onSettingsPath())
       setSpaceId(spaceIdFromPath())
     }
     window.addEventListener('popstate', onPop)
@@ -145,6 +153,7 @@ export function App() {
       window.history.pushState(null, '', url.pathname)
       setThreadId(threadIdFromPath())
       setTeam(false)
+      setSettings(onSettingsPath())
       setSpaceId(null)
     }
     navigator.serviceWorker?.addEventListener('message', onWorker)
@@ -158,6 +167,7 @@ export function App() {
     window.history.pushState(null, '', id ? `/ebox/t/${id}` : '/ebox/')
     setThreadId(id)
     setTeam(false)
+    setSettings(false)
     setSpaceId(null)
     setDrawer(false)
   }, [])
@@ -166,6 +176,7 @@ export function App() {
     window.history.pushState(null, '', `/ebox/s/${id}`)
     setThreadId(null)
     setTeam(false)
+    setSettings(false)
     setSpaceId(id)
     setDrawer(false)
   }, [])
@@ -174,7 +185,17 @@ export function App() {
     window.history.pushState(null, '', '/ebox/team')
     setThreadId(null)
     setSpaceId(null)
+    setSettings(false)
     setTeam(true)
+    setDrawer(false)
+  }, [])
+
+  const openSettings = useCallback(() => {
+    window.history.pushState(null, '', '/ebox/settings')
+    setThreadId(null)
+    setSpaceId(null)
+    setTeam(false)
+    setSettings(true)
     setDrawer(false)
   }, [])
 
@@ -374,6 +395,7 @@ export function App() {
   const openTask = (id: string) => {
     window.history.pushState(null, '', `/ebox/t/${id}`)
     setSpaceId(null)
+    setSettings(false)
     setThreadId(id)
     setMobileBox(false)
   }
@@ -383,7 +405,7 @@ export function App() {
     <div className='flex h-full'>
       <GlassStyles />
       <GlassToaster />
-      <aside className='hidden w-72 shrink-0 border-r border-black/[0.06] bg-white/60 md:block [@media(max-height:500px)]:hidden'>
+      <aside className='hidden w-72 shrink-0 border-r border-ink/[0.06] bg-surface/60 md:block [@media(max-height:500px)]:hidden'>
         <Sidebar
           threads={threads}
           current={threadId}
@@ -392,6 +414,7 @@ export function App() {
           onOpen={open}
           onNew={() => open(null)}
           onTeam={openTeam}
+          onSettings={openSettings}
           spaces={spaces}
           currentSpace={spaceId}
           onSpace={openSpace}
@@ -402,10 +425,10 @@ export function App() {
           <button
             type='button'
             aria-label={t('Close menu')}
-            className='absolute inset-0 bg-black/20'
+            className='absolute inset-0 bg-ink/20'
             onClick={() => setDrawer(false)}
           />
-          <aside className='absolute inset-y-0 left-0 w-[82%] max-w-80 bg-[#f7f7f9] pt-[env(safe-area-inset-top)] shadow-xl'>
+          <aside className='absolute inset-y-0 left-0 w-[82%] max-w-80 bg-canvas pt-[env(safe-area-inset-top)] shadow-xl'>
             <Sidebar
           threads={threads}
           current={threadId}
@@ -414,6 +437,7 @@ export function App() {
           onOpen={open}
           onNew={() => open(null)}
           onTeam={openTeam}
+          onSettings={openSettings}
           spaces={spaces}
           currentSpace={spaceId}
           onSpace={openSpace}
@@ -442,14 +466,14 @@ export function App() {
                 {threadInfo.space.name}
               </button>
             )}
-            {team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
+            {settings ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
           </h1>
           {taskSpace && (
             <button
               type='button'
               aria-label={t('Box')}
               aria-pressed={boxOpen}
-              className={`hidden rounded-full p-2 lg:block ${boxOpen ? 'bg-black/[0.06] text-neutral-900' : 'text-neutral-500 hover:bg-black/[0.05]'}`}
+              className={`hidden rounded-full p-2 lg:block ${boxOpen ? 'bg-ink/[0.06] text-neutral-900' : 'text-neutral-500 hover:bg-ink/[0.05]'}`}
               onClick={() => toggleBox(!boxOpen)}
             >
               <Kanban size={18} />
@@ -459,7 +483,7 @@ export function App() {
             <button
               type='button'
               aria-label={t('Delete task')}
-              className='rounded-full p-2 text-neutral-500 hover:bg-black/[0.05] hover:text-neutral-800'
+              className='rounded-full p-2 text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
               onClick={() => void remove()}
             >
               <Trash size={18} />
@@ -475,7 +499,7 @@ export function App() {
                 role='tab'
                 aria-selected={mobileBox === box}
                 onClick={() => setMobileBox(box)}
-                className={`flex-1 rounded-full py-1.5 text-[13px] font-medium ${mobileBox === box ? 'bg-neutral-900 text-white' : 'bg-black/[0.04] text-neutral-700'}`}
+                className={`flex-1 rounded-full py-1.5 text-[13px] font-medium ${mobileBox === box ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.04] text-neutral-700'}`}
               >
                 {box ? t('Box') : t('Conversation')}
               </button>
@@ -489,7 +513,17 @@ export function App() {
           </div>
         ) : null}
         <div className={`flex min-h-0 flex-1 flex-col ${taskSpace && mobileBox ? 'hidden lg:flex' : ''}`}>
-        {team ? (
+        {settings ? (
+          <SettingsPage
+            me={me}
+            models={models}
+            onBack={() => window.history.back()}
+            onPrefs={(prefs) => {
+              setMe({ ...me, prefs })
+              if (prefs.model && models.includes(prefs.model)) chooseModel(prefs.model)
+            }}
+          />
+        ) : team ? (
           <TeamPage me={me} onBack={() => open(null)} onChanged={reload} />
         ) : spaceId === 'new' ? (
           <div className='min-h-0 flex-1 overflow-y-auto'>
@@ -540,7 +574,7 @@ export function App() {
             <div ref={setComposer} className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
               <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
                 {threadInfo?.read_only ? (
-                  <p className='rounded-2xl bg-white/90 px-4 py-3 text-center text-[13px] text-neutral-500 shadow-sm'>
+                  <p className='rounded-2xl bg-surface/90 px-4 py-3 text-center text-[13px] text-neutral-500 shadow-sm'>
                     {t('You can view this space but not write in it.')}
                   </p>
                 ) : (
@@ -569,7 +603,7 @@ export function App() {
                     key={suggestion}
                     type='button'
                     onClick={() => void send(t(suggestion))}
-                    className='rounded-full border border-black/[0.07] bg-white/70 px-3.5 py-1.5 text-[13px] text-neutral-600 hover:bg-white hover:text-neutral-900'
+                    className='rounded-full border border-ink/[0.07] bg-surface/70 px-3.5 py-1.5 text-[13px] text-neutral-600 hover:bg-surface hover:text-neutral-900'
                   >
                     {t(suggestion)}
                   </button>
@@ -581,7 +615,7 @@ export function App() {
         </div>
       </main>
       {taskSpace && threadId && boxOpen && (
-        <aside className='hidden w-[380px] shrink-0 border-l border-black/[0.06] bg-white/70 pt-[env(safe-area-inset-top)] lg:block'>
+        <aside className='hidden w-[380px] shrink-0 border-l border-ink/[0.06] bg-surface/70 pt-[env(safe-area-inset-top)] lg:block'>
           <TaskPanel
             key={taskSpace}
             spaceId={taskSpace}

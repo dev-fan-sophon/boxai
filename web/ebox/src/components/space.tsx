@@ -8,6 +8,7 @@ import type { SpacePerson, SpaceRole } from '../api'
 import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceTemplate, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
 import { SPACE_CHANGED } from './box'
 import { Button } from './button'
+import { Check, DateField, Picker, Segmented } from './controls'
 import { formatDate, formatDay, formatTime } from '../format'
 import i18n from '../i18n'
 import { useTranslatedMap } from '../translation'
@@ -15,7 +16,7 @@ import { Translatable, TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
 const field =
-  'h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
+  'h-10 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -28,7 +29,7 @@ function size(bytes: number): string {
 
 function Card(props: { title: string; description?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className='rounded-2xl border border-black/[0.07] bg-white/80 p-4 md:p-5'>
+    <section className='rounded-2xl border border-ink/[0.07] bg-surface/80 p-4 md:p-5'>
       <div className='flex items-start gap-3'>
         <div className='min-w-0 flex-1'>
           <h2 className='text-[15px] font-semibold text-neutral-900'>{props.title}</h2>
@@ -100,7 +101,7 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                     type='button'
                     aria-pressed={selected}
                     onClick={() => choose(item)}
-                    className={`rounded-xl border px-3 py-2.5 text-left ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-black/[0.08] bg-white hover:bg-black/[0.02]'}`}
+                    className={`rounded-xl border px-3 py-2.5 text-left ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-ink/[0.08] bg-surface hover:bg-ink/[0.02]'}`}
                   >
                     <span className='block text-[14px] font-medium text-neutral-900'>{item ? shown(item.name) : t('Blank space')}</span>
                     <span className='mt-0.5 block text-[12px] text-neutral-500'>
@@ -120,37 +121,38 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
         <label className='grid gap-1 text-[13px] text-neutral-600'>
           {template ? t('Goal and how to work') : t('Goal')}
           <textarea
-            className='field-sizing-content max-h-80 min-h-20 w-full rounded-xl border border-black/[0.1] bg-white px-3 py-2 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
+            className='field-sizing-content max-h-80 min-h-20 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 py-2 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
             value={goal}
             maxLength={2000}
             placeholder={t('What the team wants done. Ebox keeps it in mind in every task here.')}
             onChange={(event) => setGoal(event.target.value)}
           />
         </label>
-        <label className='grid gap-1 text-[13px] text-neutral-600'>
+        <div className='grid gap-1.5 text-[13px] text-neutral-600'>
           {t('Who can see it')}
-          <select className={field} value={visibility} onChange={(event) => setVisibility(event.target.value as SpaceVisibility)}>
-            <option value='workspace'>{t('Everyone in the team')}</option>
-            <option value='members'>{t('Only chosen members')}</option>
-          </select>
-        </label>
+          <Segmented
+            label={t('Who can see it')}
+            value={visibility}
+            onChange={setVisibility}
+            className='w-fit'
+            options={[
+              { value: 'workspace', label: t('Everyone in the team') },
+              { value: 'members', label: t('Only chosen members') },
+            ]}
+          />
+        </div>
         {visibility === 'members' && (
           <fieldset className='grid gap-1.5 rounded-xl bg-neutral-50 p-3'>
             <legend className='sr-only'>{t('Members')}</legend>
             {team.map((member) => (
-              <label key={member.user_id} className='flex items-center gap-2 text-[14px] text-neutral-800'>
-                <input
-                  type='checkbox'
-                  checked={members.includes(member.user_id) || member.user_id === props.me.id}
-                  disabled={member.user_id === props.me.id}
-                  onChange={(event) =>
-                    setMembers((list) =>
-                      event.target.checked ? [...list, member.user_id] : list.filter((id) => id !== member.user_id)
-                    )
-                  }
-                />
+              <Check
+                key={member.user_id}
+                checked={members.includes(member.user_id) || member.user_id === props.me.id}
+                disabled={member.user_id === props.me.id}
+                onChange={(on) => setMembers((list) => (on ? [...list, member.user_id] : list.filter((id) => id !== member.user_id)))}
+              >
                 {member.display_name || member.username}
-              </label>
+              </Check>
             ))}
             <p className='text-[12px] text-neutral-500'>{t('Team admins can always see every space.')}</p>
           </fieldset>
@@ -175,7 +177,7 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
       <button
         type='button'
         onClick={() => props.onOpen(task.id)}
-        className='flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-black/[0.03]'
+        className='flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-ink/[0.03]'
       >
         <span className='mt-0.5 shrink-0'>
           {task.waiting.length > 0 ? (
@@ -244,7 +246,7 @@ function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFi
   }
   const others = props.files.filter((other) => other.path !== file.path && other.state === 'active')
   return (
-    <div className='mt-3 grid gap-3 rounded-xl border border-black/[0.08] bg-neutral-50 p-3 text-[13px]'>
+    <div className='mt-3 grid gap-3 rounded-xl border border-ink/[0.08] bg-neutral-50 p-3 text-[13px]'>
       <div className='flex items-start gap-2'>
         <div className='min-w-0 flex-1'>
           <p className='font-semibold break-all text-neutral-900'>{file.path}</p>
@@ -256,7 +258,7 @@ function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFi
         <a href={spaceFileUrl(props.space.id, file.id)} className='shrink-0 text-[13px] text-[#0a7cff]'>
           {t('Download')}
         </a>
-        <button type='button' aria-label={t('Close')} className='shrink-0 rounded-full p-1 text-neutral-500 hover:bg-black/[0.05]' onClick={props.onClose}>
+        <button type='button' aria-label={t('Close')} className='shrink-0 rounded-full p-1 text-neutral-500 hover:bg-ink/[0.05]' onClick={props.onClose}>
           <X size={14} />
         </button>
       </div>
@@ -307,16 +309,16 @@ function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFi
       )}
       {writer && (
         <div className='grid gap-2'>
-          <label className='flex flex-wrap items-center gap-2 text-neutral-600'>
+          <div className='flex flex-wrap items-center gap-2 text-neutral-600'>
             {t('In force from')}
-            <input
-              type='date'
-              className='rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
+            <DateField
+              label={t('In force from')}
               value={file.effective_from ?? ''}
               disabled={busy}
-              onChange={(event) => void run(() => spaceApi.updateFile(props.space.id, file.id, { effective_from: event.target.value || null }))}
+              className='w-44'
+              onChange={(value) => void run(() => spaceApi.updateFile(props.space.id, file.id, { effective_from: value || null }))}
             />
-          </label>
+          </div>
           {file.state === 'superseded' ? (
             <div>
               <Button size='sm' disabled={busy} onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { superseded_by: null }))}>
@@ -326,18 +328,14 @@ function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFi
           ) : (
             others.length > 0 && (
               <div className='flex flex-wrap items-center gap-2'>
-                <select
-                  className='min-w-0 flex-1 rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
-                  value={replacement}
-                  onChange={(event) => setReplacement(event.target.value)}
-                >
-                  <option value=''>{t('Replaced by…')}</option>
-                  {others.map((other) => (
-                    <option key={other.id} value={other.path}>
-                      {other.path}
-                    </option>
-                  ))}
-                </select>
+                <Picker
+                  label={t('Replaced by…')}
+                  placeholder={t('Replaced by…')}
+                  className='min-w-0 flex-1'
+                  value={replacement || null}
+                  onChange={(value) => setReplacement(value ?? '')}
+                  options={others.map((other) => ({ value: other.path, label: other.path }))}
+                />
                 <Button
                   size='sm'
                   disabled={busy || !replacement}
@@ -354,7 +352,7 @@ function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFi
         <h4 className='text-[12px] font-semibold text-neutral-600'>{t('Versions')}</h4>
         <ol className='mt-1 grid gap-2'>
           {versions.map((version) => (
-            <li key={version.id} className='border-l-2 border-black/[0.08] pl-2'>
+            <li key={version.id} className='border-l-2 border-ink/[0.08] pl-2'>
               <a href={spaceFileUrl(props.space.id, version.id)} className='font-medium text-neutral-900'>
                 v{version.version}
               </a>
@@ -510,7 +508,7 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
         </Button>
       </form>
       {hits && (
-        <ul className='mt-3 divide-y divide-black/[0.06] rounded-xl bg-neutral-50 px-3 text-[13px]'>
+        <ul className='mt-3 divide-y divide-ink/[0.06] rounded-xl bg-neutral-50 px-3 text-[13px]'>
           {hits.length === 0 && <li className='py-2 text-neutral-500'>{t('No file contains that.')}</li>}
           {hits.map((hit) => (
             <li key={`${hit.file_id}:${hit.line}`} className='py-2'>
@@ -539,7 +537,7 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
                   aria-current={current === path}
                   onClick={() => setFolder(path)}
                   style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-lg py-1 pr-2 text-left text-[13px] ${current === path ? 'bg-neutral-900 text-white' : 'text-neutral-700 hover:bg-black/[0.04]'}`}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-lg py-1 pr-2 text-left text-[13px] ${current === path ? 'bg-neutral-900 text-surface' : 'text-neutral-700 hover:bg-ink/[0.04]'}`}
                 >
                   <Folder size={14} className='shrink-0' />
                   <span className='truncate'>{path ? leaf(path) : t('All files')}</span>
@@ -547,10 +545,11 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
               )
             })}
             {replaced > 0 && (
-              <label className='mt-1 flex shrink-0 items-center gap-1.5 px-2 text-[12px] text-neutral-500'>
-                <input type='checkbox' checked={showOld} onChange={(event) => setShowOld(event.target.checked)} />
-                {t('Show replaced ({{count}})', { count: replaced })}
-              </label>
+              <span className='mt-1 shrink-0 px-2'>
+                <Check checked={showOld} onChange={setShowOld}>
+                  {t('Show replaced ({{count}})', { count: replaced })}
+                </Check>
+              </span>
             )}
           </nav>
           <div className='min-w-0'>
@@ -559,13 +558,13 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
               {shown.map((file) => {
                 const old = file.state === 'superseded'
                 return (
-                  <li key={file.id} className={`rounded-xl border px-3 py-2 ${openId === file.id ? 'border-[#0a7cff]' : 'border-black/[0.07]'} ${old ? 'bg-neutral-50 opacity-60' : 'bg-white'}`}>
+                  <li key={file.id} className={`rounded-xl border px-3 py-2 ${openId === file.id ? 'border-[#0a7cff]' : 'border-ink/[0.07]'} ${old ? 'bg-neutral-50 opacity-60' : 'bg-surface'}`}>
                     <div className='flex items-start gap-2'>
                       <button type='button' className='min-w-0 flex-1 text-left' onClick={() => setOpenId(openId === file.id ? null : file.id)}>
                         <span className='flex items-center gap-1.5'>
                           <FileIcon size={15} className='shrink-0 text-neutral-400' />
                           <span className={`min-w-0 truncate text-[14px] font-medium text-neutral-900 ${old ? 'line-through' : ''}`}>{leaf(file.path)}</span>
-                          {file.version > 1 && <span className='shrink-0 rounded-md bg-black/[0.05] px-1.5 text-[11px] text-neutral-600'>v{file.version}</span>}
+                          {file.version > 1 && <span className='shrink-0 rounded-md bg-ink/[0.05] px-1.5 text-[11px] text-neutral-600'>v{file.version}</span>}
                           {old ? (
                             <span className='shrink-0 rounded-md bg-amber-100 px-1.5 text-[11px] text-amber-800'>{t('Replaced')}</span>
                           ) : (
@@ -589,7 +588,7 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
                         <button
                           type='button'
                           aria-label={t('Delete file')}
-                          className='shrink-0 rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05] hover:text-rose-600'
+                          className='shrink-0 rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05] hover:text-rose-600'
                           onClick={() => void remove(file)}
                         >
                           <Trash size={16} />
@@ -642,42 +641,39 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
       title={t('People')}
       description={t('Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.')}
     >
-      <ul className='divide-y divide-black/[0.06]'>
+      <ul className='divide-y divide-ink/[0.06]'>
         {people.map((person) => (
           <li key={person.user_id} className='flex flex-wrap items-center gap-2 py-2'>
             <span className='min-w-[8rem] flex-1 break-words text-[14px] text-neutral-900'>{person.name}</span>
             {manage && !person.creator ? (
-              <select
-                aria-label={t('Role')}
-                className='rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
+              <Picker
+                label={t('Role')}
+                className='w-28'
                 value={person.role}
-                onChange={(event) => void change(person.user_id, { role: event.target.value as SpaceRole })}
-              >
-                <option value='manager'>{t('Manager')}</option>
-                <option value='member'>{t('Member')}</option>
-                <option value='viewer'>{t('Viewer')}</option>
-              </select>
+                onChange={(value) => value && void change(person.user_id, { role: value as SpaceRole })}
+                options={[
+                  { value: 'manager', label: t('Manager') },
+                  { value: 'member', label: t('Member') },
+                  { value: 'viewer', label: t('Viewer') },
+                ]}
+              />
             ) : (
               <span className='text-[13px] text-neutral-500'>{t(person.role === 'manager' ? 'Manager' : person.role === 'viewer' ? 'Viewer' : 'Member')}</span>
             )}
             {props.boxRoles.map((role) => (
-              <label
+              <Check
                 key={role.id}
-                className='flex items-center gap-1 text-[13px] text-neutral-700'
                 title={person.team_roles.includes(role.id) ? t('Given in the team settings') : undefined}
+                disabled={!manage || person.team_roles.includes(role.id)}
+                checked={person.box_roles.includes(role.id) || person.team_roles.includes(role.id)}
+                onChange={(on) =>
+                  void change(person.user_id, {
+                    box_roles: on ? [...person.box_roles, role.id] : person.box_roles.filter((id) => id !== role.id),
+                  })
+                }
               >
-                <input
-                  type='checkbox'
-                  disabled={!manage || person.team_roles.includes(role.id)}
-                  checked={person.box_roles.includes(role.id) || person.team_roles.includes(role.id)}
-                  onChange={(event) =>
-                    void change(person.user_id, {
-                      box_roles: event.target.checked ? [...person.box_roles, role.id] : person.box_roles.filter((id) => id !== role.id),
-                    })
-                  }
-                />
                 {role.label}
-              </label>
+              </Check>
             ))}
           </li>
         ))}
@@ -753,7 +749,7 @@ export function SpaceSection(props: {
         {results.length === 0 ? (
           <p className='text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
         ) : (
-          <ul className='divide-y divide-black/[0.06]'>
+          <ul className='divide-y divide-ink/[0.06]'>
             {results.map((record) => (
               <li key={`${record.thread_id}:${record.name}`}>
                 <button type='button' onClick={() => props.onOpenThread(record.thread_id)} className='flex w-full items-center gap-3 py-2 text-left'>

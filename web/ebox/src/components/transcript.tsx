@@ -148,7 +148,7 @@ function ToolCard({
   const errorText = failed ? toolError(result) : ''
 
   return (
-    <div className='my-2 rounded-2xl border border-black/[0.06] bg-white/70 px-3.5 py-2.5'>
+    <div className='my-2 rounded-2xl border border-ink/[0.06] bg-surface/70 px-3.5 py-2.5'>
       <div className='flex items-center gap-2 text-[13px] text-neutral-600'>
         <ToolIcon size={16} className='shrink-0' />
         <span className='shrink-0 font-medium whitespace-nowrap text-neutral-800'>{title}</span>
@@ -171,7 +171,7 @@ function ToolCard({
               target='_blank'
               rel='noopener noreferrer'
               title={source.title}
-              className='inline-flex max-w-56 items-center gap-1 rounded-full bg-black/[0.04] px-2.5 py-1 text-[12px] text-neutral-600 hover:bg-black/[0.07]'
+              className='inline-flex max-w-56 items-center gap-1 rounded-full bg-ink/[0.04] px-2.5 py-1 text-[12px] text-neutral-600 hover:bg-ink/[0.07]'
             >
               <span className='truncate'>{source.domain}</span>
               <ArrowSquareOut size={12} className='shrink-0' />
@@ -187,7 +187,7 @@ function ToolCard({
             if (asset.mime?.startsWith('image/') || call.name === 'generate_image') {
               return (
                 <a key={asset.asset_id} href={url} target='_blank' rel='noopener noreferrer'>
-                  <img src={url} alt={asset.name ?? ''} className='w-full rounded-xl bg-black/5' />
+                  <img src={url} alt={asset.name ?? ''} className='w-full rounded-xl bg-ink/5' />
                 </a>
               )
             }
@@ -201,7 +201,7 @@ function ToolCard({
                 key={asset.asset_id}
                 href={url}
                 download={asset.name}
-                className='flex items-center gap-2 rounded-xl bg-black/[0.04] px-3 py-2.5 text-[14px] font-medium text-neutral-800 hover:bg-black/[0.07]'
+                className='flex items-center gap-2 rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[14px] font-medium text-neutral-800 hover:bg-ink/[0.07]'
               >
                 <FileText size={18} className='shrink-0 text-[#0a7cff]' />
                 <span className='truncate'>{asset.name ?? t('Download')}</span>
@@ -222,7 +222,7 @@ function Thinking({ text, active }: { text: string; active: boolean }) {
         <CaretRight size={12} className='transition-transform duration-150 group-open:rotate-90' />
         {active ? t('Thinking…') : t('Thought process')}
       </summary>
-      <p className='mt-1.5 border-l-2 border-black/[0.08] pl-3 whitespace-pre-wrap'>{text}</p>
+      <p className='mt-1.5 border-l-2 border-ink/[0.08] pl-3 whitespace-pre-wrap'>{text}</p>
     </details>
   )
 }
@@ -307,8 +307,8 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
       ? 'rounded-br-lg bg-[#0a7cff]/12 text-neutral-900'
       : 'rounded-br-lg bg-[#0a7cff] text-white'
     : chat
-      ? 'rounded-bl-lg border border-black/[0.06] bg-white text-neutral-900'
-      : 'rounded-bl-lg bg-neutral-800 text-white'
+      ? 'rounded-bl-lg border border-ink/[0.06] bg-surface text-neutral-900'
+      : 'rounded-bl-lg bg-neutral-800 text-surface'
   return (
     <div className={`flex flex-col gap-1.5 ${mine ? 'items-end' : 'items-start'}`}>
       {from && (
@@ -333,13 +333,13 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
           {attachments.map((attachment) =>
             attachment.mime.startsWith('image/') ? (
               <a key={attachment.id} href={attachmentUrl(attachment.id, thread)} target='_blank' rel='noopener noreferrer'>
-                <img src={attachmentUrl(attachment.id, thread)} alt={attachment.name} className='size-28 rounded-2xl bg-black/5 object-cover' />
+                <img src={attachmentUrl(attachment.id, thread)} alt={attachment.name} className='size-28 rounded-2xl bg-ink/5 object-cover' />
               </a>
             ) : (
               <a
                 key={attachment.id}
                 href={attachmentUrl(attachment.id, thread)}
-                className='flex max-w-60 items-center gap-1.5 rounded-2xl border border-black/[0.07] bg-white/80 px-3 py-2 text-[13px] text-neutral-700'
+                className='flex max-w-60 items-center gap-1.5 rounded-2xl border border-ink/[0.07] bg-surface/80 px-3 py-2 text-[13px] text-neutral-700'
               >
                 <Paperclip size={14} className='shrink-0' />
                 <span className='truncate'>{attachment.name}</span>
@@ -414,7 +414,7 @@ export function Transcript({
             </span>
           )}
           <div
-            className={`flex max-w-[85%] min-w-0 items-start gap-2 rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed break-words ${mine ? 'rounded-br-lg bg-[#0a7cff] text-white' : 'rounded-bl-lg bg-neutral-800 text-white'}`}
+            className={`flex max-w-[85%] min-w-0 items-start gap-2 rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed break-words ${mine ? 'rounded-br-lg bg-[#0a7cff] text-white' : 'rounded-bl-lg bg-neutral-800 text-surface'}`}
           >
             <ChatCircleText size={17} className='mt-1 shrink-0 opacity-80' />
             <span className='min-w-0'>

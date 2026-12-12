@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 import { glossaryLines, teamGlossary, termsIn, termsKey } from './glossary.ts'
 import type { Term } from './glossary.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
+import { isLanguage, prefsOf } from './prefs.ts'
+import type { Language } from './prefs.ts'
 import { db } from './store.ts'
 
 /**
@@ -12,8 +14,6 @@ import { db } from './store.ts'
  * translated once per language. The original stays what counts.
  */
 
-export const LANGUAGES = ['en', 'vi', 'zh', 'fr', 'ru', 'ja'] as const
-export type Language = (typeof LANGUAGES)[number]
 const NAMES: Record<Language, string> = {
   en: 'English',
   vi: 'Vietnamese',
@@ -33,18 +33,12 @@ export function translateModel(): string {
   return process.env.EBOX_TRANSLATE_MODEL?.trim() || 'glm-5.3-flash'
 }
 
-export const isLanguage = (value: unknown): value is Language => typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value)
 
 let ready = false
 function store() {
   const database = db()
   if (ready) return database
   database.exec(`
-    CREATE TABLE IF NOT EXISTS user_prefs (
-      user_id INTEGER PRIMARY KEY,
-      lang TEXT NOT NULL,
-      translate INTEGER NOT NULL DEFAULT 1
-    );
     CREATE TABLE IF NOT EXISTS translations (
       key TEXT PRIMARY KEY,
       text TEXT NOT NULL,
@@ -53,19 +47,6 @@ function store() {
   `)
   ready = true
   return database
-}
-
-export type Prefs = { lang: Language | null; translate: boolean }
-
-export function prefsOf(userId: number): Prefs {
-  const row = store().prepare('SELECT lang, translate FROM user_prefs WHERE user_id = ?').get(userId) as { lang: string; translate: number } | undefined
-  return { lang: row && isLanguage(row.lang) ? row.lang : null, translate: row ? row.translate === 1 : true }
-}
-
-export function setPrefs(userId: number, prefs: { lang: Language; translate: boolean }): void {
-  store()
-    .prepare('INSERT INTO user_prefs (user_id, lang, translate) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET lang = excluded.lang, translate = excluded.translate')
-    .run(userId, prefs.lang, prefs.translate ? 1 : 0)
 }
 
 /**

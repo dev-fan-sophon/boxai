@@ -15,7 +15,7 @@ export function Button({
   const look =
     variant === 'primary'
       ? 'bg-[#0a7cff] text-white hover:bg-[#0068e0] active:bg-[#005ccc]'
-      : 'border border-black/[0.1] bg-white text-neutral-800 hover:bg-black/[0.03] active:bg-black/[0.06]'
+      : 'border border-ink/[0.1] bg-surface text-neutral-800 hover:bg-ink/[0.03] active:bg-ink/[0.06]'
   const scale = size === 'sm' ? 'min-h-8 px-3 text-[13px]' : 'min-h-10 px-4 text-[14px]'
   return (
     <button

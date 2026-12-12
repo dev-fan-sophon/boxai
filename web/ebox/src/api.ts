@@ -295,7 +295,19 @@ export type SessionWorkspace = { id: number; name: string; short_name: string; s
 export type Language = 'en' | 'vi' | 'zh' | 'fr' | 'ru' | 'ja'
 export const LANGUAGES: Language[] = ['en', 'vi', 'zh', 'fr', 'ru', 'ja']
 /** `lang` is null until the reader picks one; others' writing is translated into it while `translate` is on. */
-export type Prefs = { lang: Language | null; translate: boolean }
+export type Prefs = { lang: Language | null; translate: boolean } & Settings
+export type Theme = 'system' | 'light' | 'dark'
+export type PushKind = 'done' | 'mention' | 'box' | 'due'
+/** What else each person chose: how Ebox looks, the model new tasks start on, and which pushes reach them when. */
+export type Settings = {
+  theme: Theme
+  reduce_motion: boolean
+  compact: boolean
+  timezone: string | null
+  model: string | null
+  notify: Record<PushKind, boolean>
+  quiet: { on: boolean; from: number; to: number }
+}
 export type Me = {
   prefs: Prefs
   id: number
@@ -308,7 +320,11 @@ export type Me = {
 export const api = {
   me: () => request<Me>('/me'),
   models: () => request<string[]>('/models'),
-  setPrefs: (prefs: { lang: Language; translate: boolean }) => request<Prefs>('/me/prefs', { method: 'PUT', body: JSON.stringify(prefs) }),
+  /** Saves the fields given; the others keep their value. */
+  setPrefs: (prefs: Partial<Omit<Prefs, 'notify' | 'quiet'>> & { notify?: Partial<Settings['notify']>; quiet?: Partial<Settings['quiet']> }) =>
+    request<Prefs>('/me/prefs', { method: 'PUT', body: JSON.stringify(prefs) }),
+  /** One push to the caller's own devices; how many got it. */
+  testPush: (body: string) => request<{ devices: number }>(`/push/test?body=${encodeURIComponent(body)}`, { method: 'POST' }),
   /** Each text in `lang`; null where it already is, or where it failed (listed in `failed`). */
   translate: (texts: string[], lang: Language) =>
     request<{ texts: (string | null)[]; failed: number[] }>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
@@ -508,8 +524,11 @@ export function setGatewayUser(id: number): void {
   gatewayUserId = id
 }
 
-async function gateway<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const response = await fetch(`/api/workspace${path}`, {
+/** The team API on the gateway. */
+const gateway = <T>(path: string, method = 'GET', body?: unknown) => callGateway<T>(`/api/workspace${path}`, method, body)
+
+async function callGateway<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
+  const response = await fetch(url, {
     method,
     credentials: 'same-origin',
     headers: {
@@ -551,3 +570,18 @@ export const workspaceApi = {
 }
 
 export const inviteLink = (code: string) => `${window.location.origin}/ebox/join/${code}`
+
+export type Account = { id: number; username: string; display_name: string; email: string }
+export type PasskeyStatus = { enabled: boolean; last_used_at?: string | null }
+
+/** The signed-in person's account on BoxAI itself: Ebox shows it, and the gateway keeps it. */
+export const accountApi = {
+  self: () => callGateway<Account>('/api/user/self'),
+  rename: (displayName: string) => callGateway<void>('/api/user/self', 'PUT', { display_name: displayName }),
+  passkey: () => callGateway<PasskeyStatus>('/api/user/passkey'),
+  passkeyBegin: () => callGateway<unknown>('/api/user/passkey/register/begin', 'POST'),
+  passkeyFinish: (credential: unknown) => callGateway<void>('/api/user/passkey/register/finish', 'POST', credential),
+  removePasskey: () => callGateway<void>('/api/user/passkey', 'DELETE'),
+  twoFactor: () => callGateway<{ enabled: boolean; backup_codes_remaining?: number }>('/api/user/2fa/status'),
+  signOut: () => callGateway<void>('/api/user/logout'),
+}

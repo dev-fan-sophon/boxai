@@ -100,7 +100,7 @@ function Reveal(props: { index: number; className?: string; children: ReactNode 
 
 function Panel(props: { title: string; meta?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className={`rounded-[20px] border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_-12px_rgba(0,0,0,0.08)] ${props.className ?? ''}`}>
+    <section className={`rounded-[20px] border border-ink/[0.06] bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_-12px_rgba(0,0,0,0.08)] ${props.className ?? ''}`}>
       <header className='flex items-baseline gap-3 px-5 pt-4 pb-3'>
         <h2 className='text-[13px] font-semibold tracking-[-0.005em] text-neutral-900'>{props.title}</h2>
         {props.meta && <span className='text-[12px] text-neutral-400 tabular-nums'>{props.meta}</span>}
@@ -119,7 +119,7 @@ function Kpi(props: { label: string; value: number; hint?: string; tone: string;
       type='button'
       aria-pressed={props.active}
       onClick={props.onClick}
-      className={`group relative flex min-h-[124px] flex-col rounded-[20px] border bg-white p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-[border-color,box-shadow,transform] duration-200 ease-out active:scale-[0.985] ${props.active ? 'border-neutral-900 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]' : 'border-black/[0.06] [@media(hover:hover)]:hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,0.18)]'}`}
+      className={`group relative flex min-h-[124px] flex-col rounded-[20px] border bg-surface p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-[border-color,box-shadow,transform] duration-200 ease-out active:scale-[0.985] ${props.active ? 'border-neutral-900 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]' : 'border-ink/[0.06] [@media(hover:hover)]:hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,0.18)]'}`}
     >
       <span className='flex items-center gap-2 text-[12px] font-medium text-neutral-500'>
         <span className={`size-1.5 rounded-full ${props.dot}`} />
@@ -165,9 +165,9 @@ function Pipeline(props: { definition: BoxDefinition; tasks: BoxTask[]; amount?:
                 type='button'
                 aria-pressed={active}
                 onClick={() => props.onSelect(active ? null : stage.id)}
-                className={`flex h-full w-full flex-col rounded-2xl px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-200 ease-out active:scale-[0.98] ${active ? 'bg-neutral-900 text-white' : 'bg-neutral-50 [@media(hover:hover)]:hover:bg-neutral-100'}`}
+                className={`flex h-full w-full flex-col rounded-2xl px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-200 ease-out active:scale-[0.98] ${active ? 'bg-neutral-900 text-surface' : 'bg-neutral-50 [@media(hover:hover)]:hover:bg-neutral-100'}`}
               >
-                <span className={`flex items-center gap-1.5 text-[12px] font-medium ${active ? 'text-white/70' : 'text-neutral-500'}`}>
+                <span className={`flex items-center gap-1.5 text-[12px] font-medium ${active ? 'text-surface/70' : 'text-neutral-500'}`}>
                   <span
                     className={`size-1.5 shrink-0 rounded-full ${tone ?? ''}`}
                     style={tone ? undefined : { background: `color-mix(in oklab, #0a7cff ${100 - index * (60 / Math.max(1, open.length - 1))}%, white)` }}
@@ -176,7 +176,7 @@ function Pipeline(props: { definition: BoxDefinition; tasks: BoxTask[]; amount?:
                 </span>
                 <span className='mt-2 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums'>{inStage.length}</span>
                 {props.amount && (
-                  <span className={`mt-1.5 truncate text-[12px] tabular-nums ${active ? 'text-white/60' : 'text-neutral-400'}`}>{sum > 0 ? formatAmount(sum) : '—'}</span>
+                  <span className={`mt-1.5 truncate text-[12px] tabular-nums ${active ? 'text-surface/60' : 'text-neutral-400'}`}>{sum > 0 ? formatAmount(sum) : '—'}</span>
                 )}
               </button>
             </li>
@@ -190,7 +190,7 @@ function Pipeline(props: { definition: BoxDefinition; tasks: BoxTask[]; amount?:
 function Initials(props: { id: number; name: string }) {
   return (
     <span
-      className='flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-white'
+      className='flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-surface'
       style={{ background: nameColor(props.id) }}
       title={props.name}
     >
@@ -274,7 +274,7 @@ function TaskTable(props: {
       title={t('All tasks')}
       meta={tasks.length}
       action={
-        <label className='flex h-8 items-center gap-1.5 rounded-full bg-neutral-100 px-3 text-neutral-500 focus-within:bg-white focus-within:ring-1 focus-within:ring-black/10'>
+        <label className='flex h-8 items-center gap-1.5 rounded-full bg-neutral-100 px-3 text-neutral-500 focus-within:bg-surface focus-within:ring-1 focus-within:ring-ink/10'>
           <MagnifyingGlass size={14} />
           <input
             value={query}
@@ -292,7 +292,7 @@ function TaskTable(props: {
             type='button'
             aria-pressed={props.lens === lens.id}
             onClick={() => props.onLens(lens.id)}
-            className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150 ${props.lens === lens.id ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-600 [@media(hover:hover)]:hover:bg-neutral-200'}`}
+            className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150 ${props.lens === lens.id ? 'bg-neutral-900 text-surface' : 'bg-neutral-100 text-neutral-600 [@media(hover:hover)]:hover:bg-neutral-200'}`}
           >
             {t(lens.label)}
           </button>
@@ -312,19 +312,19 @@ function TaskTable(props: {
         <p className='px-5 pt-2 pb-8 text-center text-[13px] text-neutral-400'>{t('Nothing here.')}</p>
       ) : (
         <>
-        <div className='hidden grid-cols-[minmax(0,1fr)_104px_104px_112px_80px] gap-x-4 border-t border-black/[0.05] px-5 py-2 text-[11px] font-medium tracking-[0.06em] text-neutral-400 uppercase md:grid'>
+        <div className='hidden grid-cols-[minmax(0,1fr)_104px_104px_112px_80px] gap-x-4 border-t border-ink/[0.05] px-5 py-2 text-[11px] font-medium tracking-[0.06em] text-neutral-400 uppercase md:grid'>
           <span className='pl-[42px]'>{t('Task')}</span>
           <span>{t('Stage')}</span>
           <span>{t('Assignee')}</span>
           <span className='text-right'>{props.amount ? props.amount.label : ''}</span>
           <span className='text-right'>{t('Due')}</span>
         </div>
-        <ul className='border-t border-black/[0.05]'>
+        <ul className='border-t border-ink/[0.05]'>
           {tasks.map((task) => {
             const status = props.statuses.get(task.thread_id)
             const value = props.amount ? task.fields[props.amount.id] : undefined
             return (
-              <li key={task.thread_id} className='border-b border-black/[0.04] last:border-b-0'>
+              <li key={task.thread_id} className='border-b border-ink/[0.04] last:border-b-0'>
                 <button
                   type='button'
                   onClick={() => props.onOpen(task.thread_id)}
@@ -401,7 +401,7 @@ function Deadlines(props: { state: BoxState; days: number; title: string; onOpen
             const late = day < today
             return (
               <li key={day} className='flex gap-3 rounded-2xl px-2 py-2'>
-                <span className={`flex w-11 shrink-0 flex-col items-center rounded-xl py-1.5 ${late ? 'bg-rose-50 text-rose-600' : day === today ? 'bg-neutral-900 text-white' : 'bg-neutral-50 text-neutral-700'}`}>
+                <span className={`flex w-11 shrink-0 flex-col items-center rounded-xl py-1.5 ${late ? 'bg-rose-50 text-rose-600' : day === today ? 'bg-neutral-900 text-surface' : 'bg-neutral-50 text-neutral-700'}`}>
                   <span className='text-[10px] font-medium uppercase opacity-70'>{when.toLocaleDateString(i18n.language, { month: 'short', timeZone: 'UTC' })}</span>
                   <span className='text-[17px] leading-tight font-semibold tabular-nums'>{date}</span>
                 </span>
@@ -452,7 +452,7 @@ function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: str
                       <button
                         type='button'
                         onClick={() => props.onOpen(task.thread_id)}
-                        className='w-full rounded-xl border border-black/[0.05] bg-white p-3 text-left shadow-[0_1px_1px_rgba(0,0,0,0.03)] transition-[box-shadow,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:shadow-[0_6px_16px_-10px_rgba(0,0,0,0.25)]'
+                        className='w-full rounded-xl border border-ink/[0.05] bg-surface p-3 text-left shadow-[0_1px_1px_rgba(0,0,0,0.03)] transition-[box-shadow,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:shadow-[0_6px_16px_-10px_rgba(0,0,0,0.25)]'
                       >
                         <span className='line-clamp-2 text-[13px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
                         <span className='mt-2 flex items-center gap-2 text-[12px] text-neutral-500'>
@@ -488,11 +488,11 @@ function TaskSheet(props: { state: BoxState; spaceId: string; me: Me; threadId: 
   if (!task) return null
   return (
     <div className='fixed inset-0 z-50' role='dialog' aria-modal aria-label={task.title}>
-      <button type='button' aria-label={t('Close')} className='box-scrim absolute inset-0 bg-black/20' onClick={props.onClose} />
-      <div className='box-sheet absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-[24px] bg-white shadow-2xl md:inset-y-3 md:right-3 md:left-auto md:max-h-none md:w-[460px] md:rounded-[24px]'>
+      <button type='button' aria-label={t('Close')} className='box-scrim absolute inset-0 bg-ink/20' onClick={props.onClose} />
+      <div className='box-sheet absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-[24px] bg-surface shadow-2xl md:inset-y-3 md:right-3 md:left-auto md:max-h-none md:w-[460px] md:rounded-[24px]'>
         <div className='flex items-center gap-2 px-4 pt-3 pb-1'>
           <span className='mx-auto h-1 w-9 rounded-full bg-neutral-200 md:hidden' aria-hidden />
-          <button type='button' aria-label={t('Close')} onClick={props.onClose} className='absolute top-3 right-3 rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05]'>
+          <button type='button' aria-label={t('Close')} onClick={props.onClose} className='absolute top-3 right-3 rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05]'>
             <X size={16} />
           </button>
         </div>
@@ -586,13 +586,13 @@ export function BoxPage(props: {
   if (!state || !space) {
     return (
       <div className='mx-auto grid w-full max-w-6xl gap-4 px-4 pt-6 md:px-8' aria-busy>
-        <div className='h-10 w-64 animate-pulse rounded-xl bg-black/[0.04]' />
+        <div className='h-10 w-64 animate-pulse rounded-xl bg-ink/[0.04]' />
         <div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>
           {[0, 1, 2, 3].map((index) => (
-            <div key={index} className='h-[124px] animate-pulse rounded-[20px] bg-black/[0.04]' />
+            <div key={index} className='h-[124px] animate-pulse rounded-[20px] bg-ink/[0.04]' />
           ))}
         </div>
-        <div className='h-64 animate-pulse rounded-[20px] bg-black/[0.04]' />
+        <div className='h-64 animate-pulse rounded-[20px] bg-ink/[0.04]' />
       </div>
     )
   }
@@ -681,7 +681,7 @@ export function BoxPage(props: {
                   {people.slice(0, 5).map((person) => (
                     <Initials key={person.user_id} id={person.user_id} name={person.name} />
                   ))}
-                  {people.length > 5 && <span className='flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[10px] font-semibold text-neutral-500 ring-2 ring-white'>+{people.length - 5}</span>}
+                  {people.length > 5 && <span className='flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[10px] font-semibold text-neutral-500 ring-2 ring-surface'>+{people.length - 5}</span>}
                 </div>
                 <span className='flex items-center gap-1.5 text-[12px] text-neutral-400' title={formatTime(synced)}>
                   <span className='box-live size-1.5 rounded-full bg-emerald-500' />
@@ -704,7 +704,7 @@ export function BoxPage(props: {
                           <button
                             type='button'
                             onClick={() => setSelected(task.thread_id)}
-                            className='flex h-full w-full flex-col gap-2 rounded-2xl border border-black/[0.06] bg-neutral-50/60 p-3.5 text-left transition-[background-color,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:bg-neutral-50'
+                            className='flex h-full w-full flex-col gap-2 rounded-2xl border border-ink/[0.06] bg-neutral-50/60 p-3.5 text-left transition-[background-color,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:bg-neutral-50'
                           >
                             <span className='flex items-center gap-2'>
                               <StagePill definition={definition} stage={task.stage} />
@@ -817,7 +817,7 @@ export function BoxPage(props: {
           <Reveal index={next()}>
             <h2 className='px-1 pt-4 text-[12px] font-semibold tracking-[0.08em] text-neutral-400 uppercase'>{t('Space')}</h2>
           </Reveal>
-          <Reveal index={next()} className='grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 md:gap-5 [&_section]:h-full [&_section]:rounded-[20px] [&_section]:border-black/[0.06] [&_section]:bg-white'>
+          <Reveal index={next()} className='grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 md:gap-5 [&_section]:h-full [&_section]:rounded-[20px] [&_section]:border-ink/[0.06] [&_section]:bg-surface'>
             {props.sections('results')}
             {props.sections('people')}
             <div className='md:col-span-2'>{props.sections('files')}</div>
@@ -826,10 +826,10 @@ export function BoxPage(props: {
         </div>
       </div>
 
-      <div className='pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#f4f4f6] via-[#f4f4f6]/85 to-transparent px-3 pt-10 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-8'>
+      <div className='pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-canvas via-canvas/85 to-transparent px-3 pt-10 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-8'>
         <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
           {space.role === 'viewer' ? (
-            <p className='rounded-2xl bg-white/90 px-4 py-3 text-center text-[13px] text-neutral-500 shadow-sm'>{t('You can view this space but not write in it.')}</p>
+            <p className='rounded-2xl bg-surface/90 px-4 py-3 text-center text-[13px] text-neutral-500 shadow-sm'>{t('You can view this space but not write in it.')}</p>
           ) : (
             <Composer
               running={false}

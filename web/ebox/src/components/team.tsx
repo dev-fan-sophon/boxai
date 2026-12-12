@@ -19,12 +19,13 @@ import type {
   WorkspaceUsageRow,
 } from '../api'
 import { Button } from './button'
+import { Picker, Segmented } from './controls'
 import { formatTime } from '../format'
 import { nameColor } from './name-color'
 import { toast } from './liquid-glass/glass-toast'
 
 const field =
-  'h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
+  'h-10 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -62,7 +63,7 @@ function LimitInput(props: { limit: number; perUnit: number; onSave: (quota: num
     <label className='flex items-center gap-1 text-[12px] text-neutral-500'>
       {t('Monthly limit')} $
       <input
-        className='h-8 w-20 rounded-lg border border-black/[0.1] bg-white px-2 text-[13px] text-neutral-900 tabular-nums outline-none focus:border-[#0a7cff]'
+        className='h-8 w-20 rounded-lg border border-ink/[0.1] bg-surface px-2 text-[13px] text-neutral-900 tabular-nums outline-none focus:border-[#0a7cff]'
         inputMode='decimal'
         placeholder={t('None')}
         value={value}
@@ -78,7 +79,7 @@ function LimitInput(props: { limit: number; perUnit: number; onSave: (quota: num
 
 function Section(props: { title: string; description?: string; children: ReactNode }) {
   return (
-    <section className='rounded-2xl border border-black/[0.07] bg-white/80 p-4 md:p-5'>
+    <section className='rounded-2xl border border-ink/[0.07] bg-surface/80 p-4 md:p-5'>
       <h2 className='text-[15px] font-semibold text-neutral-900'>{props.title}</h2>
       {props.description && <p className='mt-1 text-[13px] text-neutral-500'>{props.description}</p>}
       <div className='mt-4'>{props.children}</div>
@@ -162,7 +163,7 @@ function Members(props: { me: Me; admin: boolean; perUnit: number; onLeft: () =>
 
   return (
     <Section title={t('Members')}>
-      <ul className='divide-y divide-black/[0.06]'>
+      <ul className='divide-y divide-ink/[0.06]'>
         {members.map((member) => {
           const self = member.user_id === props.me.id
           return (
@@ -190,17 +191,16 @@ function Members(props: { me: Me; admin: boolean; perUnit: number; onLeft: () =>
                 />
               )}
               {props.admin && !self ? (
-                <select
-                  aria-label={t('Role')}
-                  className='h-8 rounded-lg border border-black/[0.1] bg-white px-2 text-[13px]'
+                <Picker
+                  label={t('Role')}
+                  className='w-28'
                   value={member.role}
-                  onChange={(event) =>
-                    void run(() => workspaceApi.setRole(member.user_id, event.target.value as WorkspaceRole))
-                  }
-                >
-                  <option value='member'>{t('Member')}</option>
-                  <option value='admin'>{t('Admin')}</option>
-                </select>
+                  onChange={(value) => value && void run(() => workspaceApi.setRole(member.user_id, value as WorkspaceRole))}
+                  options={[
+                    { value: 'member', label: t('Member') },
+                    { value: 'admin', label: t('Admin') },
+                  ]}
+                />
               ) : (
                 <span className='text-[13px] text-neutral-600'>{member.role === 'admin' ? t('Admin') : t('Member')}</span>
               )}
@@ -255,13 +255,18 @@ function Invites() {
       description={t('Anyone with a link can join until it expires or runs out of uses. The link is shown only once.')}
     >
       <div className='flex flex-wrap items-end gap-3'>
-        <label className='grid gap-1 text-[13px] text-neutral-600'>
+        <div className='grid gap-1 text-[13px] text-neutral-600'>
           {t('Role')}
-          <select className={`${field} w-32`} value={role} onChange={(event) => setRole(event.target.value as WorkspaceRole)}>
-            <option value='member'>{t('Member')}</option>
-            <option value='admin'>{t('Admin')}</option>
-          </select>
-        </label>
+          <Segmented
+            label={t('Role')}
+            value={role}
+            onChange={setRole}
+            options={[
+              { value: 'member', label: t('Member') },
+              { value: 'admin', label: t('Admin') },
+            ]}
+          />
+        </div>
         <label className='grid gap-1 text-[13px] text-neutral-600'>
           {t('Valid for (days)')}
           <input className={`${field} w-24`} type='number' min={1} max={30} value={days} onChange={(event) => setDays(Number(event.target.value))} />
@@ -277,7 +282,7 @@ function Invites() {
 
       {link && (
         <div className='mt-4 flex flex-col items-start gap-3 rounded-xl bg-neutral-50 p-3 sm:flex-row sm:items-center'>
-          <QRCodeSVG value={link} size={128} className='shrink-0 rounded-lg bg-white p-2' />
+          <QRCodeSVG value={link} size={128} className='shrink-0 rounded-lg bg-surface p-2' />
           <div className='min-w-0 flex-1'>
             <p className='text-[13px] text-neutral-600'>{t('Scan the code or send the link.')}</p>
             <p className='mt-1 font-mono text-[12px] break-all text-neutral-900'>{link}</p>
@@ -290,7 +295,7 @@ function Invites() {
       )}
 
       {invites.length > 0 && (
-        <ul className='mt-4 divide-y divide-black/[0.06]'>
+        <ul className='mt-4 divide-y divide-ink/[0.06]'>
           {invites.map((invite) => (
             <li key={invite.id} className='flex items-center gap-3 py-2 text-[13px] text-neutral-700'>
               <span className='flex-1'>
@@ -300,7 +305,7 @@ function Invites() {
               <button
                 type='button'
                 aria-label={t('Revoke link')}
-                className='rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05] hover:text-rose-600'
+                className='rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05] hover:text-rose-600'
                 onClick={() =>
                   void workspaceApi.revokeInvite(invite.id).then(load, (error: unknown) => toast.error(t(message(error))))
                 }
@@ -335,7 +340,7 @@ function Usage(props: { perUnit: number }) {
   const table = (title: string, entries: [string, { quota: number; requests: number }][]) => (
     <div className='min-w-0'>
       <h3 className='text-[13px] font-medium text-neutral-700'>{title}</h3>
-      <ul className='mt-1 divide-y divide-black/[0.06] text-[13px]'>
+      <ul className='mt-1 divide-y divide-ink/[0.06] text-[13px]'>
         {entries.map(([name, sum]) => (
           <li key={name} className='flex items-center gap-3 py-1.5'>
             <span className='min-w-0 flex-1 truncate text-neutral-900'>{name}</span>
@@ -429,7 +434,7 @@ function ServiceAccounts(props: { perUnit: number }) {
       )}
 
       {accounts.length > 0 && (
-        <ul className='mt-4 divide-y divide-black/[0.06]'>
+        <ul className='mt-4 divide-y divide-ink/[0.06]'>
           {accounts.map((account) => (
             <li key={account.user_id} className='flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5'>
               <div className='flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1'>
@@ -458,7 +463,7 @@ function ServiceAccounts(props: { perUnit: number }) {
               <button
                 type='button'
                 aria-label={t('Delete key')}
-                className='ml-auto rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05] hover:text-rose-600'
+                className='ml-auto rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05] hover:text-rose-600'
                 onClick={() => void remove(account)}
               >
                 <Trash size={16} />
@@ -488,7 +493,7 @@ function Audit(props: { perUnit: number }) {
       {events.length === 0 ? (
         <p className='text-[13px] text-neutral-500'>{t('No changes yet.')}</p>
       ) : (
-        <ul className='divide-y divide-black/[0.06] text-[13px]'>
+        <ul className='divide-y divide-ink/[0.06] text-[13px]'>
           {events.map((event) => (
             <li key={event.id} className='flex flex-wrap gap-x-3 py-2'>
               <span className='text-neutral-500 tabular-nums'>{date(event.created_at)}</span>
@@ -549,7 +554,7 @@ function TeamRoles(props: { admin: boolean }) {
               <button
                 type='button'
                 aria-label={t('Remove {{name}}', { name: role.label })}
-                className='rounded-full p-0.5 text-neutral-400 hover:bg-black/[0.06] hover:text-neutral-700'
+                className='rounded-full p-0.5 text-neutral-400 hover:bg-ink/[0.06] hover:text-neutral-700'
                 onClick={() => void run(() => teamRolesApi.set(data.roles.filter((item) => item.id !== role.id)))}
               >
                 <Trash size={12} />
@@ -568,7 +573,7 @@ function TeamRoles(props: { admin: boolean }) {
                   key={role.id}
                   type='button'
                   onClick={() => void run(() => teamRolesApi.set([...data.roles, role]))}
-                  className='rounded-full border border-dashed border-black/[0.15] px-3 py-1 text-[13px] text-neutral-600 hover:border-[#0a7cff] hover:text-[#0a7cff]'
+                  className='rounded-full border border-dashed border-ink/[0.15] px-3 py-1 text-[13px] text-neutral-600 hover:border-[#0a7cff] hover:text-[#0a7cff]'
                 >
                   + {role.label}
                 </button>
@@ -592,7 +597,7 @@ function TeamRoles(props: { admin: boolean }) {
         </div>
       )}
       {data.roles.length > 0 && (
-        <ul className='mt-4 divide-y divide-black/[0.06]'>
+        <ul className='mt-4 divide-y divide-ink/[0.06]'>
           {members.map((member) => {
             const mine = held(member.user_id)
             return (
@@ -613,7 +618,7 @@ function TeamRoles(props: { admin: boolean }) {
                         onClick={() =>
                           void run(() => teamRolesApi.setMember(member.user_id, on ? mine.filter((id) => id !== role.id) : [...mine, role.id]))
                         }
-                        className={`rounded-full px-2.5 py-0.5 text-[12px] ${on ? 'bg-[#0a7cff] text-white' : 'border border-black/[0.1] text-neutral-500 hover:text-neutral-800'}`}
+                        className={`rounded-full px-2.5 py-0.5 text-[12px] ${on ? 'bg-[#0a7cff] text-white' : 'border border-ink/[0.1] text-neutral-500 hover:text-neutral-800'}`}
                       >
                         {role.label}
                       </button>
@@ -691,12 +696,12 @@ function Glossary(props: { admin: boolean }) {
             </thead>
             <tbody>
               {terms.map((term, index) => (
-                <tr key={term.id ?? `new-${index}`} className='border-t border-black/[0.06]'>
+                <tr key={term.id ?? `new-${index}`} className='border-t border-ink/[0.06]'>
                   {GLOSSARY_LANGS.map(([code]) => (
                     <td key={code} className='py-1 pr-2'>
                       {props.admin ? (
                         <input
-                          className='h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2 outline-none focus:border-[#0a7cff]'
+                          className='h-8 w-full rounded-lg border border-ink/[0.1] bg-surface px-2 outline-none focus:border-[#0a7cff]'
                           value={term.forms[code] ?? ''}
                           maxLength={80}
                           onChange={(event) => change(index, { forms: { ...term.forms, [code]: event.target.value } })}
@@ -709,7 +714,7 @@ function Glossary(props: { admin: boolean }) {
                   <td className='w-[30%] py-1 pr-2'>
                     {props.admin ? (
                       <input
-                        className='h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2 outline-none focus:border-[#0a7cff]'
+                        className='h-8 w-full rounded-lg border border-ink/[0.1] bg-surface px-2 outline-none focus:border-[#0a7cff]'
                         value={term.note}
                         title={term.note}
                         maxLength={200}
@@ -725,7 +730,7 @@ function Glossary(props: { admin: boolean }) {
                         type='button'
                         aria-label={t('Remove {{name}}', { name: Object.values(term.forms).find(Boolean) ?? '' })}
                         onClick={() => setTerms((list) => list!.filter((_, at) => at !== index))}
-                        className='rounded-full p-1.5 text-neutral-400 hover:bg-black/[0.05] hover:text-rose-600'
+                        className='rounded-full p-1.5 text-neutral-400 hover:bg-ink/[0.05] hover:text-rose-600'
                       >
                         <Trash size={14} />
                       </button>
@@ -770,7 +775,7 @@ function ArchivedSpaces(props: { onChanged: () => void }) {
   }
   return (
     <Section title={t('Archived spaces')} description={t('Hidden from everyone. Restore one to bring back its tasks, files, and Box.')}>
-      <ul className='divide-y divide-black/[0.06]'>
+      <ul className='divide-y divide-ink/[0.06]'>
         {spaces.map((space) => (
           <li key={space.id} className='flex items-center gap-3 py-2'>
             <span className='min-w-0 flex-1 truncate text-[14px] text-neutral-800'>{space.name}</span>

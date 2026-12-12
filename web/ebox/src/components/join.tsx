@@ -33,7 +33,7 @@ export function JoinPage(props: { code: string; me: Me; onJoined: () => void }) 
   const current = props.me.workspace
   return (
     <main className='flex h-full items-center justify-center p-6'>
-      <div className='w-full max-w-sm rounded-2xl border border-black/[0.07] bg-white/80 p-6 text-center'>
+      <div className='w-full max-w-sm rounded-2xl border border-ink/[0.07] bg-surface/80 p-6 text-center'>
         <img src='/ebox/logo.png' alt='' className='mx-auto size-12 rounded-xl' />
         {error && <p className='mt-4 text-[14px] text-rose-600'>{t(error)}</p>}
         {!error && !preview && <p className='mt-4 text-[13px] text-neutral-400'>{t('Loading…')}</p>}

@@ -132,7 +132,7 @@ async function notifyFinished(runtime: Runtime): Promise<void> {
         people.map((userId) =>
           // Each person reads the push in their language, billed to them as a reader.
           Promise.all([forReader(userId, userId, runtime.thread.title, workspaceId), forReader(userId, userId, body, workspaceId)]).then(([title, text]) =>
-            notifyUser(userId, { title, body: text, url: `/ebox/t/${runtime.thread.id}`, tag: runtime.thread.id })
+            notifyUser(userId, { title, body: text, url: `/ebox/t/${runtime.thread.id}`, tag: runtime.thread.id }, 'done')
           )
         )
       )

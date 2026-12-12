@@ -1,6 +1,8 @@
 import webpush from 'web-push'
 
 import { config } from './config.ts'
+import { inQuietHours, prefsOf } from './prefs.ts'
+import type { PushKind } from './prefs.ts'
 import { deletePushSubscription, pushSubscriptions } from './store.ts'
 
 /**
@@ -21,19 +23,31 @@ function ready(): boolean {
 
 export type PushMessage = { title: string; body: string; url: string; tag: string }
 
-export async function notifyUser(userId: number, message: PushMessage): Promise<void> {
-  if (!ready()) return
+/**
+ * Sends to every device the user subscribed; returns how many took it. With
+ * a `kind`, the user's switch for that kind and their quiet hours decide
+ * whether it goes at all; without one (a test) it always goes.
+ */
+export async function notifyUser(userId: number, message: PushMessage, kind?: PushKind): Promise<number> {
+  if (!ready()) return 0
+  if (kind) {
+    const prefs = prefsOf(userId)
+    if (!prefs.notify[kind] || inQuietHours(prefs, Date.now())) return 0
+  }
   const payload = JSON.stringify(message)
-  await Promise.all(
+  const results = await Promise.all(
     pushSubscriptions(userId).map(async (subscription) => {
       try {
         await webpush.sendNotification(subscription, payload, { TTL: 24 * 60 * 60, urgency: 'high' })
+        return true
       } catch (error) {
         const status = (error as { statusCode?: number }).statusCode
         // The browser dropped the subscription: forget it.
         if (status === 404 || status === 410) deletePushSubscription(subscription.endpoint)
         else console.error('agent push failed:', status ?? error)
+        return false
       }
     })
   )
+  return results.filter(Boolean).length
 }

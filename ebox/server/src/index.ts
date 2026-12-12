@@ -130,7 +130,8 @@ import { notifyUser } from './push.ts'
 import { actAsHeaders, teamMembers } from './gateway.ts'
 import { addChat, callsAgent, mentionedHandles, onChat, threadChat } from './chat.ts'
 import { GlossaryProblem, setGlossary, teamGlossary, workspaceOfSpace } from './glossary.ts'
-import { forReader, isLanguage, MAX_TEXT_CHARS, MAX_TEXTS, prefsOf, setPrefs, translateTexts } from './translate.ts'
+import { isLanguage, prefsOf, setPrefs } from './prefs.ts'
+import { forReader, MAX_TEXT_CHARS, MAX_TEXTS, translateTexts } from './translate.ts'
 import type { ChatAttachment } from './chat.ts'
 import { memberTeamRoles, PRESET_ROLES, RoleProblem, setMemberTeamRoles, setTeamRoles, teamRoleHolders, teamRoles } from './roles.ts'
 
@@ -262,7 +263,7 @@ async function mention(c: Context<AuthEnv>, thread: Thread, space: Space, input:
   for (const person of mentioned) {
     addParticipant(thread.id, person.user_id, person.username)
     void forReader(person.user_id, person.user_id, body, space.workspace_id).then((text) =>
-      notifyUser(person.user_id, { title: `${user.username} · ${thread.title}`, body: text, url: `/ebox/t/${thread.id}`, tag: `${thread.id}-chat` })
+      notifyUser(person.user_id, { title: `${user.username} · ${thread.title}`, body: text, url: `/ebox/t/${thread.id}`, tag: `${thread.id}-chat` }, 'mention')
     )
   }
   return mentioned.map((person) => person.user_id)
@@ -342,7 +343,7 @@ function announce(task: Task, who: GatewayUser, body: string): void {
   for (const userId of taskAudience(task)) {
     if (userId === who.id) continue
     void Promise.all([forReader(userId, userId, task.title, workspaceId), forReader(userId, userId, body, workspaceId)]).then(([title, text]) =>
-      notifyUser(userId, { title: `#${task.number} ${title}`, body: `${who.username}: ${text}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-box` })
+      notifyUser(userId, { title: `#${task.number} ${title}`, body: `${who.username}: ${text}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-box` }, 'box')
     )
   }
 }
@@ -402,12 +403,12 @@ api.get('/me', (c) => {
   })
 })
 
-/** The reader's language, and whether others' writing is translated into it. */
+/** Any of the reader's preferences; fields left out keep their value. */
 api.put('/me/prefs', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { lang?: unknown; translate?: unknown } | null
-  if (!isLanguage(body?.lang) || typeof body?.translate !== 'boolean') return c.json({ success: false, message: 'invalid preferences' }, 400)
-  setPrefs(c.get('user').id, { lang: body.lang, translate: body.translate })
-  return c.json({ success: true, data: prefsOf(c.get('user').id) })
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return c.json({ success: false, message: 'invalid preferences' }, 400)
+  if ('lang' in body && !isLanguage(body.lang)) return c.json({ success: false, message: 'invalid language' }, 400)
+  return c.json({ success: true, data: setPrefs(c.get('user').id, body) })
 })
 api.use('*', async (c, next) => {
   const user = c.get('user')
@@ -438,6 +439,13 @@ api.post('/push/subscriptions', async (c) => {
     keys: { p256dh: body.keys.p256dh, auth: body.keys.auth },
   })
   return c.json({ success: true })
+})
+
+/** One push to the caller's own devices, so they can see notifications arrive. Quiet hours and switches do not apply. */
+api.post('/push/test', async (c) => {
+  const user = c.get('user')
+  const sent = await notifyUser(user.id, { title: 'Ebox', body: c.req.query('body')?.slice(0, 140) || 'Notifications work.', url: '/ebox/settings', tag: 'test' })
+  return c.json({ success: true, data: { devices: sent } })
 })
 
 api.delete('/push/subscriptions', async (c) => {
@@ -1341,7 +1349,7 @@ const remind = () => {
       const { task, daysLeft } = reminder
       const when = task.due_at! < Date.now() ? `overdue since ${dueDate(task.due_at)}` : daysLeft === 0 ? 'due today' : `due in ${daysLeft} days`
       for (const userId of reminder.userIds) {
-        void notifyUser(userId, { title: `#${task.number} ${task.title}`, body: `⏰ ${when}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-due` })
+        void notifyUser(userId, { title: `#${task.number} ${task.title}`, body: `⏰ ${when}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-due` }, 'due')
       }
     }
   } catch (error) {

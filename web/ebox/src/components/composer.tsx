@@ -214,7 +214,7 @@ export function Composer({
               return (
                 <li
                   key={file.key}
-                  className={`flex max-w-56 items-center gap-1.5 rounded-xl border bg-white/80 py-1 pr-1 pl-1.5 text-[12px] ${file.error ? 'border-rose-200 text-rose-700' : 'border-black/[0.07] text-neutral-700'}`}
+                  className={`flex max-w-56 items-center gap-1.5 rounded-xl border bg-surface/80 py-1 pr-1 pl-1.5 text-[12px] ${file.error ? 'border-rose-200 text-rose-700' : 'border-ink/[0.07] text-neutral-700'}`}
                   title={file.error ?? file.name}
                 >
                   {image ? (
@@ -232,7 +232,7 @@ export function Composer({
                     type='button'
                     aria-label={t('Remove {{name}}', { name: file.name })}
                     onClick={() => setFiles((list) => list.filter((item) => item.key !== file.key))}
-                    className='shrink-0 rounded-md p-0.5 text-neutral-400 hover:bg-black/[0.05] hover:text-neutral-700'
+                    className='shrink-0 rounded-md p-0.5 text-neutral-400 hover:bg-ink/[0.05] hover:text-neutral-700'
                   >
                     <X size={12} />
                   </button>
@@ -250,7 +250,7 @@ export function Composer({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => pick(person)}
                   onMouseEnter={() => setHighlight(index)}
-                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[14px] ${index === highlight ? 'bg-black/[0.05]' : ''}`}
+                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[14px] ${index === highlight ? 'bg-ink/[0.05]' : ''}`}
                 >
                   <span className='font-semibold' style={{ color: person.id === 0 ? '#0a7cff' : nameColor(person.id) }}>
                     @{person.handle}
@@ -295,7 +295,7 @@ export function Composer({
             aria-label={t('Attach files')}
             disabled={disabled}
             onClick={() => picker.current?.click()}
-            className='flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-black/[0.05] hover:text-neutral-800'
+            className='flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
           >
             <Paperclip size={19} />
           </button>
@@ -303,7 +303,7 @@ export function Composer({
             <Select value={model.value} onValueChange={(next: unknown) => typeof next === 'string' && next && model.onChange(next)}>
               <SelectTrigger
                 aria-label={t('Model')}
-                className='flex h-8 max-w-[min(14rem,55vw)] min-w-0 cursor-pointer items-center gap-1 rounded-lg border border-black/[0.07] bg-white/50 pr-2 pl-2.5 text-[13px] font-medium text-neutral-700 backdrop-blur-xl outline-none select-none hover:bg-white/80 focus-visible:ring-2 focus-visible:ring-[#0a7cff] aria-expanded:bg-white/80'
+                className='flex h-8 max-w-[min(14rem,55vw)] min-w-0 cursor-pointer items-center gap-1 rounded-lg border border-ink/[0.07] bg-surface/50 pr-2 pl-2.5 text-[13px] font-medium text-neutral-700 backdrop-blur-xl outline-none select-none hover:bg-surface/80 focus-visible:ring-2 focus-visible:ring-[#0a7cff] aria-expanded:bg-surface/80'
               >
                 <span className='min-w-0 flex-1 truncate text-left'>
                   <SelectValue />
@@ -312,14 +312,14 @@ export function Composer({
               </SelectTrigger>
               <SelectContent
                 sideOffset={6}
-                className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-black/[0.08] bg-white/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:translate-y-1 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0'
+                className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-ink/[0.08] bg-surface/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:translate-y-1 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0'
               >
                 <SelectList className='max-h-72 overflow-y-auto outline-none'>
                   {model.options.map((option) => (
                     <SelectItem
                       key={option}
                       value={option}
-                      className='flex h-9 cursor-pointer items-center rounded-lg px-3 outline-none select-none data-[highlighted]:bg-black/[0.05] data-[selected]:font-semibold'
+                      className='flex h-9 cursor-pointer items-center rounded-lg px-3 outline-none select-none data-[highlighted]:bg-ink/[0.05] data-[selected]:font-semibold'
                     >
                       {option}
                     </SelectItem>
@@ -334,7 +334,7 @@ export function Composer({
               size='md'
               material='tinted'
               aria-label={t('Stop')}
-              className='w-10 shrink-0 !px-0 bg-neutral-900 text-white'
+              className='w-10 shrink-0 !px-0 bg-neutral-900 text-surface'
               onClick={onStop}
             >
               <Stop size={16} weight='fill' />

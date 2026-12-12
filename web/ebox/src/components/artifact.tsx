@@ -67,12 +67,12 @@ function Choice({ element, controls }: { element: Element; controls: Controls })
             aria-checked={on}
             disabled={!controls.editable}
             onClick={() => toggle(option.value)}
-            className='flex items-center gap-2.5 rounded-xl border border-black/[0.08] bg-white/80 px-3 py-2.5 text-left text-[14px] text-neutral-800 transition-colors hover:border-[#0a7cff]/40 disabled:cursor-default disabled:hover:border-black/[0.08] aria-checked:border-[#0a7cff] aria-checked:bg-[#0a7cff]/[0.06]'
+            className='flex items-center gap-2.5 rounded-xl border border-ink/[0.08] bg-surface/80 px-3 py-2.5 text-left text-[14px] text-neutral-800 transition-colors hover:border-[#0a7cff]/40 disabled:cursor-default disabled:hover:border-ink/[0.08] aria-checked:border-[#0a7cff] aria-checked:bg-[#0a7cff]/[0.06]'
           >
             <span
               className={`flex size-4.5 shrink-0 items-center justify-center border-2 ${multiple ? 'rounded-md' : 'rounded-full'} ${on ? 'border-[#0a7cff] bg-[#0a7cff]' : 'border-neutral-300'}`}
             >
-              {on && <span className={`bg-white ${multiple ? 'size-2 rounded-[2px]' : 'size-1.5 rounded-full'}`} />}
+              {on && <span className={`bg-surface ${multiple ? 'size-2 rounded-[2px]' : 'size-1.5 rounded-full'}`} />}
             </span>
             <span className='min-w-0 flex-1'>
               <TranslatedText text={option.label} />
@@ -100,7 +100,7 @@ function TextControl({ element, controls }: { element: Element; controls: Contro
     placeholder,
     onChange: (event: { target: { value: string } }) => controls.set(name, event.target.value),
     className:
-      'my-2 w-full rounded-xl border border-black/[0.08] bg-white/80 px-3 py-2 text-[14px] text-neutral-800 outline-none focus:border-[#0a7cff] disabled:bg-transparent',
+      'my-2 w-full rounded-xl border border-ink/[0.08] bg-surface/80 px-3 py-2 text-[14px] text-neutral-800 outline-none focus:border-[#0a7cff] disabled:bg-transparent',
   }
   return element.hasAttribute('multiline') ? (
     <textarea rows={3} {...props} className={`${props.className} field-sizing-content resize-none`} />
@@ -303,7 +303,7 @@ export function ArtifactCard({
   const hasControls = Boolean(tree?.querySelector('og-choice, og-text, og-range, og-submit, og-action'))
 
   return (
-    <div className='my-2.5 overflow-hidden rounded-2xl border border-black/[0.07] bg-white/85 shadow-[0_1px_2px_rgba(0,0,0,0.04)]'>
+    <div className='my-2.5 overflow-hidden rounded-2xl border border-ink/[0.07] bg-surface/85 shadow-[0_1px_2px_rgba(0,0,0,0.04)]'>
       <button
         type='button'
         aria-expanded={open}
@@ -329,7 +329,7 @@ export function ArtifactCard({
         <CaretDown size={14} className={`shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {document?.response && (
-        <p className='border-t border-black/[0.05] bg-emerald-50/60 px-4 py-2 text-[13px] text-emerald-800'>
+        <p className='border-t border-ink/[0.05] bg-emerald-50/60 px-4 py-2 text-[13px] text-emerald-800'>
           {document.response.by && document.response.by.id !== meId
             ? t('{{name}} answered', { name: document.response.by.name })
             : t('Your answer')}
@@ -337,7 +337,7 @@ export function ArtifactCard({
         </p>
       )}
       {open && (
-        <div className='border-t border-black/[0.05] px-4 pt-1 pb-4'>
+        <div className='border-t border-ink/[0.05] px-4 pt-1 pb-4'>
           {failed && <p className='py-3 text-[13px] text-rose-600'>{t('Could not load this artifact.')}</p>}
           {!document && !failed && <p className='py-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>}
           {plain && (
@@ -363,7 +363,7 @@ export function ArtifactCard({
               {comments.length > 0 && (
                 <ul className='mb-2 flex flex-col gap-1.5'>
                   {comments.map((comment, index) => (
-                    <li key={index} className='flex items-start gap-2 rounded-xl bg-black/[0.03] px-3 py-2 text-[13px]'>
+                    <li key={index} className='flex items-start gap-2 rounded-xl bg-ink/[0.03] px-3 py-2 text-[13px]'>
                       <ChatCircleText size={15} className='mt-0.5 shrink-0 text-neutral-500' />
                       <span className='min-w-0 flex-1'>
                         <span className='text-neutral-500'>“{comment.quote}”</span> {comment.text}

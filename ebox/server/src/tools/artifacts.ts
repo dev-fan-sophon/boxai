@@ -186,7 +186,7 @@ ${VOCABULARY}`,
         body: Array.from(String(message).replace(/\s+/g, ' ')).slice(0, 140).join(''),
         url: `/ebox/t/${thread.id}`,
         tag: `${thread.id}-notify`,
-      })
+      }, 'done')
       return { output: text('Sent.') }
     },
   })
