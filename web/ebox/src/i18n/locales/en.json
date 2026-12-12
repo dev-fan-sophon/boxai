@@ -399,5 +399,6 @@
   "Restored": "Restored",
   "Archived spaces": "Archived spaces",
   "Hidden from everyone. Restore one to bring back its tasks, files, and Box.": "Hidden from everyone. Restore one to bring back its tasks, files, and Box.",
-  "Restore": "Restore"
+  "Restore": "Restore",
+  "Invited by {{name}}.": "Invited by {{name}}."
 }

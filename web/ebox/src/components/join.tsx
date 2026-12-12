@@ -43,6 +43,9 @@ export function JoinPage(props: { code: string; me: Me; onJoined: () => void }) 
               {t('Join {{name}}', { name: preview.name })}
             </h1>
             <p className='mt-1 text-[13px] text-neutral-500'>{preview.short_name}.you-box.com</p>
+            {preview.invited_by && (
+              <p className='mt-3 text-[14px] text-neutral-600'>{t('Invited by {{name}}.', { name: preview.invited_by })}</p>
+            )}
             <p className='mt-3 text-[14px] text-neutral-600'>
               {t('You will join as {{role}}, signed in as {{username}}.', {
                 role: preview.role === 'admin' ? t('Admin') : t('Member'),

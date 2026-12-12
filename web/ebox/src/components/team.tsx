@@ -228,7 +228,7 @@ function Invites() {
   const [invites, setInvites] = useState<WorkspaceInvite[]>([])
   const [role, setRole] = useState<WorkspaceRole>('member')
   const [days, setDays] = useState(7)
-  const [maxUses, setMaxUses] = useState(50)
+  const [maxUses, setMaxUses] = useState(10)
   const [link, setLink] = useState('')
   const load = useCallback(() => {
     workspaceApi.invites().then(setInvites, (error: unknown) => toast.error(t(message(error))))

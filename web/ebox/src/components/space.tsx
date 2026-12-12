@@ -635,7 +635,7 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
       <ul className='divide-y divide-black/[0.06]'>
         {people.map((person) => (
           <li key={person.user_id} className='flex flex-wrap items-center gap-2 py-2'>
-            <span className='min-w-0 flex-1 truncate text-[14px] text-neutral-900'>{person.name}</span>
+            <span className='min-w-[8rem] flex-1 break-words text-[14px] text-neutral-900'>{person.name}</span>
             {manage && !person.creator ? (
               <select
                 aria-label={t('Role')}

@@ -237,11 +237,20 @@ func PreviewWorkspaceInvite(c *gin.Context) {
 		respondWorkspaceError(c, err)
 		return
 	}
+	// The person who made the link, so an invitee knows who asked them in.
+	invitedBy := ""
+	if inviter, err := model.GetUserById(invite.CreatedBy, false); err == nil && inviter != nil {
+		invitedBy = inviter.DisplayName
+		if invitedBy == "" {
+			invitedBy = inviter.Username
+		}
+	}
 	common.ApiSuccess(c, gin.H{
 		"name":       workspace.Name,
 		"short_name": workspace.ShortName,
 		"role":       invite.Role,
 		"expires_at": invite.ExpiresAt,
+		"invited_by": invitedBy,
 	})
 }
 

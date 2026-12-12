@@ -399,5 +399,6 @@
   "Restored": "復元しました",
   "Archived spaces": "アーカイブ済みのスペース",
   "Hidden from everyone. Restore one to bring back its tasks, files, and Box.": "全員から非表示です。復元するとタスク、ファイル、Boxが戻ります。",
-  "Restore": "復元"
+  "Restore": "復元",
+  "Invited by {{name}}.": "招待者：{{name}}。"
 }

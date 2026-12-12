@@ -399,5 +399,6 @@
   "Restored": "Đã khôi phục",
   "Archived spaces": "Không gian đã lưu trữ",
   "Hidden from everyone. Restore one to bring back its tasks, files, and Box.": "Đang ẩn với mọi người. Khôi phục để lấy lại công việc, tài liệu và Box.",
-  "Restore": "Khôi phục"
+  "Restore": "Khôi phục",
+  "Invited by {{name}}.": "Được mời bởi {{name}}."
 }

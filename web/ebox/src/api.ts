@@ -493,7 +493,7 @@ export type WorkspaceAuditEvent = {
   detail: string
   created_at: number
 }
-export type InvitePreview = { name: string; short_name: string; role: WorkspaceRole; expires_at: number }
+export type InvitePreview = { name: string; short_name: string; role: WorkspaceRole; expires_at: number; invited_by?: string }
 
 let gatewayUserId = 0
 /** The gateway's user API wants the signed-in user's ID in a header, as the main site sends it. */

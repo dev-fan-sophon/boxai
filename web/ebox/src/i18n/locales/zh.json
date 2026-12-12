@@ -202,8 +202,8 @@
   "Results": "成果",
   "Search": "搜索",
   "Search inside the files": "搜索文件内容",
-  "Space": "Space",
-  "Spaces": "Spaces",
+  "Space": "空间",
+  "Spaces": "空间",
   "Start the first task above.": "在上方发起第一个任务。",
   "Team admins can always see every space.": "团队管理员始终能看到所有 Space。",
   "Upload": "上传",
@@ -399,5 +399,6 @@
   "Restored": "已恢复",
   "Archived spaces": "已归档的 Space",
   "Hidden from everyone. Restore one to bring back its tasks, files, and Box.": "所有人都看不到。恢复后，任务、文件和 Box 都会回来。",
-  "Restore": "恢复"
+  "Restore": "恢复",
+  "Invited by {{name}}.": "邀请人：{{name}}。"
 }

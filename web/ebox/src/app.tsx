@@ -378,7 +378,7 @@ export function App() {
     <div className='flex h-full'>
       <GlassStyles />
       <GlassToaster />
-      <aside className='hidden w-72 shrink-0 border-r border-black/[0.06] bg-white/60 md:block'>
+      <aside className='hidden w-72 shrink-0 border-r border-black/[0.06] bg-white/60 md:block [@media(max-height:500px)]:hidden'>
         <Sidebar
           threads={threads}
           current={threadId}
@@ -393,7 +393,7 @@ export function App() {
         />
       </aside>
       {drawer && (
-        <div className='fixed inset-0 z-40 md:hidden'>
+        <div className='fixed inset-0 z-40 md:hidden [@media(max-height:500px)]:block'>
           <button
             type='button'
             aria-label={t('Close menu')}
@@ -422,7 +422,7 @@ export function App() {
           <button
             type='button'
             aria-label={t('Open menu')}
-            className='rounded-full p-2 text-neutral-700 md:hidden'
+            className='rounded-full p-2 text-neutral-700 md:hidden [@media(max-height:500px)]:block'
             onClick={() => setDrawer(true)}
           >
             <List size={20} />
