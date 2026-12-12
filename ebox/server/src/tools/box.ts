@@ -191,7 +191,7 @@ Ids are lowercase letters, digits, and _. Labels use the team's language.`,
       type: 'object',
       properties: {
         definition: { type: 'object' },
-        note: { type: 'string', description: 'What changed and why, for the manager' },
+        note: { type: 'string', description: 'What changed and why, for the manager, in their language and with the Box’s labels, not field names such as remind_days' },
       },
       required: ['definition'],
     } as const,

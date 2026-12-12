@@ -30,10 +30,11 @@ import i18n from './i18n'
 import { interfaceLanguage, setReader } from './translation'
 
 const MODEL_KEY = 'ebox-model'
+// Office work, the reason a team opens Ebox.
 const SUGGESTIONS = [
-  'Research this week’s AI news in Vietnam and summarize it',
-  'Draw a poster for a coffee shop in Da Nang',
-  'Make a one-page PDF with a 3-day Hoi An itinerary',
+  'Check this invoice against our expense rules',
+  'Draft a notice to staff about the Tết holiday schedule',
+  'Make an Excel sheet of this month’s overtime by employee',
 ]
 
 function threadIdFromPath(): string | null {

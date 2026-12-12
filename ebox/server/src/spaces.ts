@@ -213,6 +213,21 @@ export function archiveSpace(user: GatewayUser, id: string): void {
   db().prepare('UPDATE spaces SET archived = 1, updated_at = ? WHERE id = ?').run(Date.now(), id)
 }
 
+/** Archived Spaces the caller may bring back: ones they created, or all of the team's for its admins. */
+export function archivedSpaces(user: GatewayUser): Space[] {
+  const workspace = user.workspace
+  if (!workspace || workspace.status !== 1) return []
+  const rows = db()
+    .prepare(`SELECT ${COLUMNS} FROM spaces WHERE workspace_id = ? AND archived = 1 ORDER BY updated_at DESC LIMIT 200`)
+    .all(workspace.id) as Space[]
+  return rows.filter((space) => workspace.role === 'admin' || space.created_by === user.id)
+}
+
+export function restoreSpace(user: GatewayUser, id: string): void {
+  if (!archivedSpaces(user).some((space) => space.id === id)) throw new SpaceProblem('space not found', 404)
+  db().prepare('UPDATE spaces SET archived = 0, updated_at = ? WHERE id = ?').run(Date.now(), id)
+}
+
 export function touchSpace(id: string): void {
   db().prepare('UPDATE spaces SET updated_at = ? WHERE id = ?').run(Date.now(), id)
 }

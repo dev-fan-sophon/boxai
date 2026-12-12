@@ -39,6 +39,17 @@ type DocumentDetails = {
 }
 
 /**
+ * Phone viewers such as iOS Quick Look and Zalo show a spreadsheet's saved
+ * values and never recalculate, and openpyxl saves a formula without one: a
+ * formula-only cell opens blank there.
+ */
+const SPREADSHEET_RULES = `
+
+Spreadsheets are often opened on phones that do not recalculate:
+- Compute every number in Python and write the value into the cell. Do not write formulas; when showing how a number is computed helps, put the formula as text in a note column.
+- Keep sheet names in the content's language with their accents (for example "Căn cứ", not "Can cu"); remove only the characters Excel forbids: \\ / ? * [ ] :.`
+
+/**
  * The gateway's document builder runs a Python script in its sandbox and
  * stores the files as the user's assets. The script is written by the
  * conversation's own model, so the user pays for it like any other turn.
@@ -75,7 +86,7 @@ export function generateDocumentTool(userId: number) {
         signal
       )
       const runId = crypto.randomUUID()
-      let system = prepared.system_prompt
+      let system = prepared.system_prompt + SPREADSHEET_RULES
       let outcome: DocumentBuild | undefined
       for (let attempt = 1; attempt <= prepared.max_attempts; attempt++) {
         await api.details({ stage: attempt === 1 ? 'writing' : 'repairing', attempt }, context)
@@ -127,7 +138,7 @@ export function generateDocumentTool(userId: number) {
           }
         }
         if (!outcome.can_retry || !outcome.retry_prompt) break
-        system = outcome.retry_prompt
+        system = outcome.retry_prompt + SPREADSHEET_RULES
       }
       throw new Error(outcome?.error || 'document build failed')
     },

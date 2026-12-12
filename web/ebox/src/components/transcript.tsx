@@ -12,6 +12,11 @@ import {
   FilmSlate,
   Globe,
   ImageSquare,
+  Folder,
+  Kanban,
+  Lightbulb,
+  MagnifyingGlass,
+  Sparkle,
   WarningCircle,
   Wrench,
 } from '@phosphor-icons/react'
@@ -51,7 +56,19 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   web_search: { icon: Globe, running: 'Searching the web', done: 'Searched the web', failed: 'Web search failed', arg: 'query' },
   generate_image: { icon: ImageSquare, running: 'Creating an image', done: 'Created an image', failed: 'Image creation failed', arg: 'prompt' },
   generate_video: { icon: FilmSlate, running: 'Creating a video', done: 'Created a video', failed: 'Video creation failed', arg: 'prompt' },
-  generate_document: { icon: FileText, running: 'Building a file', done: 'Built a file', failed: 'File creation failed', arg: 'request' },
+  // Its request is a build spec meant for the model: the card shows the file, not the spec.
+  generate_document: { icon: FileText, running: 'Building a file', done: 'Built a file', failed: 'File creation failed', arg: '' },
+  list_files: { icon: Folder, running: 'Looking through the files', done: 'Looked through the files', failed: 'Could not list the files', arg: 'folder' },
+  search_files: { icon: MagnifyingGlass, running: 'Searching the files', done: 'Searched the files', failed: 'File search failed', arg: 'query' },
+  read_file: { icon: FileText, running: 'Reading a file', done: 'Read a file', failed: 'Could not read the file', arg: 'path' },
+  propose_supersede: { icon: FileText, running: 'Proposing a newer document', done: 'Proposed a newer document', failed: 'Could not propose it', arg: 'new_path' },
+  get_task: { icon: Kanban, running: 'Checking the task', done: 'Checked the task', failed: 'Could not read the task', arg: '' },
+  list_tasks: { icon: Kanban, running: 'Checking the Box', done: 'Checked the Box', failed: 'Could not read the Box', arg: '' },
+  read_box: { icon: Kanban, running: 'Reading how the Box works', done: 'Read how the Box works', failed: 'Could not read the Box', arg: '' },
+  suggest_task_change: { icon: Sparkle, running: 'Suggesting a change', done: 'Suggested a change for a person to accept', failed: 'Could not suggest it', arg: 'reason' },
+  draft_task: { icon: Sparkle, running: 'Drafting a task', done: 'Drafted a task for a person to keep', failed: 'Could not draft it', arg: 'title' },
+  draft_box: { icon: Kanban, running: 'Drafting a change to the Box', done: 'Drafted a Box change for a manager', failed: 'Could not draft it', arg: 'note' },
+  propose_knowledge: { icon: Lightbulb, running: 'Writing down how it was handled', done: 'Proposed a note for a manager', failed: 'Could not propose it', arg: 'name' },
 }
 
 const ARTIFACT_TOOLS = new Set(['publish_artifact', 'ask_user'])
@@ -115,7 +132,7 @@ function ToolCard({
   }
   const tool = TOOLS[call.name]
   const ToolIcon = tool?.icon ?? Wrench
-  const raw = tool ? call.arguments[tool.arg] : undefined
+  const raw = tool?.arg ? call.arguments[tool.arg] : undefined
   const argument = Array.isArray(raw) ? raw.map((url) => readableUrl(String(url))).join(', ') : raw
   const failed = result?.isError === true
   const running = !result && active

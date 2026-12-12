@@ -52,6 +52,8 @@ import {
 import type { PushSubscriptionJson, Thread } from './store.ts'
 import {
   archiveSpace,
+  archivedSpaces,
+  restoreSpace,
   canDeleteThread,
   canManage,
   canWrite,
@@ -349,6 +351,7 @@ function taskCard(thread: Thread) {
   return {
     number: task?.number ?? null,
     stage: task?.stage ?? null,
+    stage_label: task && thread.space_id ? (boxOf(thread.space_id).definition.stages.find((stage) => stage.id === task.stage)?.label ?? task.stage) : null,
     assignee_name: task?.assignee_name ?? null,
     due_date: dueDate(task?.due_at ?? null),
     id: thread.id,
@@ -737,6 +740,17 @@ api.put('/team/roles/members/:userId', async (c) => {
 })
 
 api.get('/spaces', (c) => c.json({ success: true, data: listSpaces(c.get('user')) }))
+
+api.get('/spaces-archived', (c) => c.json({ success: true, data: archivedSpaces(c.get('user')) }))
+
+api.post('/spaces/:id/restore', (c) => {
+  try {
+    restoreSpace(c.get('user'), c.req.param('id'))
+    return c.json({ success: true })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
 
 api.get('/space-templates', (c) => c.json({ success: true, data: templateList(c.req.query('lang') === 'vi' ? 'vi' : 'en') }))
 

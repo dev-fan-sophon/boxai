@@ -33,6 +33,8 @@ export type Space = {
 export type TaskCard = {
   number: number | null
   stage: string | null
+  /** The stage's label in the Space's Box, such as Approved. */
+  stage_label: string | null
   assignee_name: string | null
   due_date: string | null
   id: string
@@ -355,6 +357,8 @@ export const spaceApi = {
   create: (input: SpaceInput) => request<Space>('/spaces', { method: 'POST', body: JSON.stringify(input) }),
   update: (id: string, input: SpaceInput) => request<Space>(`/spaces/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
   archive: (id: string) => request<void>(`/spaces/${id}`, { method: 'DELETE' }),
+  archived: () => request<Space[]>('/spaces-archived'),
+  restore: (id: string) => request<void>(`/spaces/${id}/restore`, { method: 'POST' }),
   startTask: (id: string, content: string, attachments: string[], model: string, mentions: number[] = []) =>
     request<ThreadInfo>(`/spaces/${id}/threads`, {
       method: 'POST',

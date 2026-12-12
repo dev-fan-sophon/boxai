@@ -4,10 +4,11 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import i18n from '../i18n'
-import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
+import { ApiError, boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
 import { Button } from './button'
 import { TranslatedText } from './translatable'
+import { formatAmount, formatDate, formatDay, formatTime } from '../format'
 import { useTranslatedMap } from '../translation'
 import type { SpaceSectionId } from './space'
 import { toast } from './liquid-glass/glass-toast'
@@ -331,7 +332,7 @@ function FileActivity(props: { spaceId: string; state: BoxState }) {
             <span className='shrink-0 rounded-md bg-black/[0.05] px-1.5 text-[11px] text-neutral-600'>v{file.version}</span>
           </a>
           <p className='text-[12px] text-neutral-500'>
-            {file.uploader_name} · {new Date(file.created_at).toLocaleDateString()}
+            {file.uploader_name} · {formatDate(file.created_at)}
             {file.effective_from && ` · ${t('from {{date}}', { date: file.effective_from })}`}
             {file.state === 'superseded' && ` · ${t('Replaced')}`}
           </p>
@@ -428,10 +429,16 @@ function TaskRow(props: { task: BoxTask; definition: BoxDefinition; selected: bo
           <span className='block truncate text-[14px] text-neutral-900'>{task.title || t('Untitled task')}</span>
           <span className='flex flex-wrap items-center gap-x-2 text-[12px] text-neutral-500'>
             <span>{t(stageLabel(props.definition, task.stage))}</span>
+            {props.definition.fields
+              .filter((field) => field.type === 'number' && typeof task.fields[field.id] === 'number')
+              .slice(0, 1)
+              .map((field) => (
+                <span key={field.id} className='tabular-nums'>· {formatAmount(task.fields[field.id] as number)}</span>
+              ))}
             {task.assignee_name && <span>· {task.assignee_name}</span>}
             {task.due_date && (
               <span className={task.overdue ? 'font-medium text-rose-600' : ''}>
-                · {task.overdue ? t('Overdue {{date}}', { date: task.due_date }) : t('Due {{date}}', { date: task.due_date })}
+                · {task.overdue ? t('Overdue {{date}}', { date: formatDay(task.due_date) }) : t('Due {{date}}', { date: formatDay(task.due_date) })}
               </span>
             )}
           </span>
@@ -476,8 +483,11 @@ function TaskDetail(props: {
       load()
       props.onChanged()
     } catch (error) {
-      toast.error(t(message(error)))
+      // Someone else changed the task first: show them what it is now.
+      if (error instanceof ApiError && error.status === 409 && /changed since/.test(error.message)) toast.info(t('Someone changed this task, so it was reloaded. Check it and try again.'))
+      else toast.error(t(message(error)))
       load()
+      props.onChanged()
     } finally {
       setBusy(false)
     }
@@ -488,6 +498,8 @@ function TaskDetail(props: {
   const suggestion = task.suggestion
   const suggestedAction = suggestion?.action ? definition.actions.find((action) => action.id === suggestion.action)?.label : undefined
   const needsNote = task.actions.some((action) => action.note)
+  const forward = task.actions.find((action) => !action.note) ?? (task.actions.length === 1 ? task.actions[0] : undefined)
+  const noteFor = task.actions.filter((action) => action.note).map((action) => (i18n.exists(action.label) ? t(action.label) : action.label))
   return (
     <div className='grid gap-3 px-3 pb-6'>
       <button type='button' onClick={props.onBack} className='flex items-center gap-1 text-[13px] text-neutral-500 hover:text-neutral-900'>
@@ -578,7 +590,7 @@ function TaskDetail(props: {
           </p>
           <ul className='mt-1 list-disc pl-5 text-violet-900'>
             {suggestedAction && <li>{t(suggestedAction)}</li>}
-            {suggestion.due_date && <li>{t('Due {{date}}', { date: suggestion.due_date })}</li>}
+            {suggestion.due_date && <li>{t('Due {{date}}', { date: formatDay(suggestion.due_date) })}</li>}
             {suggestion.assignee && <li>{t('Assign to {{name}}', { name: suggestion.assignee.name })}</li>}
             {suggestion.fields && Object.entries(suggestion.fields).map(([key, value]) => (
               <li key={key}>{definition.fields.find((field) => field.id === key)?.label ?? key}: {typeof value === 'number' ? formatAmount(value) : String(value)}</li>
@@ -604,18 +616,19 @@ function TaskDetail(props: {
           {needsNote && (
             <textarea
               className='min-h-16 w-full rounded-xl border border-black/[0.1] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#0a7cff]'
-              placeholder={t('Note (some actions need one)')}
+              placeholder={t('Note, needed to: {{actions}}', { actions: noteFor.join(', ') })}
               value={note}
               maxLength={4000}
               onChange={(event) => setNote(event.target.value)}
             />
           )}
           <div className='flex flex-wrap gap-2'>
-            {task.actions.map((action, index) => (
+            {task.actions.map((action) => (
               <Button
                 key={action.id}
                 size='sm'
-                variant={index === 0 ? 'primary' : 'secondary'}
+                // The way forward is blue; rejecting or cancelling, which ask for a note, stay plain.
+                variant={action.id === forward?.id ? 'primary' : 'secondary'}
                 disabled={busy || (action.note && !note.trim())}
                 onClick={() => void run(() => boxApi.act(props.spaceId, task.thread_id, action.id, task.version, note))}
               >
@@ -631,7 +644,7 @@ function TaskDetail(props: {
         <ol className='mt-1 grid gap-1 text-[12px] text-neutral-600'>
           {task.events.map((event) => (
             <li key={event.id}>
-              <span className='whitespace-nowrap text-neutral-400'>{new Date(event.created_at).toLocaleString()}</span>{' '}
+              <span className='whitespace-nowrap text-neutral-400'>{formatTime(event.created_at)}</span>{' '}
               <span className='font-medium text-neutral-800'>{event.actor_name}</span>
               {event.via === 'agent' && <span className='text-violet-600'> ({t('via Ebox')})</span>}{' '}
               {t(definition.actions.find((action) => action.id === event.action)?.label ?? event.action)}
@@ -679,9 +692,6 @@ function DateInput(props: { value: string; disabled: boolean; className?: string
     />
   )
 }
-
-/** An amount with the reader's thousands separators, such as 4.028.400 in Vietnamese. */
-export const formatAmount = (value: number) => value.toLocaleString(i18n.language)
 
 function FieldRow(props: {
   field: BoxDefinition['fields'][number]
@@ -748,12 +758,16 @@ function ManagerQueue(props: { spaceId: string; state: BoxState; onChanged: () =
             {t('New Box version {{version}} by {{name}}', { version: draft.version, name: draft.author_name })}
             {draft.via === 'agent' && ` (${t('via Ebox')})`}
           </p>
-          {draft.note && <p className='mt-1 text-amber-800'>{draft.note}</p>}
+          {draft.note && (
+            <p className='mt-1 text-amber-800'>
+              <TranslatedText text={draft.note} />
+            </p>
+          )}
           <p className='mt-1 text-amber-800'>
-            {t('Stages')}: {draft.definition.stages.map((stage) => stage.label).join(' → ')}
+            {t('Stages')}: <TranslatedText text={draft.definition.stages.map((stage) => stage.label).join(' → ')} />
           </p>
           <p className='text-amber-800'>
-            {t('Actions')}: {draft.definition.actions.map((action) => action.label).join(', ')}
+            {t('Actions')}: <TranslatedText text={draft.definition.actions.map((action) => action.label).join(', ')} />
           </p>
           <div className='mt-2 flex gap-2'>
             <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, true))}>

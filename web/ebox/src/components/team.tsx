@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { glossaryApi, inviteLink, teamRolesApi, workspaceApi } from '../api'
+import { glossaryApi, inviteLink, spaceApi, teamRolesApi, workspaceApi } from '../api'
 import type {
   GlossaryTerm,
   Me,
+  Space,
   TeamRoles as TeamRolesData,
   Workspace,
   WorkspaceAuditEvent,
@@ -18,6 +19,7 @@ import type {
   WorkspaceUsageRow,
 } from '../api'
 import { Button } from './button'
+import { formatTime } from '../format'
 import { nameColor } from './name-color'
 import { toast } from './liquid-glass/glass-toast'
 
@@ -29,7 +31,7 @@ function message(error: unknown): string {
 }
 
 function date(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleString()
+  return formatTime(seconds * 1000)
 }
 
 /** Quota is the gateway's billing unit; people read dollars. */
@@ -747,6 +749,42 @@ function Glossary(props: { admin: boolean }) {
   )
 }
 
+/** Spaces archived by mistake come back here: their creator's own, or any for admins. */
+function ArchivedSpaces(props: { onChanged: () => void }) {
+  const { t } = useTranslation()
+  const [spaces, setSpaces] = useState<Space[]>([])
+  const load = useCallback(() => {
+    spaceApi.archived().then(setSpaces, () => setSpaces([]))
+  }, [])
+  useEffect(load, [load])
+  if (spaces.length === 0) return null
+  const restore = async (id: string) => {
+    try {
+      await spaceApi.restore(id)
+      load()
+      props.onChanged()
+      toast.success(t('Restored'))
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+  return (
+    <Section title={t('Archived spaces')} description={t('Hidden from everyone. Restore one to bring back its tasks, files, and Box.')}>
+      <ul className='divide-y divide-black/[0.06]'>
+        {spaces.map((space) => (
+          <li key={space.id} className='flex items-center gap-3 py-2'>
+            <span className='min-w-0 flex-1 truncate text-[14px] text-neutral-800'>{space.name}</span>
+            <span className='shrink-0 text-[12px] text-neutral-500'>{formatTime(space.updated_at)}</span>
+            <Button size='sm' className='shrink-0' onClick={() => void restore(space.id)}>
+              {t('Restore')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
 export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => void }) {
   const { t } = useTranslation()
   const [workspace, setWorkspace] = useState<Workspace | null | undefined>(undefined)
@@ -846,6 +884,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
             <Members me={props.me} admin={admin} perUnit={perUnit} onLeft={changed} />
             <TeamRoles admin={admin} />
             <Glossary admin={admin} />
+            <ArchivedSpaces onChanged={props.onChanged} />
             {admin && <Invites />}
             {admin && <Usage perUnit={perUnit} />}
             {admin && <ServiceAccounts perUnit={perUnit} />}

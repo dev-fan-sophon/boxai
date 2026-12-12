@@ -60,6 +60,20 @@ test('a Space and its threads are visible to its team only, and to chosen member
   )
 })
 
+test('an archived Space comes back for its creator or a team admin, and for nobody else', () => {
+  const creator = person(1, 31)
+  const admin = person(2, 31, 'admin')
+  const other = person(3, 31)
+  const space = spaces.createSpace(creator, { name: 'Old' })
+  spaces.archiveSpace(creator, space.id)
+  assert.throws(() => spaces.getSpace(creator, space.id), spaces.SpaceProblem)
+  assert.deepEqual(spaces.archivedSpaces(other), [])
+  assert.throws(() => spaces.restoreSpace(other, space.id), spaces.SpaceProblem)
+  assert.deepEqual(spaces.archivedSpaces(admin).map((item) => item.id), [space.id])
+  spaces.restoreSpace(admin, space.id)
+  assert.equal(spaces.getSpace(other, space.id).name, 'Old')
+})
+
 test('the folder finds text without tones, keeps Spaces apart, and forgets deleted files', async () => {
   const user = { id: 1, username: 'u1', group: 'default' }
   const a = spaces.createSpace(person(1, 20), { name: 'A' })

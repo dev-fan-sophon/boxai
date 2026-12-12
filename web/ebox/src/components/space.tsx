@@ -9,6 +9,9 @@ import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceTempl
 import { SPACE_CHANGED } from './box'
 import { Button } from './button'
 import { Composer } from './composer'
+import { formatDate, formatDay, formatTime } from '../format'
+import i18n from '../i18n'
+import { useTranslatedMap } from '../translation'
 import { Translatable, TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
@@ -57,10 +60,14 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
   useEffect(() => {
     if (!props.initial) spaceApi.templates(lang).then(setTemplates, () => setTemplates([]))
   }, [props.initial, lang])
+  // Templates are written in Vietnamese and English; a reader of another language sees them translated.
+  const foreign = lang === 'en' && !i18n.language.startsWith('en')
+  const tr = useTranslatedMap(foreign ? templates.flatMap((item) => [item.name, item.summary, item.flow, item.goal]) : [])
+  const shown = (text: string) => (foreign ? tr(text) : text)
   // A template fills in the name and goal, unless the person already changed them.
   const choose = (next: SpaceTemplate | null) => {
-    if (!name.trim() || name === template?.name) setName(next?.name ?? '')
-    if (!goal.trim() || goal === template?.goal) setGoal(next?.goal ?? '')
+    if (!name.trim() || name === (template ? shown(template.name) : '')) setName(next ? shown(next.name) : '')
+    if (!goal.trim() || goal === (template ? shown(template.goal) : '')) setGoal(next ? shown(next.goal) : '')
     setTemplate(next)
   }
   const submit = async (event: FormEvent) => {
@@ -96,11 +103,11 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                     onClick={() => choose(item)}
                     className={`rounded-xl border px-3 py-2.5 text-left ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-black/[0.08] bg-white hover:bg-black/[0.02]'}`}
                   >
-                    <span className='block text-[14px] font-medium text-neutral-900'>{item ? item.name : t('Blank space')}</span>
+                    <span className='block text-[14px] font-medium text-neutral-900'>{item ? shown(item.name) : t('Blank space')}</span>
                     <span className='mt-0.5 block text-[12px] text-neutral-500'>
-                      {item ? item.summary : t('Your own goal, with the default Box. Ask Ebox later to shape it.')}
+                      {item ? shown(item.summary) : t('Your own goal, with the default Box. Ask Ebox later to shape it.')}
                     </span>
-                    {item && <span className='mt-1 block truncate text-[11px] text-neutral-400'>{item.flow}</span>}
+                    {item && <span className='mt-1 block truncate text-[11px] text-neutral-400'>{shown(item.flow)}</span>}
                   </button>
                 )
               })}
@@ -162,6 +169,7 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
 
 function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
   const { t } = useTranslation()
+  const tr = useTranslatedMap(props.task.stage_label ? [props.task.stage_label] : [])
   const { task } = props
   return (
     <li>
@@ -178,7 +186,7 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
           ) : task.status === 'error' ? (
             <WarningCircle size={18} weight='fill' className='text-rose-500' aria-label={t('Failed')} />
           ) : (
-            <span className='mt-1 block size-2.5 rounded-full bg-emerald-500' aria-label={t('Done')} />
+            <span className='mt-1 block size-2.5 rounded-full bg-neutral-300' aria-hidden />
           )}
         </span>
         <span className='min-w-0 flex-1'>
@@ -189,7 +197,7 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
           <span className='block truncate text-[12px] text-neutral-500'>
             {task.waiting.length > 0
               ? t('Waiting: {{title}}', { title: task.waiting[0] })
-              : [task.assignee_name, task.due_date && t('Due {{date}}', { date: task.due_date }), task.people.join(', '), new Date(task.updated_at).toLocaleString()]
+              : [task.stage_label && (i18n.exists(task.stage_label) ? t(task.stage_label) : tr(task.stage_label)), task.assignee_name, task.due_date && t('Due {{date}}', { date: formatDay(task.due_date) }), task.people.join(', '), formatTime(task.updated_at)]
                   .filter(Boolean)
                   .join(' · ')}
           </span>
@@ -353,7 +361,7 @@ function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFi
               </a>
               <span className='text-[12px] text-neutral-500'>
                 {' '}
-                · {version.uploader_name} · {new Date(version.created_at).toLocaleString()}
+                · {version.uploader_name} · {formatTime(version.created_at)}
               </span>
               {version.changes && (
                 <ul className='list-disc pl-5 text-[12px] text-neutral-700'>
@@ -556,7 +564,7 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
                         </span>
                         <span className='block truncate text-[12px] text-neutral-500'>
                           {current ? '' : `${file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '/'} · `}
-                          {size(file.size)} · {file.uploader_name} · {new Date(file.created_at).toLocaleDateString()}
+                          {size(file.size)} · {file.uploader_name} · {formatDate(file.created_at)}
                           {file.status === 'processing' && ` · ${t('Reading…')}`}
                           {file.status === 'failed' && ` · ${t('Could not read the text')}`}
                         </span>
@@ -708,7 +716,7 @@ export function SpaceSection(props: {
   const { space, results, boxRoles, load } = useSpace(props.spaceId)
   const [editing, setEditing] = useState(false)
   const archive = async () => {
-    if (!window.confirm(t('Archive this space? Its tasks and files are hidden from everyone.'))) return
+    if (!window.confirm(t('Archive this space? It is hidden from everyone until its creator or a team admin restores it on the team page.'))) return
     try {
       await spaceApi.archive(props.spaceId)
       props.onArchived()
