@@ -87,7 +87,8 @@ test('a tracked date drafts one task before it, tied to the record', () => {
   assert.deepEqual(records.recordTasks(lan.id).map((task) => task.thread_id), [due[0]!.task.thread_id])
 })
 
-test('handover moves work only when the successor accepts it, item by item', () => {
+test('handover moves work only when the successor accepts it, item by item', async () => {
+  const delegation = await import('./delegation.ts')
   const admin = { id: 1, name: 'u1', admin: true }
   const manager = person(1, 52, 'admin')
 
@@ -97,9 +98,10 @@ test('handover moves work only when the successor accepts it, item by item', () 
   const thread = store.createThread(1, 'repair', 'm', space.id)
   let task = box.startTask(thread, space, { id: 1, name: 'u1' })
   task = box.editTask(manager, space, task, { assignee: { id: 2, name: 'u2' } }, task.version)
+  const duty = delegation.addDelegation(52, admin, { id: 1, name: 'u1' }, { id: 2, name: 'u2' }, '2026-01-01', '2099-01-01', '')
   const opened = handover.startHandover(52, admin, { id: 2, name: 'u2' }, 'leaving')
   const items = handover.handoverItems(opened.id)
-  assert.deepEqual(items.map((item) => item.kind).sort(), ['task', 'team_role'])
+  assert.deepEqual(items.map((item) => item.kind).sort(), ['stand_in', 'task', 'team_role'])
   assert.throws(() => handover.assignItems(52, { id: 3, name: 'u3', admin: false }, opened.id, [items[0]!.id], { id: 3, name: 'u3' }), handover.HandoverProblem)
   handover.assignItems(52, admin, opened.id, items.map((item) => item.id), { id: 3, name: 'u3' }, 'waiting for the supplier')
   assert.equal(box.findTask(task.thread_id)!.assignee_id, 2, 'assigning is not moving')
@@ -110,6 +112,11 @@ test('handover moves work only when the successor accepts it, item by item', () 
   assert.equal(handover.visibleHandovers(52, admin)[0]!.state, 'open', 'one item still waits')
   handover.answerItems(52, { id: 3, name: 'u3', admin: false }, opened.id, [items.find((item) => item.kind === 'team_role')!.id], true)
   assert.deepEqual([roles.memberTeamRoles(52, 2), roles.memberTeamRoles(52, 3)], [[], ['accounting']])
+  assert.equal(handover.visibleHandovers(52, admin)[0]!.state, 'open', 'the stand-in duty still waits')
+  assert.deepEqual(delegation.standingInFor(52, 2).map((who) => who.id), [1], 'the leaver stands in until someone takes it over')
+  handover.answerItems(52, { id: 3, name: 'u3', admin: false }, opened.id, [items.find((item) => item.kind === 'stand_in')!.id], true)
+  assert.deepEqual([delegation.standingInFor(52, 2), delegation.standingInFor(52, 3).map((who) => who.id)], [[], [1]])
+  assert.equal(delegation.teamDelegations(52).find((row) => row.id === duty.id)?.to_id, 3)
   assert.equal(handover.visibleHandovers(52, admin)[0]!.state, 'closed')
 })
 

@@ -41,6 +41,7 @@ const KIND_LOOKS: Record<HandoverItem['kind'], { icon: Icon; tone: string; label
   box_role: { icon: IdentificationBadge, tone: 'bg-violet-100 text-violet-700', label: 'Box roles' },
   team_role: { icon: IdentificationBadge, tone: 'bg-violet-100 text-violet-700', label: 'Team roles' },
   space: { icon: Crown, tone: 'bg-amber-100 text-amber-700', label: 'Spaces they manage' },
+  stand_in: { icon: UserSwitch, tone: 'bg-teal-100 text-teal-700', label: 'Stands in for' },
 }
 
 /** One handover: a progress ring, then the items grouped by kind, each with its successor and state. */

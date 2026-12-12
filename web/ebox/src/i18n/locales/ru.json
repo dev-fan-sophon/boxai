@@ -649,5 +649,6 @@
   "Box roles": "Роли Box",
   "Spaces they manage": "Пространства под его управлением",
   "{{count}} values to confirm": "Подтвердить значений: {{count}}",
-  "Next step by": "Следующий шаг за"
+  "Next step by": "Следующий шаг за",
+  "Stands in for": "Замещает"
 }

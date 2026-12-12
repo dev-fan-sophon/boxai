@@ -117,3 +117,18 @@ export function endDelegation(workspaceId: number, user: { id: number; admin: bo
   if (!user.admin && user.id !== row.from_id && user.id !== row.to_id) throw new DelegationProblem('only the two people or a team admin end it', 403)
   store().prepare('UPDATE delegations SET revoked = 1 WHERE id = ?').run(id)
 }
+
+/** The stand-in duties `userId` holds for others that have not ended, so a handover can pass them on. */
+export function standInsHeldBy(workspaceId: number, userId: number, now = Date.now()): Delegation[] {
+  return store()
+    .prepare('SELECT * FROM delegations WHERE workspace_id = ? AND to_id = ? AND revoked = 0 AND ends >= ? ORDER BY starts')
+    .all(workspaceId, userId, today(now)) as Delegation[]
+}
+
+/** Passes a stand-in duty to someone else; handed to the absent person themselves, it simply ends. */
+export function moveDelegation(workspaceId: number, id: string, to: { id: number; name: string }): void {
+  const row = store().prepare('SELECT * FROM delegations WHERE id = ? AND workspace_id = ? AND revoked = 0').get(id, workspaceId) as Delegation | undefined
+  if (!row) return
+  if (row.from_id === to.id) store().prepare('UPDATE delegations SET revoked = 1 WHERE id = ?').run(id)
+  else store().prepare('UPDATE delegations SET to_id = ?, to_name = ? WHERE id = ?').run(to.id, to.name, id)
+}

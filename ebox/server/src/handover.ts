@@ -1,11 +1,13 @@
 import { boxOf, boxRoles, DRAFT, dueDate, findTask, reassign, setBoxRoles, spaceTasks, taskEvents } from './box.ts'
+import { moveDelegation, standInsHeldBy } from './delegation.ts'
 import { memberTeamRoles, setMemberTeamRoles, teamRoles } from './roles.ts'
 import { db } from './store.ts'
 
 /**
  * Handing over someone's work when they leave or change jobs. A handover
  * lists everything they hold across the team: open tasks they are assigned,
- * the roles they play in Boxes and in the team, and the Spaces they manage.
+ * the roles they play in Boxes and in the team, the Spaces they manage, and
+ * the people they stand in for.
  * Each item gets a successor and a note on where it stands; the successor
  * accepts items one by one, and only then does the work move. Items nobody
  * accepted stay open, so nothing is lost by being forwarded.
@@ -14,7 +16,7 @@ import { db } from './store.ts'
 export type HandoverItem = {
   id: number
   handover_id: string
-  kind: 'task' | 'box_role' | 'team_role' | 'space'
+  kind: 'task' | 'box_role' | 'team_role' | 'space' | 'stand_in'
   ref: string
   space_id: string | null
   space_name: string
@@ -129,6 +131,9 @@ function gather(handover: Handover): void {
   for (const role of memberTeamRoles(handover.workspace_id, handover.from_id)) {
     insert.run(handover.id, 'team_role', role, null, '', labels.get(role) ?? role, '', '')
   }
+  for (const duty of standInsHeldBy(handover.workspace_id, handover.from_id)) {
+    insert.run(handover.id, 'stand_in', duty.id, null, '', duty.from_name, `${duty.starts} – ${duty.ends}${duty.note ? ` · ${duty.note}` : ''}`, '')
+  }
 }
 
 export function handoverItems(id: string): HandoverItem[] {
@@ -195,7 +200,8 @@ export function assignItems(workspaceId: number, who: Who, id: string, itemIds: 
 
 /**
  * The successor accepts items, or sends them back. Accepting moves the work:
- * the task's assignee, the Box or team role, or the Space's manager role.
+ * the task's assignee, the Box or team role, the Space's manager role, or the
+ * stand-in duty.
  * When every item is accepted the handover closes.
  */
 export function answerItems(workspaceId: number, who: Who, id: string, itemIds: number[], accept: boolean): HandoverItem[] {
@@ -224,6 +230,8 @@ export function answerItems(workspaceId: number, who: Who, id: string, itemIds: 
       } else if (item.kind === 'team_role') {
         setMemberTeamRoles(workspaceId, who.id, [...new Set([...memberTeamRoles(workspaceId, who.id), item.ref])])
         setMemberTeamRoles(workspaceId, handover.from_id, memberTeamRoles(workspaceId, handover.from_id).filter((role) => role !== item.ref))
+      } else if (item.kind === 'stand_in') {
+        moveDelegation(workspaceId, item.ref, actor)
       } else if (item.kind === 'space' && item.space_id) {
         database
           .prepare(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'manager') ON CONFLICT (space_id, user_id) DO UPDATE SET role = 'manager'`)

@@ -209,7 +209,7 @@ export type RecordValue = {
 export type RecordDetail = SpaceRecord & { history: RecordValue[]; tasks: BoxTask[] }
 export type HandoverItem = {
   id: number
-  kind: 'task' | 'box_role' | 'team_role' | 'space'
+  kind: 'task' | 'box_role' | 'team_role' | 'space' | 'stand_in'
   ref: string
   space_id: string | null
   space_name: string

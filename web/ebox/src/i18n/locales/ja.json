@@ -649,5 +649,6 @@
   "Box roles": "Box の役割",
   "Spaces they manage": "管理している Space",
   "{{count}} values to confirm": "確認待ち {{count}} 件",
-  "Next step by": "次の担当"
+  "Next step by": "次の担当",
+  "Stands in for": "代理中"
 }
