@@ -449,19 +449,27 @@ test('a stage time limit counts working days, skipping weekends and Tết, and e
   assert.deepEqual(notices(20), [], 'each level is sent once per stage')
 })
 
-test('an action can hand a task on to the Space made from another template, carrying matching fields', () => {
+test('an action can hand a task on to the Space made from another template, carrying matching fields and its record', async () => {
   const manager = person(1, 45)
   const requester = person(2, 45)
   const hiring = spaces.createSpace(manager, { name: 'Hiring' })
   const onboarding = spaces.createSpace(manager, { name: 'Onboarding' })
-  publish(manager, hiring, { ...purchaseBox({ template: 'onboarding' }), template: 'recruiting', dedupe: [] })
-  publish(manager, onboarding, { ...purchaseBox(), template: 'onboarding', dedupe: [] })
-  let task = newTask(hiring, requester, 'Nguyễn Văn A')
+  const people = (key: string) => ({ label: 'People', title: 'name', key: [key], fields: [{ id: 'name', label: 'Name', type: 'text' }, { id: key, label: 'Key', type: 'text' }] })
+  publish(manager, hiring, { ...purchaseBox({ template: 'onboarding' }), template: 'recruiting', dedupe: [], records: people('phone') })
+  publish(manager, onboarding, { ...purchaseBox(), template: 'onboarding', dedupe: [], records: people('code') })
+  const records = await import('./records.ts')
+  const candidate = records.createRecord(hiring, { id: 9, name: 'Ebox', via: 'agent', private: true }, { name: 'Nguyễn Văn A', phone: '0912' }).record!
+  let task = newTask(hiring, requester, 'New QC candidate')
+  records.linkTask(hiring, task, candidate)
+  task = box.findTask(task.thread_id)!
   task = box.editTask(requester, hiring, task, { fields: { amount: 5, quote: { file: 'f1', name: 'cv.pdf' }, start: '2027-01-10' } }, task.version)
   box.act(manager, hiring, task, 'approve', task.version, '')
   const drafted = box.spaceTasks(onboarding.id).find((item) => item.title === 'Nguyễn Văn A')!
+  assert.ok(drafted, 'the draft is named after the person, read from their draft record')
   assert.equal(drafted.stage, box.DRAFT, 'the other Space confirms it')
   assert.equal(drafted.fields.amount, 5)
+  const employee = records.findRecord(onboarding.id, drafted.record_id!)!
+  assert.deepEqual(records.proposedValues(employee), { name: 'Nguyễn Văn A' }, 'the record carries over as a draft in the other Space')
   assert.equal(box.dueDate(drafted.due_at), '2027-03-11', 'its due date follows its own rule')
   assert.match(box.taskEvents(task.thread_id).at(-1)!.detail, /Onboarding #/)
 })

@@ -203,6 +203,7 @@ export function FieldEditor(props: {
       ) : (
         <input
           type='text'
+          aria-label={field.label}
           inputMode={field.type === 'number' ? 'decimal' : undefined}
           className='w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] text-neutral-900 tabular-nums outline-none transition-colors placeholder:text-[#0a7cff]/70 hover:border-ink/[0.1] hover:bg-surface focus:border-[#0a7cff] focus:bg-surface focus:placeholder:text-neutral-300'
           placeholder={t('Add')}

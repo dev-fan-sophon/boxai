@@ -114,9 +114,14 @@ export function recordView(user: GatewayUser, space: Space, record: SpaceRecord)
   const hidden = seesPrivate(user, space) ? [] : (kind.private ?? [])
   const values = Object.fromEntries(Object.entries(record.values).filter(([key]) => !hidden.includes(key)))
   // Ebox's readings that wait for a person, so a draft card is not blank.
-  const rows = store().prepare(`SELECT field, value FROM record_values WHERE record_id = ? AND state = 'proposed' ORDER BY id`).all(record.id) as { field: string; value: string }[]
-  const proposed = Object.fromEntries(rows.filter((row) => !hidden.includes(row.field)).map((row) => [row.field, JSON.parse(row.value) as FieldValue]))
+  const proposed = Object.fromEntries(Object.entries(proposedValues(record)).filter(([key]) => !hidden.includes(key)))
   return { ...record, values, hidden, proposed }
+}
+
+/** The latest reading waiting for a person in each field of `record`. */
+export function proposedValues(record: SpaceRecord): Record<string, FieldValue> {
+  const rows = store().prepare(`SELECT field, value FROM record_values WHERE record_id = ? AND state = 'proposed' ORDER BY id`).all(record.id) as { field: string; value: string }[]
+  return Object.fromEntries(rows.map((row) => [row.field, JSON.parse(row.value) as FieldValue]))
 }
 
 /** Finds a record by its id or by the number people and the agent call it, such as "#12". */
@@ -212,7 +217,9 @@ export function createRecord(
   const database = store()
   const now = Date.now()
   const id = crypto.randomUUID()
-  database.exec('BEGIN IMMEDIATE')
+  // A follow-up drafts a record while accepting a suggestion, inside that transaction.
+  const own = !database.isTransaction
+  if (own) database.exec('BEGIN IMMEDIATE')
   try {
     const { next } = database.prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM records WHERE space_id = ?').get(space.id) as { next: number }
     const state = actor.via === 'agent' ? 'draft' : 'active'
@@ -223,9 +230,9 @@ export function createRecord(
       .run(id, space.id, space.workspace_id, next, titleOf(kind, values), JSON.stringify(actor.via === 'agent' ? {} : values), state, actor.id, actor.name, now, now)
     const record = findRecord(space.id, id)!
     saveValues(record, values, actor, source, actor.via === 'agent' ? 'proposed' : 'confirmed')
-    database.exec('COMMIT')
+    if (own) database.exec('COMMIT')
   } catch (error) {
-    database.exec('ROLLBACK')
+    if (own) database.exec('ROLLBACK')
     throw error
   }
   return { record: findRecord(space.id, id)! }

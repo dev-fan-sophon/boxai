@@ -6,6 +6,7 @@ import { memberTeamRoles, teamRoleHolders } from './roles.ts'
 import { DEFAULT_MODEL } from './catalog.ts'
 import { createThread, db, findThread, participants } from './store.ts'
 import { addWorkdays, workCalendar, workdaysBetween } from './workdays.ts'
+import { createRecord, findRecord, proposedValues } from './records.ts'
 import type { Thread } from './store.ts'
 
 /**
@@ -909,13 +910,29 @@ function followUp(task: Task, space: Space, then: NonNullable<BoxAction['then']>
     const value = task.fields[field.id]
     if (from && value !== undefined && (field.type !== 'select' || field.options?.includes(String(value)))) fields[field.id] = value
   }
-  const thread = createThread(actor.id, task.title, findThread(task.thread_id)?.model || DEFAULT_MODEL, target.id)
+  // The task is about someone, such as a hired candidate: the draft is named after them, and their
+  // record carries over as a draft record in the target Space, whose people confirm and complete it.
+  const about = task.record_id ? findRecord(space.id, task.record_id) : undefined
+  const thread = createThread(actor.id, about?.title || task.title, findThread(task.thread_id)?.model || DEFAULT_MODEL, target.id)
   const due = derivedDue(definition, fields) ?? null
   const child = insertTask(thread, target, DRAFT, actor, parseDue(due))
   let next = child
   const changes: Record<string, unknown> = {}
   if (Object.keys(fields).length > 0) changes.fields = JSON.stringify(fields)
-  if (task.record_id && definition.records) changes.record_id = task.record_id
+  if (about && definition.records && source.records) {
+    const kind = definition.records
+    const values = Object.fromEntries(
+      kind.fields.flatMap((field) => {
+        const from = source.records!.fields.find((item) => item.id === field.id && item.type === field.type)
+        const value = about.values[field.id] ?? proposedValues(about)[field.id] ?? task.fields[field.id]
+        return from && value !== undefined ? [[field.id, value]] : []
+      })
+    )
+    if (Object.keys(values).length > 0) {
+      const made = createRecord(target, { id: actor.id, name: actor.name, via: 'agent', private: true }, values, { id: null, name: `${space.name} #${task.number}` })
+      changes.record_id = (made.record ?? made.duplicate).id
+    }
+  }
   if (Object.keys(changes).length > 0) next = bump(child, changes)
   record(next, { ...actor, via: 'user' }, 'follow_up_from', `${space.name} #${task.number}`)
   record(task, { ...actor, via: 'user' }, 'follow_up', `${target.name} #${next.number}`)
