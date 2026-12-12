@@ -59,16 +59,15 @@ export function localized(state: BoxState, translate: (text: string) => string):
  * "Assignee: An", a field id its label, and "open → done" the stages' labels.
  * Older notes were written with ids, so this reads them too.
  */
-function readableDetail(detail: string, definition: BoxDefinition, t: (key: string) => string): string {
+/** An event's detail as readable parts; each translates on its own, so a model does not skip short stage names inside a long note. */
+function readableDetail(detail: string, definition: BoxDefinition, t: (key: string) => string): { before: string; text: string }[] {
   const stage = (id: string) => definition.stages.find((item) => item.id === id)?.label ?? id
   const keys: Record<string, string> = { assignee: t('Assignee'), due: t('Due'), title: t('Title') }
   for (const field of definition.fields) keys[field.id] = field.label
-  return detail
-    .split(' · ')
-    .map((part) => {
+  return detail.split(' · ').flatMap((part) => {
       const move = /^([a-z][a-z0-9_]*) → ([a-z][a-z0-9_]*)$/.exec(part)
-      if (move) return `${stage(move[1]!)} → ${stage(move[2]!)}`
-      return part
+      if (move) return [{ before: ' · ', text: stage(move[1]!) }, { before: ' → ', text: stage(move[2]!) }]
+      const text = part
         .split(', ')
         .map((pair) => {
           const match = /^([a-z][a-z0-9_]*): (.*)$/s.exec(pair)
@@ -77,8 +76,8 @@ function readableDetail(detail: string, definition: BoxDefinition, t: (key: stri
           return `${keys[match[1]!]}: ${numeric ? formatAmount(Number(match[2])) : match[2]}`
         })
         .join(', ')
+      return [{ before: ' · ', text }]
     })
-    .join(' · ')
 }
 
 /** Fired when the Box or the Space folder changes, so the other side of the page reloads. */
@@ -542,8 +541,12 @@ export function TaskDetail(props: {
               {t(definition.actions.find((action) => action.id === event.action)?.label ?? event.action)}
               {event.detail && (
                 <span className='text-neutral-500'>
-                  {' · '}
-                  <TranslatedText text={readableDetail(event.detail, definition, t)} />
+                  {readableDetail(event.detail, definition, t).map((part, index) => (
+                    <span key={index}>
+                      {part.before}
+                      <TranslatedText text={part.text} />
+                    </span>
+                  ))}
                 </span>
               )}
             </li>
