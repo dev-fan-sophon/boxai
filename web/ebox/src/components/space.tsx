@@ -194,7 +194,7 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
             {task.number !== null && <span className='mr-1.5 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>}
             <TranslatedText text={task.title} />
           </span>
-          <span className='block truncate text-[12px] text-neutral-500'>
+          <span className='line-clamp-2 block text-[12px] text-neutral-500'>
             {task.waiting.length > 0
               ? t('Waiting: {{title}}', { title: task.waiting[0] })
               : [task.stage_label && (i18n.exists(task.stage_label) ? t(task.stage_label) : tr(task.stage_label)), task.assignee_name, task.due_date && t('Due {{date}}', { date: formatDay(task.due_date) }), task.people.join(', '), formatTime(task.updated_at)]
