@@ -1,10 +1,10 @@
-import { ArrowRight, Buildings, CalendarPlus, Check, Coins, DownloadSimple, ListChecks, Trash, WarningCircle } from '@phosphor-icons/react'
+import { ArrowRight, Buildings, LockSimple, SealCheck, Translate, UsersThree, CalendarPlus, Check, Coins, DownloadSimple, ListChecks, Trash, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { spaceApi, spaceFileUrl } from '../api'
-import type { SpaceDetail, SpaceFile } from '../api'
+import { spaceApi, spaceFileUrl, teamRolesApi } from '../api'
+import type { SpaceDetail, SpaceFile, TeamRole } from '../api'
 import { formatDay, formatTime } from '../format'
 import { Avatar } from './avatar'
 import { message, SPACE_CHANGED } from './box'
@@ -38,7 +38,7 @@ export function FileSheet(props: {
   /** Offered to its uploader and the Space's managers. */
   onDelete?: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { file } = props
   const facts = file.facts
   const [versions, setVersions] = useState<SpaceFile[]>([])
@@ -46,6 +46,10 @@ export function FileSheet(props: {
   const [tracked, setTracked] = useState<string[]>([])
   const [replacement, setReplacement] = useState('')
   const writer = props.space.role !== 'viewer'
+  const [roles, setRoles] = useState<TeamRole[]>([])
+  useEffect(() => {
+    if (props.space.can_manage) teamRolesApi.get(i18n.language.startsWith('vi') ? 'vi' : 'en').then((data) => setRoles(data.roles), () => setRoles([]))
+  }, [props.space.can_manage, i18n.language])
   useEffect(() => {
     spaceApi.versions(props.space.id, file.id).then(setVersions, () => setVersions([]))
   }, [props.space.id, file.id, file.version])
@@ -110,6 +114,63 @@ export function FileSheet(props: {
             <span className='rounded-full bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-emerald-700'>{t('In force from {{date}}', { date: formatDay(file.effective_from) })}</span>
           )}
         </div>
+
+        {file.review === 'pending' && (
+          <div className='flex flex-wrap items-center gap-2.5 rounded-2xl border border-violet-200 bg-violet-50 p-3 text-[13px] text-violet-900'>
+            <Translate size={18} weight='duotone' className='shrink-0 text-violet-600' />
+            <span className='min-w-0 flex-1'>
+              {t('Machine translation of {{path}}. Members see it after a reviewer confirms it reads right.', { path: file.translation_of ?? '' })}
+            </span>
+            {writer && (
+              <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { reviewed: true }), t('Confirmed'))}>
+                <SealCheck size={14} weight='bold' />
+                {t('Confirm the translation')}
+              </Button>
+            )}
+          </div>
+        )}
+        {file.review === 'reviewed' && (
+          <p className='-mt-3 inline-flex items-center gap-1.5 justify-self-start rounded-full bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-emerald-700'>
+            <SealCheck size={13} weight='fill' />
+            {t('Translation reviewed by {{name}}', { name: file.reviewed_by ?? '' })}
+          </p>
+        )}
+
+        {(props.space.can_manage || (file.audience?.length ?? 0) > 0) && (
+          <Section icon={<LockSimple size={13} />} title={t('Who can see it')}>
+            <div className='flex flex-wrap gap-1.5'>
+              <button
+                type='button'
+                disabled={!props.space.can_manage || busy}
+                onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { audience: [] }))}
+                className={`flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${!file.audience?.length ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.05] text-neutral-600 enabled:hover:bg-ink/[0.08]'}`}
+              >
+                <UsersThree size={13} />
+                {t('Everyone in the Space')}
+              </button>
+              {roles.map((role) => {
+                const on = file.audience?.includes(role.id) ?? false
+                return (
+                  <button
+                    key={role.id}
+                    type='button'
+                    aria-pressed={on}
+                    disabled={!props.space.can_manage || busy}
+                    onClick={() => {
+                      const next = on ? (file.audience ?? []).filter((id) => id !== role.id) : [...(file.audience ?? []), role.id]
+                      void run(() => spaceApi.updateFile(props.space.id, file.id, { audience: next }))
+                    }}
+                    className={`flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${on ? 'bg-violet-600 text-white' : 'bg-ink/[0.05] text-neutral-600 enabled:hover:bg-ink/[0.08]'}`}
+                  >
+                    {on && <LockSimple size={12} weight='bold' />}
+                    {role.label}
+                  </button>
+                )
+              })}
+            </div>
+            <p className='text-[12px] text-neutral-500'>{t('Others, and Ebox in their conversations, do not see this file in lists, search, or answers. Managers always do.')}</p>
+          </Section>
+        )}
 
         {file.state === 'superseded' && (
           <div className='flex items-start gap-2.5 rounded-2xl bg-amber-50 p-3 text-[13px] text-amber-800'>

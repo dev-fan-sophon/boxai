@@ -1,4 +1,4 @@
-import { Buildings, Check, CheckCircle, CircleNotch, FileText, Handshake, ListChecks, Plus, Question, Receipt, Scales, UserPlus, WarningCircle } from '@phosphor-icons/react'
+import { ArrowSquareOut, ArrowsLeftRight, Buildings, CalendarCheck, Check, Copy, CurrencyCircleDollar, IdentificationCard, Lock, Paperclip, Timer, CheckCircle, CircleNotch, FileText, Handshake, ListChecks, Plus, Question, Receipt, Scales, UserPlus, WarningCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import { boxApi, spaceApi, workspaceApi } from '../api'
 import type { ArtifactKind, SpacePerson, SpaceRole } from '../api'
-import type { Me, SpaceDetail, SpaceInput, SpaceTemplate, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
+import type { Me, SpaceDetail, SpaceInput, SpaceTemplate, SpaceVisibility, TaskCard, TemplateFeature, TemplateLang, WorkspaceMember } from '../api'
 import { SPACE_CHANGED } from './box'
 import { Button } from './button'
 import { Check as CheckBox, Picker, Segmented } from './controls'
@@ -28,7 +28,22 @@ const TEMPLATE_LOOKS: Record<string, { icon: Icon; tone: string }> = {
   admin: { icon: Buildings, tone: 'bg-sky-100 text-sky-700' },
   recruiting: { icon: UserPlus, tone: 'bg-violet-100 text-violet-700' },
   expenses: { icon: Receipt, tone: 'bg-amber-100 text-amber-700' },
+  purchasing: { icon: Receipt, tone: 'bg-amber-100 text-amber-700' },
+  onboarding: { icon: IdentificationCard, tone: 'bg-teal-100 text-teal-700' },
   contracts: { icon: Handshake, tone: 'bg-emerald-100 text-emerald-700' },
+  relations: { icon: Scales, tone: 'bg-rose-100 text-rose-700' },
+}
+
+/** What a template's Box enforces, as small icons with a tooltip, so the cards compare at a glance. */
+const FEATURE_LOOKS: Record<TemplateFeature, { icon: Icon; label: string }> = {
+  documents: { icon: Paperclip, label: 'Steps need their documents' },
+  limits: { icon: CurrencyCircleDollar, label: 'Approval by amount' },
+  sla: { icon: Timer, label: 'Time limits in working days' },
+  dedupe: { icon: Copy, label: 'Catches duplicates' },
+  dates: { icon: CalendarCheck, label: 'Tracks expiry dates' },
+  follow_up: { icon: ArrowSquareOut, label: 'Hands on to another Space' },
+  handover: { icon: ArrowsLeftRight, label: 'Starts a handover' },
+  private: { icon: Lock, label: 'Private details' },
 }
 
 const RESULT_KINDS: Record<ArtifactKind, { label: string; icon: Icon; tone: string }> = {
@@ -59,7 +74,7 @@ function Card(props: { title: string; description?: string; action?: ReactNode; 
 /** The Space's name, goal, and who can see it; used to create one and to edit it. */
 export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: string) => void; onCancel: () => void }) {
   const { t, i18n } = useTranslation()
-  const lang = i18n.language.startsWith('vi') ? 'vi' : 'en'
+  const lang: TemplateLang = i18n.language.startsWith('vi') ? 'vi' : i18n.language.startsWith('zh') ? 'zh' : 'en'
   const [name, setName] = useState(props.initial?.name ?? '')
   const [goal, setGoal] = useState(props.initial?.goal ?? '')
   const [templates, setTemplates] = useState<SpaceTemplate[]>([])
@@ -74,10 +89,16 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
   useEffect(() => {
     if (!props.initial) spaceApi.templates(lang).then(setTemplates, () => setTemplates([]))
   }, [props.initial, lang])
-  // Templates are written in Vietnamese and English; a reader of another language sees them translated.
+  // Templates are written in Vietnamese, English, and Chinese (their goals in Vietnamese and English); other readers see them translated.
   const foreign = lang === 'en' && !i18n.language.startsWith('en')
-  const tr = useTranslatedMap(foreign ? templates.flatMap((item) => [item.name, item.summary, item.flow, item.goal]) : [])
-  const shown = (text: string) => (foreign ? tr(text) : text)
+  const tr = useTranslatedMap(
+    foreign
+      ? templates.flatMap((item) => [item.name, item.summary, item.flow, item.goal, ...item.stages.map((stage) => stage.label), ...(item.record ? [item.record] : [])])
+      : lang === 'zh'
+        ? templates.map((item) => item.goal)
+        : []
+  )
+  const shown = (text: string) => (foreign || (lang === 'zh' && templates.some((item) => item.goal === text)) ? tr(text) : text)
   // A template fills in the name and goal, unless the person already changed them.
   const choose = (next: SpaceTemplate | null) => {
     if (!name.trim() || name === (template ? shown(template.name) : '')) setName(next ? shown(next.name) : '')
@@ -111,7 +132,6 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                 const selected = (template?.id ?? null) === (item?.id ?? null)
                 const look = TEMPLATE_LOOKS[item?.id ?? 'blank'] ?? TEMPLATE_LOOKS.blank!
                 const Glyph = look.icon
-                const steps = item ? shown(item.flow).split('→').map((step) => step.trim()).filter(Boolean) : []
                 return (
                   <button
                     key={item?.id ?? 'blank'}
@@ -129,19 +149,39 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                       <span className='mt-0.5 block text-[12px] leading-relaxed text-neutral-500'>
                         {item ? shown(item.summary) : t('Your own goal, with the default Box. Ask Ebox later to shape it.')}
                       </span>
-                      {steps.length > 0 && (
-                        <span className='mt-2.5 flex flex-wrap items-center gap-y-1.5 text-[11px] text-neutral-600' aria-label={shown(item!.flow)}>
-                          {steps.map((step, at) => {
-                            const [main, ...ends] = step.split('/').map((part) => part.trim())
-                            const last = at === steps.length - 1
+                      {item && (
+                        <span className='mt-2.5 flex flex-wrap items-center gap-y-1.5 text-[11px] text-neutral-600'>
+                          {item.stages.filter((stage) => !stage.final).map((stage, at) => (
+                            <span key={at} className='flex items-center'>
+                              {at > 0 && <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />}
+                              <span className='flex items-center gap-1 rounded-full bg-ink/[0.04] px-1.5 py-0.5'>
+                                <span className={`size-1.5 rounded-full ${at === 0 ? 'bg-[#0a7cff]' : 'bg-neutral-400'}`} />
+                                {shown(stage.label)}
+                                {stage.sla_days && <span className='text-neutral-400 tabular-nums'>{t('{{count}}d', { count: stage.sla_days })}</span>}
+                              </span>
+                            </span>
+                          ))}
+                          <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />
+                          <span className='flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-emerald-700'>
+                            <span className='size-1.5 rounded-full bg-emerald-500' />
+                            {shown(item.stages.find((stage) => stage.final)?.label ?? '')}
+                          </span>
+                        </span>
+                      )}
+                      {item && (item.features.length > 0 || item.record) && (
+                        <span className='mt-2.5 flex flex-wrap items-center gap-1.5'>
+                          {item.record && (
+                            <span className='flex items-center gap-1 rounded-full bg-[#0a7cff]/10 px-2 py-0.5 text-[11px] font-medium text-[#0a62cc]'>
+                              <IdentificationCard size={12} weight='bold' />
+                              {shown(item.record)}
+                            </span>
+                          )}
+                          {item.features.map((feature) => {
+                            const look = FEATURE_LOOKS[feature]
+                            const FeatureIcon = look.icon
                             return (
-                              <span key={at} className='flex items-center'>
-                                {at > 0 && <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />}
-                                <span className={`flex items-center gap-1 rounded-full px-1.5 py-0.5 ${last ? 'bg-emerald-50 text-emerald-700' : 'bg-ink/[0.04]'}`}>
-                                  <span className={`size-1.5 rounded-full ${last ? 'bg-emerald-500' : at === 0 ? 'bg-[#0a7cff]' : 'bg-neutral-400'}`} />
-                                  {main}
-                                </span>
-                                {last && ends.length > 0 && <span className='ml-1 text-neutral-400'>/ {ends.join(' / ')}</span>}
+                              <span key={feature} title={t(look.label)} aria-label={t(look.label)} className='flex size-6 items-center justify-center rounded-full bg-ink/[0.04] text-neutral-600'>
+                                <FeatureIcon size={13} weight='bold' />
                               </span>
                             )
                           })}

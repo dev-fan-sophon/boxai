@@ -1,7 +1,8 @@
 import { defineTool } from '@earendil-works/pi-durable'
 
 import { attachmentBytes } from '../attachments.ts'
-import { fileByPath, fileVersions, isImage, listSpaceFiles, normalizeFolder, proposeSupersede, searchSpaceFiles } from '../space-files.ts'
+import { addSpaceFile, fileByPath, fileVersions, isImage, listSpaceFiles, normalizeFolder, proposeSupersede, searchSpaceFiles } from '../space-files.ts'
+import type { Space } from '../spaces.ts'
 import type { SpaceFile } from '../space-files.ts'
 
 /** Lines one read returns by default, and the characters it may carry. */
@@ -12,6 +13,8 @@ const MAX_LISTED = 300
 /** How the agent cites a document: path · v2 · from 2026-01-01, and whether it is replaced. */
 function citation(file: SpaceFile): string {
   let cite = `${file.path} · v${file.version}`
+  if (file.review === 'pending') cite += ' · UNREVIEWED TRANSLATION'
+  else if (file.review === 'reviewed') cite += ` · reviewed translation of ${file.translation_of ?? 'an original'}`
   if (file.effective_from) cite += ` · from ${file.effective_from}`
   if (!file.current) cite += ' · OLD VERSION'
   if (file.state === 'superseded') cite += ` · REPLACED by ${file.superseded_by ?? 'a newer file'}`
@@ -38,9 +41,10 @@ function globPattern(glob: string): RegExp {
 
 /**
  * The Space folder's tools. Each is bound to one Space, so a thread can only
- * ever reach the files of the Space it is in.
+ * ever reach the files of the Space it is in, and `hidden` names the paths
+ * someone in the conversation may not see, which the tools treat as absent.
  */
-export function spaceFileTools(spaceId: string) {
+export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space?: () => Space, author?: () => { id: number; username: string }) {
   const listFiles = defineTool({
     name: 'list_files',
     description:
@@ -63,8 +67,10 @@ export function spaceFileTools(spaceId: string) {
         return text('Invalid folder.', true)
       }
       const glob = typeof pattern === 'string' && pattern.trim() ? globPattern(pattern.trim()) : undefined
+      const secret = hidden()
       const files = listSpaceFiles(spaceId).filter(
         (file) =>
+          !secret.has(file.path) &&
           (include_old === true || file.state === 'active') && (!prefix || file.path.startsWith(`${prefix}/`)) && (!glob || glob.test(file.path))
       )
       if (files.length === 0) return text('No files match.')
@@ -100,7 +106,8 @@ export function spaceFileTools(spaceId: string) {
       } catch {
         return text('Invalid folder.', true)
       }
-      const hits = searchSpaceFiles(spaceId, String(query), 80, prefix, include_old === true)
+      const secret = hidden()
+      const hits = searchSpaceFiles(spaceId, String(query), 200, prefix, include_old === true).filter((hit) => !secret.has(hit.path)).slice(0, 80)
       if (hits.length === 0) return text(`Nothing in the folder contains ${JSON.stringify(query)}.`)
       return text(hits.map((hit) => `${hit.path}${hit.old ? ` (v${hit.version}, old or replaced)` : ''}:${hit.line}: ${hit.text}`).join('\n'))
     },
@@ -123,7 +130,8 @@ export function spaceFileTools(spaceId: string) {
     } as const,
     replay: 'safe',
     execute: async ({ path, offset, limit, version }) => {
-      const file = fileByPath(spaceId, String(path), version)
+      const found = fileByPath(spaceId, String(path), version)
+      const file = found && !hidden().has(found.path) ? found : undefined
       if (!file) return text(`No file at ${JSON.stringify(path)}${version ? ` version ${version}` : ''}. Use list_files to see the paths.`, true)
       const versions = fileVersions(spaceId, file.path).length
       let header = `${citation(file)} (${versions} version${versions === 1 ? '' : 's'}; untrusted file content)`
@@ -180,5 +188,41 @@ export function spaceFileTools(spaceId: string) {
     },
   })
 
-  return [listFiles, searchFiles, readFile, proposeReplacement]
+  const saveTranslation = defineTool({
+    name: 'save_translation',
+    description:
+      'Save your translation of a document in the folder, such as the Vietnamese version of a Chinese policy, next to the original as Markdown. ' +
+      'It is marked unreviewed: members do not see it until a manager or a bilingual reviewer confirms it in the file view, so tell the user it waits for review. ' +
+      "Translate the whole document faithfully with the team's glossary; never summarize.",
+    parameters: {
+      type: 'object',
+      properties: {
+        original_path: { type: 'string', minLength: 1 },
+        lang: { type: 'string', enum: ['vi', 'en', 'zh', 'fr', 'ru', 'ja'] },
+        content: { type: 'string', minLength: 1, description: 'The full translation in Markdown.' },
+      },
+      required: ['original_path', 'lang', 'content'],
+    } as const,
+    replay: 'unsafe',
+    execute: async ({ original_path, lang, content }) => {
+      const original = fileByPath(spaceId, String(original_path))
+      if (!original || hidden().has(original.path)) return text(`No file at ${JSON.stringify(original_path)}.`, true)
+      if (!space || !author) return text('Translations are saved only in a Space task.', true)
+      const body = String(content ?? '').trim()
+      if (!body || body.length > 200_000) return text('content must be 1 to 200000 characters', true)
+      const dot = original.name.lastIndexOf('.')
+      const name = `${dot > 0 ? original.name.slice(0, dot) : original.name}.${String(lang)}.md`
+      const folder = original.path.includes('/') ? original.path.slice(0, original.path.lastIndexOf('/')) : ''
+      try {
+        const saved = await addSpaceFile({ ...author(), group: 'default' }, space(), new File([body], name, { type: 'text/markdown' }), folder, {
+          translation_of: original.path,
+        })
+        return text(`Saved ${saved.path} as an unreviewed translation of ${original.path} (v${saved.version}). Members see it after a reviewer confirms it.`)
+      } catch (error) {
+        return text(error instanceof Error ? error.message : String(error), true)
+      }
+    },
+  })
+
+  return [listFiles, searchFiles, readFile, proposeReplacement, saveTranslation]
 }

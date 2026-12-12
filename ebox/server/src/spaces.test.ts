@@ -100,7 +100,7 @@ test('the folder finds text without tones, keeps Spaces apart, and forgets delet
   assert.deepEqual(files.searchSpaceFiles(a.id, '9.000.000'), [], 'search reads current versions by default')
   assert.deepEqual(files.searchSpaceFiles(a.id, '9.000.000', 50, '', true).map((hit) => [hit.version, hit.old]), [[1, true]])
 
-  const [list, , read] = spaceFileTools(a.id) as [ReturnType<typeof spaceFileTools>[number], unknown, ReturnType<typeof spaceFileTools>[number]]
+  const [list, , read] = spaceFileTools(a.id, () => new Set()) as [ReturnType<typeof spaceFileTools>[number], unknown, ReturnType<typeof spaceFileTools>[number]]
   const page = await read.execute({ path: payroll.path }, undefined as never, {} as never)
   assert.match(JSON.stringify(page), /Bảng lương\.txt · v2/, 'reads cite the version')
   assert.match(JSON.stringify(page), /9\.500\.000/)
@@ -142,7 +142,7 @@ test('a newer document replaces an older one only when a person says so, and the
   assert.equal(replaced.state, 'superseded')
   assert.equal(replaced.superseded_by, newer.path)
   assert.deepEqual(files.searchSpaceFiles(space.id, 'ca dem', 50, 'hr').map((hit) => hit.path), [newer.path])
-  const [list] = spaceFileTools(space.id)
+  const [list] = spaceFileTools(space.id, () => new Set())
   assert.doesNotMatch(JSON.stringify(await list!.execute({ folder: 'hr' }, undefined as never, {} as never)), /2025/)
   assert.match(JSON.stringify(await list!.execute({ folder: 'hr', include_old: true }, undefined as never, {} as never)), /REPLACED by hr\/quy-dinh-phu-cap-2026/)
   assert.throws(() => files.supersede(space.id, newer.path, newer.path), spaces.SpaceProblem)

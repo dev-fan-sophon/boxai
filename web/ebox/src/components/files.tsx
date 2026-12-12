@@ -1,4 +1,4 @@
-import { CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, MagnifyingGlass, UploadSimple, WarningCircle } from '@phosphor-icons/react'
+import { CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, Lock, MagnifyingGlass, Translate, UploadSimple, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent, FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -58,6 +58,15 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
             <span className='mt-0.5 flex items-center gap-1.5 text-[12px] text-neutral-500'>
               <span className='truncate'>{facts?.headline ? leaf(file.path) : t(KINDS[facts?.kind ?? 'other'].label)}</span>
               {file.version > 1 && <span className='shrink-0 rounded bg-ink/[0.05] px-1 text-[10px] font-semibold text-neutral-600'>v{file.version}</span>}
+              {file.audience && file.audience.length > 0 && (
+                <Lock size={12} weight='bold' className='shrink-0 text-neutral-500' aria-label={t('Only some roles can see this')} />
+              )}
+              {file.review === 'pending' && (
+                <span className='flex shrink-0 items-center gap-0.5 rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-700'>
+                  <Translate size={11} weight='bold' />
+                  {t('Unreviewed')}
+                </span>
+              )}
             </span>
           </span>
         </span>

@@ -167,10 +167,10 @@ test('an approved note stays pending when saving it fails', async () => {
 test('every Space template is a valid Box in both languages, with a goal a Space accepts', async () => {
   const { SPACE_TEMPLATES } = await import('./templates.ts')
   for (const template of SPACE_TEMPLATES) {
-    for (const lang of ['vi', 'en'] as const) {
+    for (const lang of ['vi', 'en', 'zh'] as const) {
       const definition = template.box(lang)
       assert.deepEqual(box.validateBox(definition), definition, `${template.id} (${lang}) is already canonical`)
-      assert.ok(Array.from(template.goal[lang]).length <= 2000, `${template.id} (${lang}) goal fits a Space`)
+      assert.ok(Array.from(template.goal[lang === 'vi' ? 'vi' : 'en']).length <= 2000, `${template.id} (${lang}) goal fits a Space`)
     }
   }
 })
@@ -319,4 +319,164 @@ test('details stay editable until the approval that reads them, then lock', () =
   const at = (stage: string) => box.fieldsOpen(definition, { stage } as Parameters<typeof box.fieldsOpen>[1])
   assert.deepEqual(['new', 'quotes', 'approval', 'ordered', 'done'].map(at), [true, true, true, false, false])
   assert.equal(box.fieldsOpen(box.DEFAULT_BOX, { stage: 'waiting' } as Parameters<typeof box.fieldsOpen>[1]), false, 'without approvals, the first stage only')
+})
+
+/** A Box with a required quote, an amount, a select kind, a derived due date, and dedupe by requester and kind. */
+function purchaseBox(then?: { template: string }) {
+  return {
+    title: 'Purchases',
+    template: 'purchasing',
+    privacy: 'space',
+    stages: [
+      { id: 'new', label: 'New', sla_days: 2 },
+      { id: 'approved', label: 'Approved' },
+      { id: 'done', label: 'Done', final: true },
+      { id: 'cancelled', label: 'Cancelled', final: true },
+    ],
+    fields: [
+      { id: 'kind', label: 'Kind', type: 'select', options: ['Office', 'Machine'] },
+      { id: 'amount', label: 'Amount', type: 'number' },
+      { id: 'quote', label: 'Quote', type: 'file' },
+      { id: 'start', label: 'Start', type: 'date' },
+    ],
+    roles: [],
+    actions: [
+      { id: 'approve', label: 'Approve', from: ['new'], to: 'approved', by: ['manager'], requires: ['amount', 'quote'], ...(then ? { then } : {}) },
+      { id: 'machine', label: 'Machine check', from: ['new'], to: 'approved', by: ['manager'], if: { field: 'kind', op: 'in', values: ['Machine'] } },
+      { id: 'finish', label: 'Finish', from: ['approved'], to: 'done', by: ['manager'] },
+    ],
+    views: [{ id: 'overview', title: 'Overview', type: 'overview' }],
+    remind_days: [],
+    dedupe: ['requester', 'kind'],
+    due_from: { field: 'start', days: 60 },
+  }
+}
+
+function publish(manager: User, space: ReturnType<typeof spaces.createSpace>, definition: unknown) {
+  const draft = box.draftBox(space.id, definition, { name: 'u1', via: 'user' })
+  box.decideBox(manager, space, draft.version, true)
+}
+
+test('an action needing fields stays refused until they hold a value; unknown is not a value, not applicable is', () => {
+  const manager = person(1, 40)
+  const requester = person(2, 40)
+  const space = spaces.createSpace(manager, { name: 'Buy' })
+  publish(manager, space, purchaseBox())
+  let task = newTask(space, requester)
+  const approve = () => box.allowedActions(manager, space, task).find((action) => action.id === 'approve')!
+  assert.deepEqual(box.missingFor(box.boxOf(space.id).definition, task, approve()), ['Amount', 'Quote'])
+  assert.throws(() => box.act(manager, space, task, 'approve', task.version, ''), /fill in first: Amount, Quote/)
+  task = box.editTask(requester, space, task, { fields: { amount: { missing: 'unknown' }, quote: { missing: 'na' } } }, task.version)
+  assert.deepEqual(box.missingFor(box.boxOf(space.id).definition, task, approve()), ['Amount'], 'unknown blocks, not applicable passes')
+  assert.equal(task.fields.amount && typeof task.fields.amount === 'object' && 'missing' in task.fields.amount, true, 'unknown is kept, never turned into 0')
+  task = box.editTask(requester, space, task, { fields: { amount: '0' } }, task.version)
+  assert.equal(task.fields.amount, 0, 'an explicit zero is a value')
+  task = box.act(manager, space, task, 'approve', task.version, '')
+  assert.equal(task.stage, 'approved')
+  assert.throws(() => box.editTask(requester, space, newTask(space, requester), { fields: { kind: 'Car' } }, 1), /one of: Office, Machine/)
+})
+
+test('a select condition offers an action only for its options', () => {
+  const manager = person(1, 41)
+  const requester = person(2, 41)
+  const space = spaces.createSpace(manager, { name: 'Buy' })
+  publish(manager, space, purchaseBox())
+  let task = newTask(space, requester)
+  assert.ok(!box.allowedActions(manager, space, task).some((action) => action.id === 'machine'))
+  task = box.editTask(requester, space, task, { fields: { kind: 'Machine' } }, task.version)
+  assert.ok(box.allowedActions(manager, space, task).some((action) => action.id === 'machine'))
+})
+
+test('a second open request by the same person of the same kind is flagged, and merging closes it', () => {
+  const manager = person(1, 42)
+  const requester = person(2, 42)
+  const space = spaces.createSpace(manager, { name: 'Buy' })
+  publish(manager, space, purchaseBox())
+  let first = newTask(space, requester, 'chairs')
+  first = box.editTask(requester, space, first, { fields: { kind: 'Office' } }, first.version)
+  assert.equal(first.duplicate_of, null)
+  let second = newTask(space, requester, 'more chairs')
+  second = box.editTask(requester, space, second, { fields: { kind: 'Office' } }, second.version)
+  assert.equal(second.duplicate_of, first.thread_id)
+  assert.equal(box.findTask(first.thread_id)!.duplicate_of, null, 'the older task is not flagged back')
+  const other = newTask(space, person(3, 42), 'chairs')
+  assert.equal(box.editTask(person(3, 42), space, other, { fields: { kind: 'Office' } }, other.version).duplicate_of, null, 'another requester is not a duplicate')
+  const merged = box.settleDuplicate(requester, space, second, true, second.version)
+  assert.equal(merged.stage, 'cancelled', 'merging closes the copy in the last final stage')
+  assert.deepEqual(box.taskEvents(first.thread_id).map((event) => event.action).at(-1), 'merged_in')
+})
+
+test('a due date follows its date field, and a later change moves it', () => {
+  const manager = person(1, 43)
+  const requester = person(2, 43)
+  const space = spaces.createSpace(manager, { name: 'Onboard' })
+  publish(manager, space, purchaseBox())
+  let task = newTask(space, requester)
+  task = box.editTask(requester, space, task, { fields: { start: '2027-01-10' } }, task.version)
+  assert.equal(box.dueDate(task.due_at), '2027-03-11')
+  task = box.editTask(requester, space, task, { fields: { start: '2027-02-01' } }, task.version)
+  assert.equal(box.dueDate(task.due_at), '2027-04-02')
+  task = box.editTask(requester, space, task, { fields: { start: '2027-03-01' }, due_date: '2027-03-05' }, task.version)
+  assert.equal(box.dueDate(task.due_at), '2027-03-05', 'a due date set in the same edit wins')
+})
+
+test('a stage time limit counts working days, skipping weekends and Tết, and escalates once per level', async () => {
+  const workdays = await import('./workdays.ts')
+  const calendar = workdays.workCalendar(null)
+  // Friday 2027-02-05 is the first day of Tết; the next working day is Friday 2027-02-12.
+  assert.equal(workdays.addWorkdays(calendar, Date.parse('2027-02-04T10:00:00+07:00'), 1), '2027-02-12')
+  assert.equal(workdays.workdaysBetween(calendar, Date.parse('2027-02-04T10:00:00+07:00'), Date.parse('2027-02-12T09:00:00+07:00')), 0)
+  assert.equal(workdays.workdaysBetween(calendar, Date.parse('2027-02-04T10:00:00+07:00'), Date.parse('2027-02-13T09:00:00+07:00')), 1)
+
+  const manager = person(1, 44)
+  const requester = person(2, 44)
+  const space = spaces.createSpace(manager, { name: 'Buy' })
+  publish(manager, space, purchaseBox())
+  const task = newTask(space, requester)
+  const start = box.findTask(task.thread_id)!.stage_at!
+  const managers = () => [1]
+  const notices = (days: number) => box.slaNotices(start + days * 24 * 60 * 60 * 1000, managers).filter((notice) => notice.task.thread_id === task.thread_id)
+  assert.deepEqual(notices(1), [])
+  const later = notices(14)
+  assert.equal(later.length, 1)
+  assert.equal(later[0]!.level, 2, 'long past twice the limit goes straight to the managers')
+  assert.deepEqual(later[0]!.userIds.sort(), [1, 2])
+  assert.deepEqual(notices(20), [], 'each level is sent once per stage')
+})
+
+test('an action can hand a task on to the Space made from another template, carrying matching fields', () => {
+  const manager = person(1, 45)
+  const requester = person(2, 45)
+  const hiring = spaces.createSpace(manager, { name: 'Hiring' })
+  const onboarding = spaces.createSpace(manager, { name: 'Onboarding' })
+  publish(manager, hiring, { ...purchaseBox({ template: 'onboarding' }), template: 'recruiting', dedupe: [] })
+  publish(manager, onboarding, { ...purchaseBox(), template: 'onboarding', dedupe: [] })
+  let task = newTask(hiring, requester, 'Nguyễn Văn A')
+  task = box.editTask(requester, hiring, task, { fields: { amount: 5, quote: { file: 'f1', name: 'cv.pdf' }, start: '2027-01-10' } }, task.version)
+  box.act(manager, hiring, task, 'approve', task.version, '')
+  const drafted = box.spaceTasks(onboarding.id).find((item) => item.title === 'Nguyễn Văn A')!
+  assert.equal(drafted.stage, box.DRAFT, 'the other Space confirms it')
+  assert.equal(drafted.fields.amount, 5)
+  assert.equal(box.dueDate(drafted.due_at), '2027-03-11', 'its due date follows its own rule')
+  assert.match(box.taskEvents(task.thread_id).at(-1)!.detail, /Onboarding #/)
+})
+
+test('a stand-in takes the absent approver’s actions, marked for them, but never on their own request', async () => {
+  const delegation = await import('./delegation.ts')
+  const manager = person(1, 46)
+  const standIn = person(3, 46)
+  const requester = person(2, 46)
+  const space = spaces.createSpace(manager, { name: 'Buy' })
+  spaces.setSpacePerson(manager, space, 3, 'member', [1, 2, 3])
+  publish(manager, space, purchaseBox())
+  let task = newTask(space, requester)
+  task = box.editTask(requester, space, task, { fields: { amount: 10, quote: { missing: 'na' } } }, task.version)
+  assert.deepEqual(box.allowedActions(standIn, space, task), [])
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
+  delegation.addDelegation(46, { id: 1, name: 'u1', admin: false }, { id: 1, name: 'u1' }, { id: 3, name: 'u3' }, today, today, 'leave')
+  assert.equal(box.allowedActions(standIn, space, task).find((action) => action.id === 'approve')?.for, 'u1')
+  task = box.act(standIn, space, task, 'approve', task.version, '')
+  assert.match(box.taskEvents(task.thread_id).at(-1)!.detail, /for u1/)
+  const own = newTask(space, standIn)
+  assert.deepEqual(box.allowedActions(standIn, space, own).filter((action) => action.id === 'approve'), [], 'nobody approves their own request as a stand-in')
 })

@@ -19,6 +19,7 @@ import type {
   WorkspaceUsageRow,
 } from '../api'
 import { Button } from './button'
+import { TeamWork } from './team-work'
 import { Picker, Segmented } from './controls'
 import { formatTime } from '../format'
 import { nameColor } from './name-color'
@@ -889,6 +890,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
             <Members me={props.me} admin={admin} perUnit={perUnit} onLeft={changed} />
             <TeamRoles admin={admin} />
             <Glossary admin={admin} />
+            <TeamWork me={props.me} admin={admin} />
             <ArchivedSpaces onChanged={props.onChanged} />
             {admin && <Invites />}
             {admin && <Usage perUnit={perUnit} />}

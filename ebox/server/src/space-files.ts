@@ -1,11 +1,11 @@
 import { addAttachment, findAttachment, isImage } from './attachments.ts'
-import { boxOf, draftTask } from './box.ts'
+import { boxOf, draftTask, rolesIn } from './box.ts'
 import { glossaryLines, teamGlossary, termsIn } from './glossary.ts'
 import type { Attachment, AttachmentStatus } from './attachments.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
-import { SpaceProblem } from './spaces.ts'
+import { SpaceProblem, spaceManagers } from './spaces.ts'
 import type { Space } from './spaces.ts'
-import { addParticipant, createThread, db } from './store.ts'
+import { addParticipant, createThread, db, participants } from './store.ts'
 
 /**
  * A Space's folder. Originals are stored like attachments (the uploader's
@@ -66,12 +66,20 @@ export type SpaceFile = {
   facts: FileFacts | null
   /** What changed from the previous version. */
   changes: string | null
+  /** Roles that may see it, such as hr; null for everyone in the Space. Managers always see it. */
+  audience: string[] | null
+  /** A translation people must review before members see it: pending, then reviewed. Null for an original. */
+  review: 'pending' | 'reviewed' | null
+  reviewed_by: string | null
+  /** The original a translation was made from. */
+  translation_of: string | null
 }
 
-type Row = Omit<SpaceFile, 'current' | 'facts'> & { current: number; facts: string | null; attachment_id: string }
+type Row = Omit<SpaceFile, 'current' | 'facts' | 'audience'> & { current: number; facts: string | null; audience: string | null; attachment_id: string }
 
 const SELECT = `SELECT f.id, f.path, a.name, a.mime, a.size, a.status, a.error, f.uploaded_by, f.uploader_name, f.created_at, f.attachment_id,
-  f.version, f.current, f.state, f.superseded_by, f.effective_from, f.summary, f.facts, f.changes
+  f.version, f.current, f.state, f.superseded_by, f.effective_from, f.summary, f.facts, f.changes,
+  f.audience, f.review, f.reviewed_by, f.translation_of
   FROM space_files f JOIN attachments a ON a.id = f.attachment_id`
 
 let ready = false
@@ -91,6 +99,10 @@ function files() {
   add('summary', 'summary TEXT')
   add('facts', 'facts TEXT')
   add('changes', 'changes TEXT')
+  add('audience', 'audience TEXT')
+  add('review', 'review TEXT')
+  add('reviewed_by', 'reviewed_by TEXT')
+  add('translation_of', 'translation_of TEXT')
   database.exec(`
     CREATE INDEX IF NOT EXISTS space_files_path ON space_files (space_id, path, deleted, current);
     CREATE TABLE IF NOT EXISTS file_supersessions (
@@ -169,7 +181,8 @@ export async function addSpaceFile(
   user: { id: number; username: string; group: string },
   space: Space,
   file: File,
-  folderInput: unknown
+  folderInput: unknown,
+  options: { translation_of?: string } = {}
 ): Promise<SpaceFile> {
   const database = files()
   const folder = normalizeFolder(folderInput)
@@ -182,8 +195,8 @@ export async function addSpaceFile(
   const path = (folder ? `${folder}/` : '') + cleanName(file.name || 'file')
   if (Array.from(path).length > MAX_PATH_CHARS) throw new SpaceProblem('the file path is too long')
   const previous = database
-    .prepare('SELECT version FROM space_files WHERE space_id = ? AND path = ? AND deleted = 0 AND current = 1')
-    .get(space.id, path) as { version: number } | undefined
+    .prepare('SELECT version, audience FROM space_files WHERE space_id = ? AND path = ? AND deleted = 0 AND current = 1')
+    .get(space.id, path) as { version: number; audience: string | null } | undefined
   if (!previous && usage.here >= MAX_FILES_PER_SPACE) throw new SpaceProblem('this space has reached 5000 files')
   if (usage.bytes + file.size > MAX_BYTES_PER_WORKSPACE) throw new SpaceProblem('your team has used its 5 GB of file storage')
   const attachment = await addAttachment(user, file, indexAttachment)
@@ -193,10 +206,30 @@ export async function addSpaceFile(
     database.prepare('UPDATE space_files SET current = 0 WHERE space_id = ? AND path = ? AND deleted = 0').run(space.id, path)
     database
       .prepare(
-        `INSERT INTO space_files (id, space_id, workspace_id, path, attachment_id, uploaded_by, uploader_name, created_at, version, current, state)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active')`
+        `INSERT INTO space_files (id, space_id, workspace_id, path, attachment_id, uploaded_by, uploader_name, created_at, version, current, state,
+           audience, review, translation_of)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, ?, ?)`
       )
-      .run(id, space.id, space.workspace_id, path, attachment.id, user.id, user.username, Date.now(), (previous?.version ?? 0) + 1)
+      .run(
+        id,
+        space.id,
+        space.workspace_id,
+        path,
+        attachment.id,
+        user.id,
+        user.username,
+        Date.now(),
+        (previous?.version ?? 0) + 1,
+        previous?.audience ??
+          (options.translation_of
+            ? ((database.prepare('SELECT audience FROM space_files WHERE space_id = ? AND path = ? AND current = 1 AND deleted = 0').get(space.id, options.translation_of) as
+                | { audience: string | null }
+                | undefined)?.audience ?? null)
+            : null),
+        // A new version of a translation needs its review again.
+        options.translation_of ? 'pending' : null,
+        options.translation_of ?? null
+      )
     database.exec('COMMIT')
   } catch (error) {
     database.exec('ROLLBACK')
@@ -210,8 +243,71 @@ export async function addSpaceFile(
 }
 
 function publicFile(row: Row): SpaceFile {
-  const { attachment_id: _attachment, current, facts, ...file } = row
-  return { ...file, current: current === 1, facts: facts ? (JSON.parse(facts) as FileFacts) : null }
+  const { attachment_id: _attachment, current, facts, audience, ...file } = row
+  return {
+    ...file,
+    current: current === 1,
+    facts: facts ? (JSON.parse(facts) as FileFacts) : null,
+    audience: audience ? (JSON.parse(audience) as string[]) : null,
+  }
+}
+
+/** Who reads the folder: the Space's managers see everything; others what their roles and reviews allow. */
+export type Reader = { manager: boolean; roles: string[] }
+/** People who review translations: the Space's managers and holders of the bilingual role. */
+export const REVIEWER_ROLE = 'bilingual'
+
+export function readable(file: Pick<SpaceFile, 'audience' | 'review'>, reader: Reader): boolean {
+  if (reader.manager) return true
+  if (file.audience && !file.audience.some((role) => reader.roles.includes(role))) return false
+  if (file.review === 'pending' && !reader.roles.includes(REVIEWER_ROLE)) return false
+  return true
+}
+
+/** Paths in the Space a reader may not see, so search, counts, and citations leave them out. */
+export function hiddenPaths(spaceId: string, reader: Reader): Set<string> {
+  if (reader.manager) return new Set()
+  const rows = files()
+    .prepare(`SELECT path, audience, review FROM space_files WHERE space_id = ? AND deleted = 0 AND current = 1 AND (audience IS NOT NULL OR review = 'pending')`)
+    .all(spaceId) as { path: string; audience: string | null; review: SpaceFile['review'] }[]
+  return new Set(rows.filter((row) => !readable({ audience: row.audience ? (JSON.parse(row.audience) as string[]) : null, review: row.review }, reader)).map((row) => row.path))
+}
+
+/** One member as a reader of the Space folder. Team admins count as members here; the routes see them as managers. */
+export function readerOf(space: Pick<Space, 'id' | 'workspace_id' | 'created_by'>, userId: number): Reader {
+  return { manager: spaceManagers(space).includes(userId), roles: rolesIn(space, userId) }
+}
+
+/**
+ * What the agent must not show in a conversation: every path one of its
+ * people may not see, so nobody learns a hidden file from an answer.
+ */
+export function threadHidden(space: Pick<Space, 'id' | 'workspace_id' | 'created_by'>, threadId: string, starter: number): Set<string> {
+  const people = new Set([starter, ...participants(threadId).map((person) => person.user_id)])
+  const result = new Set<string>()
+  for (const userId of people) for (const path of hiddenPaths(space.id, readerOf(space, userId))) result.add(path)
+  return result
+}
+
+/** Limits a document, every version, to these roles; an empty list opens it to the whole Space again. */
+export function setAudience(spaceId: string, fileId: string, roles: unknown): SpaceFile {
+  const file = getSpaceFile(spaceId, fileId)
+  if (!file) throw new SpaceProblem('file not found', 404)
+  if (!Array.isArray(roles) || roles.length > 10 || roles.some((role) => typeof role !== 'string' || !/^[a-z][a-z0-9_]{0,23}$/.test(role))) {
+    throw new SpaceProblem('audience is a list of up to 10 role ids')
+  }
+  const value = roles.length > 0 ? JSON.stringify([...new Set(roles as string[])]) : null
+  files().prepare('UPDATE space_files SET audience = ? WHERE space_id = ? AND path = ?').run(value, spaceId, file.path)
+  return getSpaceFile(spaceId, fileId)!
+}
+
+/** A reviewer confirms a translation reads right; members see it from then on. */
+export function markReviewed(spaceId: string, fileId: string, by: string): SpaceFile {
+  const file = getSpaceFile(spaceId, fileId)
+  if (!file) throw new SpaceProblem('file not found', 404)
+  if (file.review !== 'pending') throw new SpaceProblem('this file is not waiting for review')
+  files().prepare(`UPDATE space_files SET review = 'reviewed', reviewed_by = ? WHERE id = ?`).run(by, fileId)
+  return getSpaceFile(spaceId, fileId)!
 }
 
 /** Any version of a file by its ID. */

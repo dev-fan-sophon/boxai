@@ -7,10 +7,12 @@ import {
   draftTask,
   dueDate,
   findTask,
+  missingFor,
   proposeKnowledge,
   spaceTasks,
   suggest,
   taskEvents,
+  valueText,
 } from '../box.ts'
 import type { Task } from '../box.ts'
 import { teamRoles } from '../roles.ts'
@@ -27,7 +29,7 @@ function problem(error: unknown) {
 function line(task: Task): string {
   const due = task.due_at ? ` due ${dueDate(task.due_at)}` : ''
   const who = task.assignee_name ? ` → ${task.assignee_name}` : ' (unassigned)'
-  const fields = Object.keys(task.fields).length > 0 ? ` ${JSON.stringify(task.fields)}` : ''
+  const fields = Object.keys(task.fields).length > 0 ? ` {${Object.entries(task.fields).map(([key, value]) => `${key}: ${valueText(value)}`).join(', ')}}` : ''
   return `#${task.number} [${task.stage}] ${task.title}${who}${due} (by ${task.requester_name})${fields}`
 }
 
@@ -61,7 +63,10 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
         .join('\n')
       const actions = definition.actions
         .filter((action) => action.from.includes(task.stage))
-        .map((action) => `${action.id} (${action.label}) → ${action.to}, by ${action.by.join('/')}`)
+        .map((action) => {
+          const missing = missingFor(definition, task, action)
+          return `${action.id} (${action.label}) → ${action.to}, by ${action.by.join('/')}${missing.length > 0 ? `; still needs: ${missing.join(', ')}` : ''}`
+        })
         .join('\n')
       return text(
         `${line(task)}\nStages: ${definition.stages.map((stage) => stage.id).join(', ')}\nFields: ${definition.fields.map((field) => `${field.id} (${field.type})`).join(', ') || 'none'}\nActions now: ${actions || 'none'}\nPending suggestion: ${task.suggestion ? JSON.stringify(task.suggestion) : 'none'}\n\nHistory:\n${history}`
@@ -106,7 +111,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
         due_date: { type: 'string', description: 'YYYY-MM-DD, Vietnam time' },
         assignee_user_id: { type: 'integer' },
         assignee_name: { type: 'string' },
-        fields: { type: 'object', description: 'Field id to value' },
+        fields: { type: 'object', description: 'Field id to value: number, YYYY-MM-DD, a select option, { file, name }, { id, name } for a person, or { missing: "unknown" | "na" }' },
         reason: { type: 'string', description: 'Why, with the source' },
       },
       required: ['reason'],
@@ -124,7 +129,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
             typeof args.assignee_user_id === 'number'
               ? { id: args.assignee_user_id, name: String(args.assignee_name ?? args.assignee_user_id) }
               : undefined,
-          fields: args.fields && typeof args.fields === 'object' ? (args.fields as Record<string, string | number>) : undefined,
+          fields: args.fields && typeof args.fields === 'object' ? (args.fields as Record<string, unknown>) : undefined,
           reason: String(args.reason ?? ''),
         })
         const action = boxOf(thread.space_id).definition.actions.find((item) => item.id === next.suggestion?.action)
@@ -181,15 +186,23 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
 
   const draftDefinition = defineTool({
     name: 'draft_box',
-    description: `Draft a new Box definition for this Space when someone asks to change its stages, fields, roles, actions, views, or reminders. A manager reviews and publishes it in the Box. Give the whole definition:
+    description: `Draft a new Box definition for this Space when someone asks to change its stages, fields, roles, actions, views, or reminders. A manager reviews and publishes it in the Box. Give the whole definition, keeping parts you do not change (read_box first):
 { title, privacy: "space" | "own" (own: members see only their own tasks),
-  stages: [{ id, label, final? }] (the first is where tasks start; at least one final; the first final stage means done, later ones rejected or cancelled),
-  fields: [{ id, label, type: "text" | "number" | "date" }],
+  stages: [{ id, label, final?, sla_days? (working days a task may stay; then the assignee is told, at twice that the managers) }] (the first is where tasks start; at least one final; the first final stage means done, later ones rejected or cancelled),
+  fields: [{ id, label, type: "text" | "number" | "date" | "select" | "person" | "file", options? (select: 2 to 20 choices) }],
   roles: [{ id, label }] (reuse a team role's id from read_box so its holders play it; other roles managers assign in the Space),
-  actions: [{ id, label, from: [stage], to: stage, by: ["requester" | "assignee" | "manager" | "role:<id>"], note?: true, if?: { field, op: "gt"|"gte"|"lt"|"lte", value } }],
-  views: [{ id, title, type: "overview" | "list" | "board" | "due" | "calendar" | "stats" | "files", stages?, mine?: "assigned" | "requested", days?, field? (stats: a number field to sum), by?: "stage" | "month" | "assignee" (stats) }] (overview first: counts and a chart by stage; files: recent file versions and what changed),
+  actions: [{ id, label, from: [stage], to: stage, by: ["requester" | "assignee" | "manager" | "role:<id>"], note?: true,
+    if?: { field, op: "gt"|"gte"|"lt"|"lte", value } (number field) or { field, op: "in"|"not_in", values: [options] } (select field),
+    requires?: [field ids that must be filled first, such as the invoice file],
+    then?: { template } or { space } (afterwards draft the task in that Space, such as onboarding after a hire),
+    handover?: a person field (afterwards hand over that person's work) }],
+  views: [{ id, title, type: "overview" | "list" | "board" | "due" | "calendar" | "stats" | "files" | "records", stages?, mine?: "assigned" | "requested", days?, field? (stats: a number field to sum), by?: "stage" | "month" | "assignee" (stats) }] (overview first),
   remind_days: [days before due],
-  draft_from_files?: true (deadlines in uploaded files, such as contract expiries, become draft tasks; only for a Box that tracks such deadlines) }
+  dedupe?: [field ids, or "requester"] (open tasks equal in all of them are flagged as duplicates),
+  due_from?: { field: a date field, days } (the due date follows it),
+  records?: { label, fields: [as above], title: a text field, key: [identifying fields], track?: [{ field: a date field, days before }], private?: [fields only managers see] },
+  translations?: { zh|vi|en|fr|ru|ja: { label: that label in the language } } (keep the existing ones and add your new labels),
+  draft_from_files?: true (deadlines in uploaded files, such as contract expiries, become draft tasks) }
 Ids are lowercase letters, digits, and _. Labels use the team's language.`,
     parameters: {
       type: 'object',

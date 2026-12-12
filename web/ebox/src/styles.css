@@ -280,6 +280,12 @@ input {
     stroke-dashoffset: 1;
   }
 }
+.box-ring {
+  transition: stroke-dashoffset 900ms var(--ease-out) 150ms;
+  @starting-style {
+    stroke-dashoffset: 999;
+  }
+}
 .box-spark-area {
   fill: currentColor;
   opacity: 0.08;
@@ -377,6 +383,7 @@ input {
     animation-delay: 0ms;
   }
   .box-bar,
+  .box-ring,
   .box-spark-line,
   .box-sheet {
     transition: opacity 200ms ease;

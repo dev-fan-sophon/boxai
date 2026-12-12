@@ -1,8 +1,11 @@
 import type { GatewayUser } from './gateway.ts'
-import { canSee, spaceRole } from './spaces.ts'
+import { canSee, spaceManagers, spaceRole } from './spaces.ts'
+import { standingInFor } from './delegation.ts'
 import type { Space } from './spaces.ts'
 import { memberTeamRoles, teamRoleHolders } from './roles.ts'
-import { db, participants } from './store.ts'
+import { DEFAULT_MODEL } from './catalog.ts'
+import { createThread, db, findThread, participants } from './store.ts'
+import { addWorkdays, workCalendar, workdaysBetween } from './workdays.ts'
 import type { Thread } from './store.ts'
 
 /**
@@ -22,8 +25,18 @@ const ID = /^[a-z][a-z0-9_]{0,23}$/
 const DAY = 24 * 60 * 60 * 1000
 
 export type Principal = 'requester' | 'assignee' | 'manager' | `role:${string}`
-export type FieldType = 'text' | 'number' | 'date'
-export type Condition = { field: string; op: 'gt' | 'gte' | 'lt' | 'lte'; value: number }
+/** select: one of `options`; person: a team member; file: a file in the Space folder, such as the invoice. */
+export type FieldType = 'text' | 'number' | 'date' | 'select' | 'person' | 'file'
+export type BoxField = { id: string; label: string; type: FieldType; options?: string[] }
+/** A value nobody knows yet, or one that does not apply. Neither is zero or empty. */
+export type Missing = { missing: 'unknown' | 'na' }
+export type PersonValue = { id: number; name: string }
+export type FileValue = { file: string; name: string }
+export type FieldValue = string | number | PersonValue | FileValue | Missing
+/** A number field compared with a value, or a select field that is (or is not) one of `values`. */
+export type Condition =
+  | { field: string; op: 'gt' | 'gte' | 'lt' | 'lte'; value: number }
+  | { field: string; op: 'in' | 'not_in'; values: string[] }
 export type BoxAction = {
   id: string
   label: string
@@ -34,6 +47,15 @@ export type BoxAction = {
   note?: boolean
   /** Only offered when the task's number field meets it, such as an amount over a limit. */
   if?: Condition
+  /** Fields that must hold a value first, such as the quote file or the amount. "Not applicable" counts; "unknown" does not. */
+  requires?: string[]
+  /**
+   * Afterwards, draft a follow-up task in another Space of the team: the one with this id, or the newest
+   * whose Box came from this template. Fields with the same id carry over; that Space's people confirm it.
+   */
+  then?: { space?: string; template?: string }
+  /** Afterwards, start handing over the work of the person in this person field, as when someone leaves. */
+  handover?: string
 }
 export type BoxView = {
   id: string
@@ -43,7 +65,7 @@ export type BoxView = {
    * stats: a number field summed, or tasks counted, by stage, month, or
    * assignee; files: the Space folder's recent versions and changes.
    */
-  type: 'overview' | 'list' | 'board' | 'due' | 'calendar' | 'stats' | 'files'
+  type: 'overview' | 'list' | 'board' | 'due' | 'calendar' | 'stats' | 'files' | 'records'
   stages?: string[]
   mine?: 'assigned' | 'requested'
   /** For a due view: tasks due within this many days, and overdue ones. */
@@ -53,12 +75,23 @@ export type BoxView = {
   /** For a stats view: how to group. */
   by?: 'stage' | 'month' | 'assignee'
 }
+export type BoxStage = {
+  id: string
+  label: string
+  final?: boolean
+  /** Working days a task may stay here; then its assignee and the Space's managers are told. */
+  sla_days?: number
+}
+export const LABEL_LANGS = ['vi', 'en', 'zh', 'fr', 'ru', 'ja'] as const
+export type LabelLang = (typeof LABEL_LANGS)[number]
 export type BoxDefinition = {
   title: string
+  /** The template it came from, so other Spaces' follow-ups find it. */
+  template?: string
   /** `own`: members see only tasks they requested, are assigned, or wrote in. Managers see all. */
   privacy: 'space' | 'own'
-  stages: { id: string; label: string; final?: boolean }[]
-  fields: { id: string; label: string; type: FieldType }[]
+  stages: BoxStage[]
+  fields: BoxField[]
   roles: { id: string; label: string }[]
   actions: BoxAction[]
   views: BoxView[]
@@ -66,9 +99,30 @@ export type BoxDefinition = {
   remind_days: number[]
   /** Deadlines read from files uploaded to the Space become draft tasks, as for contracts and permits. */
   draft_from_files?: boolean
+  /** Open tasks with equal values in all these fields ("requester" for who asked) are flagged as possible duplicates. */
+  dedupe?: string[]
+  /** The due date follows a date field, such as the start date plus 60 days for the probation review. */
+  due_from?: { field: string; days: number }
+  /** Each label in other languages, so every reader sees the same words: translations.zh["Mới"] = "新建". */
+  translations?: Partial<Record<LabelLang, Record<string, string>>>
+  /** Long-lived things the tasks are about, such as employees or candidates. */
+  records?: RecordType
+}
+/** A kind of record a Box keeps: its fields, which of them identify one, and which dates it tracks. */
+export type RecordType = {
+  label: string
+  fields: BoxField[]
+  /** The field shown as the record's name. */
+  title: string
+  /** Fields that identify one record, such as the employee number or phone; a new record with the same values is a duplicate. */
+  key: string[]
+  /** Date fields to watch: a draft task is made this many days before each date, such as a permit's expiry. */
+  track?: { field: string; days: number }[]
+  /** Fields only the Space's managers see, such as salary or ID numbers. */
+  private?: string[]
 }
 
-const VIEW_TYPES: BoxView['type'][] = ['overview', 'list', 'board', 'due', 'calendar', 'stats', 'files']
+const VIEW_TYPES: BoxView['type'][] = ['overview', 'list', 'board', 'due', 'calendar', 'stats', 'files', 'records']
 
 export const DEFAULT_BOX: BoxDefinition = {
   title: 'Box',
@@ -119,9 +173,15 @@ export type Task = {
   assignee_id: number | null
   assignee_name: string | null
   due_at: number | null
-  fields: Record<string, string | number>
+  fields: Record<string, FieldValue>
   suggestion: Suggestion | null
   version: number
+  /** When the task entered its stage, for the stage's time limit. */
+  stage_at: number | null
+  /** The record it is about, such as an employee. */
+  record_id: string | null
+  /** An open task this one may repeat, flagged when it was made; people decide. */
+  duplicate_of: string | null
   created_at: number
   updated_at: number
 }
@@ -131,7 +191,7 @@ export type Suggestion = {
   action?: string
   due_date?: string
   assignee?: { id: number; name: string }
-  fields?: Record<string, string | number>
+  fields?: Record<string, unknown>
   reason: string
   at: number
 }
@@ -215,6 +275,18 @@ function store() {
       PRIMARY KEY (space_id, role, user_id)
     );
   `)
+  // Columns added after tasks shipped: when the task entered its stage, the time-limit notice sent there,
+  // the record it is about, and the open task it may repeat.
+  const columns = new Set((database.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).map((column) => column.name))
+  for (const [name, ddl] of [
+    ['stage_at', 'stage_at INTEGER'],
+    ['sla_level', 'sla_level INTEGER'],
+    ['record_id', 'record_id TEXT'],
+    ['duplicate_of', 'duplicate_of TEXT'],
+  ] as const) {
+    if (!columns.has(name)) database.exec(`ALTER TABLE tasks ADD COLUMN ${ddl}`)
+  }
+  if (!columns.has('stage_at')) database.exec('UPDATE tasks SET stage_at = updated_at')
   ready = true
   return database
 }
@@ -242,24 +314,47 @@ function ids<T>(list: unknown, what: string, max: number, read: (item: Record<st
   })
 }
 
+const FIELD_TYPES: FieldType[] = ['text', 'number', 'date', 'select', 'person', 'file']
+
+function fieldList(list: unknown, what: string, max: number): BoxField[] {
+  return ids(list, what, max, (item) => {
+    const type = item.type
+    if (typeof type !== 'string' || !FIELD_TYPES.includes(type as FieldType)) throw new BoxProblem(`a field type is ${FIELD_TYPES.join(', ')}`)
+    const field: BoxField = { id: String(item.id ?? ''), label: label(item.label, 'a field label'), type: type as FieldType }
+    if (type === 'select') {
+      const options = Array.isArray(item.options) ? [...new Set(item.options.map((option) => label(option, 'an option', 40)))] : []
+      if (options.length < 2 || options.length > 20) throw new BoxProblem(`field ${field.id}: a select field has 2 to 20 options`)
+      field.options = options
+    }
+    return field
+  })
+}
+
 /** Checks a definition the agent or a person wrote, and returns it in canonical form. */
 export function validateBox(input: unknown): BoxDefinition {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new BoxProblem('the definition must be an object')
   const raw = input as Record<string, unknown>
-  const stages = ids(raw.stages, 'stages', 12, (item) => ({
-    id: String(item.id ?? ''),
-    label: label(item.label, 'a stage label'),
-    ...(item.final === true ? { final: true } : {}),
-  }))
+  const stages = ids(raw.stages, 'stages', 12, (item) => {
+    const stage: BoxStage = { id: String(item.id ?? ''), label: label(item.label, 'a stage label') }
+    if (item.final === true) stage.final = true
+    if (item.sla_days !== undefined && item.sla_days !== null) {
+      if (!Number.isInteger(item.sla_days) || (item.sla_days as number) < 1 || (item.sla_days as number) > 90) {
+        throw new BoxProblem(`stage ${stage.id}: sla_days is a whole number of working days from 1 to 90`)
+      }
+      if (!stage.final) stage.sla_days = item.sla_days as number
+    }
+    return stage
+  })
   if (stages.length < 2) throw new BoxProblem('a Box needs at least two stages')
   if (stages[0]?.final) throw new BoxProblem('the first stage is where new tasks start; it cannot be final')
   if (!stages.some((stage) => stage.final)) throw new BoxProblem('at least one stage must be final')
   const stageIds = new Set(stages.map((stage) => stage.id))
-  const fields = ids(raw.fields, 'fields', 12, (item) => {
-    const type = item.type
-    if (type !== 'text' && type !== 'number' && type !== 'date') throw new BoxProblem('a field type is text, number, or date')
-    return { id: String(item.id ?? ''), label: label(item.label, 'a field label'), type: type as FieldType }
-  })
+  const fields = fieldList(raw.fields, 'fields', 16)
+  const fieldOf = (id: unknown, what: string, types?: FieldType[]) => {
+    const field = fields.find((candidate) => candidate.id === id)
+    if (!field || (types && !types.includes(field.type))) throw new BoxProblem(`${what} must name a${types ? ` ${types.join(' or ')}` : ''} field`)
+    return field
+  }
   const roles = ids(raw.roles, 'roles', 8, (item) => ({ id: String(item.id ?? ''), label: label(item.label, 'a role label') }))
   const principals = new Set<string>(['requester', 'assignee', 'manager', ...roles.map((role) => `role:${role.id}`)])
   const actions = ids(raw.actions, 'actions', 24, (item) => {
@@ -276,13 +371,81 @@ export function validateBox(input: unknown): BoxDefinition {
     if (item.if !== undefined) {
       const condition = item.if as Record<string, unknown>
       const field = fields.find((candidate) => candidate.id === condition?.field)
-      if (!field || field.type !== 'number') throw new BoxProblem(`action ${action.id}: if needs a number field`)
-      if (!['gt', 'gte', 'lt', 'lte'].includes(String(condition.op))) throw new BoxProblem(`action ${action.id}: if.op is gt, gte, lt, or lte`)
-      if (typeof condition.value !== 'number' || !Number.isFinite(condition.value)) throw new BoxProblem(`action ${action.id}: if.value must be a number`)
-      action.if = { field: field.id, op: condition.op as Condition['op'], value: condition.value }
+      if (condition?.op === 'in' || condition?.op === 'not_in') {
+        if (!field || field.type !== 'select') throw new BoxProblem(`action ${action.id}: if with in or not_in needs a select field`)
+        const values = Array.isArray(condition.values) ? condition.values.map(String).filter((value) => field.options!.includes(value)) : []
+        if (values.length === 0) throw new BoxProblem(`action ${action.id}: if.values lists options of ${field.id}`)
+        action.if = { field: field.id, op: condition.op, values }
+      } else {
+        if (!field || field.type !== 'number') throw new BoxProblem(`action ${action.id}: if needs a number field`)
+        if (!['gt', 'gte', 'lt', 'lte'].includes(String(condition.op))) throw new BoxProblem(`action ${action.id}: if.op is gt, gte, lt, lte, in, or not_in`)
+        if (typeof condition.value !== 'number' || !Number.isFinite(condition.value)) throw new BoxProblem(`action ${action.id}: if.value must be a number`)
+        action.if = { field: field.id, op: condition.op as 'gt' | 'gte' | 'lt' | 'lte', value: condition.value }
+      }
     }
+    if (item.requires !== undefined) {
+      if (!Array.isArray(item.requires) || item.requires.length > 8) throw new BoxProblem(`action ${action.id}: requires lists up to 8 fields`)
+      action.requires = [...new Set(item.requires.map((id) => fieldOf(id, `action ${action.id}: requires`).id))]
+    }
+    if (item.then !== undefined && item.then !== null) {
+      const then = item.then as Record<string, unknown>
+      const space = typeof then.space === 'string' && then.space.trim() ? then.space.trim().slice(0, 64) : undefined
+      const template = typeof then.template === 'string' && ID.test(then.template) ? then.template : undefined
+      if (!space && !template) throw new BoxProblem(`action ${action.id}: then names a space id or a template`)
+      action.then = space ? { space } : { template }
+    }
+    if (item.handover !== undefined) action.handover = fieldOf(item.handover, `action ${action.id}: handover`, ['person']).id
     return action
   })
+  const dedupe = Array.isArray(raw.dedupe)
+    ? [...new Set(raw.dedupe.map((id) => (id === 'requester' ? 'requester' : fieldOf(id, 'dedupe').id)))].slice(0, 4)
+    : []
+  let dueFrom: BoxDefinition['due_from']
+  if (raw.due_from !== undefined && raw.due_from !== null) {
+    const rule = raw.due_from as Record<string, unknown>
+    const field = fieldOf(rule.field, 'due_from.field', ['date'])
+    const days = Number(rule.days)
+    if (!Number.isInteger(days) || Math.abs(days) > 730) throw new BoxProblem('due_from.days is a whole number of days within two years')
+    dueFrom = { field: field.id, days }
+  }
+  const translations: NonNullable<BoxDefinition['translations']> = {}
+  if (raw.translations && typeof raw.translations === 'object') {
+    for (const [lang, table] of Object.entries(raw.translations as Record<string, unknown>)) {
+      if (!LABEL_LANGS.includes(lang as LabelLang) || !table || typeof table !== 'object') continue
+      const entries = Object.entries(table as Record<string, unknown>)
+        .filter(([key, value]) => typeof value === 'string' && value.trim() && key.length <= 80 && value.length <= 80)
+        .slice(0, 300)
+      if (entries.length > 0) translations[lang as LabelLang] = Object.fromEntries(entries.map(([key, value]) => [key, (value as string).trim()]))
+    }
+  }
+  let records: RecordType | undefined
+  if (raw.records !== undefined && raw.records !== null) {
+    const kind = raw.records as Record<string, unknown>
+    const recordFields = fieldList(kind.fields, 'record fields', 24)
+    if (recordFields.length === 0) throw new BoxProblem('records need at least one field')
+    const recordField = (id: unknown, what: string, types?: FieldType[]) => {
+      const field = recordFields.find((candidate) => candidate.id === id)
+      if (!field || (types && !types.includes(field.type))) throw new BoxProblem(`records.${what} must name a${types ? ` ${types.join(' or ')}` : ''} record field`)
+      return field.id
+    }
+    const key = Array.isArray(kind.key) ? [...new Set(kind.key.map((id) => recordField(id, 'key')))].slice(0, 3) : []
+    const track = Array.isArray(kind.track)
+      ? kind.track.slice(0, 6).map((rule) => {
+          const days = Number((rule as Record<string, unknown>)?.days)
+          if (!Number.isInteger(days) || days < 0 || days > 365) throw new BoxProblem('records.track days is 0 to 365')
+          return { field: recordField((rule as Record<string, unknown>)?.field, 'track', ['date']), days }
+        })
+      : []
+    const hidden = Array.isArray(kind.private) ? [...new Set(kind.private.map((id) => recordField(id, 'private')))] : []
+    records = {
+      label: label(kind.label, 'the record label'),
+      fields: recordFields,
+      title: recordField(kind.title ?? recordFields[0]!.id, 'title', ['text']),
+      key,
+      ...(track.length > 0 ? { track } : {}),
+      ...(hidden.length > 0 ? { private: hidden } : {}),
+    }
+  }
   const views = ids(raw.views, 'views', 8, (item) => {
     const type = item.type
     if (typeof type !== 'string' || !VIEW_TYPES.includes(type as BoxView['type'])) {
@@ -322,6 +485,11 @@ export function validateBox(input: unknown): BoxDefinition {
     views,
     remind_days: [...new Set(remind as number[])].sort((a, b) => b - a),
     ...(raw.draft_from_files === true ? { draft_from_files: true } : {}),
+    ...(typeof raw.template === 'string' && ID.test(raw.template) ? { template: raw.template } : {}),
+    ...(dedupe.length > 0 ? { dedupe } : {}),
+    ...(dueFrom ? { due_from: dueFrom } : {}),
+    ...(Object.keys(translations).length > 0 ? { translations } : {}),
+    ...(records ? { records } : {}),
   }
 }
 
@@ -408,7 +576,7 @@ export function decideBox(user: GatewayUser, space: Space, version: number, publ
       if (kept.has(task.stage)) continue
       const old = before.stages.find((stage) => stage.id === task.stage)
       const target = old?.final ? closed : open
-      const moved = bump(task, { stage: target.id })
+      const moved = bump(task, { stage: target.id, stage_at: Date.now(), sla_level: null })
       record(moved, { id: user.id, name: user.username, via: 'user' }, 'restage', `${old?.label ?? task.stage} → ${target.label}`)
     }
   }
@@ -447,7 +615,7 @@ export function setBoxRoles(spaceId: string, userId: number, roles: string[]): v
 // Tasks
 
 const COLUMNS = `t.thread_id, t.space_id, t.number, th.title, t.stage, t.requester_id, t.requester_name, t.assignee_id,
-  t.assignee_name, t.due_at, t.fields, t.suggestion, t.version, t.created_at, t.updated_at`
+  t.assignee_name, t.due_at, t.fields, t.suggestion, t.version, t.stage_at, t.record_id, t.duplicate_of, t.created_at, t.updated_at`
 
 function toTask(row: Record<string, unknown>): Task {
   return {
@@ -474,10 +642,10 @@ function insertTask(thread: Thread, space: Space, stage: string, requester: { id
     const now = Date.now()
     database
       .prepare(
-        `INSERT INTO tasks (thread_id, space_id, workspace_id, number, stage, requester_id, requester_name, due_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO tasks (thread_id, space_id, workspace_id, number, stage, requester_id, requester_name, due_at, stage_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(thread.id, space.id, space.workspace_id, next, stage, requester.id, requester.name, due, now, now)
+      .run(thread.id, space.id, space.workspace_id, next, stage, requester.id, requester.name, due, now, now, now)
     database.exec('COMMIT')
   } catch (error) {
     database.exec('ROLLBACK')
@@ -492,7 +660,7 @@ export function startTask(thread: Thread, space: Space, requester: { id: number;
   if (existing) return existing
   const task = insertTask(thread, space, boxOf(space.id).definition.stages[0]!.id, requester, parseDue(due))
   record(task, { id: requester.id, name: requester.name, via: 'user' }, 'create', note.slice(0, 1000))
-  return task
+  return flagDuplicate(task, boxOf(space.id).definition)
 }
 
 /** Space threads made before tasks existed become tasks in their Box's first stage. */
@@ -573,17 +741,38 @@ function principals(user: GatewayUser, space: Space, task: Task): Set<string> {
 
 function meets(task: Task, condition: Condition | undefined): boolean {
   if (!condition) return true
+  if (condition.op === 'in' || condition.op === 'not_in') {
+    const value = task.fields[condition.field]
+    const inside = typeof value === 'string' && condition.values.includes(value)
+    return condition.op === 'in' ? inside : !inside
+  }
   const value = Number(task.fields[condition.field])
   if (!Number.isFinite(value)) return false
   if (condition.op === 'gt') return value > condition.value
   if (condition.op === 'gte') return value >= condition.value
   if (condition.op === 'lt') return value < condition.value
-  return value <= condition.value
+  if (condition.op === 'lte') return value <= condition.value
+  return false
 }
 
-/** The actions `user` may take on `task` now, for the buttons the Box shows. */
-export function allowedActions(user: GatewayUser, space: Space, task: Task, definition = boxOf(space.id).definition): BoxAction[] {
-  if (task.stage === DRAFT) return []
+/** The parts a person stands in for while someone is away: what the absent person plays on `task`, except on their own request. */
+function delegated(user: GatewayUser, space: Space, task: Task): Map<string, string> {
+  const result = new Map<string, string>()
+  const role = spaceRole(user, space)
+  if (!role || role === 'viewer') return result
+  for (const away of standingInFor(space.workspace_id, user.id)) {
+    if (away.id === task.requester_id || user.id === task.requester_id) continue
+    const parts = [
+      ...(task.assignee_id === away.id ? ['assignee'] : []),
+      ...(spaceManagers(space).includes(away.id) ? ['manager'] : []),
+      ...rolesIn(space, away.id).map((id) => `role:${id}`),
+    ]
+    for (const part of parts) if (!result.has(part)) result.set(part, away.name)
+  }
+  return result
+}
+
+function ownActions(user: GatewayUser, space: Space, task: Task, definition: BoxDefinition): BoxAction[] {
   const mine = principals(user, space, task)
   // Nobody approves or pays their own request: as its requester, an action is yours
   // only when it names the requester or you are the task's assignee.
@@ -600,9 +789,21 @@ export function allowedActions(user: GatewayUser, space: Space, task: Task, defi
       }
     }
   }
-  return definition.actions.filter(
-    (action) => action.from.includes(task.stage) && action.by.some((who) => mine.has(who)) && meets(task, action.if)
-  )
+  return definition.actions.filter((action) => action.from.includes(task.stage) && action.by.some((who) => mine.has(who)) && meets(task, action.if))
+}
+
+/** The actions `user` may take on `task` now, for the buttons the Box shows; `for` names whom a stand-in acts for. */
+export function allowedActions(user: GatewayUser, space: Space, task: Task, definition = boxOf(space.id).definition): (BoxAction & { for?: string })[] {
+  if (task.stage === DRAFT) return []
+  const own = ownActions(user, space, task, definition)
+  const standIn = delegated(user, space, task)
+  const extra = definition.actions
+    .filter((action) => !own.includes(action) && action.from.includes(task.stage) && meets(task, action.if))
+    .flatMap((action) => {
+      const part = action.by.find((who) => standIn.has(who))
+      return part ? [{ ...action, for: standIn.get(part)! }] : []
+    })
+  return [...own, ...extra]
 }
 
 /**
@@ -615,6 +816,8 @@ export function canEditTask(user: GatewayUser, space: Space, task: Task): boolea
   if (isFinal(definition, task.stage)) return false
   const mine = principals(user, space, task)
   if (mine.has('manager') || mine.has('assignee')) return true
+  const standIn = delegated(user, space, task)
+  if (standIn.has('manager') || standIn.has('assignee')) return true
   return mine.has('requester') && (task.stage === DRAFT || task.stage === definition.stages[0]!.id)
 }
 
@@ -657,14 +860,57 @@ export function act(user: GatewayUser, space: Space, task: Task, actionId: strin
   const definition = boxOf(space.id).definition
   const action = definition.actions.find((item) => item.id === actionId)
   if (!action) throw new BoxProblem('unknown action')
-  if (!allowedActions(user, space, task, definition).some((item) => item.id === actionId)) {
-    throw new BoxProblem('you cannot take this action on this task now', 403)
-  }
+  const allowed = allowedActions(user, space, task, definition).find((item) => item.id === actionId)
+  if (!allowed) throw new BoxProblem('you cannot take this action on this task now', 403)
   const text = typeof note === 'string' ? note.trim().slice(0, 4000) : ''
   if (action.note && !text) throw new BoxProblem('this action needs a note')
-  const next = bump(task, { stage: action.to, suggestion: null, reminded: null })
+  const missing = missingFor(definition, task, action)
+  if (missing.length > 0) throw new BoxProblem(`fill in first: ${missing.join(', ')}`, 409)
+  const next = bump(task, { stage: action.to, suggestion: null, reminded: null, stage_at: Date.now(), sla_level: null })
   const named = (stage: string) => definition.stages.find((item) => item.id === stage)?.label ?? stage
-  record(next, { id: user.id, name: user.username, via: 'user' }, action.id, [`${named(task.stage)} → ${named(action.to)}`, text].filter(Boolean).join(' · '))
+  record(next, { id: user.id, name: user.username, via: 'user' }, action.id, [`${named(task.stage)} → ${named(action.to)}`, allowed.for ? `for ${allowed.for}` : '', text].filter(Boolean).join(' · '))
+  if (action.then) followUp(next, space, action.then, { id: user.id, name: user.username })
+  return next
+}
+
+/** The Space a follow-up goes to: the named one in the same team, or the newest whose Box came from the template. */
+export function followUpSpace(from: Pick<Space, 'id' | 'workspace_id'>, then: NonNullable<BoxAction['then']>): Space | undefined {
+  const spaces = store()
+    .prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE workspace_id = ? AND archived = 0 ORDER BY created_at DESC')
+    .all(from.workspace_id) as Space[]
+  if (then.space) return spaces.find((space) => space.id === then.space)
+  return spaces.find((space) => space.id !== from.id && boxOf(space.id).definition.template === then.template)
+}
+
+/**
+ * Drafts the task an action hands on to another Space, such as onboarding after a hire. Fields with
+ * the same id and type carry over, a due_from rule sets its due date, and both histories link the two.
+ * Nothing happens when the team has no such Space; the history says so.
+ */
+function followUp(task: Task, space: Space, then: NonNullable<BoxAction['then']>, actor: { id: number; name: string }): Task | undefined {
+  const target = followUpSpace(space, then)
+  if (!target) {
+    record(task, { id: 0, name: 'Ebox', via: 'system' }, 'follow_up_missing', then.template ?? then.space ?? '')
+    return undefined
+  }
+  const source = boxOf(space.id).definition
+  const definition = boxOf(target.id).definition
+  const fields: Task['fields'] = {}
+  for (const field of definition.fields) {
+    const from = source.fields.find((item) => item.id === field.id && item.type === field.type)
+    const value = task.fields[field.id]
+    if (from && value !== undefined && (field.type !== 'select' || field.options?.includes(String(value)))) fields[field.id] = value
+  }
+  const thread = createThread(actor.id, task.title, findThread(task.thread_id)?.model || DEFAULT_MODEL, target.id)
+  const due = derivedDue(definition, fields) ?? null
+  const child = insertTask(thread, target, DRAFT, actor, parseDue(due))
+  let next = child
+  const changes: Record<string, unknown> = {}
+  if (Object.keys(fields).length > 0) changes.fields = JSON.stringify(fields)
+  if (task.record_id && definition.records) changes.record_id = task.record_id
+  if (Object.keys(changes).length > 0) next = bump(child, changes)
+  record(next, { ...actor, via: 'user' }, 'follow_up_from', `${space.name} #${task.number}`)
+  record(task, { ...actor, via: 'user' }, 'follow_up', `${target.name} #${next.number}`)
   return next
 }
 
@@ -714,25 +960,74 @@ export function parseAmount(raw: unknown): number | null {
   return Number.isFinite(number) ? number : null
 }
 
+/** Whether a field holds something: "not applicable" counts, "unknown" and empty do not. */
+export function filled(value: FieldValue | undefined): boolean {
+  if (value === undefined || value === '') return false
+  if (typeof value === 'object' && 'missing' in value) return value.missing === 'na'
+  return true
+}
+
+/** The labels of the fields `action` still needs on `task`. */
+export function missingFor(definition: BoxDefinition, task: Pick<Task, 'fields'>, action: BoxAction): string[] {
+  return (action.requires ?? [])
+    .filter((id) => !filled(task.fields[id]))
+    .map((id) => definition.fields.find((field) => field.id === id)?.label ?? id)
+}
+
+/**
+ * One field value as people or the agent give it: a number as typed, a date, one of a select's options,
+ * a team member { id, name }, a Space file { file, name }, or { missing: "unknown" | "na" }.
+ */
+export function readValue(field: BoxField, raw: unknown): FieldValue {
+  if (raw && typeof raw === 'object' && 'missing' in raw) {
+    const missing = (raw as Missing).missing
+    if (missing !== 'unknown' && missing !== 'na') throw new BoxProblem('missing is unknown or na')
+    return { missing }
+  }
+  if (field.type === 'number') {
+    const number = parseAmount(raw)
+    if (number === null) throw new BoxProblem('Enter a number, such as 4.028.400')
+    return number
+  }
+  if (field.type === 'date') {
+    parseDue(raw)
+    return String(raw)
+  }
+  if (field.type === 'select') {
+    const text = String(raw).trim()
+    if (!field.options?.includes(text)) throw new BoxProblem(`${field.label} is one of: ${field.options?.join(', ')}`)
+    return text
+  }
+  if (field.type === 'person') {
+    const person = raw as Partial<PersonValue> | null
+    if (!person || typeof person !== 'object' || !Number.isInteger(person.id)) throw new BoxProblem(`${field.label} is a team member`)
+    return { id: person.id!, name: String(person.name ?? person.id).slice(0, 80) }
+  }
+  if (field.type === 'file') {
+    const file = raw as Partial<FileValue> | null
+    if (!file || typeof file !== 'object' || typeof file.file !== 'string' || !file.file) throw new BoxProblem(`${field.label} is a file in the Space folder`)
+    return { file: file.file.slice(0, 64), name: String(file.name ?? file.file).slice(0, 200) }
+  }
+  return String(raw).slice(0, 500)
+}
+
 function readFields(definition: BoxDefinition, input: Record<string, unknown>, current: Task['fields']): Task['fields'] {
   const result = { ...current }
   for (const [key, raw] of Object.entries(input)) {
     const field = definition.fields.find((item) => item.id === key)
     if (!field) throw new BoxProblem(`unknown field ${key}`)
-    if (raw === null || raw === '') {
-      delete result[key]
-    } else if (field.type === 'number') {
-      const number = parseAmount(raw)
-      if (number === null) throw new BoxProblem('Enter a number, such as 4.028.400')
-      result[key] = number
-    } else if (field.type === 'date') {
-      parseDue(raw)
-      result[key] = String(raw)
-    } else {
-      result[key] = String(raw).slice(0, 500)
-    }
+    if (raw === null || raw === '') delete result[key]
+    else result[key] = readValue(field, raw)
   }
   return result
+}
+
+/** A field value in words, for history and the agent. */
+export function valueText(value: FieldValue | undefined): string {
+  if (value === undefined) return '—'
+  if (typeof value !== 'object') return String(value)
+  if ('missing' in value) return value.missing === 'na' ? 'n/a' : 'unknown'
+  return value.name
 }
 
 /** A person edits a task's assignee, due date, or fields. Only managers assign others; anyone may take an unassigned task. */
@@ -761,7 +1056,8 @@ export function editTask(user: GatewayUser, space: Space, task: Task, change: Ta
     // What was approved stays what is paid: after the first stage nobody changes a task's details.
     if (!fieldsOpen(boxOf(space.id).definition, task)) throw new BoxProblem('details are locked once a task moves on; reject it and submit again to change them', 409)
     changes.fields = JSON.stringify(readFields(boxOf(space.id).definition, change.fields, task.fields))
-    said.push(Object.entries(change.fields).map(([key, value]) => `${key}: ${String(value ?? '—')}`).join(', '))
+    const next = readFields(boxOf(space.id).definition, change.fields, task.fields)
+    said.push(Object.keys(change.fields).map((key) => `${key}: ${valueText(next[key])}`).join(', '))
   }
   if (change.title !== undefined) {
     const title = change.title.trim().slice(0, 200)
@@ -770,8 +1066,132 @@ export function editTask(user: GatewayUser, space: Space, task: Task, change: Ta
     said.push(`title: ${title}`)
   }
   if (Object.keys(changes).length === 0 && change.title === undefined) throw new BoxProblem('nothing to change')
-  const next = Object.keys(changes).length > 0 ? bump(task, changes) : findTask(task.thread_id)!
+  const definition = boxOf(space.id).definition
+  // A due date that follows a date field moves with it, unless the same edit set the due date itself.
+  if (change.fields !== undefined && change.due_date === undefined && definition.due_from && definition.due_from.field in change.fields) {
+    const fields = JSON.parse(String(changes.fields)) as Task['fields']
+    const due = derivedDue(definition, fields)
+    if (due !== undefined && due !== dueDate(task.due_at)) {
+      changes.due_at = parseDue(due)
+      changes.reminded = null
+      said.push(`due: ${due ?? '—'} (${definition.fields.find((field) => field.id === definition.due_from!.field)?.label} ${definition.due_from.days >= 0 ? '+' : ''}${definition.due_from.days}d)`)
+    }
+  }
+  let next = Object.keys(changes).length > 0 ? bump(task, changes) : findTask(task.thread_id)!
   record(next, { id: user.id, name: user.username, via: 'user' }, 'edit', said.join(' · '))
+  if (change.fields !== undefined) next = flagDuplicate(next, definition)
+  return next
+}
+
+/** The due date a `due_from` rule gives: the date field plus its days; null when the field is empty, undefined without a rule. */
+export function derivedDue(definition: BoxDefinition, fields: Task['fields']): string | null | undefined {
+  const rule = definition.due_from
+  if (!rule) return undefined
+  const value = fields[rule.field]
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  return new Date(Date.parse(`${value}T00:00:00Z`) + rule.days * DAY).toISOString().slice(0, 10)
+}
+
+const sameValue = (a: FieldValue | undefined, b: FieldValue | undefined): boolean => {
+  if (a === undefined || b === undefined) return false
+  if (typeof a === 'object' && 'missing' in a) return false
+  if (typeof a === 'string' && typeof b === 'string') return a.trim().toLowerCase() === b.trim().toLowerCase()
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/** Another open task in the Space that `task` may repeat by the Box's dedupe fields. */
+export function duplicateOf(task: Task, definition: BoxDefinition): Task | undefined {
+  const keys = definition.dedupe
+  if (!keys || keys.length === 0) return undefined
+  if (keys.some((key) => key !== 'requester' && !filled(task.fields[key]))) return undefined
+  return spaceTasks(task.space_id).find(
+    (other) =>
+      other.thread_id !== task.thread_id &&
+      other.stage !== DRAFT &&
+      !isFinal(definition, other.stage) &&
+      other.duplicate_of !== task.thread_id &&
+      keys.every((key) => (key === 'requester' ? other.requester_id === task.requester_id : sameValue(other.fields[key], task.fields[key])))
+  )
+}
+
+/** Flags `task` when it may repeat an open one, or clears a flag that no longer holds. A dismissed flag stays dismissed. */
+function flagDuplicate(task: Task, definition: BoxDefinition): Task {
+  if (task.duplicate_of === '') return task
+  const other = duplicateOf(task, definition)
+  const id = other?.thread_id ?? null
+  if (id === task.duplicate_of) return task
+  store().prepare('UPDATE tasks SET duplicate_of = ? WHERE thread_id = ?').run(id, task.thread_id)
+  if (other) record(task, { id: 0, name: 'Ebox', via: 'system' }, 'duplicate', `#${other.number}`)
+  return findTask(task.thread_id)!
+}
+
+/**
+ * A person settles a duplicate flag: merging closes this task in the Box's last final stage
+ * (cancelled or rejected) and points both histories at each other; keeping it clears the flag for good.
+ */
+export function settleDuplicate(user: GatewayUser, space: Space, task: Task, merge: boolean, version: unknown): Task {
+  checkVersion(task, version)
+  if (!task.duplicate_of) throw new BoxProblem('this task is not flagged as a duplicate', 409)
+  if (!canEditTask(user, space, task)) throw new BoxProblem('only the requester, the assignee, or a manager decides this', 403)
+  const other = findTask(task.duplicate_of)
+  const actor = { id: user.id, name: user.username, via: 'user' as const }
+  if (!merge || !other) {
+    const next = bump(task, { duplicate_of: '' })
+    record(next, actor, 'not_duplicate', other ? `#${other.number}` : '')
+    return next
+  }
+  const definition = boxOf(space.id).definition
+  const closed = definition.stages.filter((stage) => stage.final).at(-1)!
+  const next = bump(task, { stage: closed.id, stage_at: Date.now(), duplicate_of: other.thread_id, suggestion: null })
+  record(next, actor, 'merged', `#${other.number}`)
+  record(other, actor, 'merged_in', `#${task.number}`)
+  return next
+}
+
+// ---------------------------------------------------------------------------
+// Stage time limits
+
+export type SlaNotice = { userIds: number[]; task: Task; days: number; level: 1 | 2 }
+
+/**
+ * A task that has stayed in a stage longer than its sla_days working days tells its assignee
+ * (or requester); after twice the limit it also tells the Space's managers. Each level is sent once
+ * per stage, and the history records it.
+ */
+export function slaNotices(now: number, managersOf: (spaceId: string) => number[]): SlaNotice[] {
+  const rows = store()
+    .prepare(`SELECT ${COLUMNS}, t.workspace_id, t.sla_level FROM tasks t JOIN threads th ON th.id = t.thread_id
+      WHERE th.deleted = 0 AND t.stage != ? AND t.stage_at IS NOT NULL`)
+    .all(DRAFT) as (Record<string, unknown> & { workspace_id: number; sla_level: number | null })[]
+  const result: SlaNotice[] = []
+  const calendars = new Map<number, ReturnType<typeof workCalendar>>()
+  for (const row of rows) {
+    const task = toTask(row)
+    const stage = boxOf(task.space_id).definition.stages.find((item) => item.id === task.stage)
+    if (!stage?.sla_days || stage.final) continue
+    if (!calendars.has(row.workspace_id)) calendars.set(row.workspace_id, workCalendar(row.workspace_id))
+    const days = workdaysBetween(calendars.get(row.workspace_id)!, task.stage_at!, now)
+    const level = days >= stage.sla_days * 2 ? 2 : days >= stage.sla_days ? 1 : 0
+    if (level === 0 || (row.sla_level ?? 0) >= level) continue
+    store().prepare('UPDATE tasks SET sla_level = ? WHERE thread_id = ?').run(level, task.thread_id)
+    const owner = task.assignee_id ?? task.requester_id
+    record(task, { id: 0, name: 'Ebox', via: 'system' }, level === 2 ? 'escalated' : 'sla', `${stage.label} · ${days}/${stage.sla_days}`)
+    result.push({ task, days, level, userIds: level === 2 ? [...new Set([owner, ...managersOf(task.space_id)])] : [owner] })
+  }
+  return result
+}
+
+/** When a task's stage time limit runs out, as a Vietnam date, or null without a limit. */
+export function slaDue(task: Task, definition: BoxDefinition, workspaceId: number): string | null {
+  const stage = definition.stages.find((item) => item.id === task.stage)
+  if (!stage?.sla_days || stage.final || !task.stage_at || task.stage === DRAFT) return null
+  return addWorkdays(workCalendar(workspaceId), task.stage_at, stage.sla_days)
+}
+
+/** Handover moves a task to its successor once they accept it; the history keeps the note they took it with. */
+export function reassign(task: Task, to: { id: number; name: string }, actor: { id: number; name: string }, note: string): Task {
+  const next = bump(task, { assignee_id: to.id, assignee_name: to.name, reminded: null })
+  record(next, { ...actor, via: 'user' }, 'handover', [`${task.assignee_name ?? '—'} → ${to.name}`, note].filter(Boolean).join(' · '))
   return next
 }
 
@@ -854,9 +1274,9 @@ export function confirmDraft(user: GatewayUser, space: Space, task: Task, keep: 
     record(task, { id: user.id, name: user.username, via: 'user' }, 'discard', '')
     return task
   }
-  const next = bump(task, { stage: boxOf(space.id).definition.stages[0]!.id })
+  const next = bump(task, { stage: boxOf(space.id).definition.stages[0]!.id, stage_at: Date.now() })
   record(next, { id: user.id, name: user.username, via: 'user' }, 'confirm', '')
-  return next
+  return flagDuplicate(next, boxOf(space.id).definition)
 }
 
 export function spaceTasks(spaceId: string, limit = 500): Task[] {

@@ -7,6 +7,10 @@ import { artifactTools } from './artifacts.ts'
 import { boxTools } from './box.ts'
 import { fetchUrlTool } from './fetch-url.ts'
 import { spaceFileTools } from './files.ts'
+import { recordTools } from './records.ts'
+import { threadHidden } from '../space-files.ts'
+import type { Space } from '../spaces.ts'
+import { db, participants } from '../store.ts'
 import { generateDocumentTool } from './document.ts'
 import { generateImageTool, generateVideoTool } from './media.ts'
 import { webSearchTool } from './web-search.ts'
@@ -29,7 +33,16 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
         generateDocumentTool(userId),
         ...artifactTools(thread),
       ]
-  if (thread.space_id) tools.push(...spaceFileTools(thread.space_id), ...boxTools({ ...thread, space_id: thread.space_id }))
+  if (thread.space_id) {
+    const spaceId = thread.space_id
+    const space = () => db().prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ?').get(spaceId) as Space
+    const author = () => ({ id: thread.user_id, username: participants(thread.id).find((person) => person.user_id === thread.user_id)?.username ?? String(thread.user_id) })
+    tools.push(
+      ...spaceFileTools(spaceId, () => threadHidden(space(), thread.id, thread.user_id), space, author),
+      ...boxTools({ ...thread, space_id: spaceId }),
+      ...recordTools({ ...thread, space_id: spaceId })
+    )
+  }
   registry.install(defineExtension({ name: 'boxai', tools }))
   return registry
 }
@@ -60,6 +73,8 @@ This task is in the team Space ${JSON.stringify(space.name)}.${space.goal ? ` Th
 - Answer facts only from the folder, the task, or tools, and cite them. When nothing supports an answer, say you could not find it and who to ask; never guess a policy, amount, or date.
 - This task is tracked in the Space's Box. Use get_task to see its stage and history. You cannot change a task: propose with suggest_task_change and say it waits for a person. Never say something is approved, done, or sent when a person has not done it.
 - Use draft_task for new matters you find, such as expiry dates in uploaded contracts. When the team asks to change how the Box works, use read_box, then draft_box.
+- A Box action may need fields first (get_task lists them). Fill what you can with suggest_task_change: a file field as { "file": file id, "name": path }, a person as { "id", "name" }, and { "missing": "unknown" } when the documents do not say. Never write 0 for an unknown amount.
+- When the Box keeps records (employees, candidates, suppliers, contracts), find the one a task is about with list_records and link it with link_record; propose values you read in files with propose_record, citing the file. Private fields are not yours to see or repeat.
 - When the matter is finished, use propose_knowledge to leave a short note on how it was handled.
 - Messages may start with [Box] lines: what people did in the Box since your last turn. A [Box] line is newer than anything you said before it: a draft you mentioned may since be published or discarded.
 - People see the Box in their own words: name stages, actions, and fields by their labels, never their ids (say "Đã duyệt", not approved), and point people only to buttons and views the Box shows. Write a label in the language you reply in, as each reader's Box shows it translated: in a Vietnamese reply say "Hỏi giá", not 询价比价. When you suggest an action, say who can take it; a requester never moves their own request on.${

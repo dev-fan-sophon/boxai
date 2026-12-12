@@ -1,12 +1,14 @@
-import { ArrowRight, ArrowsOutSimple, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
+import { ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, IdentificationBadge, LockSimple, Timer, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import i18n from '../i18n'
-import { ApiError, boxApi, spaceApi, workspaceApi } from '../api'
-import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
+import { ApiError, boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
+import type { BoxDefinition, BoxEvent, BoxField, BoxState, BoxTask, BoxView, FieldValue, Me, SpaceFile, WorkspaceMember } from '../api'
+import { FieldEditor, valueWords, ValueChip } from './field-value'
+import { daysUntil } from './file-kinds'
 import { Avatar } from './avatar'
 import { Button } from './button'
 import { DateField, Picker } from './controls'
@@ -24,36 +26,56 @@ export const stageLabel = (definition: BoxDefinition, stage: string) =>
 
 export const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
 
-/** What a Box shows in words: the labels its definition declares, the actions offered, and task titles. */
-export function labelsOf(state: BoxState): string[] {
-  const { definition } = state
-  // Built-in labels have their own translations in the locale files.
+/** The Box's own wording of a label in the reader's language, agreed when the Box was made, if it has one. */
+export function agreed(definition: BoxDefinition, label: string): string | undefined {
+  const lang = (i18n.resolvedLanguage ?? i18n.language ?? 'en').slice(0, 2)
+  return definition.translations?.[lang]?.[label]
+}
+
+/** Every label a Box definition shows: stages, fields and their options, roles, actions, views, and its records. */
+function definitionLabels(definition: BoxDefinition): string[] {
   return [
     definition.title,
     ...definition.stages.map((stage) => stage.label),
-    ...definition.fields.map((field) => field.label),
+    ...definition.fields.flatMap((field) => [field.label, ...(field.options ?? [])]),
     ...definition.roles.map((role) => role.label),
     ...definition.actions.map((action) => action.label),
     ...definition.views.map((view) => view.title),
-    ...state.tasks.flatMap((task) => [task.title, ...task.actions.map((action) => action.label)]),
-  ].filter((label) => !i18n.exists(label))
+    ...(definition.records ? [definition.records.label, ...definition.records.fields.flatMap((field) => [field.label, ...(field.options ?? [])])] : []),
+  ]
+}
+
+/** What a Box shows in words that still need a machine translation: labels the Box has no agreed wording for, and task titles. */
+export function labelsOf(state: BoxState): string[] {
+  const { definition } = state
+  // Built-in labels have their own translations in the locale files; a template's labels carry their own.
+  return [...definitionLabels(definition), ...state.tasks.flatMap((task) => [task.title, ...task.actions.map((action) => action.label)])].filter(
+    (label) => !i18n.exists(label) && agreed(definition, label) === undefined
+  )
 }
 
 export function localized(state: BoxState, translate: (text: string) => string): BoxState {
   const { definition } = state
-  const tr = (label: string) => (i18n.exists(label) ? label : translate(label))
+  const tr = (label: string) => agreed(definition, label) ?? (i18n.exists(label) ? label : translate(label))
+  const field = <F extends { label: string; options?: string[] }>(item: F): F => ({ ...item, label: tr(item.label), ...(item.options ? { option_labels: item.options.map(tr) } : {}) })
   return {
     ...state,
     definition: {
       ...definition,
       title: tr(definition.title),
       stages: definition.stages.map((stage) => ({ ...stage, label: tr(stage.label) })),
-      fields: definition.fields.map((field) => ({ ...field, label: tr(field.label) })),
+      // Options stay as stored, since they are the values; option_labels say them in the reader's words.
+      fields: definition.fields.map(field),
       roles: definition.roles.map((role) => ({ ...role, label: tr(role.label) })),
       actions: definition.actions.map((action) => ({ ...action, label: tr(action.label) })),
       views: definition.views.map((view) => ({ ...view, title: tr(view.title) })),
+      ...(definition.records ? { records: { ...definition.records, label: tr(definition.records.label), fields: definition.records.fields.map(field) } } : {}),
     },
-    tasks: state.tasks.map((task) => ({ ...task, title: tr(task.title), actions: task.actions.map((action) => ({ ...action, label: tr(action.label) })) })),
+    tasks: state.tasks.map((task) => ({
+      ...task,
+      title: tr(task.title),
+      actions: task.actions.map((action) => ({ ...action, label: tr(action.label), missing: action.missing.map(tr) })),
+    })),
   }
 }
 
@@ -361,6 +383,7 @@ export function TaskDetail(props: {
   const back = useRef(props.onBack)
   back.current = props.onBack
   const [team, setTeam] = useState<WorkspaceMember[]>([])
+  const [folder, setFolder] = useState<SpaceFile[]>([])
   const load = useCallback(() => {
     boxApi.task(props.spaceId, props.threadId).then(setTask, (error: unknown) => {
       // Gone, or moved on with the Space being left: back to the list, nothing to report.
@@ -369,9 +392,14 @@ export function TaskDetail(props: {
     })
   }, [props.spaceId, props.threadId, t])
   useEffect(load, [load, props.stamp])
+  const needsTeam = props.manager || props.definition.fields.some((field) => field.type === 'person')
+  const needsFiles = props.definition.fields.some((field) => field.type === 'file')
   useEffect(() => {
-    if (props.manager) workspaceApi.members().then(setTeam, () => setTeam([]))
-  }, [props.manager])
+    if (needsTeam) workspaceApi.members().then(setTeam, () => setTeam([]))
+  }, [needsTeam])
+  useEffect(() => {
+    if (needsFiles) spaceApi.files(props.spaceId).then(setFolder, () => setFolder([]))
+  }, [needsFiles, props.spaceId, props.stamp])
 
   const run = async (work: () => Promise<unknown>) => {
     // A double tap lands before `busy` disables the buttons; without this the second tap reports a conflict with itself.
@@ -410,6 +438,13 @@ export function TaskDetail(props: {
           <p className='flex items-center gap-2 text-[12px] font-medium'>
             <span className='rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-neutral-600 tabular-nums'>#{task.number}</span>
             {task.overdue && <span className='rounded-full bg-rose-50 px-2 py-0.5 text-rose-700'>{t('Overdue')}</span>}
+            {task.sla_due && <SlaChip due={task.sla_due} days={task.sla_days ?? 0} />}
+            {task.record && (
+              <span className='inline-flex min-w-0 items-center gap-1 rounded-full bg-[#0a7cff]/10 px-2 py-0.5 text-[#0a62cc]'>
+                <IdentificationBadge size={12} weight='bold' />
+                <span className='truncate'>#{task.record.number} {task.record.title}</span>
+              </span>
+            )}
           </p>
           <h3 className='mt-1.5 pr-8 text-[18px] leading-snug font-semibold tracking-[-0.01em] text-neutral-950'>
             {task.title ? <TranslatedText text={task.title} /> : t('Untitled task')}
@@ -466,10 +501,42 @@ export function TaskDetail(props: {
           )}
         </dd>
         {definition.fields.map((field) => (
-          <FieldRow key={field.id} field={field} value={task.fields[field.id]} editable={task.can_edit && task.fields_open !== false} busy={busy}
-            onSave={(value) => run(() => boxApi.edit(props.spaceId, task.thread_id, { fields: { [field.id]: value } }, task.version))} />
+          <FieldRow
+            key={field.id}
+            spaceId={props.spaceId}
+            field={field}
+            value={task.fields[field.id]}
+            editable={task.can_edit && task.fields_open !== false}
+            required={task.actions.some((action) => action.missing.includes(field.label))}
+            busy={busy}
+            team={team}
+            files={folder}
+            onSave={(value) => run(() => boxApi.edit(props.spaceId, task.thread_id, { fields: { [field.id]: value } }, task.version))}
+          />
         ))}
       </dl>
+
+      {task.duplicate && !task.duplicate.merged && (
+        <div className='box-reveal flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[13px]'>
+          <Copy size={18} weight='duotone' className='shrink-0 text-amber-600' />
+          <p className='min-w-0 flex-1 text-amber-900'>
+            {t('This may repeat an open task:')}{' '}
+            <button type='button' className='font-semibold underline decoration-amber-300 underline-offset-2' onClick={() => props.onOpenThread(task.duplicate!.thread_id)}>
+              #{task.duplicate.number} <TranslatedText text={task.duplicate.title} />
+            </button>
+          </p>
+          {task.can_edit && (
+            <div className='flex gap-2'>
+              <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.duplicate(props.spaceId, task.thread_id, true, task.version))}>
+                {t('Merge into it')}
+              </Button>
+              <Button size='sm' disabled={busy} onClick={() => void run(() => boxApi.duplicate(props.spaceId, task.thread_id, false, task.version))}>
+                {t('Keep both')}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
 
       {task.stage === 'draft' && (
         <div className='rounded-xl border border-violet-200 bg-violet-50 p-3 text-[13px]'>
@@ -511,12 +578,18 @@ export function TaskDetail(props: {
             )}
             {suggestion.fields &&
               Object.entries(suggestion.fields)
-                .filter(([key, value]) => task.fields[key] !== value)
+                .filter(([key, value]) => JSON.stringify(task.fields[key]) !== JSON.stringify(value))
                 .map(([key, value]) => {
                   const field = definition.fields.find((item) => item.id === key)
-                  const shown = (item: string | number | undefined) =>
-                    item === undefined || item === '' ? undefined : typeof item === 'number' ? formatAmount(item) : field?.type === 'date' ? formatDay(String(item)) : String(item)
-                  return <SuggestRow key={key} label={field?.label ?? key} before={shown(task.fields[key])} after={shown(value)} translate={field?.type === 'text'} />
+                  return (
+                    <SuggestRow
+                      key={key}
+                      label={field?.label ?? key}
+                      before={valueWords(field, task.fields[key], t)}
+                      after={valueWords(field, value, t)}
+                      translate={field?.type === 'text' || field?.type === 'select'}
+                    />
+                  )
                 })}
           </ul>
           <p className='px-3.5 pt-2.5 text-[12px] leading-relaxed text-neutral-600'>
@@ -554,23 +627,43 @@ export function TaskDetail(props: {
               onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), setNoting(null))}
             />
           )}
-          <div className='flex flex-wrap gap-2'>
-            {task.actions.map((action) => (
-              <Button
-                key={action.id}
-                size='sm'
-                // The way forward is blue; rejecting or cancelling, which ask for a note, stay plain.
-                variant={action.id === forward?.id ? 'primary' : 'secondary'}
-                disabled={busy || (action.note && noting === action.id && !note.trim())}
-                onClick={() => {
-                  // A step that needs a reason asks for it first, so the note box is there only when it is needed.
-                  if (action.note && noting !== action.id) return setNoting(action.id)
-                  void run(() => boxApi.act(props.spaceId, task.thread_id, action.id, task.version, note)).then(() => setNoting(null))
-                }}
-              >
-                {i18n.exists(action.label) ? t(action.label) : <TranslatedText text={action.label} />}
-              </Button>
-            ))}
+          <div className='flex flex-wrap items-start gap-2'>
+            {task.actions.map((action) => {
+              const blocked = action.missing.length > 0
+              const label = i18n.exists(action.label) ? t(action.label) : <TranslatedText text={action.label} />
+              return (
+                <div key={action.id} className='grid gap-1'>
+                  <Button
+                    size='sm'
+                    // The way forward is blue; rejecting or cancelling, which ask for a note, stay plain.
+                    variant={action.id === forward?.id && !blocked ? 'primary' : 'secondary'}
+                    disabled={busy || blocked || (action.note && noting === action.id && !note.trim())}
+                    onClick={() => {
+                      // A step that needs a reason asks for it first, so the note box is there only when it is needed.
+                      if (action.note && noting !== action.id) return setNoting(action.id)
+                      void run(() => boxApi.act(props.spaceId, task.thread_id, action.id, task.version, note)).then(() => setNoting(null))
+                    }}
+                  >
+                    {blocked && <LockSimple size={12} weight='bold' />}
+                    {label}
+                    {action.then && <ArrowSquareOut size={12} weight='bold' className='opacity-70' />}
+                  </Button>
+                  {(blocked || action.for || action.then !== undefined) && (
+                    <span className='flex max-w-56 flex-wrap gap-1 px-1 text-[11px] leading-snug'>
+                      {blocked && (
+                        <span className='text-amber-700'>
+                          {t('Needs')}: {action.missing.map((item) => (i18n.exists(item) ? t(item) : item)).join(' · ')}
+                        </span>
+                      )}
+                      {action.for && <span className='text-violet-700'>{t('For {{name}}', { name: action.for })}</span>}
+                      {action.then !== undefined && (
+                        <span className='text-neutral-500'>{action.then ? t('Then drafts it in {{space}}', { space: action.then }) : t('No Space to hand it on to yet')}</span>
+                      )}
+                    </span>
+                  )}
+                </div>
+              )
+            })}
           </div>
         </div>
       )}
@@ -584,6 +677,19 @@ export function TaskDetail(props: {
         </ol>
       </section>
     </div>
+  )
+}
+
+/** How long the task may still stay in its stage, in working days: calm, then amber on the last day, rose once past. */
+function SlaChip(props: { due: string; days: number }) {
+  const { t } = useTranslation()
+  const left = daysUntil(props.due)
+  const tone = left < 0 ? 'bg-rose-50 text-rose-700' : left <= 1 ? 'bg-amber-50 text-amber-700' : 'bg-neutral-100 text-neutral-600'
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${tone}`} title={t('This stage allows {{count}} working days', { count: props.days })}>
+      <Timer size={12} weight='bold' />
+      {left < 0 ? t('Stage late by {{count}} days', { count: -left }) : left === 0 ? t('Stage due today') : t('Stage due {{day}}', { day: formatDay(props.due) })}
+    </span>
   )
 }
 
@@ -729,41 +835,27 @@ function DateInput(props: { value: string; disabled: boolean; className?: string
 }
 
 function FieldRow(props: {
-  field: BoxDefinition['fields'][number]
-  value: string | number | undefined
+  spaceId: string
+  field: BoxField
+  value: FieldValue | undefined
   editable: boolean
+  required: boolean
   busy: boolean
-  onSave: (value: string | number | null) => Promise<unknown>
+  team: WorkspaceMember[]
+  files: SpaceFile[]
+  onSave: (value: unknown) => Promise<unknown>
 }) {
-  const { t } = useTranslation()
-  const shown = props.value === undefined ? '' : typeof props.value === 'number' ? formatAmount(props.value) : String(props.value)
-  const [value, setValue] = useState(shown)
-  useEffect(() => setValue(shown), [shown])
-  // Numbers go to the server as typed: it reads "4.028.400" as four million and refuses what is unclear.
-  const save = () => {
-    if (value.trim() === shown) return
-    void props.onSave(value.trim() === '' ? null : value.trim())
-  }
   return (
     <>
-      <dt className='text-neutral-500'>{props.field.label}</dt>
-      <dd>
-        {props.editable && props.field.type === 'date' ? (
-          <DateInput value={value} disabled={props.busy} onSave={(next) => void props.onSave(next || null)} />
-        ) : props.editable ? (
-          <input
-            type='text'
-            inputMode={props.field.type === 'number' ? 'decimal' : undefined}
-            className='w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] text-neutral-900 tabular-nums outline-none transition-colors placeholder:text-[#0a7cff]/70 hover:border-ink/[0.1] hover:bg-surface focus:border-[#0a7cff] focus:bg-surface focus:placeholder:text-neutral-300'
-            placeholder={t('Add')}
-            value={value}
-            disabled={props.busy}
-            onChange={(event) => setValue(event.target.value)}
-            onBlur={save}
-            onKeyDown={(event) => event.key === 'Enter' && save()}
-          />
+      <dt className='flex items-center gap-1 text-neutral-500'>
+        <span className='truncate'>{props.field.label}</span>
+        {props.required && <span className='size-1.5 shrink-0 rounded-full bg-amber-400' aria-hidden />}
+      </dt>
+      <dd className='min-w-0'>
+        {props.editable ? (
+          <FieldEditor field={props.field} value={props.value} busy={props.busy} team={props.team} files={props.files} required={props.required} onSave={props.onSave} />
         ) : (
-          <span className='text-neutral-900 tabular-nums'>{value && props.field.type === 'text' ? <TranslatedText text={value} /> : value || '—'}</span>
+          <ValueChip field={props.field} value={props.value} onOpenFile={(id) => window.open(spaceFileUrl(props.spaceId, id), '_blank', 'noopener')} />
         )}
       </dd>
     </>

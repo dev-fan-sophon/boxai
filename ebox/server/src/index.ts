@@ -91,7 +91,31 @@ import {
   supersede,
 } from './space-files.ts'
 import type { GatewayUser } from './gateway.ts'
-import { findTemplate, templateList } from './templates.ts'
+import { findTemplate, TEMPLATE_LANGS, templateList } from './templates.ts'
+import type { Lang as TemplateLang } from './templates.ts'
+import {
+  archiveRecord,
+  confirmRecord,
+  createRecord,
+  decideValue,
+  editRecord,
+  findRecord,
+  linkTask,
+  recordTasks,
+  recordValues,
+  recordView,
+  seesPrivate,
+  spaceRecords,
+  trackDates,
+  upcomingDates,
+} from './records.ts'
+import { addDelegation, DelegationProblem, endDelegation, standingInFor, teamDelegations } from './delegation.ts'
+import { answerItems, assignItems, closeHandover, HandoverProblem, startHandover, visibleHandovers } from './handover.ts'
+import { CalendarProblem, setWorkCalendar, workCalendar } from './workdays.ts'
+import { hiddenPaths, markReviewed, readable, REVIEWER_ROLE, setAudience } from './space-files.ts'
+import type { Reader } from './space-files.ts'
+import type { BoxDefinition } from './box.ts'
+import { followUpSpace, missingFor, settleDuplicate, slaDue, slaNotices } from './box.ts'
 import { waitingArtifacts } from './artifacts.ts'
 import {
   acceptSuggestion,
@@ -330,12 +354,50 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
     ...task,
     due_date: dueDate(task.due_at),
     overdue: task.due_at !== null && task.due_at < Date.now() && !boxOf(space.id).definition.stages.find((stage) => stage.id === task.stage)?.final && task.stage !== DRAFT,
-    actions: actions.map((action) => ({ id: action.id, label: action.label, note: action.note === true })),
+    actions: actions.map((action) => ({
+      id: action.id,
+      label: action.label,
+      note: action.note === true,
+      /** Labels of fields still empty that this action needs, so the button says what is missing. */
+      missing: missingFor(definition, task, action),
+      ...(action.for ? { for: action.for } : {}),
+      ...(action.then ? { then: followUpSpace(space, action.then)?.name ?? null } : {}),
+    })),
+    sla_due: slaDue(task, definition, space.workspace_id),
+    sla_days: definition.stages.find((stage) => stage.id === task.stage)?.sla_days ?? null,
+    duplicate: (() => {
+      const other = task.duplicate_of ? findTask(task.duplicate_of) : undefined
+      return other && other.space_id === space.id ? { thread_id: other.thread_id, number: other.number, title: other.title, merged: isFinalStage(definition, task.stage) } : null
+    })(),
+    record: (() => {
+      const record = task.record_id ? findRecord(space.id, task.record_id) : undefined
+      return record ? { id: record.id, number: record.number, title: record.title } : null
+    })(),
     can_edit: canEditTask(user, space, task),
     can_accept: canAccept,
     accepts_changes_only: canAccept && !mayAct,
     fields_open: fieldsOpen(definition, task),
   }
+}
+
+const isFinalStage = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
+
+/**
+ * What a new Space still needs before work flows, shown on its Box: rules in the folder, people,
+ * and someone in each role its approvals name. Each step says whether it is done.
+ */
+function setupChecklist(user: GatewayUser, space: Space, definition: BoxDefinition) {
+  if (!canManage(user, space)) return null
+  const files = listSpaceFiles(space.id)
+  const holders = [...boxRoles(space.id), ...teamRoleHolders(space.workspace_id)]
+  const people = new Set([space.created_by, ...spacePeople(space.id).map((person) => person.user_id)])
+  const steps = [
+    { id: 'rules', done: files.length > 0 },
+    { id: 'people', done: space.visibility === 'workspace' || people.size > 1 },
+    ...definition.roles.map((role) => ({ id: `role:${role.id}`, label: role.label, done: holders.some((row) => row.role === role.id) })),
+    { id: 'first_task', done: spaceTasks(space.id, 1).length > 0 },
+  ]
+  return steps.every((step) => step.done) ? null : steps
 }
 
 /** Tells a task's people what someone did in the Box, except the one who did it. */
@@ -353,6 +415,9 @@ function boxError(c: Context<AuthEnv>, error: unknown) {
   if (error instanceof BoxProblem) return c.json({ success: false, message: error.message }, error.status)
   if (error instanceof RoleProblem) return c.json({ success: false, message: error.message }, error.status)
   if (error instanceof GlossaryProblem) return c.json({ success: false, message: error.message }, error.status)
+  if (error instanceof HandoverProblem || error instanceof DelegationProblem || error instanceof CalendarProblem) {
+    return c.json({ success: false, message: error.message }, error.status)
+  }
   return spaceError(c, error)
 }
 
@@ -376,6 +441,17 @@ function taskCard(thread: Thread) {
     created_at: thread.created_at,
     updated_at: thread.updated_at,
   }
+}
+
+/** The caller as a reader of the Space folder: managers and team admins see everything. */
+function readerFor(user: GatewayUser, space: Space): Reader {
+  return { manager: canManage(user, space), roles: rolesIn(space, user.id) }
+}
+
+/** A Space file the caller may see, or undefined, so hidden files read as missing. */
+function visibleFile(user: GatewayUser, space: Space, fileId: string) {
+  const file = getSpaceFile(space.id, fileId)
+  return file && readable(file, readerFor(user, space)) ? file : undefined
 }
 
 function spaceView(user: GatewayUser, space: Space) {
@@ -805,7 +881,8 @@ api.post('/spaces/:id/restore', (c) => {
   }
 })
 
-api.get('/space-templates', (c) => c.json({ success: true, data: templateList(c.req.query('lang') === 'vi' ? 'vi' : 'en') }))
+const templateLang = (value: unknown): TemplateLang => (TEMPLATE_LANGS.includes(value as TemplateLang) ? (value as TemplateLang) : 'en')
+api.get('/space-templates', (c) => c.json({ success: true, data: templateList(templateLang(c.req.query('lang'))) }))
 
 /** Creates a Space; a template also publishes its Box as version 1, in the template's language. */
 api.post('/spaces', async (c) => {
@@ -816,7 +893,7 @@ api.post('/spaces', async (c) => {
     const user = c.get('user')
     const space = createSpace(user, body)
     if (template) {
-      const lang = body.lang === 'vi' ? 'vi' : 'en'
+      const lang = templateLang(body.lang)
       const draft = draftBox(space.id, template.box(lang), { name: user.username, via: 'user' }, template.name[lang])
       decideBox(user, space, draft.version, true)
     }
@@ -903,7 +980,8 @@ api.get('/spaces/:id/artifacts', (c) => {
 api.get('/spaces/:id/files', (c) => {
   try {
     const space = getSpace(c.get('user'), c.req.param('id'))
-    return c.json({ success: true, data: listSpaceFiles(space.id) })
+    const reader = readerFor(c.get('user'), space)
+    return c.json({ success: true, data: listSpaceFiles(space.id).filter((file) => readable(file, reader)) })
   } catch (error) {
     return spaceError(c, error)
   }
@@ -934,7 +1012,7 @@ api.delete('/spaces/:id/files/:fileId', (c) => {
   try {
     const user = c.get('user')
     const space = getSpace(user, c.req.param('id'))
-    const file = getSpaceFile(space.id, c.req.param('fileId'))
+    const file = visibleFile(user, space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
     if (file.uploaded_by !== user.id && !canManage(user, space)) {
       return c.json({ success: false, message: 'only who uploaded this file can delete it' }, 403)
@@ -950,7 +1028,7 @@ api.delete('/spaces/:id/files/:fileId', (c) => {
 api.get('/spaces/:id/files/:fileId/versions', (c) => {
   try {
     const space = getSpace(c.get('user'), c.req.param('id'))
-    const file = getSpaceFile(space.id, c.req.param('fileId'))
+    const file = visibleFile(c.get('user'), space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
     return c.json({ success: true, data: fileVersions(space.id, file.path) })
   } catch (error) {
@@ -968,10 +1046,20 @@ api.patch('/spaces/:id/files/:fileId', async (c) => {
     const user = c.get('user')
     const space = getSpace(user, c.req.param('id'))
     if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
-    const file = getSpaceFile(space.id, c.req.param('fileId'))
+    const file = visibleFile(user, space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
-    const body = ((await c.req.json().catch(() => null)) ?? {}) as { superseded_by?: unknown; effective_from?: unknown }
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { superseded_by?: unknown; effective_from?: unknown; audience?: unknown; reviewed?: unknown }
     let next = file
+    if (body.audience !== undefined) {
+      if (!canManage(user, space)) return c.json({ success: false, message: 'only the space’s managers decide who sees a file' }, 403)
+      next = setAudience(space.id, file.id, body.audience)
+    }
+    if (body.reviewed === true) {
+      if (!canManage(user, space) && !rolesIn(space, user.id).includes(REVIEWER_ROLE)) {
+        return c.json({ success: false, message: 'only the space’s managers or a bilingual reviewer confirm a translation' }, 403)
+      }
+      next = markReviewed(space.id, file.id, user.username)
+    }
     if (body.effective_from !== undefined) next = setEffectiveFrom(space.id, file.id, body.effective_from)
     if (typeof body.superseded_by === 'string') next = supersede(space.id, file.path, body.superseded_by)
     else if (body.superseded_by === null) next = reactivate(space.id, file.id)
@@ -987,7 +1075,7 @@ api.post('/spaces/:id/files/:fileId/tasks', async (c) => {
     const user = c.get('user')
     const space = getSpace(user, c.req.param('id'))
     if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
-    const file = getSpaceFile(space.id, c.req.param('fileId'))
+    const file = visibleFile(user, space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
     const body = ((await c.req.json().catch(() => null)) ?? {}) as { title?: unknown; due?: unknown; model?: unknown }
     const title = Array.from(String(body.title ?? '').replace(/\s+/g, ' ').trim()).slice(0, 200).join('')
@@ -1023,7 +1111,7 @@ api.get('/spaces/:id/files/:fileId/content', async (c) => {
   let attachment: Attachment | undefined
   try {
     const space = getSpace(c.get('user'), c.req.param('id'))
-    attachment = spaceFileAttachment(space.id, c.req.param('fileId'))
+    if (visibleFile(c.get('user'), space, c.req.param('fileId'))) attachment = spaceFileAttachment(space.id, c.req.param('fileId'))
   } catch (error) {
     return spaceError(c, error)
   }
@@ -1042,7 +1130,8 @@ api.get('/spaces/:id/search', (c) => {
   try {
     const space = getSpace(c.get('user'), c.req.param('id'))
     const query = (c.req.query('q') ?? '').slice(0, 200)
-    return c.json({ success: true, data: searchSpaceFiles(space.id, query, 100) })
+    const hidden = hiddenPaths(space.id, readerFor(c.get('user'), space))
+    return c.json({ success: true, data: searchSpaceFiles(space.id, query, 300).filter((hit) => !hidden.has(hit.path)).slice(0, 100) })
   } catch (error) {
     return spaceError(c, error)
   }
@@ -1076,7 +1165,10 @@ api.get('/spaces/:id/box', (c) => {
         history: manager ? boxHistory(space.id).map(({ definition: _d, ...rest }) => rest) : [],
         knowledge: manager ? pendingKnowledge(space.id) : [],
         supersessions: canWrite(user, space) ? pendingSupersessions(space.id) : [],
-        files: recentFileVersions(space.id),
+        files: recentFileVersions(space.id, 40).filter((file) => readable(file, readerFor(user, space))).slice(0, 15),
+        records: definition.records ? spaceRecords(space.id).map((record) => recordView(user, space, record)) : [],
+        upcoming: upcomingDates(space.id),
+        setup: setupChecklist(user, space, definition),
       },
     })
   } catch (error) {
@@ -1157,8 +1249,13 @@ api.post('/spaces/:id/tasks/:threadId/actions', async (c) => {
     const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
     const body = ((await c.req.json().catch(() => null)) ?? {}) as { action?: unknown; version?: unknown; note?: unknown }
     const next = act(user, space, task, String(body.action ?? ''), body.version, body.note)
-    const label = boxOf(space.id).definition.actions.find((action) => action.id === body.action)?.label ?? String(body.action)
-    announce(next, user, label)
+    const action = boxOf(space.id).definition.actions.find((item) => item.id === body.action)
+    announce(next, user, action?.label ?? String(body.action))
+    // Closing a leaving case starts handing over the person's work; a team admin or the person themselves runs it.
+    const leaving = action?.handover ? next.fields[action.handover] : undefined
+    if (leaving && typeof leaving === 'object' && 'id' in leaving && typeof leaving.id === 'number') {
+      startHandover(space.workspace_id, { id: user.id, name: user.username, admin: true }, { id: leaving.id, name: leaving.name }, `#${next.number} ${next.title}`)
+    }
     return c.json({ success: true, data: taskView(user, space, next) })
   } catch (error) {
     return boxError(c, error)
@@ -1258,6 +1355,243 @@ api.post('/spaces/:id/knowledge/:noteId', async (c) => {
   }
 })
 
+
+// ---------------------------------------------------------------------------
+// Team: working calendar, stand-ins, and handovers
+
+/** The caller's active team as the handover and stand-in rules see them. */
+function teamWho(user: GatewayUser) {
+  const workspace = user.workspace
+  if (!workspace || workspace.status !== 1) throw new SpaceProblem('join a team first', 403)
+  return { workspaceId: workspace.id, who: { id: user.id, name: user.username, admin: workspace.role === 'admin' } }
+}
+
+async function teamPerson(c: Context<AuthEnv>, id: unknown): Promise<{ id: number; name: string }> {
+  const team = await teamMembers(c.req.header('cookie') ?? '', c.get('user').id)
+  const member = team.find((item) => item.user_id === Number(id))
+  if (!member) throw new HandoverProblem('that person is not in your team')
+  return { id: member.user_id, name: member.display_name || member.username }
+}
+
+api.get('/team/calendar', (c) => {
+  try {
+    const { workspaceId } = teamWho(c.get('user'))
+    return c.json({ success: true, data: workCalendar(workspaceId) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.put('/team/calendar', async (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    if (!who.admin) return c.json({ success: false, message: 'only the team’s admins edit its calendar' }, 403)
+    return c.json({ success: true, data: setWorkCalendar(workspaceId, await c.req.json().catch(() => null)) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.get('/team/delegations', (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    return c.json({ success: true, data: { delegations: teamDelegations(workspaceId), standing_in_for: standingInFor(workspaceId, who.id) } })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.post('/team/delegations', async (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>
+    const from = body.from_id === undefined ? { id: who.id, name: who.name } : await teamPerson(c, body.from_id)
+    const to = await teamPerson(c, body.to_id)
+    const delegation = addDelegation(workspaceId, who, from, to, body.starts, body.ends, body.note)
+    void notifyUser(to.id, { title: `${from.name} → ${to.name}`, body: `${delegation.starts} – ${delegation.ends}`, url: '/ebox/team', tag: `delegation-${delegation.id}` }, 'box')
+    return c.json({ success: true, data: delegation })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.delete('/team/delegations/:id', (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    endDelegation(workspaceId, who, c.req.param('id'))
+    return c.json({ success: true })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.get('/team/handovers', (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    return c.json({ success: true, data: visibleHandovers(workspaceId, who) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Opens (or refreshes) a handover of one person's work: the caller's own, or anyone's for an admin. */
+api.post('/team/handovers', async (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { from_id?: unknown; reason?: unknown }
+    const from = body.from_id === undefined ? { id: who.id, name: who.name } : await teamPerson(c, body.from_id)
+    const handover = startHandover(workspaceId, who, from, body.reason)
+    return c.json({ success: true, data: visibleHandovers(workspaceId, who).find((item) => item.id === handover.id) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Names a successor for items (`to_id`, or null to take them back) with a note on where they stand. */
+api.post('/team/handovers/:id/assign', async (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { items?: unknown; to_id?: unknown; note?: unknown }
+    const itemIds = Array.isArray(body.items) ? body.items.map(Number).filter(Number.isInteger) : []
+    const to = body.to_id === null || body.to_id === undefined ? null : await teamPerson(c, body.to_id)
+    const items = assignItems(workspaceId, who, c.req.param('id'), itemIds, to, body.note)
+    if (to) void notifyUser(to.id, { title: `${who.name} → ${to.name}`, body: `${itemIds.length} ↻`, url: '/ebox/team', tag: `handover-${c.req.param('id')}` }, 'box')
+    return c.json({ success: true, data: items })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** The successor accepts items, which moves the work to them, or sends them back. */
+api.post('/team/handovers/:id/answer', async (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { items?: unknown; accept?: unknown }
+    const itemIds = Array.isArray(body.items) ? body.items.map(Number).filter(Number.isInteger) : []
+    return c.json({ success: true, data: answerItems(workspaceId, who, c.req.param('id'), itemIds, body.accept === true) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.post('/team/handovers/:id/close', (c) => {
+  try {
+    const { workspaceId, who } = teamWho(c.get('user'))
+    closeHandover(workspaceId, who, c.req.param('id'))
+    return c.json({ success: true })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Records: the long-lived things a Space's tasks are about
+
+function recordOf(user: GatewayUser, spaceId: string, recordId: string) {
+  const space = getSpace(user, spaceId)
+  const record = findRecord(space.id, recordId)
+  if (!record) throw new BoxProblem('record not found', 404)
+  return { space, record }
+}
+
+function recordDetail(user: GatewayUser, space: Space, record: ReturnType<typeof findRecord> & object) {
+  return {
+    ...recordView(user, space, record),
+    history: recordValues(user, space, record),
+    tasks: recordTasks(record.id)
+      .filter((task) => canSeeTask(user, space, task))
+      .map((task) => taskView(user, space, task)),
+  }
+}
+
+api.get('/spaces/:id/records/:recordId', (c) => {
+  try {
+    const user = c.get('user')
+    const { space, record } = recordOf(user, c.req.param('id'), c.req.param('recordId'))
+    return c.json({ success: true, data: recordDetail(user, space, record) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Adds a record; a match on its identifying fields comes back as `duplicate` unless `force`. */
+api.post('/spaces/:id/records', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { values?: unknown; force?: unknown }
+    const result = createRecord(space, { id: user.id, name: user.username, via: 'user', private: seesPrivate(user, space) }, body.values, undefined, body.force === true)
+    if (result.duplicate) return c.json({ success: true, data: { duplicate: recordView(user, space, result.duplicate) } })
+    touchSpace(space.id)
+    return c.json({ success: true, data: { record: recordDetail(user, space, result.record) } })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+api.patch('/spaces/:id/records/:recordId', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, record } = recordOf(user, c.req.param('id'), c.req.param('recordId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { values?: unknown; version?: unknown; archive?: unknown; keep?: unknown }
+    if (body.archive === true) {
+      archiveRecord(user, space, record)
+      return c.json({ success: true, data: null })
+    }
+    if (body.keep !== undefined) {
+      const kept = confirmRecord(user, space, record, body.keep === true)
+      return c.json({ success: true, data: kept ? recordDetail(user, space, kept) : null })
+    }
+    const next = editRecord(user, space, record, body.values, body.version)
+    return c.json({ success: true, data: recordDetail(user, space, next) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** A person takes or rejects a value Ebox proposed from a file. */
+api.post('/spaces/:id/records/:recordId/values/:valueId', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, record } = recordOf(user, c.req.param('id'), c.req.param('recordId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { accept?: unknown }
+    const next = decideValue(user, space, record, Number(c.req.param('valueId')), body.accept === true)
+    return c.json({ success: true, data: recordDetail(user, space, next) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Ties a task to a record, or unties it with record_id null. */
+api.put('/spaces/:id/tasks/:threadId/record', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
+    if (!canEditTask(user, space, task)) return c.json({ success: false, message: 'only the requester, the assignee, or a manager changes this' }, 403)
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { record_id?: unknown }
+    const record = body.record_id ? findRecord(space.id, String(body.record_id)) : null
+    if (body.record_id && !record) return c.json({ success: false, message: 'record not found' }, 404)
+    linkTask(space, task, record ?? null)
+    return c.json({ success: true, data: taskView(user, space, findTask(task.thread_id)!) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Merges a task flagged as a duplicate into the open one, or keeps it. */
+api.post('/spaces/:id/tasks/:threadId/duplicate', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { merge?: unknown; version?: unknown }
+    const next = settleDuplicate(user, space, task, body.merge === true, body.version)
+    return c.json({ success: true, data: taskView(user, space, next) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
 /** Every task across the caller's Spaces that waits on them: assigned, actionable, or a draft to confirm. */
 api.get('/inbox', (c) => {
   const user = c.get('user')
@@ -1346,6 +1680,24 @@ const managersOf = (spaceId: string) => {
 }
 const remind = () => {
   try {
+    for (const notice of slaNotices(Date.now(), managersOf)) {
+      const { task } = notice
+      for (const userId of notice.userIds) {
+        void notifyUser(
+          userId,
+          { title: `#${task.number} ${task.title}`, body: `${notice.level === 2 ? '⚠️' : '⏳'} ${notice.days} working days in this stage`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-sla` },
+          'due'
+        )
+      }
+    }
+    const spaceById = (id: string) => db().prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ? AND archived = 0').get(id) as Space | undefined
+    for (const tracked of trackDates(Date.now(), spaceById)) {
+      void notifyUser(
+        tracked.record.created_by,
+        { title: `${tracked.record.title} · ${tracked.field.label}`, body: `📅 ${tracked.date}`, url: `/ebox/t/${tracked.task.thread_id}`, tag: `${tracked.task.thread_id}-track` },
+        'due'
+      )
+    }
     for (const reminder of dueReminders(Date.now(), managersOf)) {
       const { task, daysLeft } = reminder
       const when = task.due_at! < Date.now() ? `overdue since ${dueDate(task.due_at)}` : daysLeft === 0 ? 'due today' : `due in ${daysLeft} days`

@@ -1,4 +1,4 @@
-import { CircleNotch, MagnifyingGlass, Question, Sparkle, X } from '@phosphor-icons/react'
+import { CircleNotch, Copy, MagnifyingGlass, Question, Sparkle, Timer, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +25,8 @@ import {
 } from './box'
 import { Avatar } from './avatar'
 import { Composer } from './composer'
+import { daysUntil } from './file-kinds'
+import { RecordGallery, RecordSheet, SetupSteps, Upcoming } from './records'
 import { Sheet } from './sheet'
 import type { SpaceSectionId } from './space'
 import { TranslatedText } from './translatable'
@@ -329,9 +331,19 @@ function TaskTable(props: {
                         {status?.running && <CircleNotch size={13} className='shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />}
                         {status?.waiting && <Question size={14} weight='fill' className='shrink-0 text-amber-500' aria-label={t('Needs an answer')} />}
                         {task.suggestion && <Sparkle size={13} weight='fill' className='shrink-0 text-violet-500' aria-label={t('Ebox suggests a change')} />}
+                        {task.duplicate && !task.duplicate.merged && <Copy size={13} weight='bold' className='shrink-0 text-amber-500' aria-label={t('Possible duplicate')} />}
+                        {task.sla_due && daysUntil(task.sla_due) < 0 && !isFinal(definition, task.stage) && (
+                          <Timer size={13} weight='bold' className='shrink-0 text-rose-500' aria-label={t('Stage is late')} />
+                        )}
                       </span>
                       <span className='flex min-w-0 items-center gap-1.5 text-[12px] text-neutral-400'>
                         <span className='truncate'>{task.requester_name}</span>
+                        {task.record && <span className='truncate text-[#0a6be0]'>· {task.record.title}</span>}
+                        {task.actions.some((action) => action.missing.length > 0) && !isFinal(definition, task.stage) && (
+                          <span className='shrink-0 rounded-full bg-amber-50 px-1.5 text-[11px] text-amber-700'>
+                            {t('Needs {{fields}}', { fields: [...new Set(task.actions.flatMap((action) => action.missing))].slice(0, 2).join(', ') })}
+                          </span>
+                        )}
                         {yourTurn(definition, task) && (
                           <span className='shrink-0 rounded-full bg-amber-50 px-1.5 text-[11px] font-medium text-amber-700'>{t('Your turn')}</span>
                         )}
@@ -505,6 +517,7 @@ export function BoxPage(props: {
   const [lens, setLens] = useState('all')
   const [stage, setStage] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [record, setRecord] = useState<string | null>(null)
   const tr = useTranslatedMap(raw ? labelsOf(raw) : [])
   const state = raw ? localized(raw, tr) : null
 
@@ -663,6 +676,16 @@ export function BoxPage(props: {
             </header>
           </Reveal>
 
+          {state.setup && (
+            <Reveal index={next()}>
+              <SetupSteps
+                state={state}
+                onAddFiles={() => document.getElementById('space-files')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' })}
+                onPeople={() => document.getElementById('space-people')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' })}
+              />
+            </Reveal>
+          )}
+
           {(yours.length > 0 || drafts.length > 0 || state.supersessions.length > 0 || (manager && (state.draft || state.knowledge.length > 0))) && (
             <Reveal index={next()}>
               <Panel title={t('Needs you')} meta={yours.length + drafts.length + state.supersessions.length + (manager ? (state.draft ? 1 : 0) + state.knowledge.length : 0)}>
@@ -752,6 +775,11 @@ export function BoxPage(props: {
             </div>
             <div className='grid min-w-0 content-start gap-4 md:gap-5'>
               <Deadlines state={state} days={dueView?.days ?? 30} title={dueView?.title ?? 'Due soon'} onOpen={setSelected} />
+              {state.upcoming.length > 0 && (
+                <Panel title={t('Dates ahead')} meta={state.upcoming.length}>
+                  <Upcoming state={state} onOpen={setRecord} />
+                </Panel>
+              )}
               {extraViews
                 .filter((view) => view.type === 'calendar')
                 .map((view) => (
@@ -763,6 +791,12 @@ export function BoxPage(props: {
                 ))}
             </div>
           </Reveal>
+
+          {definition.records && (
+            <Reveal index={next()}>
+              <RecordGallery state={state} canWrite={state.role !== 'viewer'} onOpen={setRecord} onAdd={() => setRecord('new')} />
+            </Reveal>
+          )}
 
           {extraViews
             .filter((view) => view.type === 'board')
@@ -791,8 +825,8 @@ export function BoxPage(props: {
           </Reveal>
           <Reveal index={next()} className='grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 md:gap-5 [&_section]:h-full [&_section]:rounded-[20px] [&_section]:border-ink/[0.06] [&_section]:bg-surface'>
             {props.sections('results')}
-            {props.sections('people')}
-            <div className='md:col-span-2'>{props.sections('files')}</div>
+            <div id='space-people' className='scroll-mt-4'>{props.sections('people')}</div>
+            <div id='space-files' className='scroll-mt-4 md:col-span-2'>{props.sections('files')}</div>
             <div className='md:col-span-2'>{props.sections('about')}</div>
           </Reveal>
         </div>
@@ -815,6 +849,19 @@ export function BoxPage(props: {
         </div>
       </div>
 
+      {record && (
+        <RecordSheet
+          spaceId={props.spaceId}
+          state={state}
+          recordId={record}
+          onClose={() => setRecord(null)}
+          onChanged={load}
+          onOpenTask={(id) => {
+            setRecord(null)
+            setSelected(id)
+          }}
+        />
+      )}
       {selected && <TaskSheet state={state} spaceId={props.spaceId} me={props.me} threadId={selected} onClose={close} onOpenThread={props.onOpenThread} onChanged={load} />}
     </div>
   )

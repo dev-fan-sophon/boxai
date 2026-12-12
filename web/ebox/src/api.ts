@@ -51,11 +51,37 @@ export type SpaceRole = 'manager' | 'member' | 'viewer'
 export type SpaceDetail = Space & { can_manage: boolean; role: SpaceRole | null; members: number[]; threads: TaskCard[] }
 
 export type BoxPrincipal = string
-export type BoxAction = { id: string; label: string; from: string[]; to: string; by: BoxPrincipal[]; note?: boolean }
+export type BoxCondition = { field: string; op: 'gt' | 'gte' | 'lt' | 'lte'; value: number } | { field: string; op: 'in' | 'not_in'; values: string[] }
+export type BoxAction = {
+  id: string
+  label: string
+  from: string[]
+  to: string
+  by: BoxPrincipal[]
+  note?: boolean
+  if?: BoxCondition
+  requires?: string[]
+  then?: { space?: string; template?: string }
+  handover?: string
+}
+export type BoxFieldType = 'text' | 'number' | 'date' | 'select' | 'person' | 'file'
+/** `option_labels` are the options in the reader's words, set when the Box is localized; `options` stay the stored values. */
+export type BoxField = { id: string; label: string; type: BoxFieldType; options?: string[]; option_labels?: string[] }
+/** Nobody knows yet, or it does not apply; neither is zero. */
+export type MissingValue = { missing: 'unknown' | 'na' }
+export type FieldValue = string | number | { id: number; name: string } | { file: string; name: string } | MissingValue
+export type RecordType = {
+  label: string
+  fields: BoxField[]
+  title: string
+  key: string[]
+  track?: { field: string; days: number }[]
+  private?: string[]
+}
 export type BoxView = {
   id: string
   title: string
-  type: 'overview' | 'list' | 'board' | 'due' | 'calendar' | 'stats' | 'files'
+  type: 'overview' | 'list' | 'board' | 'due' | 'calendar' | 'stats' | 'files' | 'records'
   stages?: string[]
   mine?: 'assigned' | 'requested'
   days?: number
@@ -65,18 +91,24 @@ export type BoxView = {
 export type BoxDefinition = {
   title: string
   privacy: 'space' | 'own'
-  stages: { id: string; label: string; final?: boolean }[]
-  fields: { id: string; label: string; type: 'text' | 'number' | 'date' }[]
+  stages: { id: string; label: string; final?: boolean; sla_days?: number }[]
+  fields: BoxField[]
   roles: { id: string; label: string }[]
   actions: BoxAction[]
   views: BoxView[]
   remind_days: number[]
+  template?: string
+  dedupe?: string[]
+  due_from?: { field: string; days: number }
+  /** Each label in other languages, agreed once instead of machine-translated. */
+  translations?: Partial<Record<string, Record<string, string>>>
+  records?: RecordType
 }
 export type BoxSuggestion = {
   action?: string
   due_date?: string
   assignee?: { id: number; name: string }
-  fields?: Record<string, string | number>
+  fields?: Record<string, FieldValue>
   reason: string
   at: number
 }
@@ -93,12 +125,28 @@ export type BoxTask = {
   due_at: number | null
   due_date: string | null
   overdue: boolean
-  fields: Record<string, string | number>
+  fields: Record<string, FieldValue>
   suggestion: BoxSuggestion | null
   version: number
   created_at: number
   updated_at: number
-  actions: { id: string; label: string; note: boolean }[]
+  actions: {
+    id: string
+    label: string
+    note: boolean
+    /** Labels of fields still empty that the action needs. */
+    missing: string[]
+    /** Whom a stand-in acts for. */
+    for?: string
+    /** The Space the action hands the task on to, or null when the team has none. */
+    then?: string | null
+  }[]
+  stage_at: number | null
+  /** When the stage's time limit runs out (a Vietnam date), counting working days. */
+  sla_due: string | null
+  sla_days: number | null
+  duplicate: { thread_id: string; number: number; title: string; merged: boolean } | null
+  record: { id: string; number: number; title: string } | null
   can_edit: boolean
   /** Amounts and other details change only while the task is in its first stage. */
   fields_open: boolean
@@ -122,7 +170,66 @@ export type BoxState = {
   supersessions: SupersedeProposal[]
   /** The Space folder's newest uploads, any version. */
   files: SpaceFile[]
+  records: SpaceRecord[]
+  /** Tracked record dates coming up, such as permits expiring. */
+  upcoming: { record_id: string; number: number; title: string; field: string; label: string; date: string }[]
+  /** What a new Space still needs, for its managers; null once everything is done. */
+  setup: { id: string; label?: string; done: boolean }[] | null
 }
+export type SpaceRecord = {
+  id: string
+  space_id: string
+  number: number
+  title: string
+  values: Record<string, FieldValue>
+  state: 'draft' | 'active' | 'archived'
+  version: number
+  created_by: number
+  created_by_name: string
+  created_at: number
+  updated_at: number
+  /** Fields hidden from the reader. */
+  hidden: string[]
+}
+export type RecordValue = {
+  id: number
+  field: string
+  value: FieldValue
+  source: string | null
+  source_name: string
+  state: 'confirmed' | 'proposed' | 'replaced' | 'rejected'
+  by_name: string
+  via: 'user' | 'agent'
+  created_at: number
+  decided_by: string | null
+}
+export type RecordDetail = SpaceRecord & { history: RecordValue[]; tasks: BoxTask[] }
+export type HandoverItem = {
+  id: number
+  kind: 'task' | 'box_role' | 'team_role' | 'space'
+  ref: string
+  space_id: string | null
+  space_name: string
+  title: string
+  detail: string
+  note: string
+  to_id: number | null
+  to_name: string | null
+  state: 'pending' | 'sent' | 'accepted'
+  decided_at: number | null
+}
+export type Handover = {
+  id: string
+  from_id: number
+  from_name: string
+  reason: string
+  state: 'open' | 'closed'
+  created_by_name: string
+  created_at: number
+  items: HandoverItem[]
+}
+export type Delegation = { id: string; from_id: number; from_name: string; to_id: number; to_name: string; starts: string; ends: string; note: string; created_by: string }
+export type WorkCalendar = { saturday: boolean; holidays: { date: string; name: string }[] }
 export type SupersedeProposal = { id: string; old_path: string; new_path: string; reason: string; author_name: string; created_at: number }
 export type SpacePerson = { user_id: number; name: string; username: string; role: SpaceRole; creator: boolean; box_roles: string[]; team_roles: string[] }
 export type TeamRole = { id: string; label: string }
@@ -173,10 +280,29 @@ export type SpaceFile = {
   } | null
   /** What changed from the previous version. */
   changes: string | null
+  /** Roles that may see it; null for everyone in the Space. */
+  audience?: string[] | null
+  /** A machine translation waiting for a reviewer, or one a reviewer confirmed. */
+  review?: 'pending' | 'reviewed' | null
+  reviewed_by?: string | null
+  translation_of?: string | null
 }
 export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string; version: number; old: boolean }
-export type SpaceInput = { name: string; goal: string; visibility: SpaceVisibility; members: number[]; template?: string; lang?: 'vi' | 'en' }
-export type SpaceTemplate = { id: string; name: string; summary: string; goal: string; flow: string }
+export type TemplateLang = 'vi' | 'en' | 'zh'
+export type SpaceInput = { name: string; goal: string; visibility: SpaceVisibility; members: number[]; template?: string; lang?: TemplateLang }
+export type TemplateFeature = 'documents' | 'limits' | 'sla' | 'dedupe' | 'dates' | 'follow_up' | 'handover' | 'private'
+export type SpaceTemplate = {
+  id: string
+  icon: string
+  name: string
+  summary: string
+  goal: string
+  flow: string
+  stages: { label: string; final: boolean; sla_days: number | null }[]
+  record: string | null
+  roles: string[]
+  features: TemplateFeature[]
+}
 
 export type TextPart = { type: 'text'; text: string }
 export type ThinkingPart = { type: 'thinking'; thinking: string }
@@ -387,7 +513,7 @@ export const attachmentUrl = (id: string, thread?: string) => `/ebox-api/uploads
 
 export const spaceApi = {
   list: () => request<Space[]>('/spaces'),
-  templates: (lang: 'vi' | 'en') => request<SpaceTemplate[]>(`/space-templates?lang=${lang}`),
+  templates: (lang: TemplateLang) => request<SpaceTemplate[]>(`/space-templates?lang=${lang}`),
   get: (id: string) => request<SpaceDetail>(`/spaces/${id}`),
   create: (input: SpaceInput) => request<Space>('/spaces', { method: 'POST', body: JSON.stringify(input) }),
   update: (id: string, input: SpaceInput) => request<Space>(`/spaces/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
@@ -410,7 +536,7 @@ export const spaceApi = {
   removeFile: (id: string, fileId: string) => request<void>(`/spaces/${id}/files/${fileId}`, { method: 'DELETE' }),
   versions: (id: string, fileId: string) => request<SpaceFile[]>(`/spaces/${id}/files/${fileId}/versions`),
   /** Marks a document replaced by the one at `superseded_by` (null: active again), or sets its effective date. */
-  updateFile: (id: string, fileId: string, change: { superseded_by?: string | null; effective_from?: string | null }) =>
+  updateFile: (id: string, fileId: string, change: { superseded_by?: string | null; effective_from?: string | null; audience?: string[]; reviewed?: true }) =>
     request<SpaceFile>(`/spaces/${id}/files/${fileId}`, { method: 'PATCH', body: JSON.stringify(change) }),
   fileTask: (id: string, fileId: string, title: string, due: string, model: string) =>
     request<BoxTask>(`/spaces/${id}/files/${fileId}/tasks`, { method: 'POST', body: JSON.stringify({ title, due, model }) }),
@@ -451,6 +577,35 @@ export const boxApi = {
   knowledge: (spaceId: string, noteId: string, approve: boolean) =>
     request<void>(`/spaces/${spaceId}/knowledge/${noteId}`, { method: 'POST', body: JSON.stringify({ approve }) }),
   inbox: () => request<InboxTask[]>('/inbox'),
+  duplicate: (spaceId: string, threadId: string, merge: boolean, version: number) =>
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/duplicate`, { method: 'POST', body: JSON.stringify({ merge, version }) }),
+  linkRecord: (spaceId: string, threadId: string, recordId: string | null) =>
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/record`, { method: 'PUT', body: JSON.stringify({ record_id: recordId }) }),
+  record: (spaceId: string, recordId: string) => request<RecordDetail>(`/spaces/${spaceId}/records/${recordId}`),
+  addRecord: (spaceId: string, values: Record<string, unknown>, force = false) =>
+    request<{ record?: RecordDetail; duplicate?: SpaceRecord }>(`/spaces/${spaceId}/records`, { method: 'POST', body: JSON.stringify({ values, force }) }),
+  editRecord: (spaceId: string, recordId: string, change: { values?: Record<string, unknown>; version?: number; archive?: true; keep?: boolean }) =>
+    request<RecordDetail | null>(`/spaces/${spaceId}/records/${recordId}`, { method: 'PATCH', body: JSON.stringify(change) }),
+  decideValue: (spaceId: string, recordId: string, valueId: number, accept: boolean) =>
+    request<RecordDetail>(`/spaces/${spaceId}/records/${recordId}/values/${valueId}`, { method: 'POST', body: JSON.stringify({ accept }) }),
+}
+
+/** Team-wide working rules: the calendar stage limits count on, stand-ins, and handovers. */
+export const teamWorkApi = {
+  calendar: () => request<WorkCalendar>('/team/calendar'),
+  setCalendar: (calendar: WorkCalendar) => request<WorkCalendar>('/team/calendar', { method: 'PUT', body: JSON.stringify(calendar) }),
+  delegations: () => request<{ delegations: Delegation[]; standing_in_for: { id: number; name: string }[] }>('/team/delegations'),
+  addDelegation: (input: { from_id?: number; to_id: number; starts: string; ends: string; note: string }) =>
+    request<Delegation>('/team/delegations', { method: 'POST', body: JSON.stringify(input) }),
+  endDelegation: (id: string) => request<void>(`/team/delegations/${id}`, { method: 'DELETE' }),
+  handovers: () => request<Handover[]>('/team/handovers'),
+  startHandover: (fromId: number | undefined, reason: string) =>
+    request<Handover>('/team/handovers', { method: 'POST', body: JSON.stringify({ from_id: fromId, reason }) }),
+  assign: (id: string, items: number[], toId: number | null, note?: string) =>
+    request<HandoverItem[]>(`/team/handovers/${id}/assign`, { method: 'POST', body: JSON.stringify({ items, to_id: toId, note }) }),
+  answer: (id: string, items: number[], accept: boolean) =>
+    request<HandoverItem[]>(`/team/handovers/${id}/answer`, { method: 'POST', body: JSON.stringify({ items, accept }) }),
+  close: (id: string) => request<void>(`/team/handovers/${id}/close`, { method: 'POST' }),
 }
 
 export const spaceFileUrl = (spaceId: string, fileId: string) => `/ebox-api/spaces/${spaceId}/files/${fileId}/content`

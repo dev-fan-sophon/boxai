@@ -64,6 +64,7 @@ export const PRESET_ROLES: { id: string; label: { vi: string; en: string } }[] =
   { id: 'admin_office', label: { vi: 'Hành chính', en: 'Office admin' } },
   { id: 'legal', label: { vi: 'Pháp chế', en: 'Legal' } },
   { id: 'purchasing', label: { vi: 'Mua hàng', en: 'Purchasing' } },
+  { id: 'bilingual', label: { vi: 'Duyệt bản dịch', en: 'Translation reviewer' } },
 ]
 
 export function teamRoles(workspaceId: number): TeamRole[] {
