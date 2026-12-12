@@ -516,5 +516,7 @@
   "no limit": "no limit",
   "of {{limit}}": "of {{limit}}",
   "to": "to",
-  "{{left}} left this month": "{{left}} left this month"
+  "{{left}} left this month": "{{left}} left this month",
+  "Accept the details": "Accept the details",
+  "“{{action}}” waits for someone who can do it.": "“{{action}}” waits for someone who can do it."
 }

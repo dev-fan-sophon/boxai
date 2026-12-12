@@ -516,5 +516,7 @@
   "no limit": "sans limite",
   "of {{limit}}": "sur {{limit}}",
   "to": "à",
-  "{{left}} left this month": "{{left}} restants ce mois-ci"
+  "{{left}} left this month": "{{left}} restants ce mois-ci",
+  "Accept the details": "Accepter les détails",
+  "“{{action}}” waits for someone who can do it.": "« {{action}} » attend une personne habilitée."
 }

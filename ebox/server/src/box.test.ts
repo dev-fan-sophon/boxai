@@ -61,9 +61,12 @@ test('the agent only suggests: nothing changes until a person accepts with their
     [],
     'no tool lets the agent act on a task or publish a Box'
   )
-  assert.throws(() => box.acceptSuggestion(requester, space, pending, pending.version, ''), box.BoxProblem, 'the requester cannot complete, so cannot accept a completion')
-  assert.equal(box.findTask(task.thread_id)!.due_at, null, 'a refused acceptance changes nothing')
-  const done = box.acceptSuggestion(manager, space, pending, pending.version, '')
+  const filled = box.acceptSuggestion(requester, space, pending, pending.version, '')
+  assert.ok(filled.due_at, 'the requester accepts the due date they may set')
+  assert.equal(filled.stage, 'open', 'but cannot complete their own request')
+  assert.deepEqual([filled.suggestion?.action, filled.suggestion?.due_date], ['complete', undefined], 'the completion stays suggested for someone who may make it')
+  assert.throws(() => box.acceptSuggestion(requester, space, filled, filled.version, ''), box.BoxProblem, 'the action alone is not theirs to accept')
+  const done = box.acceptSuggestion(manager, space, filled, filled.version, '')
   assert.equal(done.stage, 'done')
   assert.equal(done.suggestion, null)
 })

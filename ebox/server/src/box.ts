@@ -796,7 +796,11 @@ export function suggest(task: Task, agentFor: { id: number; name: string }, inpu
   return next
 }
 
-/** A person accepts the agent's suggestion: each part applies only if they could make it themselves. */
+/**
+ * A person accepts the agent's suggestion: each part applies only if they could make it themselves.
+ * A requester may fill in their own request but not move it on, so when the action is not theirs
+ * the changes apply and the action stays suggested for someone who may take it.
+ */
 export function acceptSuggestion(user: GatewayUser, space: Space, task: Task, version: unknown, note: unknown): Task {
   checkVersion(task, version)
   const suggestion = task.suggestion
@@ -809,9 +813,15 @@ export function acceptSuggestion(user: GatewayUser, space: Space, task: Task, ve
     if (suggestion.due_date !== undefined) change.due_date = suggestion.due_date
     if (suggestion.fields) change.fields = suggestion.fields
     if (suggestion.assignee) change.assignee = suggestion.assignee
-    if (Object.keys(change).length > 0) current = editTask(user, space, current, change, current.version)
-    if (suggestion.action) current = act(user, space, current, suggestion.action, current.version, note || suggestion.reason)
-    current = bump(current, { suggestion: null })
+    const changed = Object.keys(change).length > 0
+    if (changed) current = editTask(user, space, current, change, current.version)
+    const action = suggestion.action
+    if (action && changed && !allowedActions(user, space, current).some((item) => item.id === action)) {
+      current = bump(current, { suggestion: JSON.stringify({ action, reason: suggestion.reason, at: suggestion.at }) })
+    } else {
+      if (action) current = act(user, space, current, action, current.version, note || suggestion.reason)
+      current = bump(current, { suggestion: null })
+    }
     database.exec('COMMIT')
     return current
   } catch (error) {

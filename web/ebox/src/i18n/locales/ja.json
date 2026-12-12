@@ -516,5 +516,7 @@
   "no limit": "上限なし",
   "of {{limit}}": "/ {{limit}}",
   "to": "〜",
-  "{{left}} left this month": "今月の残り {{left}}"
+  "{{left}} left this month": "今月の残り {{left}}",
+  "Accept the details": "内容を反映",
+  "“{{action}}” waits for someone who can do it.": "「{{action}}」は権限のある人を待っています。"
 }

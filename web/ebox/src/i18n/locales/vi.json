@@ -516,5 +516,7 @@
   "no limit": "không giới hạn",
   "of {{limit}}": "/ {{limit}}",
   "to": "đến",
-  "{{left}} left this month": "Còn {{left}} trong tháng này"
+  "{{left}} left this month": "Còn {{left}} trong tháng này",
+  "Accept the details": "Chấp nhận thông tin",
+  "“{{action}}” waits for someone who can do it.": "“{{action}}” chờ người có quyền thực hiện."
 }

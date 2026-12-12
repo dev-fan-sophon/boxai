@@ -516,5 +516,7 @@
   "no limit": "без лимита",
   "of {{limit}}": "из {{limit}}",
   "to": "до",
-  "{{left}} left this month": "Осталось {{left}} в этом месяце"
+  "{{left}} left this month": "Осталось {{left}} в этом месяце",
+  "Accept the details": "Принять данные",
+  "“{{action}}” waits for someone who can do it.": "«{{action}}» ждёт того, у кого есть права."
 }

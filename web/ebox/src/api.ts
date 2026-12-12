@@ -104,6 +104,8 @@ export type BoxTask = {
   fields_open: boolean
   /** Whether the reader may accept Ebox's suggestion with their own rights. */
   can_accept?: boolean
+  /** Accepting applies the field changes only; the action waits for someone who may take it. */
+  accepts_changes_only?: boolean
 }
 export type BoxEvent = { id: number; actor_name: string; via: 'user' | 'agent' | 'system'; action: string; detail: string; created_at: number }
 export type BoxVersionInfo = { version: number; state: 'draft' | 'published' | 'discarded'; author_name: string; via: 'user' | 'agent'; note: string; created_at: number; decided_by: string | null }

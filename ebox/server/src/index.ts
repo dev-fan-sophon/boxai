@@ -322,10 +322,10 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
   const suggestion = task.suggestion
   // Accepting applies the suggestion with the reader's own rights, so offer it only to someone who holds them.
   const changes = suggestion && (suggestion.due_date !== undefined || suggestion.fields || suggestion.assignee)
-  const canAccept =
-    !!suggestion &&
-    (!suggestion.action || actions.some((action) => action.id === suggestion.action)) &&
-    (!changes || (canEditTask(user, space, task) && (!suggestion.fields || fieldsOpen(definition, task))))
+  const mayAct = !suggestion?.action || actions.some((action) => action.id === suggestion.action)
+  const mayChange = !changes || (canEditTask(user, space, task) && (!suggestion.fields || fieldsOpen(definition, task)))
+  // Someone who may make the changes but not the action, such as a requester, accepts the changes alone.
+  const canAccept = !!suggestion && mayChange && (mayAct || !!changes)
   return {
     ...task,
     due_date: dueDate(task.due_at),
@@ -333,6 +333,7 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
     actions: actions.map((action) => ({ id: action.id, label: action.label, note: action.note === true })),
     can_edit: canEditTask(user, space, task),
     can_accept: canAccept,
+    accepts_changes_only: canAccept && !mayAct,
     fields_open: fieldsOpen(definition, task),
   }
 }

@@ -490,8 +490,11 @@ export function TaskDetail(props: {
               <span className='text-[12px] text-violet-700'>{t('Someone who can make this change accepts it.')}</span>
             ) : (
               <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, true, task.version))}>
-                {t('Accept')}
+                {task.accepts_changes_only ? t('Accept the details') : t('Accept')}
               </Button>
+            )}
+            {task.accepts_changes_only && suggestedAction && (
+              <span className='w-full text-[12px] text-violet-700'>{t('“{{action}}” waits for someone who can do it.', { action: t(suggestedAction) })}</span>
             )}
             <Button size='sm' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, false, task.version))}>
               {t('Dismiss')}

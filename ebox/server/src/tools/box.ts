@@ -117,7 +117,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
       const task = findTask(thread.id)
       if (!task) return text('This conversation is not a task.', true)
       try {
-        suggest(task, starter(), {
+        const next = suggest(task, starter(), {
           action: typeof args.action === 'string' && args.action ? args.action : undefined,
           due_date: typeof args.due_date === 'string' && args.due_date ? args.due_date : undefined,
           assignee:
@@ -127,7 +127,10 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
           fields: args.fields && typeof args.fields === 'object' ? (args.fields as Record<string, string | number>) : undefined,
           reason: String(args.reason ?? ''),
         })
-        return text('Suggested. The task’s people see it in the Box and decide; until then nothing changed. Do not say it is done.')
+        const action = boxOf(thread.space_id).definition.actions.find((item) => item.id === next.suggestion?.action)
+        // A requester never moves their own request on, so the agent must not ask them to.
+        const who = action ? ` Only ${action.by.join('/')} may accept "${action.label}"; the requester (${next.requester_name}) cannot take it on their own request, so name who decides.` : ''
+        return text(`Suggested. The task’s people see it in the Box and decide; until then nothing changed. Do not say it is done.${who}`)
       } catch (error) {
         return problem(error)
       }
