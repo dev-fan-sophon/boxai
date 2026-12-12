@@ -29,7 +29,8 @@ import { TranslatedText } from './components/translatable'
 import i18n from './i18n'
 import { interfaceLanguage, setReader } from './translation'
 
-const MODEL_KEY = 'ebox-model'
+// Bumped when the default changes, so a remembered old default gives way to the new one.
+const MODEL_KEY = 'ebox-model-v2'
 // Office work, the reason a team opens Ebox.
 const SUGGESTIONS = [
   'Check this invoice against our expense rules',

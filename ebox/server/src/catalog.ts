@@ -8,9 +8,10 @@ import { config } from './config.ts'
  * chained tool calls through the gateway.
  */
 
-export const DEFAULT_MODEL = 'deepseek-v4.1-flash'
+export const DEFAULT_MODEL = 'gpt-6.3-astra'
 
 const VERIFIED = new Set([
+  'gpt-6.3-astra',
   'deepseek-v4.1-flash',
   'gpt-6-sol',
   'gpt-6.1-sol',
