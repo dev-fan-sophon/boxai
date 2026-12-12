@@ -149,7 +149,8 @@ export type BoxTask = {
   record: { id: string; number: number; title: string } | null
   can_edit: boolean
   /** Amounts and other details change only while the task is in its first stage. */
-  fields_open: boolean
+  /** Fields an approval read, locked once it passed. */
+  locked_fields: string[]
   /** Whether the reader may accept Ebox's suggestion with their own rights. */
   can_accept?: boolean
   /** Accepting applies the field changes only; the action waits for someone who may take it. */

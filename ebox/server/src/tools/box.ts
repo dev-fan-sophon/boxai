@@ -132,9 +132,14 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
           fields: args.fields && typeof args.fields === 'object' ? (args.fields as Record<string, unknown>) : undefined,
           reason: String(args.reason ?? ''),
         })
-        const action = boxOf(thread.space_id).definition.actions.find((item) => item.id === next.suggestion?.action)
-        // A requester never moves their own request on, so the agent must not ask them to.
-        const who = action ? ` Only ${action.by.join('/')} may accept "${action.label}"; the requester (${next.requester_name}) cannot take it on their own request, so name who decides.` : ''
+        const definition = boxOf(thread.space_id).definition
+        const action = definition.actions.find((item) => item.id === next.suggestion?.action)
+        // A requester never moves their own request on, so the agent must not ask them to; where staff work the cases they file, they may.
+        const who = !action
+          ? ''
+          : definition.self_approve
+            ? ` Only ${action.by.join('/')} may accept "${action.label}"; whoever filed the task may, if they are one of them.`
+            : ` Only ${action.by.join('/')} may accept "${action.label}"; the requester (${next.requester_name}) cannot take it on their own request, so name who decides.`
         return text(`Suggested. The task’s people see it in the Box and decide; until then nothing changed. Do not say it is done.${who}`)
       } catch (error) {
         return problem(error)

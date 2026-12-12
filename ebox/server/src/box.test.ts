@@ -308,11 +308,11 @@ test('publishing a Box that drops stages moves their tasks instead of refusing',
   assert.equal(left.stage, 'open', 'deleted tasks are left alone')
 })
 
-test('details stay editable until the approval that reads them, then lock', () => {
+test('what an approval reads locks once approved; other details stay open for later steps', () => {
   const definition = box.validateBox({
     title: 'Purchases',
     stages: [{ id: 'new', label: 'New' }, { id: 'quotes', label: 'Quotes' }, { id: 'approval', label: 'Approval' }, { id: 'ordered', label: 'Ordered' }, { id: 'done', label: 'Done', final: true }],
-    fields: [{ id: 'amount', label: 'Amount', type: 'number' }],
+    fields: [{ id: 'amount', label: 'Amount', type: 'number' }, { id: 'invoice', label: 'Invoice', type: 'text' }],
     actions: [
       { id: 'take', label: 'Take', from: ['new'], to: 'quotes', by: ['manager'] },
       { id: 'ask', label: 'Ask', from: ['quotes'], to: 'approval', by: ['manager'] },
@@ -321,9 +321,9 @@ test('details stay editable until the approval that reads them, then lock', () =
     ],
     views: [{ id: 'all', title: 'All', type: 'list' }],
   })
-  const at = (stage: string) => box.fieldsOpen(definition, { stage } as Parameters<typeof box.fieldsOpen>[1])
-  assert.deepEqual(['new', 'quotes', 'approval', 'ordered', 'done'].map(at), [true, true, true, false, false])
-  assert.equal(box.fieldsOpen(box.DEFAULT_BOX, { stage: 'waiting' } as Parameters<typeof box.fieldsOpen>[1]), false, 'without approvals, the first stage only')
+  const at = (stage: string) => box.lockedFields(definition, { stage } as Parameters<typeof box.lockedFields>[1])
+  assert.deepEqual(['new', 'quotes', 'approval', 'ordered', 'done'].map(at), [[], [], [], ['amount'], ['amount']], 'the invoice stays open for receiving')
+  assert.deepEqual(box.lockedFields(box.DEFAULT_BOX, { stage: 'waiting' } as Parameters<typeof box.lockedFields>[1]), [], 'without approvals, nothing locks')
 })
 
 /** A Box with a required quote, an amount, a select kind, a derived due date, and dedupe by requester and kind. */

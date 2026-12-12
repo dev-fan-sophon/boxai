@@ -437,12 +437,12 @@ export function TaskDetail(props: {
     <div className='grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6'>
       <div className='grid gap-3'>
         <div>
-          <p className='flex items-center gap-2 text-[12px] font-medium'>
+          <p className='flex flex-wrap items-center gap-2 text-[12px] font-medium whitespace-nowrap'>
             <span className='rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-neutral-600 tabular-nums'>#{task.number}</span>
             {task.overdue && <span className='rounded-full bg-rose-50 px-2 py-0.5 text-rose-700'>{t('Overdue')}</span>}
             {task.sla_due && <SlaChip due={task.sla_due} days={task.sla_days ?? 0} />}
             {task.record && (
-              <span className='inline-flex min-w-0 items-center gap-1 rounded-full bg-[#0a7cff]/10 px-2 py-0.5 text-[#0a62cc]'>
+              <span className='inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-[#0a7cff]/10 px-2 py-0.5 text-[#0a62cc]'>
                 <IdentificationBadge size={12} weight='bold' />
                 <span className='truncate'>#{task.record.number} {task.record.title}</span>
               </span>
@@ -508,7 +508,7 @@ export function TaskDetail(props: {
             spaceId={props.spaceId}
             field={field}
             value={task.fields[field.id]}
-            editable={task.can_edit && task.fields_open !== false}
+            editable={task.can_edit && !task.locked_fields?.includes(field.id)}
             required={task.actions.some((action) => action.missing.includes(field.label))}
             busy={busy}
             team={team}

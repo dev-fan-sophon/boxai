@@ -829,13 +829,13 @@ export function canEditTask(user: GatewayUser, space: Space, task: Task): boolea
 }
 
 /**
- * A task's fields change until it is approved: while it is a draft, in the first stage, or in any
- * stage from which an approval that reads the fields (an action with a condition, such as an
- * amount limit) still lies ahead. Comparing quotes can change the supplier and amount; an approved
- * amount cannot.
+ * The fields of a task nobody may change now. What an approval reads, such as the amount an amount
+ * limit compares, locks once no such approval lies ahead: an approved amount stays what is paid. Until
+ * then (a draft, the first stage, or comparing quotes before approval) nothing is locked, and other
+ * fields, such as the invoice a later step needs, stay open until the task finishes.
  */
-export function fieldsOpen(definition: BoxDefinition, task: Task): boolean {
-  if (task.stage === DRAFT || task.stage === definition.stages[0]!.id) return true
+export function lockedFields(definition: BoxDefinition, task: Task): string[] {
+  if (task.stage === DRAFT || task.stage === definition.stages[0]!.id) return []
   const ahead = new Set(definition.actions.filter((action) => action.if).flatMap((action) => action.from))
   for (let grew = true; grew; ) {
     grew = false
@@ -844,7 +844,8 @@ export function fieldsOpen(definition: BoxDefinition, task: Task): boolean {
       for (const stage of action.from) if (!ahead.has(stage)) ahead.add(stage), (grew = true)
     }
   }
-  return ahead.has(task.stage)
+  if (ahead.has(task.stage)) return []
+  return [...new Set(definition.actions.flatMap((action) => (action.if ? [action.if.field] : [])))]
 }
 
 function checkVersion(task: Task, version: unknown): void {
@@ -1060,8 +1061,9 @@ export function editTask(user: GatewayUser, space: Space, task: Task, change: Ta
     said.push(`due: ${change.due_date ?? '—'}`)
   }
   if (change.fields !== undefined) {
-    // What was approved stays what is paid: after the first stage nobody changes a task's details.
-    if (!fieldsOpen(boxOf(space.id).definition, task)) throw new BoxProblem('details are locked once a task moves on; reject it and submit again to change them', 409)
+    // What was approved stays what is paid.
+    const locked = lockedFields(boxOf(space.id).definition, task).filter((id) => id in change.fields!)
+    if (locked.length > 0) throw new BoxProblem(`${locked.join(', ')} is locked once approved; reject the task and submit again to change it`, 409)
     changes.fields = JSON.stringify(readFields(boxOf(space.id).definition, change.fields, task.fields))
     const next = readFields(boxOf(space.id).definition, change.fields, task.fields)
     said.push(Object.keys(change.fields).map((key) => `${key}: ${valueText(next[key])}`).join(', '))
