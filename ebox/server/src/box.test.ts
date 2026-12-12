@@ -244,7 +244,7 @@ test('amounts read as people type them, so a typed amount cannot slip under an a
   task = box.editTask(manager, space, task, { fields: { amount: '40.000.000' } }, task.version)
   assert.equal(task.fields.amount, 40_000_000)
   assert.deepEqual(box.allowedActions(manager, space, task), [], 'forty million is over a manager’s limit')
-  assert.throws(() => box.editTask(manager, space, task, { fields: { amount: '4.02.84' } }, task.version), /must be a number/)
+  assert.throws(() => box.editTask(manager, space, task, { fields: { amount: '4.02.84' } }, task.version), /Enter a number/)
 })
 
 test('nobody approves or pays their own request, and its history outlives the requester’s delete button', () => {
