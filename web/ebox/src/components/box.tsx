@@ -1,5 +1,6 @@
 import { IdentificationCard, ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, Hourglass, LockSimple, Timer, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
+import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +9,7 @@ import i18n from '../i18n'
 import { ApiError, boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxField, BoxState, BoxTask, BoxView, FieldValue, Me, SpaceFile, WorkspaceMember } from '../api'
 import { FieldEditor, valueWords, ValueChip } from './field-value'
+import { TrackerRow } from './tracker-row'
 import { daysUntil } from './file-kinds'
 import { Avatar } from './avatar'
 import { Button } from './button'
@@ -221,15 +223,14 @@ export function Calendar(props: { state: BoxState; onSelect: Pick }) {
           )
         })}
       </div>
-      {listed.length === 0 ? (
-        <p className='px-2 text-[13px] text-neutral-500'>{t('Nothing due.')}</p>
-      ) : (
-        <ul>
+      <ul className='peer empty:hidden'>
+        <AnimatePresence>
           {listed.map((task) => (
             <TaskRow key={task.thread_id} task={task} definition={props.state.definition} selected={false} onSelect={() => props.onSelect(task.thread_id)} />
           ))}
-        </ul>
-      )}
+        </AnimatePresence>
+      </ul>
+      <p className='hidden px-2 text-[13px] text-neutral-500 peer-empty:block'>{t('Nothing due.')}</p>
     </div>
   )
 }
@@ -326,7 +327,7 @@ function TaskRow(props: { task: BoxTask; definition: BoxDefinition; selected: bo
   const { t } = useTranslation()
   const { task } = props
   return (
-    <li>
+    <TrackerRow>
       <button
         type='button'
         onClick={props.onSelect}
@@ -353,7 +354,7 @@ function TaskRow(props: { task: BoxTask; definition: BoxDefinition; selected: bo
         </span>
         {task.suggestion && <Sparkle size={14} weight='fill' className='mt-1 shrink-0 text-violet-500' aria-label={t('Ebox suggests a change')} />}
       </button>
-    </li>
+    </TrackerRow>
   )
 }
 

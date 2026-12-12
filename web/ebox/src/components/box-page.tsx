@@ -1,4 +1,5 @@
 import { CircleNotch, Copy, MagnifyingGlass, Question, Sparkle, Timer, X } from '@phosphor-icons/react'
+import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,6 +29,7 @@ import { Composer } from './composer'
 import { daysUntil } from './file-kinds'
 import { RecordGallery, RecordSheet, SetupSteps, Upcoming } from './records'
 import { Sheet } from './sheet'
+import { reduced, TrackerRow } from './tracker-row'
 import type { SpaceSectionId } from './space'
 import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
@@ -38,10 +40,6 @@ import { toast } from './liquid-glass/glass-toast'
  * instead of behind tabs. The Space's results, folder, people, and goal sit
  * at the end, and a new task starts from the composer at the bottom.
  */
-
-// Reduce motion is on when the system asks for it or the person chose it in Ebox's settings.
-const reduced = () =>
-  typeof window !== 'undefined' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduce')
 
 /** A number that counts to its value, so a change reads as a change. */
 function useCountUp(value: number): number {
@@ -303,23 +301,20 @@ function TaskTable(props: {
           </button>
         )}
       </div>
-      {tasks.length === 0 ? (
-        <p className='px-5 pt-2 pb-8 text-center text-[13px] text-neutral-400'>{t('Nothing here.')}</p>
-      ) : (
-        <>
-        <div className='hidden grid-cols-[minmax(0,1fr)_104px_104px_112px_80px] gap-x-4 border-t border-ink/[0.05] px-5 py-2 text-[11px] font-medium tracking-[0.06em] text-neutral-400 uppercase md:grid'>
-          <span className='pl-[42px]'>{t('Task')}</span>
-          <span>{t('Stage')}</span>
-          <span>{t('Assignee')}</span>
-          <span className='text-right'>{props.amount ? props.amount.label : ''}</span>
-          <span className='text-right'>{t('Due')}</span>
-        </div>
-        <ul className='border-t border-ink/[0.05]'>
+      <div className='hidden grid-cols-[minmax(0,1fr)_104px_104px_112px_80px] gap-x-4 border-t border-ink/[0.05] px-5 py-2 text-[11px] font-medium tracking-[0.06em] text-neutral-400 uppercase md:[&:has(+ul:not(:empty))]:grid'>
+        <span className='pl-[42px]'>{t('Task')}</span>
+        <span>{t('Stage')}</span>
+        <span>{t('Assignee')}</span>
+        <span className='text-right'>{props.amount ? props.amount.label : ''}</span>
+        <span className='text-right'>{t('Due')}</span>
+      </div>
+      <ul className='peer border-t border-ink/[0.05] empty:hidden'>
+        <AnimatePresence>
           {tasks.map((task) => {
             const status = props.statuses.get(task.thread_id)
             const value = props.amount ? task.fields[props.amount.id] : undefined
             return (
-              <li key={task.thread_id} className='box-enter border-b border-ink/[0.04] last:border-b-0'>
+              <TrackerRow key={task.thread_id} className='border-b border-ink/[0.04] last:border-b-0'>
                 <button
                   type='button'
                   onClick={() => props.onOpen(task.thread_id)}
@@ -374,12 +369,12 @@ function TaskTable(props: {
                     {task.due_date ? formatDay(task.due_date) : <span className='hidden text-neutral-300 md:inline'>—</span>}
                   </span>
                 </button>
-              </li>
+              </TrackerRow>
             )
           })}
-        </ul>
-        </>
-      )}
+        </AnimatePresence>
+      </ul>
+      <p className='hidden px-5 pt-2 pb-8 text-center text-[13px] text-neutral-400 peer-empty:block'>{t('Nothing here.')}</p>
     </Panel>
   )
 }
@@ -396,39 +391,40 @@ function Deadlines(props: { state: BoxState; days: number; title: string; onOpen
   const today = vnDay(Date.now())
   return (
     <Panel title={t(props.title)} meta={due.length}>
-      {due.length === 0 ? (
-        <p className='px-5 pb-6 text-[13px] text-neutral-400'>{t('Nothing due.')}</p>
-      ) : (
-        <ol className='grid gap-1 px-3 pb-4'>
+      <ol className='peer grid gap-1 px-3 pb-4 empty:hidden'>
+        <AnimatePresence>
           {[...byDay.entries()].map(([day, tasks]) => {
             const [year, month, date] = day.split('-').map(Number) as [number, number, number]
             const when = new Date(Date.UTC(year, month - 1, date))
             const late = day < today
             return (
-              <li key={day} className='flex gap-3 rounded-2xl px-2 py-2'>
+              <TrackerRow key={day} className='flex gap-3 rounded-2xl px-2 py-2'>
                 <span className={`flex w-11 shrink-0 flex-col items-center rounded-xl py-1.5 ${late ? 'bg-rose-50 text-rose-600' : day === today ? 'bg-neutral-900 text-surface' : 'bg-neutral-50 text-neutral-700'}`}>
                   <span className='text-[10px] font-medium uppercase opacity-70'>{when.toLocaleDateString(i18n.language, { month: 'short', timeZone: 'UTC' })}</span>
                   <span className='text-[17px] leading-tight font-semibold tabular-nums'>{date}</span>
                 </span>
                 <ul className='min-w-0 flex-1'>
-                  {tasks.map((task) => (
-                    <li key={task.thread_id} className='box-enter'>
-                      <button
-                        type='button'
-                        onClick={() => props.onOpen(task.thread_id)}
-                        className='block w-full truncate rounded-lg px-1.5 py-1 text-left text-[13px] text-neutral-800 transition-colors duration-150 [@media(hover:hover)]:hover:bg-neutral-50'
-                      >
-                        <span className='mr-1.5 text-neutral-400 tabular-nums'>#{task.number}</span>
-                        {task.title}
-                      </button>
-                    </li>
-                  ))}
+                  <AnimatePresence>
+                    {tasks.map((task) => (
+                      <TrackerRow key={task.thread_id}>
+                        <button
+                          type='button'
+                          onClick={() => props.onOpen(task.thread_id)}
+                          className='block w-full truncate rounded-lg px-1.5 py-1 text-left text-[13px] text-neutral-800 transition-colors duration-150 [@media(hover:hover)]:hover:bg-neutral-50'
+                        >
+                          <span className='mr-1.5 text-neutral-400 tabular-nums'>#{task.number}</span>
+                          {task.title}
+                        </button>
+                      </TrackerRow>
+                    ))}
+                  </AnimatePresence>
                 </ul>
-              </li>
+              </TrackerRow>
             )
           })}
-        </ol>
-      )}
+        </AnimatePresence>
+      </ol>
+      <p className='hidden px-5 pb-6 text-[13px] text-neutral-400 peer-empty:block'>{t('Nothing due.')}</p>
     </Panel>
   )
 }
@@ -453,27 +449,29 @@ function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: str
                 <span className='text-neutral-400 tabular-nums'>{inStage.length}</span>
               </h3>
               <ul className='grid gap-1.5'>
-                {inStage.slice(0, 12).map((task) => {
-                  const value = props.amount ? task.fields[props.amount.id] : undefined
-                  return (
-                    <li key={task.thread_id} className='box-enter'>
-                      <button
-                        type='button'
-                        onClick={() => props.onOpen(task.thread_id)}
-                        className='w-full rounded-xl border border-ink/[0.05] bg-surface p-3 text-left shadow-[0_1px_1px_rgba(0,0,0,0.03)] transition-[box-shadow,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:shadow-[0_6px_16px_-10px_rgba(0,0,0,0.25)]'
-                      >
-                        <span className='line-clamp-2 text-[13px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
-                        <span className='mt-2 flex items-center gap-2 text-[12px] text-neutral-500'>
-                          <span className='tabular-nums'>#{task.number}</span>
-                          {typeof value === 'number' && <span className='tabular-nums'>{formatAmount(value)}</span>}
-                          <span className='flex-1' />
-                          {task.due_date && <span className={`tabular-nums ${task.overdue ? 'text-rose-600' : ''}`}>{formatDay(task.due_date)}</span>}
-                          {task.assignee_id && <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} />}
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
+                <AnimatePresence>
+                  {inStage.slice(0, 12).map((task) => {
+                    const value = props.amount ? task.fields[props.amount.id] : undefined
+                    return (
+                      <TrackerRow key={task.thread_id}>
+                        <button
+                          type='button'
+                          onClick={() => props.onOpen(task.thread_id)}
+                          className='w-full rounded-xl border border-ink/[0.05] bg-surface p-3 text-left shadow-[0_1px_1px_rgba(0,0,0,0.03)] transition-[box-shadow,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:shadow-[0_6px_16px_-10px_rgba(0,0,0,0.25)]'
+                        >
+                          <span className='line-clamp-2 text-[13px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
+                          <span className='mt-2 flex items-center gap-2 text-[12px] text-neutral-500'>
+                            <span className='tabular-nums'>#{task.number}</span>
+                            {typeof value === 'number' && <span className='tabular-nums'>{formatAmount(value)}</span>}
+                            <span className='flex-1' />
+                            {task.due_date && <span className={`tabular-nums ${task.overdue ? 'text-rose-600' : ''}`}>{formatDay(task.due_date)}</span>}
+                            {task.assignee_id && <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} />}
+                          </span>
+                        </button>
+                      </TrackerRow>
+                    )
+                  })}
+                </AnimatePresence>
                 {inStage.length > 12 && <li className='px-2 py-1 text-[12px] text-neutral-400'>{t('{{count}} more', { count: inStage.length - 12 })}</li>}
               </ul>
             </section>
@@ -702,41 +700,43 @@ export function BoxPage(props: {
             </Reveal>
           )}
 
-          {(yours.length > 0 || drafts.length > 0 || state.supersessions.length > 0 || (manager && (state.draft || state.knowledge.length > 0))) && (
-            <Reveal index={next()}>
-              <Panel title={t('Needs you')} meta={yours.length + drafts.length + state.supersessions.length + (manager ? (state.draft ? 1 : 0) + state.knowledge.length : 0)}>
-                <div className='grid gap-3 px-5 pb-5'>
-                  {manager && <ManagerQueue spaceId={props.spaceId} state={state} onChanged={load} />}
-                  <SupersedeQueue spaceId={props.spaceId} state={state} onChanged={load} />
-                  {(yours.length > 0 || drafts.length > 0) && (
-                    <ul className='grid gap-2 sm:grid-cols-2 lg:grid-cols-3'>
-                      {[...drafts, ...yours].map((task) => (
-                        <li key={task.thread_id}>
-                          <button
-                            type='button'
-                            onClick={() => setSelected(task.thread_id)}
-                            className='flex h-full w-full flex-col gap-2 rounded-2xl border border-ink/[0.06] bg-neutral-50/60 p-3.5 text-left transition-[background-color,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:bg-neutral-50'
-                          >
-                            <span className='flex items-center gap-2'>
-                              <StagePill definition={definition} stage={task.stage} />
-                              <span className='text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
-                              {task.due_date && (
-                                <span className={`ml-auto text-[12px] tabular-nums ${task.overdue ? 'text-rose-600' : 'text-neutral-400'}`}>{formatDay(task.due_date)}</span>
-                              )}
-                            </span>
-                            <span className='line-clamp-2 text-[14px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
-                            <span className='mt-auto text-[12px] text-[#0a6be0]'>
-                              {task.stage === 'draft' ? t('Drafted by Ebox: keep or discard') : task.actions.map((action) => t(action.label)).join(' · ')}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
+          <AnimatePresence>
+            {(yours.length > 0 || drafts.length > 0 || state.supersessions.length > 0 || (manager && (state.draft || state.knowledge.length > 0))) && (
+              <TrackerRow as='div' key='queue' index={next()}>
+                <Panel title={t('Needs you')} meta={yours.length + drafts.length + state.supersessions.length + (manager ? (state.draft ? 1 : 0) + state.knowledge.length : 0)}>
+                  <div className='grid gap-3 px-5 pb-5'>
+                    {manager && <ManagerQueue spaceId={props.spaceId} state={state} onChanged={load} />}
+                    <SupersedeQueue spaceId={props.spaceId} state={state} onChanged={load} />
+                    <ul className='grid gap-2 empty:hidden sm:grid-cols-2 lg:grid-cols-3'>
+                      <AnimatePresence>
+                        {[...drafts, ...yours].map((task) => (
+                          <TrackerRow key={task.thread_id}>
+                            <button
+                              type='button'
+                              onClick={() => setSelected(task.thread_id)}
+                              className='flex h-full w-full flex-col gap-2 rounded-2xl border border-ink/[0.06] bg-neutral-50/60 p-3.5 text-left transition-[background-color,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:bg-neutral-50'
+                            >
+                              <span className='flex items-center gap-2'>
+                                <StagePill definition={definition} stage={task.stage} />
+                                <span className='text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
+                                {task.due_date && (
+                                  <span className={`ml-auto text-[12px] tabular-nums ${task.overdue ? 'text-rose-600' : 'text-neutral-400'}`}>{formatDay(task.due_date)}</span>
+                                )}
+                              </span>
+                              <span className='line-clamp-2 text-[14px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
+                              <span className='mt-auto text-[12px] text-[#0a6be0]'>
+                                {task.stage === 'draft' ? t('Drafted by Ebox: keep or discard') : task.actions.map((action) => t(action.label)).join(' · ')}
+                              </span>
+                            </button>
+                          </TrackerRow>
+                        ))}
+                      </AnimatePresence>
                     </ul>
-                  )}
-                </div>
-              </Panel>
-            </Reveal>
-          )}
+                  </div>
+                </Panel>
+              </TrackerRow>
+            )}
+          </AnimatePresence>
 
           <Reveal index={next()}>
             <div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>

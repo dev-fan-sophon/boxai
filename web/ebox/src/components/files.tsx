@@ -1,6 +1,7 @@
 import { LockSimple, CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, MagnifyingGlass, Translate, UploadSimple, WarningCircle } from '@phosphor-icons/react'
+import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CSSProperties, DragEvent, FormEvent } from 'react'
+import type { DragEvent, FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { spaceApi, spaceFileUrl } from '../api'
@@ -12,6 +13,7 @@ import { Button } from './button'
 import { Check } from './controls'
 import { Countdown, daysUntil, KINDS, KindTile, leaf } from './file-kinds'
 import { FileSheet } from './file-sheet'
+import { TrackerRow } from './tracker-row'
 import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
@@ -43,7 +45,7 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
   const reading = file.status === 'processing' || (file.status === 'ready' && !file.summary)
   const folder = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : ''
   return (
-    <li className='box-reveal' style={{ '--i': Math.min(props.index, 8) } as CSSProperties}>
+    <TrackerRow index={props.index}>
       <button
         type='button'
         onClick={props.onOpen}
@@ -140,7 +142,7 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
           )}
         </span>
       </button>
-    </li>
+    </TrackerRow>
   )
 }
 
@@ -416,11 +418,12 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
           ))}
         </ul>
       ) : files.length === 0 ? (
-        writer ? null : <p className='mt-4 text-[13px] text-neutral-500'>{t('No files yet.')}</p>
+        writer ? null : <p className='mt-4 text-[13px] text-neutral-500 [&:has(+ul:not(:empty))]:hidden'>{t('No files yet.')}</p>
       ) : shown.length === 0 ? (
-        <p className='mt-4 rounded-2xl bg-neutral-50 px-4 py-6 text-center text-[13px] text-neutral-500'>{newFolder !== null ? t('Drop files to start this folder.') : t('No files here.')}</p>
-      ) : (
-        <ul className='mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
+        <p className='mt-4 rounded-2xl bg-neutral-50 px-4 py-6 text-center text-[13px] text-neutral-500 [&:has(+ul:not(:empty))]:hidden'>{newFolder !== null ? t('Drop files to start this folder.') : t('No files here.')}</p>
+      ) : null}
+      <ul className='mt-3 grid gap-3 empty:hidden sm:grid-cols-2 xl:grid-cols-3'>
+        <AnimatePresence>
           {shown.map((file, index) => (
             <FileCard
               key={file.id}
@@ -430,8 +433,8 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
               onOpen={() => setOpenId(file.id)}
             />
           ))}
-        </ul>
-      )}
+        </AnimatePresence>
+      </ul>
 
       {opened && (
         <FileSheet

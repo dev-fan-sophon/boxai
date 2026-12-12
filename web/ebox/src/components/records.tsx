@@ -1,4 +1,5 @@
 import { LockSimple, ArrowRight, Check, CheckCircle, FileText, IdentificationCard, Plus, Sparkle, Warning, X } from '@phosphor-icons/react'
+import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -10,6 +11,7 @@ import { Button } from './button'
 import { FieldEditor, valueWords, ValueChip } from './field-value'
 import { daysUntil } from './file-kinds'
 import { Sheet } from './sheet'
+import { TrackerRow } from './tracker-row'
 import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
@@ -177,15 +179,16 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
           </Button>
         )}
       </header>
-      {records.length === 0 ? (
-        <div className='flex flex-col items-center gap-2 px-5 pt-4 pb-8 text-center'>
+      {records.length === 0 && (
+        <div className='flex flex-col items-center gap-2 px-5 pt-4 pb-8 text-center [&:has(+ul:not(:empty))]:hidden'>
           <span className='flex size-12 items-center justify-center rounded-2xl bg-[#0a7cff]/10 text-[#0a7cff]'>
             <IdentificationCard size={28} weight='duotone' />
           </span>
           <p className='max-w-sm text-[13px] text-neutral-500'>{t('Upload a document and Ebox proposes the record from it, or add one yourself.')}</p>
         </div>
-      ) : (
-        <ul className='grid grid-cols-[minmax(0,1fr)] gap-2.5 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3'>
+      )}
+      <ul className='grid grid-cols-[minmax(0,1fr)] gap-2.5 px-5 pb-5 empty:hidden sm:grid-cols-2 lg:grid-cols-3'>
+        <AnimatePresence>
           {records.map((record, index) => {
             const next = (kind.track ?? [])
               .map((rule) => ({ rule, day: record.values[rule.field] }))
@@ -199,7 +202,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
               .slice(0, 3)
             const pending = Object.keys(record.proposed ?? {}).length
             return (
-              <li key={record.id} className='box-reveal min-w-0' style={{ ['--i' as string]: Math.min(index, 8) }}>
+              <TrackerRow key={record.id} className='min-w-0' index={index}>
                 <button
                   type='button'
                   onClick={() => props.onOpen(record.id)}
@@ -238,11 +241,11 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
                     </span>
                   )}
                 </button>
-              </li>
+              </TrackerRow>
             )
           })}
-        </ul>
-      )}
+        </AnimatePresence>
+      </ul>
     </section>
   )
 }

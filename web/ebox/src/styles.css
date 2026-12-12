@@ -348,16 +348,6 @@ input {
     opacity: 0;
   }
 }
-/* A row that appears while the page is open, such as a task moved here by an approval, slides in. */
-.box-enter {
-  transition:
-    opacity 260ms ease,
-    transform 360ms var(--ease-out);
-  @starting-style {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
 /* A count that changes rolls the new number in. */
 @keyframes box-tick {
   from {
@@ -433,11 +423,5 @@ input {
   .box-live,
   .box-tick {
     animation: none;
-  }
-  .box-enter {
-    transition: opacity 200ms ease;
-    @starting-style {
-      transform: none;
-    }
   }
 }
