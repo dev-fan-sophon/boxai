@@ -1,10 +1,13 @@
-import { ArrowsOutSimple, CaretLeft, CaretRight, Lightbulb, Sparkle, Swap, WarningCircle, X } from '@phosphor-icons/react'
+import { ArrowRight, ArrowsOutSimple, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
+import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import i18n from '../i18n'
 import { ApiError, boxApi, spaceApi, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
+import { Avatar } from './avatar'
 import { Button } from './button'
 import { DateField, Picker } from './controls'
 import { TranslatedText } from './translatable'
@@ -394,25 +397,37 @@ export function TaskDetail(props: {
   if (!task) return <p className='px-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>
   const { definition } = props
   const suggestion = task.suggestion
-  const suggestedAction = suggestion?.action ? definition.actions.find((action) => action.id === suggestion.action)?.label : undefined
+  const suggestedStep = suggestion?.action ? definition.actions.find((action) => action.id === suggestion.action) : undefined
+  const suggestedAction = suggestedStep?.label
   const needsNote = task.actions.some((action) => action.note)
   const forward = task.actions.find((action) => !action.note)
   const noteFor = task.actions.filter((action) => action.note).map((action) => (i18n.exists(action.label) ? t(action.label) : action.label))
   return (
-    <div className='grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-6'>
-      <div>
-        <p className='text-[12px] text-neutral-400'>#{task.number}</p>
-        <h3 className='text-[16px] font-semibold text-neutral-900'>{task.title ? <TranslatedText text={task.title} /> : t('Untitled task')}</h3>
-        <button type='button' onClick={() => props.onOpenThread(task.thread_id)} className='mt-0.5 text-[13px] text-[#0a7cff]'>
-          {t('Open the conversation')}
-        </button>
+    <div className='grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6'>
+      <div className='grid gap-3'>
+        <div>
+          <p className='flex items-center gap-2 text-[12px] font-medium'>
+            <span className='rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-neutral-600 tabular-nums'>#{task.number}</span>
+            {task.overdue && <span className='rounded-full bg-rose-50 px-2 py-0.5 text-rose-700'>{t('Overdue')}</span>}
+          </p>
+          <h3 className='mt-1.5 pr-8 text-[18px] leading-snug font-semibold tracking-[-0.01em] text-neutral-950'>
+            {task.title ? <TranslatedText text={task.title} /> : t('Untitled task')}
+          </h3>
+          <p className='mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-neutral-500'>
+            <Avatar id={task.requester_id} name={task.requester_name} size='xs' ring={false} />
+            <span>{t('{{name}} asked', { name: task.requester_name })}</span>
+            <span>·</span>
+            <span className='tabular-nums'>{formatTime(task.created_at)}</span>
+            <button type='button' onClick={() => props.onOpenThread(task.thread_id)} className='ml-auto flex items-center gap-0.5 font-medium text-[#0a7cff] hover:underline'>
+              {t('Open the conversation')}
+              <ArrowRight size={12} weight='bold' />
+            </button>
+          </p>
+        </div>
+        <StageTrack definition={definition} stage={task.stage} />
       </div>
 
-      <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[13px]'>
-        <dt className='text-neutral-500'>{t('Stage')}</dt>
-        <dd className='text-neutral-900'>{t(stageLabel(definition, task.stage))}</dd>
-        <dt className='text-neutral-500'>{t('Requested by')}</dt>
-        <dd className='text-neutral-900'>{task.requester_name}</dd>
+      <dl className='grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-2xl bg-neutral-50/80 p-3 text-[13px]'>
         <dt className='text-neutral-500'>{t('Assignee')}</dt>
         <dd>
           {props.manager ? (
@@ -470,38 +485,58 @@ export function TaskDetail(props: {
       )}
 
       {suggestion && (
-        <div className='rounded-xl border border-violet-200 bg-violet-50 p-3 text-[13px]'>
-          <p className='flex items-center gap-1 font-medium text-violet-900'>
-            <Sparkle size={14} weight='fill' />
+        <div className='box-reveal overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50 to-surface'>
+          <p className='flex items-center gap-1.5 px-3.5 pt-3 text-[13px] font-semibold text-violet-800'>
+            <Sparkle size={15} weight='fill' />
             {t('Ebox suggests')}
+            <span className='ml-auto text-[11px] font-normal text-violet-500 tabular-nums'>{formatTime(suggestion.at)}</span>
           </p>
-          <ul className='mt-1 list-disc pl-5 text-violet-900'>
-            {suggestedAction && <li>{t(suggestedAction)}</li>}
-            {suggestion.due_date && <li>{t('Due {{date}}', { date: formatDay(suggestion.due_date) })}</li>}
-            {suggestion.assignee && <li>{t('Assign to {{name}}', { name: suggestion.assignee.name })}</li>}
-            {suggestion.fields && Object.entries(suggestion.fields).map(([key, value]) => (
-              <li key={key}>{definition.fields.find((field) => field.id === key)?.label ?? key}: {typeof value === 'number' ? formatAmount(value) : String(value)}</li>
-            ))}
+          <ul className='mx-3 mt-2.5 divide-y divide-violet-100 rounded-xl bg-surface ring-1 ring-violet-100'>
+            {suggestedStep && (
+              <SuggestRow label={t('Next step')}>
+                <span className='rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800'>{t(suggestedStep.label)}</span>
+                <span className='flex min-w-0 items-center gap-1 text-[12px] text-neutral-500'>
+                  {t(stageLabel(definition, task.stage))}
+                  <ArrowRight size={11} weight='bold' className='shrink-0' />
+                  <span className='truncate font-medium text-neutral-800'>{t(stageLabel(definition, suggestedStep.to))}</span>
+                </span>
+              </SuggestRow>
+            )}
+            {suggestion.due_date && suggestion.due_date !== task.due_date && (
+              <SuggestRow label={t('Due')} before={task.due_date ? formatDay(task.due_date) : undefined} after={formatDay(suggestion.due_date)} />
+            )}
+            {suggestion.assignee && suggestion.assignee.id !== task.assignee_id && (
+              <SuggestRow label={t('Assignee')} before={task.assignee_name ?? undefined} after={suggestion.assignee.name} />
+            )}
+            {suggestion.fields &&
+              Object.entries(suggestion.fields)
+                .filter(([key, value]) => task.fields[key] !== value)
+                .map(([key, value]) => {
+                  const field = definition.fields.find((item) => item.id === key)
+                  const shown = (item: string | number | undefined) =>
+                    item === undefined || item === '' ? undefined : typeof item === 'number' ? formatAmount(item) : field?.type === 'date' ? formatDay(String(item)) : String(item)
+                  return <SuggestRow key={key} label={field?.label ?? key} before={shown(task.fields[key])} after={shown(value)} translate={field?.type === 'text'} />
+                })}
           </ul>
-          <p className='mt-1 text-violet-700'>
+          <p className='px-3.5 pt-2.5 text-[12px] leading-relaxed text-neutral-600'>
             <TranslatedText text={suggestion.reason} />
           </p>
-          <p className='mt-1 text-[12px] text-violet-600'>{t('Nothing changes until a person accepts.')}</p>
-          <div className='mt-2 flex flex-wrap items-center gap-2'>
+          <div className='flex flex-wrap items-center gap-2 px-3.5 pt-3 pb-3.5'>
             {task.can_accept === false ? (
               <span className='text-[12px] text-violet-700'>{t('Someone who can make this change accepts it.')}</span>
             ) : (
-              <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, true, task.version))}>
+              <Button size='sm' variant='primary' className='active:scale-[0.97]' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, true, task.version))}>
                 {task.accepts_changes_only ? t('Accept the details') : t('Accept')}
               </Button>
             )}
-            <Button size='sm' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, false, task.version))}>
+            <Button size='sm' className='active:scale-[0.97]' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, false, task.version))}>
               {t('Dismiss')}
             </Button>
+            <span className='ml-auto text-[11px] text-violet-500'>{t('Nothing changes until a person accepts.')}</span>
+            {task.accepts_changes_only && suggestedAction && (
+              <p className='w-full text-[12px] text-violet-700'>{t('“{{action}}” waits for someone who can do it.', { action: t(suggestedAction) })}</p>
+            )}
           </div>
-          {task.accepts_changes_only && suggestedAction && (
-            <p className='mt-1.5 text-[12px] text-violet-700'>{t('“{{action}}” waits for someone who can do it.', { action: t(suggestedAction) })}</p>
-          )}
         </div>
       )}
 
@@ -533,30 +568,139 @@ export function TaskDetail(props: {
         </div>
       )}
 
-      <div>
-        <h4 className='text-[13px] font-semibold text-neutral-700'>{t('History')}</h4>
-        <ol className='mt-1 grid gap-1 text-[12px] text-neutral-600'>
-          {task.events.map((event) => (
-            <li key={event.id}>
-              <span className='whitespace-nowrap text-neutral-400'>{formatTime(event.created_at)}</span>{' '}
-              <span className='font-medium text-neutral-800'>{event.actor_name}</span>
-              {event.via === 'agent' && <span className='text-violet-600'> ({t('via Ebox')})</span>}{' '}
-              {t(definition.actions.find((action) => action.id === event.action)?.label ?? event.action)}
-              {event.detail && (
-                <span className='text-neutral-500'>
-                  {readableDetail(event.detail, definition, t).map((part, index) => (
-                    <span key={index}>
-                      {part.before}
-                      <TranslatedText text={part.text} />
-                    </span>
-                  ))}
-                </span>
-              )}
-            </li>
+      <section>
+        <h4 className='text-[12px] font-semibold tracking-[0.04em] text-neutral-500 uppercase'>{t('History')}</h4>
+        <ol className='mt-2.5'>
+          {task.events.map((event, index) => (
+            <HistoryEntry key={event.id} event={event} definition={definition} last={index === task.events.length - 1} />
           ))}
         </ol>
-      </div>
+      </section>
     </div>
+  )
+}
+
+/** Where the task is on the Box's way to done: one bar per stage, filled up to the current one. A cancelled or rejected task shows that instead. */
+function StageTrack(props: { definition: BoxDefinition; stage: string }) {
+  const { t } = useTranslation()
+  const { stages } = props.definition
+  const path = [...stages.filter((stage) => !stage.final), ...stages.filter((stage) => stage.final).slice(0, 1)]
+  const at = path.findIndex((stage) => stage.id === props.stage)
+  const off = at === -1 ? stages.find((stage) => stage.id === props.stage) : undefined
+  return (
+    <div>
+      <ol className='flex gap-1' aria-label={t('Stage')}>
+        {path.map((stage, index) => {
+          const reached = at >= index
+          const current = at === index
+          return (
+            <li key={stage.id} className='min-w-0 flex-1' aria-current={current ? 'step' : undefined}>
+              <span className='block h-1.5 overflow-hidden rounded-full bg-ink/[0.07]'>
+                <span
+                  className={`box-bar block h-full rounded-full ${reached ? (index === path.length - 1 ? 'bg-emerald-500' : 'bg-[#0a7cff]') : ''} ${current && index < path.length - 1 ? 'box-live' : ''}`}
+                  style={{ width: reached ? '100%' : '0%', transitionDelay: `${index * 70}ms` }}
+                />
+              </span>
+              <span className={`mt-1.5 block truncate text-[11px] ${current ? 'font-semibold text-neutral-900' : reached ? 'text-neutral-600' : 'text-neutral-400'}`}>
+                {t(stage.label)}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+      {off && props.stage !== 'draft' && (
+        <p className='mt-2 inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[12px] font-medium text-rose-700'>
+          <XCircle size={13} weight='fill' />
+          {t(off.label)}
+        </p>
+      )}
+      {props.stage === 'draft' && (
+        <p className='mt-2 inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-[12px] font-medium text-violet-700'>
+          <Sparkle size={12} weight='fill' />
+          {t('Draft')}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** One change Ebox proposes: what it is now, struck through, and what it would be. */
+function SuggestRow(props: { label: string; before?: string; after?: string; translate?: boolean; children?: ReactNode }) {
+  return (
+    <li className='grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2 px-3 py-2 text-[13px]'>
+      <span className='truncate text-[12px] text-neutral-500'>{props.label}</span>
+      <span className='flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1'>
+        {props.children ?? (
+          <>
+            {props.before !== undefined && (
+              <>
+                <span className='truncate text-neutral-400 line-through decoration-neutral-300'>{props.before}</span>
+                <ArrowRight size={11} weight='bold' className='shrink-0 text-violet-400' />
+              </>
+            )}
+            <span className='min-w-0 font-medium text-violet-900'>{props.after && props.translate ? <TranslatedText text={props.after} /> : (props.after ?? '—')}</span>
+          </>
+        )}
+      </span>
+    </li>
+  )
+}
+
+/** How each kind of event looks on the task's timeline. */
+function eventLook(event: BoxEvent, definition: BoxDefinition): { icon: Icon; tone: string } {
+  if (event.via === 'agent' || event.action === 'suggest' || event.action === 'draft') return { icon: Sparkle, tone: 'bg-violet-100 text-violet-700' }
+  if (event.action === 'create') return { icon: Plus, tone: 'bg-sky-100 text-sky-700' }
+  if (event.action === 'edit') return { icon: PencilSimple, tone: 'bg-neutral-100 text-neutral-600' }
+  if (event.action === 'confirm') return { icon: Check, tone: 'bg-emerald-100 text-emerald-700' }
+  if (event.action === 'dismiss' || event.action === 'discard') return { icon: X, tone: 'bg-neutral-100 text-neutral-500' }
+  if (event.action === 'overdue') return { icon: Bell, tone: 'bg-rose-100 text-rose-700' }
+  if (event.action === 'reminder') return { icon: Bell, tone: 'bg-amber-100 text-amber-700' }
+  const action = definition.actions.find((item) => item.id === event.action)
+  if (action?.note) return { icon: XCircle, tone: 'bg-rose-100 text-rose-700' }
+  if (action && definition.stages.find((stage) => stage.id === action.to)?.final) return { icon: CheckCircle, tone: 'bg-emerald-100 text-emerald-700' }
+  return { icon: ArrowRight, tone: 'bg-sky-100 text-sky-700' }
+}
+
+function HistoryEntry(props: { event: BoxEvent; definition: BoxDefinition; last: boolean }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const { event, definition } = props
+  const look = eventLook(event, definition)
+  const Glyph = look.icon
+  const parts = event.detail ? readableDetail(event.detail, definition, t) : []
+  const long = event.detail.length > 140
+  return (
+    <li className='relative flex gap-3 pb-3.5 last:pb-0'>
+      {!props.last && <span className='absolute top-6 bottom-0 left-[11px] w-px bg-ink/[0.07]' aria-hidden />}
+      <span className={`relative flex size-6 shrink-0 items-center justify-center rounded-full ${look.tone}`}>
+        <Glyph size={12} weight='bold' />
+      </span>
+      <div className='min-w-0 flex-1 pt-0.5'>
+        <p className='text-[13px] text-neutral-700'>
+          <span className='font-medium text-neutral-900'>{event.actor_name}</span>
+          {event.via === 'agent' && <span className='ml-1 rounded bg-violet-50 px-1 py-px text-[10px] font-semibold text-violet-700'>{t('via Ebox')}</span>}{' '}
+          {t(definition.actions.find((action) => action.id === event.action)?.label ?? event.action)}
+          <span className='ml-1.5 text-[11px] text-neutral-400 tabular-nums'>{formatTime(event.created_at)}</span>
+        </p>
+        {parts.length > 0 && (
+          <button
+            type='button'
+            disabled={!long}
+            onClick={() => setOpen((value) => !value)}
+            className={`mt-1 block w-full rounded-xl bg-neutral-50 px-2.5 py-1.5 text-left text-[12px] leading-relaxed text-neutral-600 ${long ? 'cursor-pointer hover:bg-neutral-100' : 'cursor-default'}`}
+          >
+            <span className={open || !long ? '' : 'line-clamp-2'}>
+              {parts.map((part, index) => (
+                <span key={index}>
+                  {index > 0 && part.before}
+                  <TranslatedText text={part.text} />
+                </span>
+              ))}
+            </span>
+          </button>
+        )}
+      </div>
+    </li>
   )
 }
 

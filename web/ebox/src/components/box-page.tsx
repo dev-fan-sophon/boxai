@@ -23,8 +23,9 @@ import {
   TaskDetail,
   vnDay,
 } from './box'
+import { Avatar } from './avatar'
 import { Composer } from './composer'
-import { nameColor } from './name-color'
+import { Sheet } from './sheet'
 import type { SpaceSectionId } from './space'
 import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
@@ -187,18 +188,6 @@ function Pipeline(props: { definition: BoxDefinition; tasks: BoxTask[]; amount?:
   )
 }
 
-function Initials(props: { id: number; name: string }) {
-  return (
-    <span
-      className='flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ring-2 ring-surface'
-      style={{ background: nameColor(props.id) }}
-      title={props.name}
-    >
-      {Array.from(props.name.trim())[0]?.toUpperCase() ?? '?'}
-    </span>
-  )
-}
-
 function StagePill(props: { definition: BoxDefinition; stage: string }) {
   const { t } = useTranslation()
   const stage = props.definition.stages.find((item) => item.id === props.stage)
@@ -355,7 +344,7 @@ function TaskTable(props: {
                   <span className='hidden min-w-0 items-center gap-2 md:flex'>
                     {task.assignee_id ? (
                       <>
-                        <Initials id={task.assignee_id} name={task.assignee_name ?? ''} />
+                        <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} />
                         <span className='truncate text-[13px] text-neutral-600'>{task.assignee_name}</span>
                       </>
                     ) : (
@@ -460,7 +449,7 @@ function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: str
                           {typeof value === 'number' && <span className='tabular-nums'>{formatAmount(value)}</span>}
                           <span className='flex-1' />
                           {task.due_date && <span className={`tabular-nums ${task.overdue ? 'text-rose-600' : ''}`}>{formatDay(task.due_date)}</span>}
-                          {task.assignee_id && <Initials id={task.assignee_id} name={task.assignee_name ?? ''} />}
+                          {task.assignee_id && <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} />}
                         </span>
                       </button>
                     </li>
@@ -478,41 +467,24 @@ function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: str
 
 /** A task's Box card over the page: from the right on a computer, from the bottom on a phone. */
 function TaskSheet(props: { state: BoxState; spaceId: string; me: Me; threadId: string; onClose: () => void; onOpenThread: (id: string) => void; onChanged: () => void }) {
-  const { t } = useTranslation()
   const task = props.state.tasks.find((item) => item.thread_id === props.threadId)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && props.onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [props.onClose])
   if (!task) return null
   return (
-    <div className='fixed inset-0 z-50' role='dialog' aria-modal aria-label={task.title}>
-      <button type='button' aria-label={t('Close')} className='box-scrim absolute inset-0 bg-ink/20' onClick={props.onClose} />
-      <div className='box-sheet absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-[24px] bg-surface shadow-2xl md:inset-y-3 md:right-3 md:left-auto md:max-h-none md:w-[460px] md:rounded-[24px]'>
-        <div className='flex items-center gap-2 px-4 pt-3 pb-1'>
-          <span className='mx-auto h-1 w-9 rounded-full bg-neutral-200 md:hidden' aria-hidden />
-          <button type='button' aria-label={t('Close')} onClick={props.onClose} className='absolute top-3 right-3 rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05]'>
-            <X size={16} />
-          </button>
-        </div>
-        <div className='min-h-0 flex-1 overflow-y-auto pt-2 pb-[env(safe-area-inset-bottom)]'>
-          <TaskDetail
-            key={task.thread_id}
-            spaceId={props.spaceId}
-            threadId={task.thread_id}
-            definition={props.state.definition}
-            stamp={`${task.version}:${task.updated_at}:${task.title}`}
-            manager={props.state.role === 'manager'}
-            viewer={props.state.role === 'viewer'}
-            me={props.me}
-            onBack={props.onClose}
-            onOpenThread={props.onOpenThread}
-            onChanged={props.onChanged}
-          />
-        </div>
-      </div>
-    </div>
+    <Sheet label={task.title} onClose={props.onClose}>
+      <TaskDetail
+        key={task.thread_id}
+        spaceId={props.spaceId}
+        threadId={task.thread_id}
+        definition={props.state.definition}
+        stamp={`${task.version}:${task.updated_at}:${task.title}`}
+        manager={props.state.role === 'manager'}
+        viewer={props.state.role === 'viewer'}
+        me={props.me}
+        onBack={props.onClose}
+        onOpenThread={props.onOpenThread}
+        onChanged={props.onChanged}
+      />
+    </Sheet>
   )
 }
 
@@ -679,7 +651,7 @@ export function BoxPage(props: {
                 )}
                 <div className='flex -space-x-1.5'>
                   {people.slice(0, 5).map((person) => (
-                    <Initials key={person.user_id} id={person.user_id} name={person.name} />
+                    <Avatar key={person.user_id} id={person.user_id} name={person.name} />
                   ))}
                   {people.length > 5 && <span className='flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[10px] font-semibold text-neutral-500 ring-2 ring-surface'>+{people.length - 5}</span>}
                 </div>

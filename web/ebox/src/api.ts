@@ -142,6 +142,7 @@ export type ChatMessage = {
   created_at: number
 }
 export type InboxTask = BoxTask & { space_name: string }
+export type FileKind = 'contract' | 'quote' | 'invoice' | 'policy' | 'form' | 'report' | 'other'
 export type SpaceFile = {
   id: string
   path: string
@@ -160,7 +161,16 @@ export type SpaceFile = {
   superseded_by: string | null
   effective_from: string | null
   summary: string | null
-  facts: { key_facts: string[]; due_dates: { date: string; what: string }[] } | null
+  facts: {
+    key_facts: string[]
+    due_dates: { date: string; what: string }[]
+    kind?: FileKind
+    headline?: string
+    amount?: string
+    parties?: string[]
+    /** Problems Ebox saw in the document, such as two clauses that disagree. */
+    issues?: string[]
+  } | null
   /** What changed from the previous version. */
   changes: string | null
 }

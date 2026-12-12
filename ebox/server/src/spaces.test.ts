@@ -158,9 +158,17 @@ test('summaries keep only well-formed parts of what the model answers', () => {
   assert.deepEqual(parsed, {
     summary: 'Quy định phụ cấp 2026.',
     effective_from: '2026-01-01',
-    facts: { key_facts: ['350.000 đ'], due_dates: [{ date: '2026-06-30', what: 'Hết hạn' }] },
+    facts: { key_facts: ['350.000 đ'], due_dates: [{ date: '2026-06-30', what: 'Hết hạn' }], kind: 'other', parties: [], issues: [] },
     changes: '300k → 350k',
   })
+  const contract = files.parseSummary(
+    '{"kind": "contract", "headline": "Hợp đồng bảo trì", "summary": "x", "amount": "không rõ", "parties": ["A", "", "B"], "issues": ["Điều 2 mâu thuẫn với tóm tắt"]}'
+  )!
+  assert.deepEqual(
+    [contract.facts.kind, contract.facts.headline, contract.facts.amount, contract.facts.parties, contract.facts.issues],
+    ['contract', 'Hợp đồng bảo trì', undefined, ['A', 'B'], ['Điều 2 mâu thuẫn với tóm tắt']],
+    'an amount without a number is dropped'
+  )
   assert.equal(files.parseSummary('{"summary": ""}'), null)
   assert.equal(files.parseSummary('not json'), null)
 })

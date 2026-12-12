@@ -27,7 +27,22 @@ const MAX_PATH_CHARS = 400
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 export type FileState = 'active' | 'superseded'
-export type FileFacts = { key_facts: string[]; due_dates: { date: string; what: string }[] }
+export const FILE_KINDS = ['contract', 'quote', 'invoice', 'policy', 'form', 'report', 'other'] as const
+export type FileKind = (typeof FILE_KINDS)[number]
+/**
+ * What a reader takes in at a glance: the kind of document, a headline, its money and parties,
+ * and problems inside it, such as two clauses that disagree. Files summarized before these
+ * existed have only key_facts and due_dates.
+ */
+export type FileFacts = {
+  key_facts: string[]
+  due_dates: { date: string; what: string }[]
+  kind?: FileKind
+  headline?: string
+  amount?: string
+  parties?: string[]
+  issues?: string[]
+}
 
 export type SpaceFile = {
   id: string
@@ -430,7 +445,12 @@ export function decideSupersede(spaceId: string, id: string, accept: boolean): v
 
 const MAX_SUMMARY_INPUT = 24_000
 const SUMMARY_PROMPT = `You read one document from a company's shared folder and describe it for coworkers who have not opened it. Reply with only a JSON object:
-{"summary": "1 to 3 sentences on what the document is and says, in the document's language",
+{"kind": "one of contract, quote, invoice, policy, form, report, other",
+ "headline": "what it is in at most 8 words, such as \"Elevator maintenance contract with Hải Phòng Việt\", in the document's language",
+ "summary": "1 to 3 sentences on what the document is and says, in the document's language",
+ "amount": "the document's main total with its currency as written, such as \"1.280.000.000 VND\", else null",
+ "parties": ["the companies or people it is between or from, at most 3, short names"],
+ "issues": ["up to 3 things a careful reader would flag: clauses or dates that contradict each other, a title that does not match the content, missing signatures or amounts; in the document's language; [] when none"],
  "effective_from": "YYYY-MM-DD when the document says when it takes effect or is dated, else null",
  "key_facts": ["up to 6 short facts: amounts, parties, rules, dates"],
  "due_dates": [{"date": "YYYY-MM-DD", "what": "the deadline and which document it belongs to, such as \"Warehouse lease 22/2027 expires\", in the document's language"}],
@@ -472,7 +492,14 @@ export function parseSummary(raw: string): { summary: string; effective_from: st
   const changes = Array.isArray(data.changes)
     ? data.changes.map((change) => line(change, 300)).filter(Boolean).slice(0, 6).join('\n')
     : line(data.changes, 1200)
-  return { summary, effective_from: date(data.effective_from), facts: { key_facts: keyFacts, due_dates: dueDates }, changes: changes || null }
+  const list = (value: unknown, count: number, max: number) => (Array.isArray(value) ? value.map((item) => line(item, max)).filter(Boolean).slice(0, count) : [])
+  const kind = FILE_KINDS.find((item) => item === data.kind) ?? 'other'
+  const facts: FileFacts = { key_facts: keyFacts, due_dates: dueDates, kind, parties: list(data.parties, 3, 80), issues: list(data.issues, 3, 240) }
+  const headline = line(data.headline, 80)
+  const amount = line(data.amount, 60)
+  if (headline) facts.headline = headline
+  if (amount && /\d/.test(amount)) facts.amount = amount
+  return { summary, effective_from: date(data.effective_from), facts, changes: changes || null }
 }
 
 let summaries: Promise<void> = Promise.resolve()
@@ -487,9 +514,9 @@ async function summarize(fileId: string): Promise<void> {
   const database = files()
   const row = database
     .prepare(
-      `SELECT f.space_id, f.path, f.version, f.uploaded_by, f.uploader_name, a.text FROM space_files f JOIN attachments a ON a.id = f.attachment_id WHERE f.id = ? AND f.deleted = 0`
+      `SELECT f.space_id, f.path, f.version, f.uploaded_by, f.uploader_name, f.facts, a.text FROM space_files f JOIN attachments a ON a.id = f.attachment_id WHERE f.id = ? AND f.deleted = 0`
     )
-    .get(fileId) as { space_id: string; path: string; version: number; uploaded_by: number; uploader_name: string; text: string | null } | undefined
+    .get(fileId) as { space_id: string; path: string; version: number; uploaded_by: number; uploader_name: string; facts: string | null; text: string | null } | undefined
   if (!row?.text?.trim()) return
   const previous =
     row.version > 1
@@ -526,8 +553,10 @@ async function summarize(fileId: string): Promise<void> {
 
   // Each coming deadline in the file waits in the Box as a draft task, so an
   // expiry is never missed; its uploader or a manager keeps or discards it.
-  // Dates the previous version already had were drafted then.
-  const known = new Set((JSON.parse(previous?.facts ?? 'null') as FileFacts | null)?.due_dates.map((due) => due.date) ?? [])
+  // Dates the previous version already had were drafted then, and so were this file's own when it is read again.
+  const known = new Set(
+    [previous?.facts, row.facts].flatMap((facts) => (JSON.parse(facts ?? 'null') as FileFacts | null)?.due_dates.map((due) => due.date) ?? [])
+  )
   const today = new Date().toISOString().slice(0, 10)
   const spaceRow = database.prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ? AND archived = 0').get(row.space_id) as Space | undefined
   // Only a Box that tracks deadlines takes them: an expense Box has no stage for a contract expiry.
@@ -539,12 +568,12 @@ async function summarize(fileId: string): Promise<void> {
   }
 }
 
-/** Summarizes current documents read before summaries existed. */
+/** Summarizes current documents read before summaries existed, or before they told a document's kind. */
 export function summarizeMissing(): void {
   const rows = files()
     .prepare(
       `SELECT f.id FROM space_files f JOIN attachments a ON a.id = f.attachment_id
-       WHERE f.deleted = 0 AND f.current = 1 AND f.summary IS NULL AND a.status = 'ready' AND a.text IS NOT NULL LIMIT 300`
+       WHERE f.deleted = 0 AND f.current = 1 AND (f.summary IS NULL OR f.facts IS NULL OR f.facts NOT LIKE '%"kind"%') AND a.status = 'ready' AND a.text IS NOT NULL LIMIT 300`
     )
     .all() as { id: string }[]
   for (const row of rows) enqueueSummary(row.id)

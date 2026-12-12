@@ -1,30 +1,44 @@
-import { CircleNotch, File as FileIcon, Folder, MagnifyingGlass, Question, Trash, UploadSimple, WarningCircle, X } from '@phosphor-icons/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import { Buildings, Check, CheckCircle, CircleNotch, FileText, Handshake, ListChecks, Plus, Question, Receipt, Scales, UserPlus, WarningCircle } from '@phosphor-icons/react'
+import type { Icon } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import type { CSSProperties, FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
-import type { SpacePerson, SpaceRole } from '../api'
-import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceTemplate, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
+import { boxApi, spaceApi, workspaceApi } from '../api'
+import type { ArtifactKind, SpacePerson, SpaceRole } from '../api'
+import type { Me, SpaceDetail, SpaceInput, SpaceTemplate, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
 import { SPACE_CHANGED } from './box'
 import { Button } from './button'
-import { Check, DateField, Picker, Segmented } from './controls'
-import { formatDate, formatDay, formatTime } from '../format'
+import { Check as CheckBox, Picker, Segmented } from './controls'
+import { formatDay, formatTime } from '../format'
 import i18n from '../i18n'
 import { useTranslatedMap } from '../translation'
-import { Translatable, TranslatedText } from './translatable'
+import { Avatar } from './avatar'
+import { Files } from './files'
+import { nameColor } from './name-color'
+import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
 const field =
   'h-10 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+/** Each template's tile; a template the page does not know yet gets the blank one. */
+const TEMPLATE_LOOKS: Record<string, { icon: Icon; tone: string }> = {
+  blank: { icon: Plus, tone: 'bg-neutral-100 text-neutral-600' },
+  admin: { icon: Buildings, tone: 'bg-sky-100 text-sky-700' },
+  recruiting: { icon: UserPlus, tone: 'bg-violet-100 text-violet-700' },
+  expenses: { icon: Receipt, tone: 'bg-amber-100 text-amber-700' },
+  contracts: { icon: Handshake, tone: 'bg-emerald-100 text-emerald-700' },
 }
 
-function size(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+const RESULT_KINDS: Record<ArtifactKind, { label: string; icon: Icon; tone: string }> = {
+  report: { label: 'Report', icon: FileText, tone: 'bg-sky-100 text-sky-700' },
+  decision: { label: 'Decision', icon: Scales, tone: 'bg-amber-100 text-amber-700' },
+  plan: { label: 'Plan', icon: ListChecks, tone: 'bg-emerald-100 text-emerald-700' },
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 function Card(props: { title: string; description?: string; action?: ReactNode; children: ReactNode }) {
@@ -92,22 +106,54 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
         {templates.length > 0 && (
           <fieldset className='grid gap-1.5'>
             <legend className='mb-1.5 text-[13px] text-neutral-600'>{t('Start from')}</legend>
-            <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
-              {[null, ...templates].map((item) => {
+            <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-2'>
+              {[null, ...templates].map((item, index) => {
                 const selected = (template?.id ?? null) === (item?.id ?? null)
+                const look = TEMPLATE_LOOKS[item?.id ?? 'blank'] ?? TEMPLATE_LOOKS.blank!
+                const Glyph = look.icon
+                const steps = item ? shown(item.flow).split('→').map((step) => step.trim()).filter(Boolean) : []
                 return (
                   <button
                     key={item?.id ?? 'blank'}
                     type='button'
                     aria-pressed={selected}
                     onClick={() => choose(item)}
-                    className={`rounded-xl border px-3 py-2.5 text-left ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-ink/[0.08] bg-surface hover:bg-ink/[0.02]'}`}
+                    style={{ '--i': index } as CSSProperties}
+                    className={`box-reveal relative flex gap-3 rounded-2xl border p-3.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 active:scale-[0.99] ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.04] shadow-[0_0_0_3px_rgba(10,124,255,0.12)]' : 'border-ink/[0.08] bg-surface [@media(hover:hover)]:hover:border-ink/[0.16]'}`}
                   >
-                    <span className='block text-[14px] font-medium text-neutral-900'>{item ? shown(item.name) : t('Blank space')}</span>
-                    <span className='mt-0.5 block text-[12px] text-neutral-500'>
-                      {item ? shown(item.summary) : t('Your own goal, with the default Box. Ask Ebox later to shape it.')}
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${look.tone}`}>
+                      <Glyph size={20} weight='duotone' />
                     </span>
-                    {item && <span className='mt-1 block truncate text-[11px] text-neutral-400'>{shown(item.flow)}</span>}
+                    <span className='min-w-0 flex-1 pr-5'>
+                      <span className='block text-[14px] font-semibold text-neutral-900'>{item ? shown(item.name) : t('Blank space')}</span>
+                      <span className='mt-0.5 block text-[12px] leading-relaxed text-neutral-500'>
+                        {item ? shown(item.summary) : t('Your own goal, with the default Box. Ask Ebox later to shape it.')}
+                      </span>
+                      {steps.length > 0 && (
+                        <span className='mt-2.5 flex flex-wrap items-center gap-y-1.5 text-[11px] text-neutral-600' aria-label={shown(item!.flow)}>
+                          {steps.map((step, at) => {
+                            const [main, ...ends] = step.split('/').map((part) => part.trim())
+                            const last = at === steps.length - 1
+                            return (
+                              <span key={at} className='flex items-center'>
+                                <span className={`flex items-center gap-1 rounded-full px-1.5 py-0.5 ${last ? 'bg-emerald-50 text-emerald-700' : 'bg-ink/[0.04]'}`}>
+                                  <span className={`size-1.5 rounded-full ${last ? 'bg-emerald-500' : at === 0 ? 'bg-[#0a7cff]' : 'bg-neutral-400'}`} />
+                                  {main}
+                                </span>
+                                {last && ends.length > 0 && <span className='ml-1 text-neutral-400'>/ {ends.join(' / ')}</span>}
+                                {!last && <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />}
+                              </span>
+                            )
+                          })}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`absolute top-3 right-3 flex size-5 items-center justify-center rounded-full transition-[background-color,opacity,transform] duration-200 ${selected ? 'scale-100 bg-[#0a7cff] text-white opacity-100' : 'scale-75 opacity-0'}`}
+                      aria-hidden
+                    >
+                      <Check size={11} weight='bold' />
+                    </span>
                   </button>
                 )
               })}
@@ -145,14 +191,14 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
           <fieldset className='grid gap-1.5 rounded-xl bg-neutral-50 p-3'>
             <legend className='sr-only'>{t('Members')}</legend>
             {team.map((member) => (
-              <Check
+              <CheckBox
                 key={member.user_id}
                 checked={members.includes(member.user_id) || member.user_id === props.me.id}
                 disabled={member.user_id === props.me.id}
                 onChange={(on) => setMembers((list) => (on ? [...list, member.user_id] : list.filter((id) => id !== member.user_id)))}
               >
                 {member.display_name || member.username}
-              </Check>
+              </CheckBox>
             ))}
             <p className='text-[12px] text-neutral-500'>{t('Team admins can always see every space.')}</p>
           </fieldset>
@@ -209,415 +255,6 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
 }
 
 /** Folders that hold files, with their parents, in tree order. */
-function folderTree(files: SpaceFile[]): string[] {
-  const folders = new Set<string>()
-  for (const file of files) {
-    const parts = file.path.split('/').slice(0, -1)
-    for (let i = 1; i <= parts.length; i += 1) folders.add(parts.slice(0, i).join('/'))
-  }
-  return [...folders].sort()
-}
-
-const leaf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-
-/** One document: its summary and key facts, dates to track, whether it is in force, and its versions. */
-function FileDetail(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFile[]; model: string; onClose: () => void; onChanged: () => void }) {
-  const { t } = useTranslation()
-  const { file } = props
-  const [versions, setVersions] = useState<SpaceFile[]>([])
-  const [busy, setBusy] = useState(false)
-  const [replacement, setReplacement] = useState('')
-  const writer = props.space.role !== 'viewer'
-  useEffect(() => {
-    spaceApi.versions(props.space.id, file.id).then(setVersions, () => setVersions([]))
-  }, [props.space.id, file.id, file.version])
-  const run = async (work: () => Promise<unknown>, done?: string) => {
-    setBusy(true)
-    try {
-      await work()
-      if (done) toast.success(done)
-      window.dispatchEvent(new Event(SPACE_CHANGED))
-      props.onChanged()
-    } catch (error) {
-      toast.error(t(message(error)))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const others = props.files.filter((other) => other.path !== file.path && other.state === 'active')
-  return (
-    <div className='mt-3 grid gap-3 rounded-xl border border-ink/[0.08] bg-neutral-50 p-3 text-[13px]'>
-      <div className='flex items-start gap-2'>
-        <div className='min-w-0 flex-1'>
-          <p className='font-semibold break-all text-neutral-900'>{file.path}</p>
-          <p className='text-[12px] text-neutral-500'>
-            v{file.version} · {size(file.size)} · {file.uploader_name}
-            {file.effective_from && ` · ${t('from {{date}}', { date: file.effective_from })}`}
-          </p>
-        </div>
-        <a href={spaceFileUrl(props.space.id, file.id)} className='shrink-0 text-[13px] text-[#0a7cff]'>
-          {t('Download')}
-        </a>
-        <button type='button' aria-label={t('Close')} className='shrink-0 rounded-full p-1 text-neutral-500 hover:bg-ink/[0.05]' onClick={props.onClose}>
-          <X size={14} />
-        </button>
-      </div>
-      {file.state === 'superseded' && (
-        <p className='rounded-lg bg-amber-50 px-2 py-1.5 text-amber-800'>
-          {t('Replaced by {{path}}. Ebox reads it only when asked about the past.', { path: file.superseded_by ?? '' })}
-        </p>
-      )}
-      {file.summary ? (
-        <Translatable text={file.summary} className='-mt-2 justify-self-start'>
-          {(shown) => <p className='text-neutral-800'>{shown}</p>}
-        </Translatable>
-      ) : (
-        file.status === 'ready' && <p className='text-neutral-400'>{t('Summarizing…')}</p>
-      )}
-      {file.facts && file.facts.key_facts.length > 0 && (
-        <ul className='list-disc pl-5 text-neutral-700'>
-          {file.facts.key_facts.map((fact, index) => (
-            <li key={index}>
-              <TranslatedText text={fact} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {file.facts && file.facts.due_dates.length > 0 && (
-        <div>
-          <h4 className='text-[12px] font-semibold text-neutral-600'>{t('Dates in this file')}</h4>
-          <ul className='mt-1 grid gap-1'>
-            {file.facts.due_dates.map((item) => (
-              <li key={`${item.date}${item.what}`} className='flex items-center gap-2'>
-                <span className='shrink-0 text-neutral-500 tabular-nums'>{item.date}</span>
-                <span className='min-w-0 flex-1 truncate text-neutral-800'>{item.what}</span>
-                {writer && (
-                  <Button
-                    size='sm'
-                    disabled={busy}
-                    onClick={() =>
-                      void run(() => spaceApi.fileTask(props.space.id, file.id, `${item.what} · ${leaf(file.path)}`, item.date, props.model), t('Added to the Box'))
-                    }
-                  >
-                    {t('Track in Box')}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {writer && (
-        <div className='grid gap-2'>
-          <div className='flex flex-wrap items-center gap-2 text-neutral-600'>
-            {t('In force from')}
-            <DateField
-              label={t('In force from')}
-              value={file.effective_from ?? ''}
-              disabled={busy}
-              className='w-44'
-              onChange={(value) => void run(() => spaceApi.updateFile(props.space.id, file.id, { effective_from: value || null }))}
-            />
-          </div>
-          {file.state === 'superseded' ? (
-            <div>
-              <Button size='sm' disabled={busy} onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { superseded_by: null }))}>
-                {t('Put back in force')}
-              </Button>
-            </div>
-          ) : (
-            others.length > 0 && (
-              <div className='flex flex-wrap items-center gap-2'>
-                <Picker
-                  label={t('Replaced by…')}
-                  placeholder={t('Replaced by…')}
-                  className='min-w-0 flex-1'
-                  value={replacement || null}
-                  onChange={(value) => setReplacement(value ?? '')}
-                  options={others.map((other) => ({ value: other.path, label: other.path }))}
-                />
-                <Button
-                  size='sm'
-                  disabled={busy || !replacement}
-                  onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { superseded_by: replacement }))}
-                >
-                  {t('Mark replaced')}
-                </Button>
-              </div>
-            )
-          )}
-        </div>
-      )}
-      <div>
-        <h4 className='text-[12px] font-semibold text-neutral-600'>{t('Versions')}</h4>
-        <ol className='mt-1 grid gap-2'>
-          {versions.map((version) => (
-            <li key={version.id} className='border-l-2 border-ink/[0.08] pl-2'>
-              <a href={spaceFileUrl(props.space.id, version.id)} className='font-medium text-neutral-900'>
-                v{version.version}
-              </a>
-              <span className='text-[12px] text-neutral-500'>
-                {' '}
-                · {version.uploader_name} · {formatTime(version.created_at)}
-              </span>
-              {version.changes && (
-                <ul className='list-disc pl-5 text-[12px] text-neutral-700'>
-                  {version.changes.split('\n').map((line, index) => (
-                    <li key={index}>{line}</li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          ))}
-        </ol>
-      </div>
-    </div>
-  )
-}
-
-/** The Space's shared folder: browse by folder, see what each document says and whether it is in force, and its versions. */
-function Files(props: { space: SpaceDetail; me: Me; model: string }) {
-  const { t } = useTranslation()
-  const [files, setFiles] = useState<SpaceFile[] | null>(null)
-  const [folder, setFolder] = useState('')
-  const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<SpaceSearchHit[] | null>(null)
-  const [uploading, setUploading] = useState(0)
-  const [showOld, setShowOld] = useState(false)
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [questions, setQuestions] = useState<{ file: SpaceFile; old: SpaceFile }[]>([])
-  const picker = useRef<HTMLInputElement>(null)
-  const writer = props.space.role !== 'viewer'
-  const load = useCallback(() => {
-    spaceApi.files(props.space.id).then(
-      (next) =>
-        setFiles((previous) => {
-          // A new summary may have drafted deadline tasks: the Box reloads to show them.
-          const summarized = new Set(previous?.filter((file) => file.summary).map((file) => file.id))
-          if (previous && next.some((file) => file.summary && !summarized.has(file.id))) {
-            setTimeout(() => window.dispatchEvent(new Event(SPACE_CHANGED)))
-          }
-          return next
-        }),
-      (error: unknown) => toast.error(t(message(error)))
-    )
-  }, [props.space.id, t])
-  useEffect(load, [load])
-  useEffect(() => {
-    window.addEventListener(SPACE_CHANGED, load)
-    return () => window.removeEventListener(SPACE_CHANGED, load)
-  }, [load])
-  // Documents are read and summarized in the background; refresh until they are.
-  useEffect(() => {
-    if (!files?.some((file) => file.status === 'processing' || (file.status === 'ready' && !file.summary && Date.now() - file.created_at < 20 * 60_000))) return
-    const timer = setTimeout(load, 4000)
-    return () => clearTimeout(timer)
-  }, [files, load])
-
-  const upload = async (list: FileList | null) => {
-    if (!list) return
-    const target = normalize(folder)
-    for (const file of Array.from(list)) {
-      setUploading((count) => count + 1)
-      try {
-        const added = await spaceApi.upload(props.space.id, file, target)
-        if (added.version > 1) toast.success(t('{{name}} is now version {{version}}', { name: leaf(added.path), version: added.version }))
-        if (added.candidates.length > 0) setQuestions((items) => [...items, ...added.candidates.map((old) => ({ file: added, old }))])
-      } catch (error) {
-        toast.error(t('Could not upload {{name}}', { name: file.name }), { description: t(message(error)) })
-      } finally {
-        setUploading((count) => count - 1)
-      }
-    }
-    window.dispatchEvent(new Event(SPACE_CHANGED))
-  }
-  const answer = async (question: { file: SpaceFile; old: SpaceFile }, replaces: boolean) => {
-    setQuestions((items) => items.filter((item) => item !== question))
-    if (!replaces) return
-    try {
-      await spaceApi.updateFile(props.space.id, question.old.id, { superseded_by: question.file.path })
-      window.dispatchEvent(new Event(SPACE_CHANGED))
-    } catch (error) {
-      toast.error(t(message(error)))
-    }
-  }
-  const search = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!query.trim()) {
-      setHits(null)
-      return
-    }
-    try {
-      setHits(await spaceApi.search(props.space.id, query))
-    } catch (error) {
-      toast.error(t(message(error)))
-    }
-  }
-  const remove = async (file: SpaceFile) => {
-    if (!window.confirm(t('Delete {{name}} and all its versions?', { name: file.path }))) return
-    try {
-      await spaceApi.removeFile(props.space.id, file.id)
-      setOpenId(null)
-      load()
-    } catch (error) {
-      toast.error(t(message(error)))
-    }
-  }
-
-  const current = normalize(folder)
-  const folders = files ? folderTree(files) : []
-  const replaced = files?.filter((file) => file.state === 'superseded').length ?? 0
-  const shown = (files ?? []).filter(
-    (file) => (showOld || file.state === 'active') && (!current || file.path.startsWith(`${current}/`))
-  )
-  const opened = files?.find((file) => file.id === openId)
-  return (
-    <Card title={t('Files')} description={t('Ebox reads every file here when it works on this space’s tasks. Up to 20 MB each.')}>
-      {writer && (
-        <div className='flex flex-wrap items-end gap-2'>
-          <label className='grid flex-1 gap-1 text-[13px] text-neutral-600'>
-            {t('Folder (optional)')}
-            <input className={field} value={folder} placeholder={t('e.g. contracts/2026')} onChange={(event) => setFolder(event.target.value)} />
-          </label>
-          <input ref={picker} type='file' multiple className='hidden' onChange={(event) => void upload(event.target.files).then(() => (event.target.value = ''))} />
-          <Button variant='primary' className='gap-1.5' disabled={uploading > 0} onClick={() => picker.current?.click()}>
-            {uploading > 0 ? <CircleNotch size={16} className='animate-spin' /> : <UploadSimple size={16} />}
-            {t('Upload')}
-          </Button>
-        </div>
-      )}
-      {writer && <p className='mt-1 text-[12px] text-neutral-500'>{t('Uploading a file with the same name in the same folder adds a new version.')}</p>}
-      {questions.map((question) => (
-        <div key={`${question.file.id}-${question.old.id}`} className='mt-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-[13px]'>
-          <p className='font-medium break-all text-sky-900'>{t('Does {{new}} replace {{old}}?', { new: question.file.path, old: question.old.path })}</p>
-          <p className='mt-1 text-[12px] text-sky-700'>{t('If it does, Ebox stops using the old one unless asked about the past.')}</p>
-          <div className='mt-2 flex gap-2'>
-            <Button size='sm' variant='primary' onClick={() => void answer(question, true)}>
-              {t('Yes, it replaces it')}
-            </Button>
-            <Button size='sm' onClick={() => void answer(question, false)}>
-              {t('No, both apply')}
-            </Button>
-          </div>
-        </div>
-      ))}
-      <form className='mt-3 flex gap-2' onSubmit={(event) => void search(event)}>
-        <input className={field} value={query} placeholder={t('Search inside the files')} onChange={(event) => setQuery(event.target.value)} />
-        <Button type='submit' aria-label={t('Search')}>
-          <MagnifyingGlass size={16} />
-        </Button>
-      </form>
-      {hits && (
-        <ul className='mt-3 divide-y divide-ink/[0.06] rounded-xl bg-neutral-50 px-3 text-[13px]'>
-          {hits.length === 0 && <li className='py-2 text-neutral-500'>{t('No file contains that.')}</li>}
-          {hits.map((hit) => (
-            <li key={`${hit.file_id}:${hit.line}`} className='py-2'>
-              <a href={spaceFileUrl(props.space.id, hit.file_id)} className='block truncate font-medium text-neutral-900'>
-                {hit.path}
-                {hit.line > 0 && <span className='font-normal text-neutral-500'> · {t('line {{line}}', { line: hit.line })}</span>}
-              </a>
-              <p className='truncate text-neutral-600'>{hit.text}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-      {files === null ? (
-        <p className='mt-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>
-      ) : files.length === 0 ? (
-        <p className='mt-3 text-[13px] text-neutral-500'>{t('No files yet.')}</p>
-      ) : (
-        <div className='mt-3 grid grid-cols-1 gap-3 @xl:grid-cols-[180px_minmax(0,1fr)]'>
-          <nav aria-label={t('Folders')} className='flex min-w-0 gap-1 overflow-x-auto @xl:flex-col @xl:overflow-visible'>
-            {['', ...folders].map((path) => {
-              const depth = path ? path.split('/').length : 0
-              return (
-                <button
-                  key={path || '/'}
-                  type='button'
-                  aria-current={current === path}
-                  onClick={() => setFolder(path)}
-                  style={{ paddingLeft: `${0.5 + depth * 0.75}rem` }}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-lg py-1 pr-2 text-left text-[13px] ${current === path ? 'bg-neutral-900 text-surface' : 'text-neutral-700 hover:bg-ink/[0.04]'}`}
-                >
-                  <Folder size={14} className='shrink-0' />
-                  <span className='truncate'>{path ? leaf(path) : t('All files')}</span>
-                </button>
-              )
-            })}
-            {replaced > 0 && (
-              <span className='mt-1 shrink-0 px-2'>
-                <Check checked={showOld} onChange={setShowOld}>
-                  {t('Show replaced ({{count}})', { count: replaced })}
-                </Check>
-              </span>
-            )}
-          </nav>
-          <div className='min-w-0'>
-            {shown.length === 0 && <p className='text-[13px] text-neutral-500'>{t('No files here.')}</p>}
-            <ul className='grid grid-cols-1 gap-2'>
-              {shown.map((file) => {
-                const old = file.state === 'superseded'
-                return (
-                  <li key={file.id} className={`rounded-xl border px-3 py-2 ${openId === file.id ? 'border-[#0a7cff]' : 'border-ink/[0.07]'} ${old ? 'bg-neutral-50 opacity-60' : 'bg-surface'}`}>
-                    <div className='flex items-start gap-2'>
-                      <button type='button' className='min-w-0 flex-1 text-left' onClick={() => setOpenId(openId === file.id ? null : file.id)}>
-                        <span className='flex items-center gap-1.5'>
-                          <FileIcon size={15} className='shrink-0 text-neutral-400' />
-                          <span className={`min-w-0 truncate text-[14px] font-medium text-neutral-900 ${old ? 'line-through' : ''}`}>{leaf(file.path)}</span>
-                          {file.version > 1 && <span className='shrink-0 rounded-md bg-ink/[0.05] px-1.5 text-[11px] text-neutral-600'>v{file.version}</span>}
-                          {old ? (
-                            <span className='shrink-0 rounded-md bg-amber-100 px-1.5 text-[11px] text-amber-800'>{t('Replaced')}</span>
-                          ) : (
-                            file.effective_from && <span className='shrink-0 rounded-md bg-emerald-50 px-1.5 text-[11px] text-emerald-700'>{t('from {{date}}', { date: file.effective_from })}</span>
-                          )}
-                        </span>
-                        <span className='block truncate text-[12px] text-neutral-500'>
-                          {current ? '' : `${file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '/'} · `}
-                          {size(file.size)} · {file.uploader_name} · {formatDate(file.created_at)}
-                          {file.status === 'processing' && ` · ${t('Reading…')}`}
-                          {file.status === 'failed' && ` · ${t('Could not read the text')}`}
-                        </span>
-                        {old && file.superseded_by && <span className='block truncate text-[12px] text-amber-700'>→ {file.superseded_by}</span>}
-                        {file.summary && (
-                          <span className='mt-0.5 line-clamp-2 block text-[13px] text-neutral-700'>
-                            <TranslatedText text={file.summary} />
-                          </span>
-                        )}
-                      </button>
-                      {(file.uploaded_by === props.me.id || props.space.can_manage) && (
-                        <button
-                          type='button'
-                          aria-label={t('Delete file')}
-                          className='shrink-0 rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05] hover:text-rose-600'
-                          onClick={() => void remove(file)}
-                        >
-                          <Trash size={16} />
-                        </button>
-                      )}
-                    </div>
-                    {opened?.id === file.id && (
-                      <FileDetail space={props.space} file={opened} files={files} model={props.model} onClose={() => setOpenId(null)} onChanged={load} />
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        </div>
-      )}
-    </Card>
-  )
-}
-
-/** A folder as the server stores it: no empty, leading, or trailing parts. */
-const normalize = (path: string) =>
-  path
-    .split('/')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .join('/')
-
-/** A Space: its goal, a composer to start a task, the tasks as live cards, its results, and its folder. */
 /** The Space's people: their role here and their roles in the Box. Managers change them. */
 function People(props: { space: SpaceDetail; boxRoles: { id: string; label: string }[] }) {
   const { t } = useTranslation()
@@ -641,10 +278,16 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
       title={t('People')}
       description={t('Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.')}
     >
-      <ul className='divide-y divide-ink/[0.06]'>
+      <ul className='grid gap-1'>
         {people.map((person) => (
-          <li key={person.user_id} className='flex flex-wrap items-center gap-2 py-2'>
-            <span className='min-w-[8rem] flex-1 break-words text-[14px] text-neutral-900'>{person.name}</span>
+          <li key={person.user_id} className='flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-1 py-2'>
+            <Avatar id={person.user_id} name={person.name} size='md' ring={false} />
+            <span className='min-w-[7rem] flex-1'>
+              <span className='block truncate text-[14px] font-medium' style={{ color: nameColor(person.user_id) }}>
+                {person.name}
+              </span>
+              <span className='block truncate text-[12px] text-neutral-500'>@{person.username}</span>
+            </span>
             {manage && !person.creator ? (
               <Picker
                 label={t('Role')}
@@ -658,23 +301,35 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
                 ]}
               />
             ) : (
-              <span className='text-[13px] text-neutral-500'>{t(person.role === 'manager' ? 'Manager' : person.role === 'viewer' ? 'Viewer' : 'Member')}</span>
+              <span className={`rounded-full px-2.5 py-1 text-[12px] font-medium ${person.role === 'manager' ? 'bg-sky-50 text-sky-700' : 'bg-ink/[0.05] text-neutral-600'}`}>
+                {t(person.role === 'manager' ? 'Manager' : person.role === 'viewer' ? 'Viewer' : 'Member')}
+              </span>
             )}
-            {props.boxRoles.map((role) => (
-              <Check
-                key={role.id}
-                title={person.team_roles.includes(role.id) ? t('Given in the team settings') : undefined}
-                disabled={!manage || person.team_roles.includes(role.id)}
-                checked={person.box_roles.includes(role.id) || person.team_roles.includes(role.id)}
-                onChange={(on) =>
-                  void change(person.user_id, {
-                    box_roles: on ? [...person.box_roles, role.id] : person.box_roles.filter((id) => id !== role.id),
-                  })
-                }
-              >
-                {role.label}
-              </Check>
-            ))}
+            {props.boxRoles.length > 0 && (
+              <span className='flex w-full flex-wrap gap-1.5 pl-11'>
+                {props.boxRoles.map((role) => {
+                  const fromTeam = person.team_roles.includes(role.id)
+                  const on = person.box_roles.includes(role.id) || fromTeam
+                  const editable = manage && !fromTeam
+                  return (
+                    <button
+                      key={role.id}
+                      type='button'
+                      aria-pressed={on}
+                      disabled={!editable}
+                      title={fromTeam ? t('Given in the team settings') : undefined}
+                      onClick={() =>
+                        void change(person.user_id, { box_roles: on ? person.box_roles.filter((id) => id !== role.id) : [...person.box_roles, role.id] })
+                      }
+                      className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] disabled:active:scale-100 ${on ? 'bg-violet-100 text-violet-800' : editable ? 'border border-dashed border-ink/[0.15] text-neutral-400 hover:border-ink/[0.3] hover:text-neutral-700' : 'hidden'}`}
+                    >
+                      {on ? <Check size={11} weight='bold' /> : <Plus size={11} weight='bold' />}
+                      {role.label}
+                    </button>
+                  )
+                })}
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -745,24 +400,57 @@ export function SpaceSection(props: {
         )}
       </Card>
     ) : props.section === 'results' ? (
-      <Card title={t('Results')}>
+      <Card title={t('Results')} description={t('Reports, plans, and decisions Ebox wrote in this space.')}>
         {results.length === 0 ? (
-          <p className='text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
+          <div className='flex items-center gap-3 rounded-2xl bg-neutral-50 px-4 py-5 text-[13px] text-neutral-500'>
+            <FileText size={22} weight='duotone' className='shrink-0 text-neutral-400' />
+            {t('When Ebox writes a report or asks for a decision, it lands here.')}
+          </div>
         ) : (
-          <ul className='divide-y divide-ink/[0.06]'>
-            {results.map((record) => (
-              <li key={`${record.thread_id}:${record.name}`}>
-                <button type='button' onClick={() => props.onOpenThread(record.thread_id)} className='flex w-full items-center gap-3 py-2 text-left'>
-                  <span className='min-w-0 flex-1'>
-                    <span className='block truncate text-[14px] text-neutral-900'>{record.title}</span>
-                    <span className='block truncate text-[12px] text-neutral-500'>{record.thread_title}</span>
-                  </span>
-                  {record.wait && record.state === 'open' && (
-                    <span className='shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[12px] text-amber-700'>{t('Needs an answer')}</span>
-                  )}
-                </button>
-              </li>
-            ))}
+          <ul className='grid gap-2'>
+            {results.map((record, index) => {
+              const look = RESULT_KINDS[record.kind]
+              const Glyph = look.icon
+              const waiting = record.wait && record.state === 'open'
+              return (
+                <li key={`${record.thread_id}:${record.name}`} className='box-reveal' style={{ '--i': index } as CSSProperties}>
+                  <button
+                    type='button'
+                    onClick={() => props.onOpenThread(record.thread_id)}
+                    className='flex w-full items-center gap-3 rounded-2xl border border-ink/[0.06] p-3 text-left transition-[transform,border-color] duration-200 active:scale-[0.99] [@media(hover:hover)]:hover:border-ink/[0.12]'
+                  >
+                    <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${look.tone}`}>
+                      <Glyph size={18} weight='duotone' />
+                    </span>
+                    <span className='min-w-0 flex-1'>
+                      <span className='block truncate text-[14px] font-medium text-neutral-900'>
+                        <TranslatedText text={record.title} />
+                      </span>
+                      <span className='mt-0.5 flex items-center gap-1.5 text-[12px] text-neutral-500'>
+                        <span className='shrink-0'>{t(look.label)}</span>
+                        <span>·</span>
+                        <span className='truncate'>
+                          <TranslatedText text={record.thread_title} />
+                        </span>
+                      </span>
+                    </span>
+                    {waiting ? (
+                      <span className='flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-medium text-amber-700'>
+                        <span className='box-live size-1.5 rounded-full bg-amber-500' />
+                        {t('Needs an answer')}
+                      </span>
+                    ) : (
+                      record.state === 'answered' && (
+                        <span className='flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-medium text-emerald-700'>
+                          <CheckCircle size={12} weight='fill' />
+                          {t('Answered')}
+                        </span>
+                      )
+                    )}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
       </Card>
