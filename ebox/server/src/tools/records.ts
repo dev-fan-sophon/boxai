@@ -89,7 +89,10 @@ export function recordTools(thread: { id: string; user_id: number; space_id: str
         if (result.duplicate) {
           return text(`#${result.duplicate.number} ${result.duplicate.title} (${result.duplicate.id}) already has these identifying values. Propose to it with record_id instead.`, true)
         }
-        return text(`Drafted record #${result.record.number}; a person confirms it in the Box.`)
+        // A record drafted in a task's conversation is about that task.
+        const task = findTask(thread.id)
+        if (task && !task.record_id) linkTask(space(), task, result.record)
+        return text(`Drafted record #${result.record.number}${task ? ' and tied this task to it' : ''}; a person confirms it in the Box.`)
       } catch (error) {
         if (error instanceof BoxProblem) return text(error.message, true)
         throw error

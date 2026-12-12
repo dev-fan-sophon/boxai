@@ -636,5 +636,18 @@
   "{{count}} items wait for you to take over": "{{count}} items wait for you to take over",
   "{{count}} private fields are visible to the Space’s managers only": "{{count}} private fields are visible to the Space’s managers only",
   "{{count}}d": "{{count}}d",
-  "{{name}}’s work": "{{name}}’s work"
+  "{{name}}’s work": "{{name}}’s work",
+  "Steps need their documents": "Steps need their documents",
+  "Approval by amount": "Approval by amount",
+  "Time limits in working days": "Time limits in working days",
+  "Catches duplicates": "Catches duplicates",
+  "Tracks expiry dates": "Tracks expiry dates",
+  "Hands on to another Space": "Hands on to another Space",
+  "Starts a handover": "Starts a handover",
+  "Private details": "Private details",
+  "Open tasks": "Open tasks",
+  "Box roles": "Box roles",
+  "Spaces they manage": "Spaces they manage",
+  "{{count}} values to confirm": "{{count}} values to confirm",
+  "Next step by": "Next step by"
 }

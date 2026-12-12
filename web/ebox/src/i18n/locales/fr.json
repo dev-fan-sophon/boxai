@@ -636,5 +636,18 @@
   "{{count}} items wait for you to take over": "{{count}} éléments attendent votre reprise",
   "{{count}} private fields are visible to the Space’s managers only": "{{count}} champs privés visibles uniquement par les responsables de l’espace",
   "{{count}}d": "{{count}} j",
-  "{{name}}’s work": "Le travail de {{name}}"
+  "{{name}}’s work": "Le travail de {{name}}",
+  "Steps need their documents": "Chaque étape exige ses documents",
+  "Approval by amount": "Validation selon le montant",
+  "Time limits in working days": "Délais en jours ouvrés",
+  "Catches duplicates": "Détecte les doublons",
+  "Tracks expiry dates": "Suit les échéances",
+  "Hands on to another Space": "Transmet à un autre espace",
+  "Starts a handover": "Lance une passation",
+  "Private details": "Détails privés",
+  "Open tasks": "Tâches ouvertes",
+  "Box roles": "Rôles de Box",
+  "Spaces they manage": "Espaces qu’il gère",
+  "{{count}} values to confirm": "{{count}} valeurs à confirmer",
+  "Next step by": "Prochaine étape par"
 }

@@ -75,7 +75,8 @@ export function Picker(props: {
         className={`inline-flex h-9 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-full bg-ink/[0.05] pr-2.5 pl-3.5 text-[13px] font-medium text-neutral-800 outline-none transition-colors duration-150 hover:bg-ink/[0.08] focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 disabled:cursor-not-allowed disabled:opacity-40 data-[placeholder]:text-neutral-400 ${props.className ?? ''}`}
       >
         <span className='min-w-0 truncate'>
-          <SelectValue />
+          {/* The label comes from the options, since the list mounts only when it opens. */}
+          <SelectValue>{props.options.find((option) => option.value === props.value)?.label ?? props.placeholder}</SelectValue>
         </span>
         <CaretUpDown size={13} className='shrink-0 text-neutral-400' />
       </SelectTrigger>

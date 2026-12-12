@@ -636,5 +636,18 @@
   "{{count}} items wait for you to take over": "{{count}} mục đang chờ bạn tiếp nhận",
   "{{count}} private fields are visible to the Space’s managers only": "{{count}} trường riêng tư chỉ quản lý của Space thấy",
   "{{count}}d": "{{count}}n",
-  "{{name}}’s work": "Việc của {{name}}"
+  "{{name}}’s work": "Việc của {{name}}",
+  "Steps need their documents": "Mỗi bước cần đủ giấy tờ",
+  "Approval by amount": "Duyệt theo số tiền",
+  "Time limits in working days": "Thời hạn tính theo ngày làm việc",
+  "Catches duplicates": "Phát hiện trùng lặp",
+  "Tracks expiry dates": "Theo dõi ngày hết hạn",
+  "Hands on to another Space": "Chuyển tiếp sang Space khác",
+  "Starts a handover": "Khởi động bàn giao",
+  "Private details": "Thông tin riêng tư",
+  "Open tasks": "Việc đang mở",
+  "Box roles": "Vai trò Box",
+  "Spaces they manage": "Space họ quản lý",
+  "{{count}} values to confirm": "{{count}} giá trị cần xác nhận",
+  "Next step by": "Bước tiếp theo do"
 }

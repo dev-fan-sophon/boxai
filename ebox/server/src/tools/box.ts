@@ -202,7 +202,8 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
   due_from?: { field: a date field, days } (the due date follows it),
   records?: { label, fields: [as above], title: a text field, key: [identifying fields], track?: [{ field: a date field, days before }], private?: [fields only managers see] },
   translations?: { zh|vi|en|fr|ru|ja: { label: that label in the language } } (keep the existing ones and add your new labels),
-  draft_from_files?: true (deadlines in uploaded files, such as contract expiries, become draft tasks) }
+  draft_from_files?: true (deadlines in uploaded files, such as contract expiries, become draft tasks),
+  self_approve?: true (staff file and work the tasks themselves, such as candidates or contracts; without it nobody approves their own request, as for purchases) }
 Ids are lowercase letters, digits, and _. Labels use the team's language.`,
     parameters: {
       type: 'object',

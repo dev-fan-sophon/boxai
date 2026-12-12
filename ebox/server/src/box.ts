@@ -107,6 +107,12 @@ export type BoxDefinition = {
   translations?: Partial<Record<LabelLang, Record<string, string>>>
   /** Long-lived things the tasks are about, such as employees or candidates. */
   records?: RecordType
+  /**
+   * Tasks here are cases staff file and work themselves, such as candidates or contracts, not requests
+   * someone makes of others: whoever files one keeps the steps their roles allow. Without it nobody
+   * approves their own request.
+   */
+  self_approve?: boolean
 }
 /** A kind of record a Box keeps: its fields, which of them identify one, and which dates it tracks. */
 export type RecordType = {
@@ -485,6 +491,7 @@ export function validateBox(input: unknown): BoxDefinition {
     views,
     remind_days: [...new Set(remind as number[])].sort((a, b) => b - a),
     ...(raw.draft_from_files === true ? { draft_from_files: true } : {}),
+    ...(raw.self_approve === true ? { self_approve: true } : {}),
     ...(typeof raw.template === 'string' && ID.test(raw.template) ? { template: raw.template } : {}),
     ...(dedupe.length > 0 ? { dedupe } : {}),
     ...(dueFrom ? { due_from: dueFrom } : {}),
@@ -776,7 +783,7 @@ function ownActions(user: GatewayUser, space: Space, task: Task, definition: Box
   const mine = principals(user, space, task)
   // Nobody approves or pays their own request: as its requester, an action is yours
   // only when it names the requester or you are the task's assignee.
-  if (task.requester_id === user.id) for (const who of [...mine]) if (who === 'manager' || who.startsWith('role:')) mine.delete(who)
+  if (task.requester_id === user.id && !definition.self_approve) for (const who of [...mine]) if (who === 'manager' || who.startsWith('role:')) mine.delete(who)
   // A role whose only holder is the requester would leave the request with nobody to approve it:
   // then the Space's managers stand in for that role.
   if (task.requester_id !== user.id && mine.has('manager')) {

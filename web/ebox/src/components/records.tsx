@@ -191,7 +191,13 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
               .map((rule) => ({ rule, day: record.values[rule.field] }))
               .filter((item): item is { rule: { field: string; days: number }; day: string } => typeof item.day === 'string')
               .sort((a, b) => a.day.localeCompare(b.day))[0]
-            const keys = kind.key.map((id) => ({ field: field(id), value: record.values[id] })).filter((item) => item.value !== undefined)
+            // Key values first, then a few others; a draft shows what Ebox read until someone confirms it.
+            const shown = [...kind.key, ...kind.fields.map((item) => item.id).filter((id) => id !== kind.title && !kind.key.includes(id))]
+            const keys = shown
+              .map((id) => ({ field: field(id), value: record.values[id] ?? record.proposed?.[id] }))
+              .filter((item) => item.value !== undefined && valueWords(item.field, item.value, t))
+              .slice(0, 3)
+            const pending = Object.keys(record.proposed ?? {}).length
             return (
               <li key={record.id} className='box-reveal' style={{ ['--i' as string]: Math.min(index, 8) }}>
                 <button
@@ -218,6 +224,12 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
                       </span>
                     )}
                   </span>
+                  {pending > 0 && (
+                    <span className='flex items-center gap-1.5 text-[12px] font-medium text-amber-700'>
+                      <span className='box-live size-1.5 rounded-full bg-amber-500' />
+                      {t('{{count}} values to confirm', { count: pending })}
+                    </span>
+                  )}
                   {next && (
                     <span className='mt-auto flex items-center gap-2 rounded-xl bg-surface px-2.5 py-1.5 ring-1 ring-ink/[0.05]'>
                       <DateRing day={next.day} />

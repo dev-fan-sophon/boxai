@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, IdentificationBadge, LockSimple, Timer, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
+import { ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, Hourglass, IdentificationBadge, LockSimple, Timer, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -98,7 +98,9 @@ function readableDetail(detail: string, definition: BoxDefinition, t: (key: stri
           const match = /^([a-z][a-z0-9_]*): (.*)$/s.exec(pair)
           if (!match || !keys[match[1]!]) return pair
           const numeric = definition.fields.some((field) => field.id === match[1] && field.type === 'number') && /^-?\d+(\.\d+)?$/.test(match[2]!)
-          return `${keys[match[1]!]}: ${numeric ? formatAmount(Number(match[2])) : match[2]}`
+          // The server writes a field marked missing as "unknown" or "n/a".
+          const value = match[2] === 'unknown' ? t('Unknown') : match[2] === 'n/a' ? t('Not applicable') : numeric ? formatAmount(Number(match[2])) : match[2]
+          return `${keys[match[1]!]}: ${value}`
         })
         .join(', ')
       return [{ before: ' · ', text }]
@@ -666,6 +668,34 @@ export function TaskDetail(props: {
             })}
           </div>
         </div>
+      )}
+
+      {task.actions.length === 0 && task.stage !== 'draft' && !isFinal(definition, task.stage) && (
+        // Nothing for this reader to do: say whose turn it is, so an empty panel does not read as stuck.
+        <p className='flex flex-wrap items-center gap-1.5 rounded-xl bg-ink/[0.03] px-3 py-2 text-[12px] text-neutral-500'>
+          <Hourglass size={13} weight='bold' className='shrink-0' />
+          {t('Next step by')}
+          {[
+            ...new Set(
+              definition.actions
+                .filter((action) => action.from.includes(task.stage))
+                .flatMap((action) => action.by)
+                .map((who) =>
+                  who === 'manager'
+                    ? t('Manager')
+                    : who === 'assignee'
+                      ? (task.assignee_name ?? t('Assignee'))
+                      : who === 'requester'
+                        ? task.requester_name
+                        : (definition.roles.find((role) => `role:${role.id}` === who)?.label ?? who)
+                )
+            ),
+          ].map((name) => (
+            <span key={name} className='rounded-full bg-surface px-2 py-0.5 font-medium text-neutral-700 ring-1 ring-ink/[0.06]'>
+              {name}
+            </span>
+          ))}
+        </p>
       )}
 
       <section>

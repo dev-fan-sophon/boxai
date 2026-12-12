@@ -636,5 +636,18 @@
   "{{count}} items wait for you to take over": "{{count}} 项等你接手",
   "{{count}} private fields are visible to the Space’s managers only": "{{count}} 个私密字段仅 Space 管理者可见",
   "{{count}}d": "{{count}}天",
-  "{{name}}’s work": "{{name}} 的工作"
+  "{{name}}’s work": "{{name}} 的工作",
+  "Steps need their documents": "每一步须附齐材料",
+  "Approval by amount": "按金额分级审批",
+  "Time limits in working days": "按工作日计时限",
+  "Catches duplicates": "自动识别重复",
+  "Tracks expiry dates": "跟踪到期日",
+  "Hands on to another Space": "自动转交到另一个 Space",
+  "Starts a handover": "自动发起交接",
+  "Private details": "私密信息",
+  "Open tasks": "未完成任务",
+  "Box roles": "Box 角色",
+  "Spaces they manage": "他管理的 Space",
+  "{{count}} values to confirm": "{{count}} 项待确认",
+  "Next step by": "下一步由"
 }

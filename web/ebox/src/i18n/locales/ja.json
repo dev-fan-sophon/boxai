@@ -636,5 +636,18 @@
   "{{count}} items wait for you to take over": "{{count}} 件があなたの引き継ぎを待っています",
   "{{count}} private fields are visible to the Space’s managers only": "{{count}} 件の非公開項目は Space の管理者のみ閲覧可",
   "{{count}}d": "{{count}}日",
-  "{{name}}’s work": "{{name}} の仕事"
+  "{{name}}’s work": "{{name}} の仕事",
+  "Steps need their documents": "各段階に書類が必要",
+  "Approval by amount": "金額別の承認",
+  "Time limits in working days": "営業日ベースの期限",
+  "Catches duplicates": "重複を検出",
+  "Tracks expiry dates": "期限日を追跡",
+  "Hands on to another Space": "別の Space に引き渡し",
+  "Starts a handover": "引き継ぎを開始",
+  "Private details": "非公開情報",
+  "Open tasks": "未完了のタスク",
+  "Box roles": "Box の役割",
+  "Spaces they manage": "管理している Space",
+  "{{count}} values to confirm": "確認待ち {{count}} 件",
+  "Next step by": "次の担当"
 }

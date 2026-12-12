@@ -113,11 +113,20 @@ export function recordView(user: GatewayUser, space: Space, record: SpaceRecord)
   const kind = kindOf(space.id)
   const hidden = seesPrivate(user, space) ? [] : (kind.private ?? [])
   const values = Object.fromEntries(Object.entries(record.values).filter(([key]) => !hidden.includes(key)))
-  return { ...record, values, hidden }
+  // Ebox's readings that wait for a person, so a draft card is not blank.
+  const rows = store().prepare(`SELECT field, value FROM record_values WHERE record_id = ? AND state = 'proposed' ORDER BY id`).all(record.id) as { field: string; value: string }[]
+  const proposed = Object.fromEntries(rows.filter((row) => !hidden.includes(row.field)).map((row) => [row.field, JSON.parse(row.value) as FieldValue]))
+  return { ...record, values, hidden, proposed }
 }
 
+/** Finds a record by its id or by the number people and the agent call it, such as "#12". */
 export function findRecord(spaceId: string, id: string): SpaceRecord | undefined {
-  const row = store().prepare(`SELECT ${COLUMNS} FROM records WHERE id = ? AND space_id = ?`).get(id, spaceId) as Record<string, unknown> | undefined
+  const number = /^#?\d+$/.test(id.trim()) ? Number(id.trim().replace('#', '')) : null
+  const row = (
+    number === null
+      ? store().prepare(`SELECT ${COLUMNS} FROM records WHERE id = ? AND space_id = ?`).get(id, spaceId)
+      : store().prepare(`SELECT ${COLUMNS} FROM records WHERE number = ? AND space_id = ?`).get(number, spaceId)
+  ) as Record<string, unknown> | undefined
   return row ? toRecord(row) : undefined
 }
 

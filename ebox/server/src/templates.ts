@@ -37,6 +37,7 @@ type Spec = {
   views: { id: string; title: T3; type: BoxView['type']; stages?: string[]; days?: number; field?: string; by?: 'stage' | 'month' | 'assignee' }[]
   remind_days: number[]
   draft_from_files?: true
+  self_approve?: true
   dedupe?: string[]
   due_from?: { field: string; days: number }
   records?: { label: T3; fields: FieldSpec[]; title: string; key: string[]; track?: { field: string; days: number }[]; private?: string[] }
@@ -85,6 +86,7 @@ function compile(id: string, spec: Spec, lang: Lang): BoxDefinition {
     views,
     remind_days: [...spec.remind_days].sort((a, b) => b - a),
     ...(spec.draft_from_files ? { draft_from_files: true } : {}),
+    ...(spec.self_approve ? { self_approve: true } : {}),
     ...(spec.dedupe ? { dedupe: spec.dedupe } : {}),
     ...(spec.due_from ? { due_from: spec.due_from } : {}),
   }
@@ -264,6 +266,7 @@ const SPECS: TemplateSpec[] = [
     spec: {
       title: t('Ứng viên', 'Candidates', '候选人'),
       privacy: 'space',
+      self_approve: true,
       stages: [
         { id: 'applied', label: t('Đã nộp', 'Applied', '已投递'), sla_days: 3 },
         { id: 'interview', label: t('Phỏng vấn', 'Interview', '面试'), sla_days: 7 },
@@ -316,7 +319,10 @@ const SPECS: TemplateSpec[] = [
             options: [t('Giới thiệu', 'Referral', '内推'), t('Trang tuyển dụng', 'Job site', '招聘网站'), t('Tại cổng', 'Walk-in', '现场'), t('Khác', 'Other', '其他')],
           },
           { id: 'years', label: t('Số năm kinh nghiệm', 'Years of experience', '工作年限'), type: 'number' },
+          { id: 'email', label: t('Email', 'Email', '邮箱'), type: 'text' },
+          { id: 'expected_pay', label: t('Lương mong muốn', 'Expected pay', '期望薪资'), type: 'number' },
         ],
+        private: ['expected_pay'],
       },
     },
   },
@@ -344,6 +350,7 @@ const SPECS: TemplateSpec[] = [
     spec: {
       title: t('Nhập môn', 'Onboarding', '入职'),
       privacy: 'own',
+      self_approve: true,
       stages: [
         { id: 'collecting', label: t('Thu giấy tờ', 'Collecting papers', '收集材料'), sla_days: 5 },
         { id: 'verifying', label: t('Kiểm tra', 'Verifying', '核实中'), sla_days: 2 },
@@ -416,6 +423,7 @@ const SPECS: TemplateSpec[] = [
     spec: {
       title: t('Gia hạn', 'Renewals', '续签'),
       privacy: 'space',
+      self_approve: true,
       stages: [
         { id: 'active', label: t('Còn hiệu lực', 'Active', '有效') },
         { id: 'renewing', label: t('Đang gia hạn', 'Renewing', '续签中'), sla_days: 10 },
@@ -481,6 +489,7 @@ const SPECS: TemplateSpec[] = [
     spec: {
       title: t('Quan hệ lao động', 'Employee relations', '员工关系'),
       privacy: 'own',
+      self_approve: true,
       stages: [
         { id: 'intake', label: t('Tiếp nhận', 'Intake', '受理'), sla_days: 2 },
         { id: 'facts', label: t('Thu thập sự kiện', 'Gathering facts', '整理事实'), sla_days: 5 },

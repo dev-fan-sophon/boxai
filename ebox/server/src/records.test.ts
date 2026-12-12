@@ -55,6 +55,7 @@ test('a record refuses a second one with the same key, hides private fields, and
   const made = records.createRecord(space, { id: 1, name: 'u1', via: 'user', private: true }, { name: 'Lan', code: 'NV-001', salary: '9.000.000' })
   const lan = made.record!
   assert.equal(lan.values.salary, 9_000_000)
+  assert.equal(records.findRecord(space.id, `#${lan.number}`)?.id, lan.id, 'the agent may name a record by its number')
   const again = records.createRecord(space, { id: 2, name: 'u2', via: 'user', private: false }, { name: 'Lan B', code: 'nv 001' })
   assert.equal(again.duplicate?.id, lan.id, 'the same employee number with other spacing is the same person')
   assert.throws(() => records.createRecord(space, { id: 2, name: 'u2', via: 'user', private: false }, { name: 'X', code: 'NV-9', salary: 1 }), /managers set Salary/)

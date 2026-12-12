@@ -190,6 +190,8 @@ export type SpaceRecord = {
   updated_at: number
   /** Fields hidden from the reader. */
   hidden: string[]
+  /** Ebox's readings waiting for a person, by field. */
+  proposed?: Record<string, FieldValue>
 }
 export type RecordValue = {
   id: number

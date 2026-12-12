@@ -636,5 +636,18 @@
   "{{count}} items wait for you to take over": "{{count}} пунктов ждут, когда вы их примете",
   "{{count}} private fields are visible to the Space’s managers only": "{{count}} личных полей видны только руководителям пространства",
   "{{count}}d": "{{count}} д",
-  "{{name}}’s work": "Дела: {{name}}"
+  "{{name}}’s work": "Дела: {{name}}",
+  "Steps need their documents": "Этапы требуют документов",
+  "Approval by amount": "Согласование по сумме",
+  "Time limits in working days": "Сроки в рабочих днях",
+  "Catches duplicates": "Находит дубликаты",
+  "Tracks expiry dates": "Следит за сроками",
+  "Hands on to another Space": "Передаёт в другое пространство",
+  "Starts a handover": "Запускает передачу дел",
+  "Private details": "Личные данные",
+  "Open tasks": "Открытые задачи",
+  "Box roles": "Роли Box",
+  "Spaces they manage": "Пространства под его управлением",
+  "{{count}} values to confirm": "Подтвердить значений: {{count}}",
+  "Next step by": "Следующий шаг за"
 }

@@ -279,6 +279,11 @@ test('nobody approves or pays their own request, and its history outlives the re
   assert.deepEqual(box.allowedActions(manager, space, own).map((action) => action.id), ['withdraw'], 'but never on their own request')
   assert.ok(!spaces.canDeleteThread(accountant, thread), 'once approved, its starter cannot delete it')
   assert.ok(spaces.canDeleteThread(manager, thread), 'a manager still can')
+
+  // Where staff file the cases they work, such as candidates, the filer keeps their steps.
+  box.decideBox(manager, space, box.draftBox(space.id, { ...definition, self_approve: true }, { name: 'u1', via: 'user' }).version, true)
+  const filed = newTask(space, manager, 'candidate the manager filed')
+  assert.deepEqual(box.allowedActions(manager, space, filed).map((action) => action.id).sort(), ['approve', 'withdraw'])
 })
 
 test('publishing a Box that drops stages moves their tasks instead of refusing', () => {
