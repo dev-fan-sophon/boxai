@@ -237,9 +237,11 @@ export function App() {
   const running = Boolean(view?.live.run)
   useEffect(() => {
     void refreshThreads()
-    // A run may have suggested a change or drafted a task: the Box beside it reloads.
-    if (!running) window.dispatchEvent(new Event(SPACE_CHANGED))
-  }, [running, refreshThreads])
+    // A run may have suggested a change, drafted a task, or named the thread: the Box beside it and the header reload.
+    if (running) return
+    window.dispatchEvent(new Event(SPACE_CHANGED))
+    if (threadId) api.thread(threadId).then((info) => setThreadInfo((current) => (current?.id === info.id ? info : current)), () => {})
+  }, [running, refreshThreads, threadId])
 
   const thread = threads.find((item) => item.id === threadId) ?? (threadInfo?.id === threadId ? threadInfo : undefined)
   useEffect(() => {

@@ -502,7 +502,7 @@ function TaskSheet(props: { state: BoxState; spaceId: string; me: Me; threadId: 
             spaceId={props.spaceId}
             threadId={task.thread_id}
             definition={props.state.definition}
-            version={task.version}
+            stamp={`${task.version}:${task.updated_at}:${task.title}`}
             manager={props.state.role === 'manager'}
             viewer={props.state.role === 'viewer'}
             me={props.me}

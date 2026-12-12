@@ -335,8 +335,11 @@ export function TaskDetail(props: {
   spaceId: string
   threadId: string
   definition: BoxDefinition
-  /** The task's version as the Box last saw it: a change by someone else, or by Ebox, reloads the detail. */
-  version?: number
+  /**
+   * The task as the Box last saw it: a change by someone else, or Ebox's suggestion or new title,
+   * which leave the version alone, reloads the detail.
+   */
+  stamp?: string
   manager: boolean
   /** Viewers only read: no Take it. */
   viewer?: boolean
@@ -361,7 +364,7 @@ export function TaskDetail(props: {
       toast.error(t(message(error)))
     })
   }, [props.spaceId, props.threadId, t])
-  useEffect(load, [load, props.version])
+  useEffect(load, [load, props.stamp])
   useEffect(() => {
     if (props.manager) workspaceApi.members().then(setTeam, () => setTeam([]))
   }, [props.manager])
@@ -742,7 +745,7 @@ export function TaskPanel(props: { spaceId: string; me: Me; focus: string; onOpe
             spaceId={props.spaceId}
             threadId={task.thread_id}
             definition={state.definition}
-            version={task.version}
+            stamp={`${task.version}:${task.updated_at}:${task.title}`}
             manager={state.role === 'manager'}
             viewer={state.role === 'viewer'}
             me={props.me}
