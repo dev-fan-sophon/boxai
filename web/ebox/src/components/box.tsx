@@ -394,7 +394,7 @@ export function TaskDetail(props: {
   const suggestion = task.suggestion
   const suggestedAction = suggestion?.action ? definition.actions.find((action) => action.id === suggestion.action)?.label : undefined
   const needsNote = task.actions.some((action) => action.note)
-  const forward = task.actions.find((action) => !action.note) ?? (task.actions.length === 1 ? task.actions[0] : undefined)
+  const forward = task.actions.find((action) => !action.note)
   const noteFor = task.actions.filter((action) => action.note).map((action) => (i18n.exists(action.label) ? t(action.label) : action.label))
   return (
     <div className='grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-6'>
@@ -493,13 +493,13 @@ export function TaskDetail(props: {
                 {task.accepts_changes_only ? t('Accept the details') : t('Accept')}
               </Button>
             )}
-            {task.accepts_changes_only && suggestedAction && (
-              <span className='w-full text-[12px] text-violet-700'>{t('“{{action}}” waits for someone who can do it.', { action: t(suggestedAction) })}</span>
-            )}
             <Button size='sm' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, false, task.version))}>
               {t('Dismiss')}
             </Button>
           </div>
+          {task.accepts_changes_only && suggestedAction && (
+            <p className='mt-1.5 text-[12px] text-violet-700'>{t('“{{action}}” waits for someone who can do it.', { action: t(suggestedAction) })}</p>
+          )}
         </div>
       )}
 
@@ -604,7 +604,7 @@ function FieldRow(props: {
             onKeyDown={(event) => event.key === 'Enter' && save()}
           />
         ) : (
-          <span className='text-neutral-900 tabular-nums'>{value || '—'}</span>
+          <span className='text-neutral-900 tabular-nums'>{value && props.field.type === 'text' ? <TranslatedText text={value} /> : value || '—'}</span>
         )}
       </dd>
     </>
