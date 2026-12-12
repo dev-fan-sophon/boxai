@@ -450,7 +450,7 @@ const SUMMARY_PROMPT = `You read one document from a company's shared folder and
  "summary": "1 to 3 sentences on what the document is and says, in the document's language",
  "amount": "the document's main total with its currency as written, such as \"1.280.000.000 VND\", else null",
  "parties": ["the companies or people it is between or from, at most 3, short names"],
- "issues": ["up to 3 things a careful reader would flag: clauses or dates that contradict each other, a title that does not match the content, missing signatures or amounts; in the document's language; [] when none"],
+ "issues": ["up to 3 problems inside this document that a careful reader would flag: clauses or dates that contradict each other, a title that does not match the content, a missing signature, date, or amount; not how it compares with company rules or other documents; in the document's language; [] when none"],
  "effective_from": "YYYY-MM-DD when the document says when it takes effect or is dated, else null",
  "key_facts": ["up to 6 short facts: amounts, parties, rules, dates"],
  "due_dates": [{"date": "YYYY-MM-DD", "what": "the deadline and which document it belongs to, such as \"Warehouse lease 22/2027 expires\", in the document's language"}],

@@ -355,6 +355,7 @@ export function TaskDetail(props: {
   const { t } = useTranslation()
   const [task, setTask] = useState<(BoxTask & { events: BoxEvent[] }) | null>(null)
   const [note, setNote] = useState('')
+  const [noting, setNoting] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
   const back = useRef(props.onBack)
@@ -399,9 +400,9 @@ export function TaskDetail(props: {
   const suggestion = task.suggestion
   const suggestedStep = suggestion?.action ? definition.actions.find((action) => action.id === suggestion.action) : undefined
   const suggestedAction = suggestedStep?.label
-  const needsNote = task.actions.some((action) => action.note)
   const forward = task.actions.find((action) => !action.note)
-  const noteFor = task.actions.filter((action) => action.note).map((action) => (i18n.exists(action.label) ? t(action.label) : action.label))
+  const notingAction = task.actions.find((action) => action.id === noting)?.label ?? ''
+  const notingLabel = i18n.exists(notingAction) ? t(notingAction) : notingAction
   return (
     <div className='grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6'>
       <div className='grid gap-3'>
@@ -542,13 +543,15 @@ export function TaskDetail(props: {
 
       {task.actions.length > 0 && (
         <div className='grid grid-cols-[minmax(0,1fr)] gap-2'>
-          {needsNote && (
+          {noting && (
             <textarea
-              className='min-h-16 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 py-2 text-[13px] outline-none focus:border-[#0a7cff]'
-              placeholder={t('Note, needed to: {{actions}}', { actions: noteFor.join(', ') })}
+              autoFocus
+              className='box-reveal min-h-16 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 py-2 text-[13px] outline-none focus:border-[#0a7cff]'
+              placeholder={t('Note, needed to: {{actions}}', { actions: notingLabel })}
               value={note}
               maxLength={4000}
               onChange={(event) => setNote(event.target.value)}
+              onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), setNoting(null))}
             />
           )}
           <div className='flex flex-wrap gap-2'>
@@ -558,8 +561,12 @@ export function TaskDetail(props: {
                 size='sm'
                 // The way forward is blue; rejecting or cancelling, which ask for a note, stay plain.
                 variant={action.id === forward?.id ? 'primary' : 'secondary'}
-                disabled={busy || (action.note && !note.trim())}
-                onClick={() => void run(() => boxApi.act(props.spaceId, task.thread_id, action.id, task.version, note))}
+                disabled={busy || (action.note && noting === action.id && !note.trim())}
+                onClick={() => {
+                  // A step that needs a reason asks for it first, so the note box is there only when it is needed.
+                  if (action.note && noting !== action.id) return setNoting(action.id)
+                  void run(() => boxApi.act(props.spaceId, task.thread_id, action.id, task.version, note)).then(() => setNoting(null))
+                }}
               >
                 {i18n.exists(action.label) ? t(action.label) : <TranslatedText text={action.label} />}
               </Button>
@@ -746,7 +753,7 @@ function FieldRow(props: {
           <input
             type='text'
             inputMode={props.field.type === 'number' ? 'decimal' : undefined}
-            className='w-full rounded-lg border border-ink/[0.1] bg-surface px-2 py-1 text-[13px] tabular-nums'
+            className='w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] text-neutral-900 tabular-nums outline-none transition-colors hover:border-ink/[0.1] hover:bg-surface focus:border-[#0a7cff] focus:bg-surface'
             value={value}
             disabled={props.busy}
             onChange={(event) => setValue(event.target.value)}
