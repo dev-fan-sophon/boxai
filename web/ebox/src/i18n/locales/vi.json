@@ -400,5 +400,9 @@
   "Archived spaces": "Không gian đã lưu trữ",
   "Hidden from everyone. Restore one to bring back its tasks, files, and Box.": "Đang ẩn với mọi người. Khôi phục để lấy lại công việc, tài liệu và Box.",
   "Restore": "Khôi phục",
-  "Invited by {{name}}.": "Được mời bởi {{name}}."
+  "Invited by {{name}}.": "Được mời bởi {{name}}.",
+  "Waiting for an answer": "Đang chờ trả lời",
+  "{{name}} answered": "{{name}} đã trả lời",
+  "You are already in this team.": "Bạn đã ở trong nhóm này.",
+  "Open Ebox": "Mở Ebox"
 }

@@ -185,7 +185,8 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
   roles: [{ id, label }] (reuse a team role's id from read_box so its holders play it; other roles managers assign in the Space),
   actions: [{ id, label, from: [stage], to: stage, by: ["requester" | "assignee" | "manager" | "role:<id>"], note?: true, if?: { field, op: "gt"|"gte"|"lt"|"lte", value } }],
   views: [{ id, title, type: "overview" | "list" | "board" | "due" | "calendar" | "stats" | "files", stages?, mine?: "assigned" | "requested", days?, field? (stats: a number field to sum), by?: "stage" | "month" | "assignee" (stats) }] (overview first: counts and a chart by stage; files: recent file versions and what changed),
-  remind_days: [days before due] }
+  remind_days: [days before due],
+  draft_from_files?: true (deadlines in uploaded files, such as contract expiries, become draft tasks; only for a Box that tracks such deadlines) }
 Ids are lowercase letters, digits, and _. Labels use the team's language.`,
     parameters: {
       type: 'object',

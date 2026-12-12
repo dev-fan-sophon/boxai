@@ -8,6 +8,7 @@ import { api } from '../api'
 import type { ArtifactComment, ArtifactDetails, ArtifactDocument, ArtifactKind } from '../api'
 import { Button } from './button'
 import { Translatable, TranslatedText } from './translatable'
+import { useTranslated } from '../translation'
 import { toast } from './liquid-glass/glass-toast'
 
 /**
@@ -73,7 +74,9 @@ function Choice({ element, controls }: { element: Element; controls: Controls })
             >
               {on && <span className={`bg-white ${multiple ? 'size-2 rounded-[2px]' : 'size-1.5 rounded-full'}`} />}
             </span>
-            <span className='min-w-0 flex-1'>{option.label}</span>
+            <span className='min-w-0 flex-1'>
+              <TranslatedText text={option.label} />
+            </span>
             {option.recommended && (
               <span className='shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700'>
                 {t('Recommended')}
@@ -86,29 +89,33 @@ function Choice({ element, controls }: { element: Element; controls: Controls })
   )
 }
 
-function render(node: Node, controls: Controls, key: string, t: (key: string) => string): ReactNode {
+/** A note field; its placeholder is in the agent's words, so it is translated for the reader. */
+function TextControl({ element, controls }: { element: Element; controls: Controls }) {
+  const { t } = useTranslation()
+  const name = element.getAttribute('name') ?? ''
+  const placeholder = useTranslated(element.getAttribute('placeholder') ?? '').text || t('Add a note (optional)')
+  const props = {
+    value: String(controls.values[name] ?? ''),
+    disabled: !controls.editable,
+    placeholder,
+    onChange: (event: { target: { value: string } }) => controls.set(name, event.target.value),
+    className:
+      'my-2 w-full rounded-xl border border-black/[0.08] bg-white/80 px-3 py-2 text-[14px] text-neutral-800 outline-none focus:border-[#0a7cff] disabled:bg-transparent',
+  }
+  return element.hasAttribute('multiline') ? (
+    <textarea rows={3} {...props} className={`${props.className} field-sizing-content resize-none`} />
+  ) : (
+    <input type='text' {...props} />
+  )
+}
+function render(node: Node, controls: Controls, key: string): ReactNode {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent
   if (node.nodeType !== Node.ELEMENT_NODE) return null
   const element = node as Element
   const tag = element.tagName.toLowerCase()
-  const children = () => [...element.childNodes].map((child, index) => render(child, controls, `${key}.${index}`, t))
+  const children = () => [...element.childNodes].map((child, index) => render(child, controls, `${key}.${index}`))
   if (tag === 'og-choice') return <Choice key={key} element={element} controls={controls} />
-  if (tag === 'og-text') {
-    const name = element.getAttribute('name') ?? ''
-    const props = {
-      value: String(controls.values[name] ?? ''),
-      disabled: !controls.editable,
-      placeholder: element.getAttribute('placeholder') ?? t('Add a note (optional)'),
-      onChange: (event: { target: { value: string } }) => controls.set(name, event.target.value),
-      className:
-        'my-2 w-full rounded-xl border border-black/[0.08] bg-white/80 px-3 py-2 text-[14px] text-neutral-800 outline-none focus:border-[#0a7cff] disabled:bg-transparent',
-    }
-    return element.hasAttribute('multiline') ? (
-      <textarea key={key} rows={3} {...props} className={`${props.className} field-sizing-content resize-none`} />
-    ) : (
-      <input key={key} type='text' {...props} />
-    )
-  }
+  if (tag === 'og-text') return <TextControl key={key} element={element} controls={controls} />
   if (tag === 'og-range') {
     const name = element.getAttribute('name') ?? ''
     const min = Number(element.getAttribute('min') ?? 0)
@@ -136,7 +143,7 @@ function render(node: Node, controls: Controls, key: string, t: (key: string) =>
     return (
       <div key={key} className='mt-3'>
         <Button variant='primary' disabled={controls.sending} onClick={controls.onSubmit}>
-          {element.getAttribute('label') || <SendLabel />}
+          {element.getAttribute('label') ? <TranslatedText text={element.getAttribute('label')!} /> : <SendLabel />}
         </Button>
       </div>
     )
@@ -154,7 +161,7 @@ function render(node: Node, controls: Controls, key: string, t: (key: string) =>
         className='my-1 mr-2 align-top'
         onClick={() => controls.onAction(value)}
       >
-        {element.textContent?.trim()}
+        <TranslatedText text={element.textContent?.trim() ?? ''} />
       </Button>
     )
   }
@@ -210,8 +217,11 @@ export function ArtifactCard({
   threadId,
   details,
   revision,
+  meId,
 }: {
   threadId: string
+  /** The reader, to tell their own answer from someone else's. */
+  meId?: number
   details: ArtifactDetails
   /** Changes whenever the transcript does, so the card picks up new versions and answers. */
   revision: number
@@ -313,14 +323,17 @@ export function ArtifactCard({
         {state === 'answered' && <CheckCircle size={17} weight='fill' className='shrink-0 text-emerald-500' />}
         {editable && details.wait && (
           <span className='shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700'>
-            {t('Needs your answer')}
+            {t('Waiting for an answer')}
           </span>
         )}
         <CaretDown size={14} className={`shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {document?.response && (
         <p className='border-t border-black/[0.05] bg-emerald-50/60 px-4 py-2 text-[13px] text-emerald-800'>
-          {t('Your answer')}: {document.response.summary}
+          {document.response.by && document.response.by.id !== meId
+            ? t('{{name}} answered', { name: document.response.by.name })
+            : t('Your answer')}
+          : <TranslatedText text={document.response.summary} />
         </p>
       )}
       {open && (
@@ -342,7 +355,7 @@ export function ArtifactCard({
           )}
           {tree && (
             <div ref={body} onMouseUp={pickQuote} onTouchEnd={pickQuote} className='artifact-body text-[14px] leading-relaxed text-neutral-800'>
-              {[...tree.childNodes].map((child, index) => render(child, controls, String(index), t))}
+              {[...tree.childNodes].map((child, index) => render(child, controls, String(index)))}
             </div>
           )}
           {editable && document && (

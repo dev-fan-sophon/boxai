@@ -64,6 +64,8 @@ export type BoxDefinition = {
   views: BoxView[]
   /** Days before the due date to remind the assignee; overdue tasks also remind managers. */
   remind_days: number[]
+  /** Deadlines read from files uploaded to the Space become draft tasks, as for contracts and permits. */
+  draft_from_files?: boolean
 }
 
 const VIEW_TYPES: BoxView['type'][] = ['overview', 'list', 'board', 'due', 'calendar', 'stats', 'files']
@@ -95,6 +97,7 @@ export const DEFAULT_BOX: BoxDefinition = {
     { id: 'files', title: 'Files', type: 'files' },
   ],
   remind_days: [3, 0],
+  draft_from_files: true,
 }
 
 export class BoxProblem extends Error {
@@ -318,6 +321,7 @@ export function validateBox(input: unknown): BoxDefinition {
     actions,
     views,
     remind_days: [...new Set(remind as number[])].sort((a, b) => b - a),
+    ...(raw.draft_from_files === true ? { draft_from_files: true } : {}),
   }
 }
 

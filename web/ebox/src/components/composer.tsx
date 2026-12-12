@@ -50,6 +50,7 @@ export function Composer({
   const [text, setText] = useState('')
   const [files, setFiles] = useState<Pending[]>([])
   const [sending, setSending] = useState(false)
+  const inFlight = useRef(false)
   const [dragging, setDragging] = useState(false)
   // The @word being typed before the caret, and which suggestion is highlighted.
   const [query, setQuery] = useState<string | null>(null)
@@ -140,7 +141,9 @@ export function Composer({
   }
 
   const send = async () => {
-    if (!canSend) return
+    // A double tap lands before React re-renders with `sending`, so a ref guards it.
+    if (!canSend || inFlight.current) return
+    inFlight.current = true
     setSending(true)
     const message = text.trim()
     const sent = await onSend(
@@ -148,6 +151,7 @@ export function Composer({
       ready.map((file) => file.attachment!.id),
       mentioned.filter((person) => message.includes(`@${person.handle}`)).map((person) => person.id)
     )
+    inFlight.current = false
     setSending(false)
     if (!sent) return
     setText('')

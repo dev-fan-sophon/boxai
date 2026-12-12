@@ -211,7 +211,7 @@ export type Attachment = {
 }
 /** `author` is set on messages in a Space thread, where several people write. */
 export type UserEntryData = { text: string; attachments: Attachment[]; author?: string; author_id?: number; badge?: string }
-export type AnswerEntryData = { name: string; version: number; title: string; summary: string }
+export type AnswerEntryData = { name: string; version: number; title: string; summary: string; author_id?: number; author?: string }
 
 export type ArtifactKind = 'report' | 'decision' | 'plan'
 export type ArtifactState = 'open' | 'answered' | 'closed'
@@ -222,6 +222,7 @@ export type ArtifactResponse = {
   comments: ArtifactComment[]
   action?: string
   summary: string
+  by?: { id: number; name: string }
 }
 export type ArtifactRecord = {
   name: string

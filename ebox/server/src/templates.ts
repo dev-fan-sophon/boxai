@@ -199,6 +199,7 @@ export const SPACE_TEMPLATES: Template[] = [
       ],
       views: views(lang, [{ id: 'due', title: pick(lang, 'Sắp hết hạn', 'Expiring soon'), type: 'due', days: 60 }]),
       remind_days: [30, 7, 0],
+      draft_from_files: true,
     }),
   },
 ]

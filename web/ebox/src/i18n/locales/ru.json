@@ -400,5 +400,9 @@
   "Archived spaces": "Архивные пространства",
   "Hidden from everyone. Restore one to bring back its tasks, files, and Box.": "Скрыты для всех. Восстановите, чтобы вернуть задачи, файлы и Box.",
   "Restore": "Восстановить",
-  "Invited by {{name}}.": "Пригласил(а) {{name}}."
+  "Invited by {{name}}.": "Пригласил(а) {{name}}.",
+  "Waiting for an answer": "Ждёт ответа",
+  "{{name}} answered": "Ответ {{name}}",
+  "You are already in this team.": "Вы уже в этой команде.",
+  "Open Ebox": "Открыть Ebox"
 }

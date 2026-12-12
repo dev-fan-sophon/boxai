@@ -611,6 +611,7 @@ api.post('/threads/:id/artifacts/:name/responses', async (c) => {
       values: (body.values && typeof body.values === 'object' ? body.values : {}) as Record<string, unknown>,
       comments: body.comments,
       action: body.action,
+      by: { id: c.get('user').id, name: c.get('user').username },
     })
   } catch (error) {
     if (error instanceof ArtifactProblem) return c.json({ success: false, message: error.message }, 409)
@@ -625,7 +626,7 @@ api.post('/threads/:id/artifacts/:name/responses', async (c) => {
       requestId,
       entry: {
         kind: 'boxai.answer',
-        data: { name: record.name, version: record.version, title: record.title, summary },
+        data: { name: record.name, version: record.version, title: record.title, summary, author_id: c.get('user').id, author: c.get('user').username },
       },
     },
     c.get('user').id

@@ -400,5 +400,9 @@
   "Archived spaces": "已归档的 Space",
   "Hidden from everyone. Restore one to bring back its tasks, files, and Box.": "所有人都看不到。恢复后，任务、文件和 Box 都会回来。",
   "Restore": "恢复",
-  "Invited by {{name}}.": "邀请人：{{name}}。"
+  "Invited by {{name}}.": "邀请人：{{name}}。",
+  "Waiting for an answer": "等待回答",
+  "{{name}} answered": "{{name}} 的回答",
+  "You are already in this team.": "你已经在这个团队里了。",
+  "Open Ebox": "打开 Ebox"
 }

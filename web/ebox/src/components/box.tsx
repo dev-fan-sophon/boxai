@@ -1,5 +1,5 @@
 import { ArrowsOutSimple, CaretLeft, CaretRight, FileText, Lightbulb, Sparkle, Swap, WarningCircle, X } from '@phosphor-icons/react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -98,7 +98,7 @@ function Bars(props: {
 }) {
   const max = Math.max(1, ...props.rows.map((row) => row.value))
   return (
-    <ul className='grid gap-1.5'>
+    <ul className='grid grid-cols-[minmax(0,1fr)] gap-1.5'>
       {props.rows.map((row) => {
         const active = props.selected === row.key
         const body = (
@@ -174,7 +174,7 @@ function Overview(props: { state: BoxState; me: Me; onSelect: Pick }) {
     { key: 'done', label: t('Done this month'), tone: 'text-emerald-600' },
   ]
   return (
-    <div className='grid gap-3 px-3'>
+    <div className='grid grid-cols-[minmax(0,1fr)] gap-3 px-3'>
       <div className='grid grid-cols-2 gap-2'>
         {cards.map((card) => (
           <Stat
@@ -236,7 +236,7 @@ function Calendar(props: { state: BoxState; onSelect: Pick }) {
     ? due.filter((task) => task.due_date === day)
     : due.filter((task) => task.due_date!.startsWith(month)).sort((a, b) => a.due_date!.localeCompare(b.due_date!))
   return (
-    <div className='grid gap-2 px-3'>
+    <div className='grid grid-cols-[minmax(0,1fr)] gap-2 px-3'>
       <div className='flex items-center gap-2'>
         <button type='button' aria-label={t('Previous month')} className='rounded-full p-1 text-neutral-500 hover:bg-black/[0.05]' onClick={() => shift(-1)}>
           <CaretLeft size={14} />
@@ -309,7 +309,7 @@ function Stats(props: { state: BoxState; view: BoxView }) {
   const total = rows.reduce((sum, row) => sum + row.value, 0)
   const format = (number: number) => number.toLocaleString(i18n.language)
   return (
-    <div className='grid gap-2 px-3'>
+    <div className='grid grid-cols-[minmax(0,1fr)] gap-2 px-3'>
       <p className='px-1 text-[12px] text-neutral-500'>
         {field ? t('Total {{field}}: {{value}}', { field: field.label, value: format(total) }) : t('{{count}} tasks', { count: total })}
       </p>
@@ -375,7 +375,7 @@ function SupersedeQueue(props: { spaceId: string; state: BoxState; onChanged: ()
     }
   }
   return (
-    <div className='grid gap-2 px-3'>
+    <div className='grid grid-cols-[minmax(0,1fr)] gap-2 px-3'>
       {props.state.supersessions.map((item) => (
         <div key={item.id} className='rounded-xl border border-sky-200 bg-sky-50 p-3 text-[13px]'>
           <p className='flex items-start gap-1 font-medium break-all text-sky-900'>
@@ -466,6 +466,7 @@ function TaskDetail(props: {
   const [task, setTask] = useState<(BoxTask & { events: BoxEvent[] }) | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const inFlight = useRef(false)
   const [team, setTeam] = useState<WorkspaceMember[]>([])
   const load = useCallback(() => {
     boxApi.task(props.spaceId, props.threadId).then(setTask, (error: unknown) => toast.error(t(message(error))))
@@ -476,6 +477,9 @@ function TaskDetail(props: {
   }, [props.manager])
 
   const run = async (work: () => Promise<unknown>) => {
+    // A double tap lands before `busy` disables the buttons; without this the second tap reports a conflict with itself.
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     try {
       await work()
@@ -489,6 +493,7 @@ function TaskDetail(props: {
       load()
       props.onChanged()
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
@@ -501,7 +506,7 @@ function TaskDetail(props: {
   const forward = task.actions.find((action) => !action.note) ?? (task.actions.length === 1 ? task.actions[0] : undefined)
   const noteFor = task.actions.filter((action) => action.note).map((action) => (i18n.exists(action.label) ? t(action.label) : action.label))
   return (
-    <div className='grid gap-3 px-3 pb-6'>
+    <div className='grid grid-cols-[minmax(0,1fr)] gap-3 px-3 pb-6'>
       <button type='button' onClick={props.onBack} className='flex items-center gap-1 text-[13px] text-neutral-500 hover:text-neutral-900'>
         <CaretLeft size={14} />
         {t('All tasks')}
@@ -612,7 +617,7 @@ function TaskDetail(props: {
       )}
 
       {task.actions.length > 0 && (
-        <div className='grid gap-2'>
+        <div className='grid grid-cols-[minmax(0,1fr)] gap-2'>
           {needsNote && (
             <textarea
               className='min-h-16 w-full rounded-xl border border-black/[0.1] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#0a7cff]'
@@ -751,7 +756,7 @@ function ManagerQueue(props: { spaceId: string; state: BoxState; onChanged: () =
     }
   }
   return (
-    <div className='grid gap-2 px-3'>
+    <div className='grid grid-cols-[minmax(0,1fr)] gap-2 px-3'>
       {draft && (
         <div className='rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px]'>
           <p className='font-medium text-amber-900'>
@@ -934,7 +939,7 @@ export function BoxPanel(props: {
             onChanged={load}
           />
         ) : (
-          <div className='grid gap-3 pb-6'>
+          <div className='grid grid-cols-[minmax(0,1fr)] gap-3 pb-6'>
             {manager && <ManagerQueue spaceId={props.spaceId} state={state} onChanged={load} />}
             <SupersedeQueue spaceId={props.spaceId} state={state} onChanged={load} />
             {drafts.length > 0 && (

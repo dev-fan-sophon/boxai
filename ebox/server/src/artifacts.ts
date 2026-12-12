@@ -21,6 +21,8 @@ export type ArtifactResponse = {
   comments: ArtifactComment[]
   action?: string
   summary: string
+  /** Who answered: in a Space anyone in the task may, so readers need the name. */
+  by?: { id: number; name: string }
   at: number
 }
 
@@ -245,6 +247,7 @@ export type ResponseInput = {
   values: Record<string, unknown>
   comments: unknown
   action?: unknown
+  by?: { id: number; name: string }
 }
 
 /**
@@ -277,16 +280,16 @@ export function respondToArtifact(
         return option.label
       })
       values[control.name] = control.multiple ? picked : picked[0]!
-      said.push(`${control.name}: ${labels.join(', ')}`)
+      said.push(labels.join(', '))
     } else if (control.type === 'range') {
       const number = Number(raw)
       if (!Number.isFinite(number)) throw new ArtifactProblem(`${control.name} must be a number`)
       values[control.name] = number
-      said.push(`${control.name}: ${number}`)
+      said.push(String(number))
     } else {
       const text = String(raw).slice(0, 8000)
       values[control.name] = text
-      said.push(`${control.name}: ${text}`)
+      said.push(text)
     }
   }
   const comments: ArtifactComment[] = Array.isArray(input.comments)
@@ -318,15 +321,16 @@ export function respondToArtifact(
       .join('; ')
   }
   summary = Array.from(summary).slice(0, 300).join('')
-  const response: ArtifactResponse = { version: input.version, values, comments, action, summary, at: Date.now() }
+  const response: ArtifactResponse = { version: input.version, values, comments, action, summary, by: input.by, at: Date.now() }
   table()
     .prepare(`UPDATE artifacts SET state = 'answered', response = ?, updated_at = ? WHERE thread_id = ? AND name = ? AND version = ?`)
     .run(JSON.stringify(response), Date.now(), threadId, name, input.version)
   const record = readArtifact(threadId, name, input.version)!.record
   const waited = current.record.wait ? ' Your last run ended waiting on it.' : ''
+  const who = input.by ? input.by.name : 'The user'
   const message = isAsk
-    ? `The user answered your question "${record.title}": ${summary}`
-    : `The user responded to your artifact "${record.title}" (name ${name}, version ${input.version}).${waited} Act on it.\n\n${JSON.stringify({ values, comments, action })}`
+    ? `${who} answered your question "${record.title}": ${summary}`
+    : `${who} responded to your artifact "${record.title}" (name ${name}, version ${input.version}).${waited} Act on it.\n\n${JSON.stringify({ values, comments, action })}`
   return { record, summary, message }
 }
 

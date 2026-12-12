@@ -52,7 +52,14 @@ export function JoinPage(props: { code: string; me: Me; onJoined: () => void }) 
                 username: props.me.username,
               })}
             </p>
-            {current ? (
+            {current && current.short_name === preview.short_name ? (
+              <div className='mt-4'>
+                <p className='text-[14px] text-neutral-600'>{t('You are already in this team.')}</p>
+                <a href='/ebox/' className='mt-4 inline-flex text-[14px] font-medium text-[#0a7cff]'>
+                  {t('Open Ebox')}
+                </a>
+              </div>
+            ) : current ? (
               <p className='mt-4 text-[14px] text-rose-600'>
                 {t('You already belong to {{name}}. Leave it before joining another team.', { name: current.name })}
               </p>

@@ -74,7 +74,7 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
 const ARTIFACT_TOOLS = new Set(['publish_artifact', 'ask_user'])
 
 /** The open thread and a counter that changes with its transcript, for artifact cards. */
-const ThreadContext = createContext<{ id: string; revision: number } | null>(null)
+const ThreadContext = createContext<{ id: string; revision: number; meId?: number } | null>(null)
 const useThreadId = () => useContext(ThreadContext)?.id
 const useRevision = () => useContext(ThreadContext)?.revision ?? 0
 
@@ -126,9 +126,10 @@ function ToolCard({
   const { t } = useTranslation()
   const threadId = useThreadId()
   const revision = useRevision()
+  const meId = useContext(ThreadContext)?.meId
   const artifact = (result?.isError ? undefined : (result?.details as ArtifactDetails | undefined))
   if (ARTIFACT_TOOLS.has(call.name) && artifact?.name && threadId) {
-    return <ArtifactCard threadId={threadId} details={artifact} revision={revision} />
+    return <ArtifactCard threadId={threadId} details={artifact} revision={revision} meId={meId} />
   }
   const tool = TOOLS[call.name]
   const ToolIcon = tool?.icon ?? Wrench
@@ -398,15 +399,27 @@ export function Transcript({
   const entryNode = (entry: Entry) => {
     const message = entry.model?.[0]
     if (!message) return null
+    // The agent's own notes on earlier history, never something a person said.
+    if (entry.kind === 'pi.compaction') return null
     if (entry.kind === 'boxai.answer') {
       const answer = entry.data as AnswerEntryData
+      const mine = answer.author_id === undefined || answer.author_id === me?.id
       return (
-        <div className='flex justify-end'>
-          <div className='flex max-w-[85%] items-start gap-2 rounded-3xl rounded-br-lg bg-[#0a7cff] px-4 py-2.5 text-[15px] leading-relaxed text-white'>
+        <div className={`flex flex-col gap-1.5 ${mine ? 'items-end' : 'items-start'}`}>
+          {!mine && (
+            <span className='px-1 text-[12px] font-semibold' style={{ color: nameColor(answer.author_id ?? 0) }}>
+              {answer.author}
+            </span>
+          )}
+          <div
+            className={`flex max-w-[85%] min-w-0 items-start gap-2 rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed break-words ${mine ? 'rounded-br-lg bg-[#0a7cff] text-white' : 'rounded-bl-lg bg-neutral-800 text-white'}`}
+          >
             <ChatCircleText size={17} className='mt-1 shrink-0 opacity-80' />
-            <span>
-              <span className='block truncate text-[12px] opacity-80'>{answer.title}</span>
-              {answer.summary}
+            <span className='min-w-0'>
+              <span className='block truncate text-[12px] opacity-80'>
+                <TranslatedText text={answer.title} />
+              </span>
+              <TranslatedText text={answer.summary} />
             </span>
           </div>
         </div>
@@ -425,7 +438,7 @@ export function Transcript({
   }
 
   return (
-    <ThreadContext.Provider value={{ id: threadId, revision }}>
+    <ThreadContext.Provider value={{ id: threadId, revision, meId: me?.id }}>
     <div className='flex flex-col gap-5'>
       {entries.map((entry) => {
         // Chat sent after the previous entry goes before this one.

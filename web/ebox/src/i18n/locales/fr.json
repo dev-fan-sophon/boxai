@@ -400,5 +400,9 @@
   "Archived spaces": "Espaces archivés",
   "Hidden from everyone. Restore one to bring back its tasks, files, and Box.": "Masqués pour tous. Restaurez-en un pour retrouver ses tâches, fichiers et Box.",
   "Restore": "Restaurer",
-  "Invited by {{name}}.": "Invité par {{name}}."
+  "Invited by {{name}}.": "Invité par {{name}}.",
+  "Waiting for an answer": "En attente de réponse",
+  "{{name}} answered": "Réponse de {{name}}",
+  "You are already in this team.": "Vous faites déjà partie de cette équipe.",
+  "Open Ebox": "Ouvrir Ebox"
 }

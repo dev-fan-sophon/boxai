@@ -1,5 +1,5 @@
 import { addAttachment, findAttachment, isImage } from './attachments.ts'
-import { draftTask } from './box.ts'
+import { boxOf, draftTask } from './box.ts'
 import { glossaryLines, teamGlossary, termsIn } from './glossary.ts'
 import type { Attachment, AttachmentStatus } from './attachments.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
@@ -528,7 +528,8 @@ async function summarize(fileId: string): Promise<void> {
   const known = new Set((JSON.parse(previous?.facts ?? 'null') as FileFacts | null)?.due_dates.map((due) => due.date) ?? [])
   const today = new Date().toISOString().slice(0, 10)
   const spaceRow = database.prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ? AND archived = 0').get(row.space_id) as Space | undefined
-  if (!spaceRow) return
+  // Only a Box that tracks deadlines takes them: an expense Box has no stage for a contract expiry.
+  if (!spaceRow || !boxOf(spaceRow.id).definition.draft_from_files) return
   for (const due of parsed.facts.due_dates.filter((item) => item.date >= today && !known.has(item.date)).slice(0, 3)) {
     const thread = createThread(row.uploaded_by, Array.from(due.what).slice(0, 200).join(''), id, row.space_id)
     addParticipant(thread.id, row.uploaded_by, row.uploader_name)

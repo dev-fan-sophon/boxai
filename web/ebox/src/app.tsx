@@ -232,24 +232,28 @@ export function App() {
 
   // The transcript keeps growing after it renders (translations, cards, chat), and the composer
   // floats over its end: follow both, so the newest message stays in view above the composer.
-  const content = useRef<HTMLDivElement>(null)
-  const composer = useRef<HTMLDivElement>(null)
+  // State, not refs: the transcript can mount again under a new node (as the task's Space loads),
+  // and the observer must follow the node on screen.
+  const [content, setContent] = useState<HTMLDivElement | null>(null)
+  const [composer, setComposer] = useState<HTMLDivElement | null>(null)
   const [composerHeight, setComposerHeight] = useState(160)
   useEffect(() => {
     const element = scroller.current
     if (element && stickToBottom.current) element.scrollTop = element.scrollHeight
   }, [entries, view?.live, chat, composerHeight])
   useEffect(() => {
-    if (!threadId) return
+    if (!content) return
     const observer = new ResizeObserver(() => {
       const element = scroller.current
       if (element && stickToBottom.current) element.scrollTop = element.scrollHeight
-      if (composer.current) setComposerHeight(composer.current.offsetHeight)
+      if (composer) setComposerHeight(composer.offsetHeight)
     })
-    if (content.current) observer.observe(content.current)
-    if (composer.current) observer.observe(composer.current)
+    observer.observe(content)
+    // The viewport itself changes size when a phone rotates or its keyboard opens.
+    if (content.parentElement) observer.observe(content.parentElement)
+    if (composer) observer.observe(composer)
     return () => observer.disconnect()
-  }, [threadId, view === null])
+  }, [content, composer])
 
   const chooseModel = (value: string) => {
     setModel(value)
@@ -523,7 +527,7 @@ export function App() {
                 else if (Date.now() - lastScrollInput.current < 1000) stickToBottom.current = false
               }}
             >
-              <div ref={content} className='mx-auto w-full max-w-3xl px-4 pt-4 md:px-6' style={{ paddingBottom: composerHeight + 32 }}>
+              <div ref={setContent} className='mx-auto w-full max-w-3xl px-4 pt-4 md:px-6' style={{ paddingBottom: composerHeight + 32 }}>
                 {hasEarlier && (
                   <div className='mb-4 flex justify-center'>
                     <Button size='sm' onClick={() => void loadEarlier()}>
@@ -538,7 +542,7 @@ export function App() {
                 )}
               </div>
             </div>
-            <div ref={composer} className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
+            <div ref={setComposer} className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
               <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
                 <Composer
                   running={running}

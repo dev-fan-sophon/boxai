@@ -61,7 +61,7 @@ test('waiting needs controls, and an answer is checked against them', () => {
   })
   assert.equal(record.state, 'answered')
   assert.deepEqual(record.response?.values, { db: 'pg', why: 'JSON support' })
-  assert.equal(summary, 'db: PostgreSQL; why: JSON support; “Which database?”: Production only')
+  assert.equal(summary, 'PostgreSQL; JSON support; “Which database?”: Production only')
   assert.match(message, /ended waiting on it/)
   assert.deepEqual(artifacts.waitingArtifacts('t3'), [])
   assert.throws(() => artifacts.respondToArtifact('t3', 'db', { version: 1, values: { db: 'pg' }, comments: [] }), /no longer open/)
