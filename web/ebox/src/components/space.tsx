@@ -136,12 +136,12 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                             const last = at === steps.length - 1
                             return (
                               <span key={at} className='flex items-center'>
+                                {at > 0 && <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />}
                                 <span className={`flex items-center gap-1 rounded-full px-1.5 py-0.5 ${last ? 'bg-emerald-50 text-emerald-700' : 'bg-ink/[0.04]'}`}>
                                   <span className={`size-1.5 rounded-full ${last ? 'bg-emerald-500' : at === 0 ? 'bg-[#0a7cff]' : 'bg-neutral-400'}`} />
                                   {main}
                                 </span>
                                 {last && ends.length > 0 && <span className='ml-1 text-neutral-400'>/ {ends.join(' / ')}</span>}
-                                {!last && <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />}
                               </span>
                             )
                           })}
@@ -407,7 +407,7 @@ export function SpaceSection(props: {
             {t('When Ebox writes a report or asks for a decision, it lands here.')}
           </div>
         ) : (
-          <ul className='grid gap-2'>
+          <ul className='grid grid-cols-[minmax(0,1fr)] gap-2'>
             {results.map((record, index) => {
               const look = RESULT_KINDS[record.kind]
               const Glyph = look.icon
