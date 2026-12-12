@@ -87,6 +87,7 @@ export function App() {
   const [confirmDelete] = useState(() => createConfirm())
   const scroller = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
+  const lastScrollTop = useRef(0)
 
   const refreshSpaces = useCallback(() => {
     spaceApi.list().then(setSpaces, () => setSpaces([]))
@@ -512,8 +513,13 @@ export function App() {
               ref={scroller}
               className='min-h-0 flex-1 overflow-y-auto'
               onScroll={(event) => {
+                // Only scrolling up leaves the bottom: content that grows after we scrolled
+                // (translations, cards) also moves the bottom away, and that must not count.
                 const element = event.currentTarget
-                stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+                const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 80
+                if (atBottom) stickToBottom.current = true
+                else if (element.scrollTop < lastScrollTop.current) stickToBottom.current = false
+                lastScrollTop.current = element.scrollTop
               }}
             >
               <div ref={content} className='mx-auto w-full max-w-3xl px-4 pt-4 md:px-6' style={{ paddingBottom: composerHeight + 32 }}>
