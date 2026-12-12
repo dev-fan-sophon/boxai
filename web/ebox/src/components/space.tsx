@@ -324,7 +324,7 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
                       className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] disabled:active:scale-100 ${on ? 'bg-violet-100 text-violet-800' : editable ? 'border border-dashed border-ink/[0.15] text-neutral-400 hover:border-ink/[0.3] hover:text-neutral-700' : 'hidden'}`}
                     >
                       {on ? <Check size={11} weight='bold' /> : <Plus size={11} weight='bold' />}
-                      {role.label}
+                      <TranslatedText text={role.label} />
                     </button>
                   )
                 })}
