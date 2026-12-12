@@ -735,6 +735,7 @@ function FieldRow(props: {
   busy: boolean
   onSave: (value: string | number | null) => Promise<unknown>
 }) {
+  const { t } = useTranslation()
   const shown = props.value === undefined ? '' : typeof props.value === 'number' ? formatAmount(props.value) : String(props.value)
   const [value, setValue] = useState(shown)
   useEffect(() => setValue(shown), [shown])
@@ -753,7 +754,8 @@ function FieldRow(props: {
           <input
             type='text'
             inputMode={props.field.type === 'number' ? 'decimal' : undefined}
-            className='w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] text-neutral-900 tabular-nums outline-none transition-colors hover:border-ink/[0.1] hover:bg-surface focus:border-[#0a7cff] focus:bg-surface'
+            className='w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] text-neutral-900 tabular-nums outline-none transition-colors placeholder:text-[#0a7cff]/70 hover:border-ink/[0.1] hover:bg-surface focus:border-[#0a7cff] focus:bg-surface focus:placeholder:text-neutral-300'
+            placeholder={t('Add')}
             value={value}
             disabled={props.busy}
             onChange={(event) => setValue(event.target.value)}
