@@ -1,4 +1,4 @@
-import { ArrowRight, Buildings, CalendarPlus, Coins, DownloadSimple, ListChecks, WarningCircle } from '@phosphor-icons/react'
+import { ArrowRight, Buildings, CalendarPlus, Check, Coins, DownloadSimple, ListChecks, Trash, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,7 +28,16 @@ function Section(props: { icon?: ReactNode; title: string; children: ReactNode }
 }
 
 /** One document opened beside the folder: what it is, what to check, its dates on a line, and how it changed. */
-export function FileSheet(props: { space: SpaceDetail; file: SpaceFile; files: SpaceFile[]; model: string; onClose: () => void; onChanged: () => void }) {
+export function FileSheet(props: {
+  space: SpaceDetail
+  file: SpaceFile
+  files: SpaceFile[]
+  model: string
+  onClose: () => void
+  onChanged: () => void
+  /** Offered to its uploader and the Space's managers. */
+  onDelete?: () => void
+}) {
   const { t } = useTranslation()
   const { file } = props
   const facts = file.facts
@@ -87,6 +96,16 @@ export function FileSheet(props: { space: SpaceDetail; file: SpaceFile; files: S
             <DownloadSimple size={14} weight='bold' />
             {t('Download')}
           </a>
+          {props.onDelete && (
+            <button
+              type='button'
+              onClick={props.onDelete}
+              className='inline-flex min-h-8 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium text-neutral-500 transition-[background-color,color,transform] hover:bg-rose-50 hover:text-rose-700 active:scale-[0.97]'
+            >
+              <Trash size={14} />
+              {t('Delete file')}
+            </button>
+          )}
           {file.state === 'active' && file.effective_from && (
             <span className='rounded-full bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-emerald-700'>{t('In force from {{date}}', { date: formatDay(file.effective_from) })}</span>
           )}
@@ -202,18 +221,20 @@ export function FileSheet(props: { space: SpaceDetail; file: SpaceFile; files: S
                       </p>
                     </div>
                     {writer && !past && (
-                      <Button
-                        size='sm'
-                        className='shrink-0 self-start'
+                      <button
+                        type='button'
+                        aria-label={tracked.includes(key) ? t('In the Box') : t('Track in Box')}
+                        title={tracked.includes(key) ? t('In the Box') : t('Track in Box')}
                         disabled={busy || tracked.includes(key)}
                         onClick={() =>
                           void run(() => spaceApi.fileTask(props.space.id, file.id, `${item.what} · ${leaf(file.path)}`, item.date, props.model), t('Added to the Box')).then(
                             (ok) => ok && setTracked((list) => [...list, key])
                           )
                         }
+                        className={`flex size-8 shrink-0 items-center justify-center self-start rounded-full transition-[background-color,color,transform] duration-150 active:scale-[0.92] ${tracked.includes(key) ? 'bg-emerald-50 text-emerald-600' : 'text-neutral-400 hover:bg-sky-50 hover:text-sky-700'}`}
                       >
-                        {tracked.includes(key) ? t('In the Box') : t('Track in Box')}
-                      </Button>
+                        {tracked.includes(key) ? <Check size={15} weight='bold' /> : <CalendarPlus size={16} />}
+                      </button>
                     )}
                   </li>
                 )

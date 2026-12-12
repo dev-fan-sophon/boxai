@@ -1,4 +1,4 @@
-import { CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, MagnifyingGlass, Trash, UploadSimple, WarningCircle } from '@phosphor-icons/react'
+import { CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, MagnifyingGlass, UploadSimple, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent, FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -33,7 +33,7 @@ const normalize = (path: string) =>
     .join('/')
 
 /** One document as a card: what it is, what it says, and what in it needs attention. */
-function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; canDelete: boolean; onOpen: () => void; onDelete: () => void }) {
+function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; onOpen: () => void }) {
   const { t } = useTranslation()
   const { file } = props
   const facts = file.facts
@@ -43,13 +43,13 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
   const reading = file.status === 'processing' || (file.status === 'ready' && !file.summary)
   const folder = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : ''
   return (
-    <li className='group/card box-reveal relative' style={{ '--i': Math.min(props.index, 8) } as CSSProperties}>
+    <li className='box-reveal' style={{ '--i': Math.min(props.index, 8) } as CSSProperties}>
       <button
         type='button'
         onClick={props.onOpen}
         className={`flex h-full w-full flex-col gap-3 rounded-2xl border p-4 text-left transition-[transform,box-shadow,border-color] duration-200 ease-out active:scale-[0.99] [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:border-ink/[0.12] [@media(hover:hover)]:hover:shadow-[0_10px_28px_-14px_rgba(0,0,0,0.25)] ${old ? 'border-dashed border-ink/[0.1] bg-neutral-50' : 'border-ink/[0.06] bg-surface'}`}
       >
-        <span className={`flex items-start gap-3 pr-7 ${old ? 'opacity-60' : ''}`}>
+        <span className={`flex items-start gap-3 ${old ? 'opacity-60' : ''}`}>
           <KindTile kind={facts?.kind} />
           <span className='min-w-0 flex-1'>
             <span className='line-clamp-1 text-[14px] font-semibold text-neutral-900'>
@@ -131,16 +131,6 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
           )}
         </span>
       </button>
-      {props.canDelete && (
-        <button
-          type='button'
-          aria-label={t('Delete file')}
-          className='absolute top-3 right-3 rounded-full p-1.5 text-neutral-400 transition-opacity hover:bg-ink/[0.05] hover:text-rose-600 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100'
-          onClick={props.onDelete}
-        >
-          <Trash size={15} />
-        </button>
-      )}
     </li>
   )
 }
@@ -428,15 +418,23 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
               file={file}
               index={index}
               showFolder={!current}
-              canDelete={file.uploaded_by === props.me.id || props.space.can_manage}
               onOpen={() => setOpenId(file.id)}
-              onDelete={() => void remove(file)}
             />
           ))}
         </ul>
       )}
 
-      {opened && <FileSheet space={props.space} file={opened} files={files ?? []} model={props.model} onClose={() => setOpenId(null)} onChanged={load} />}
+      {opened && (
+        <FileSheet
+          space={props.space}
+          file={opened}
+          files={files ?? []}
+          model={props.model}
+          onClose={() => setOpenId(null)}
+          onChanged={load}
+          onDelete={opened.uploaded_by === props.me.id || props.space.can_manage ? () => void remove(opened) : undefined}
+        />
+      )}
     </section>
   )
 }

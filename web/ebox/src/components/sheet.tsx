@@ -1,11 +1,14 @@
 import { X } from '@phosphor-icons/react'
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 /**
  * A panel over the page: from the right on a desk, from the bottom on a phone,
- * where it fills most of the screen. Escape or the scrim closes it.
+ * where it fills most of the screen. Escape or the scrim closes it. It renders
+ * on the body: a block that rises into place has a transform, which would
+ * otherwise pin a fixed panel inside that block.
  */
 export function Sheet(props: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const { t } = useTranslation()
@@ -15,7 +18,7 @@ export function Sheet(props: { label: string; onClose: () => void; children: Rea
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  return (
+  return createPortal(
     <div className='fixed inset-0 z-50' role='dialog' aria-modal aria-label={props.label}>
       <button type='button' aria-label={t('Close')} className='box-scrim absolute inset-0 bg-ink/20' onClick={onClose} />
       <div
@@ -29,6 +32,7 @@ export function Sheet(props: { label: string; onClose: () => void; children: Rea
         </div>
         <div className='min-h-0 flex-1 overflow-y-auto pt-2 pb-[env(safe-area-inset-bottom)]'>{props.children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
