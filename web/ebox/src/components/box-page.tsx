@@ -179,7 +179,7 @@ function Pipeline(props: { definition: BoxDefinition; tasks: BoxTask[]; amount?:
                 </span>
                 <span className='mt-2 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums'>{inStage.length}</span>
                 {props.amount && (
-                  <span className={`mt-1.5 truncate text-[12px] tabular-nums ${active ? 'text-surface/60' : 'text-neutral-400'}`}>{sum > 0 ? formatAmount(sum) : '—'}</span>
+                  <span className={`mt-1.5 truncate text-[12px] tabular-nums ${sum > 0 ? '' : 'invisible'} ${active ? 'text-surface/60' : 'text-neutral-400'}`} aria-hidden={sum === 0}>{formatAmount(sum)}</span>
                 )}
               </button>
             </li>
@@ -436,11 +436,14 @@ function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: str
   const tasks = props.state.tasks.filter((task) => task.stage !== 'draft')
   return (
     <Panel title={t(props.title)}>
-      <div className='grid auto-cols-[minmax(220px,1fr)] grid-flow-col gap-3 overflow-x-auto px-5 pb-5'>
+      <div
+        className='grid snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-5 max-md:[mask-image:linear-gradient(to_right,black_85%,transparent)]'
+        style={{ gridTemplateColumns: `repeat(${definition.stages.length}, minmax(168px, 1fr))` }}
+      >
         {definition.stages.map((stage) => {
           const inStage = tasks.filter((task) => task.stage === stage.id)
           return (
-            <section key={stage.id} className='flex min-h-32 flex-col rounded-2xl bg-neutral-50 p-2'>
+            <section key={stage.id} className='flex min-h-32 min-w-0 snap-start flex-col rounded-2xl bg-neutral-50 p-2'>
               <h3 className='flex items-center gap-2 px-1.5 pt-1 pb-2 text-[12px] font-medium text-neutral-500'>
                 <span className='truncate'>{t(stage.label)}</span>
                 <span className='text-neutral-400 tabular-nums'>{inStage.length}</span>
@@ -513,6 +516,15 @@ export function BoxPage(props: {
   const [space, setSpace] = useState<SpaceDetail | null>(null)
   const [people, setPeople] = useState<SpacePerson[]>([])
   const [failed, setFailed] = useState('')
+  // The composer floats over the page and grows with its text and attachments; the page ends below it.
+  const [composerEl, composerRef] = useState<HTMLDivElement | null>(null)
+  const [composerHeight, setComposerHeight] = useState(160)
+  useEffect(() => {
+    if (!composerEl) return
+    const observer = new ResizeObserver(() => setComposerHeight(composerEl.offsetHeight))
+    observer.observe(composerEl)
+    return () => observer.disconnect()
+  }, [composerEl])
   const [synced, setSynced] = useState(0)
   const [lens, setLens] = useState('all')
   const [stage, setStage] = useState<string | null>(null)
@@ -637,7 +649,7 @@ export function BoxPage(props: {
   return (
     <div className='relative flex min-h-0 flex-1 flex-col'>
       <div className='min-h-0 flex-1 overflow-y-auto'>
-        <div className='mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-2 pb-44 md:gap-5 md:px-8'>
+        <div className='mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-2 md:gap-5 md:px-8' style={{ paddingBottom: composerHeight + 24 }}>
           <Reveal index={next()}>
             <header className='flex flex-wrap items-end gap-x-6 gap-y-3 pt-2 pb-1'>
               <div className='min-w-0 flex-[1_1_20rem]'>
@@ -781,7 +793,8 @@ export function BoxPage(props: {
                 </Panel>
               )}
               {extraViews
-                .filter((view) => view.type === 'calendar')
+                // With nothing dated, "nothing due" above says it; an empty month would fill a phone's screen.
+                .filter((view) => view.type === 'calendar' && state.tasks.some((task) => task.due_at !== null && task.stage !== 'draft'))
                 .map((view) => (
                   <Panel key={view.id} title={t(view.title)}>
                     <div className='pb-4'>
@@ -832,7 +845,7 @@ export function BoxPage(props: {
         </div>
       </div>
 
-      <div className='pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-canvas via-canvas/85 to-transparent px-3 pt-10 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-8'>
+      <div ref={composerRef} className='pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-canvas via-canvas/85 to-transparent px-3 pt-10 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-8'>
         <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
           {space.role === 'viewer' ? (
             <p className='rounded-2xl bg-surface/90 px-4 py-3 text-center text-[13px] text-neutral-500 shadow-sm'>{t('You can view this space but not write in it.')}</p>

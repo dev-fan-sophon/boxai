@@ -185,7 +185,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
           <p className='max-w-sm text-[13px] text-neutral-500'>{t('Upload a document and Ebox proposes the record from it, or add one yourself.')}</p>
         </div>
       ) : (
-        <ul className='grid gap-2.5 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3'>
+        <ul className='grid grid-cols-[minmax(0,1fr)] gap-2.5 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3'>
           {records.map((record, index) => {
             const next = (kind.track ?? [])
               .map((rule) => ({ rule, day: record.values[rule.field] }))
@@ -199,7 +199,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
               .slice(0, 3)
             const pending = Object.keys(record.proposed ?? {}).length
             return (
-              <li key={record.id} className='box-reveal' style={{ ['--i' as string]: Math.min(index, 8) }}>
+              <li key={record.id} className='box-reveal min-w-0' style={{ ['--i' as string]: Math.min(index, 8) }}>
                 <button
                   type='button'
                   onClick={() => props.onOpen(record.id)}
@@ -211,7 +211,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
                       <span className='block truncate text-[14px] font-semibold text-neutral-900'>{record.title || t('Untitled')}</span>
                       <span className='flex flex-wrap gap-1 pt-0.5'>
                         {keys.map((item) => (
-                          <span key={item.field?.id} className='rounded-md bg-ink/[0.05] px-1.5 py-px text-[11px] text-neutral-600 tabular-nums'>
+                          <span key={item.field?.id} className='max-w-full truncate rounded-md bg-ink/[0.05] px-1.5 py-px text-[11px] text-neutral-600 tabular-nums'>
                             {valueWords(item.field, item.value, t)}
                           </span>
                         ))}

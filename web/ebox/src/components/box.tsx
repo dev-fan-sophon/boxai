@@ -993,7 +993,7 @@ export function TaskPanel(props: { spaceId: string; me: Me; focus: string; onOpe
   return (
     <div className='flex h-full min-h-0 flex-col'>
       <div className='flex items-center gap-2 px-4 pt-3 pb-2'>
-        <h2 className='min-w-0 flex-1 truncate text-[13px] font-medium tracking-wide text-neutral-500 uppercase'>{state ? t(state.definition.title) : 'Box'}</h2>
+        <h2 className='min-w-0 flex-1 truncate text-[13px] font-medium tracking-wide text-neutral-500 uppercase'>{state ? t(state.definition.title) : t('Box')}</h2>
         <button
           type='button'
           onClick={props.onOpenBox}

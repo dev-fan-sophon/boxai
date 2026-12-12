@@ -168,12 +168,12 @@ const SPECS: TemplateSpec[] = [
 - Mỗi đề nghị là một công việc với số tiền (VND), nhà cung cấp và lý do.
 - Đọc báo giá, hóa đơn đính kèm: kiểm tra cộng dồn, thuế, tên nhà cung cấp; chỉ ra chỗ sai hoặc thiếu và đề xuất số tiền bằng suggest_task_change.
 - Quản lý duyệt đến 20.000.000 đ; lớn hơn cần Giám đốc. Mua hàng đặt hàng, người yêu cầu xác nhận đã nhận, Kế toán chi khi đủ hóa đơn và chứng từ chi.
-- Nhà cung cấp mới: đề xuất hồ sơ bằng propose_record từ báo giá. Không bao giờ nói đã duyệt hay đã chi khi chưa có người làm trong Box.`,
+- Nhà cung cấp mới: đề xuất hồ sơ bằng propose_record từ báo giá. Không bao giờ nói đã duyệt hay đã chi khi chưa có người làm trong sổ theo dõi.`,
       en: `Buy the right things, pay within limits, with every document.
 - Each request is a task with an amount (VND), a supplier, and a reason.
 - Read the attached quote or invoice: check sums, tax, and the supplier's name; point out errors or gaps and suggest the amount with suggest_task_change.
 - Managers approve up to 20,000,000 VND; more needs the director. Purchasing orders, the requester confirms receipt, accounting pays once the invoice and payment proof are attached.
-- For a new supplier, propose its record from the quote with propose_record. Never say something is approved or paid until a person did it in the Box.`,
+- For a new supplier, propose its record from the quote with propose_record. Never say something is approved or paid until a person did it in the tracker.`,
     },
     spec: {
       title: t('Mua hàng & chi phí', 'Purchases & expenses', '采购与费用'),
@@ -256,12 +256,12 @@ const SPECS: TemplateSpec[] = [
 - Mỗi ứng viên là một công việc và một hồ sơ ứng viên (số điện thoại là khóa). Trùng số điện thoại thì báo, không tạo hồ sơ thứ hai.
 - Đọc CV, so với yêu cầu vị trí trong thư mục. Mỗi nhận xét phải trích câu trong CV; điều chưa kiểm chứng ghi rõ "chưa kiểm chứng".
 - Khi cần chọn giữa nhiều ứng viên, dùng publish_artifact làm bảng so sánh để quản lý quyết định. Không tự loại ứng viên.
-- Lương, phúc lợi, ca làm chỉ trả lời theo tài liệu đã duyệt; không có thì nói sẽ hỏi Nhân sự. Không đưa dữ liệu ứng viên ra ngoài Space.`,
+- Lương, phúc lợi, ca làm chỉ trả lời theo tài liệu đã duyệt; không có thì nói sẽ hỏi Nhân sự. Không đưa dữ liệu ứng viên ra ngoài phòng này.`,
       en: `Hire the people the positions need, on time, fairly, and on evidence.
 - Each candidate is a task and a candidate record (the phone number is the key). Flag a repeated phone number instead of making a second record.
 - Read the CV against the position's requirements in the folder. Quote the CV for every judgement; mark what is unverified as unverified.
 - When choosing between candidates, publish a comparison with publish_artifact for the manager to decide. Never reject a candidate yourself.
-- Answer pay, benefits, and shifts only from approved documents; otherwise say HR will answer. Keep candidates' data inside this Space.`,
+- Answer pay, benefits, and shifts only from approved documents; otherwise say HR will answer. Keep candidates' data inside this desk.`,
     },
     spec: {
       title: t('Ứng viên', 'Candidates', '候选人'),
@@ -479,12 +479,12 @@ const SPECS: TemplateSpec[] = [
 - Mỗi vụ là một công việc riêng tư; chọn đúng loại vì mỗi loại có thủ tục khác nhau (từ chức, hết hạn không gia hạn, thỏa thuận, công ty chấm dứt, kỷ luật, tai nạn).
 - Chỉ tóm tắt sự kiện, mốc thời gian, tài liệu đã có và còn thiếu, kèm trích dẫn. Không bao giờ đưa ra kết luận pháp lý hay mức bồi thường: việc đó do Pháp chế hoặc luật sư.
 - Lập dòng thời gian bằng publish_artifact từ hợp đồng, chấm công, tin nhắn và quy định.
-- Khi đóng vụ nghỉ việc, Box tự mở bàn giao công việc của người đó; nhắc người phụ trách hoàn tất bàn giao.`,
+- Khi đóng vụ nghỉ việc, sổ theo dõi tự mở bàn giao công việc của người đó; nhắc người phụ trách hoàn tất bàn giao.`,
       en: `Handle leaving, discipline, and workplace injuries by the right procedure, on evidence.
 - Each case is a private task; choose its kind, since each kind has its own procedure (resignation, non-renewal, mutual agreement, dismissal, discipline, injury).
 - Only summarize facts, dates, documents present and missing, with citations. Never give a legal conclusion or compensation figure: legal or a lawyer decides.
 - Build the timeline with publish_artifact from the contract, attendance, messages, and policies.
-- Closing a leaving case starts a handover of the person's work in the Box; remind the owner to finish it.`,
+- Closing a leaving case starts a handover of the person's work in the tracker; remind the owner to finish it.`,
     },
     spec: {
       title: t('Quan hệ lao động', 'Employee relations', '员工关系'),
