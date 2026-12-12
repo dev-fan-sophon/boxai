@@ -1,4 +1,4 @@
-import { CaretRight, CircleNotch, GearSix, Plus, NotePencil, WarningCircle } from '@phosphor-icons/react'
+import { CaretRight, CircleNotch, GearSix, Plus, NotePencil, SquaresFour, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -164,7 +164,8 @@ export function Sidebar({
             {spaces.length === 0 && <p className='px-3 pb-2 text-[12px] text-neutral-500'>{t('Create a space to work on a goal with your team.')}</p>}
             <ul>
               {spaces.map((space) => {
-                const look = TEMPLATE_LOOKS[space.template ?? 'blank'] ?? TEMPLATE_LOOKS.blank
+                // A blank desk gets a plain tile: the template picker's plus would read as an add button here.
+                const look = (space.template && TEMPLATE_LOOKS[space.template]) || { icon: SquaresFour, tone: 'bg-ink/[0.05] text-neutral-500' }
                 const current = space.id === currentSpace
                 return (
                 <li key={space.id}>

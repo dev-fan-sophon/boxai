@@ -11,7 +11,10 @@
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* Three curves for all motion: things arriving, sheets moving, and small things settling with a bounce. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
 :root {
@@ -104,6 +107,8 @@
   --color-sky-800: oklch(90.1% 0.058 230.902);
   --color-sky-900: oklch(95.1% 0.026 236.824);
   --color-sky-950: oklch(97.7% 0.013 236.62);
+  --color-teal-100: oklch(38.6% 0.063 188.416);
+  --color-teal-700: oklch(85.5% 0.138 181.071);
 }
 
 /* Compact: everything Tailwind spaces by its unit sits a little closer. */
@@ -311,13 +316,25 @@ input {
     opacity: 0;
   }
 }
+/* Sheets leave faster than they come, the way they came; a finger dragging one moves it without delay. */
+.box-scrim[data-closing] {
+  opacity: 0;
+  transition-duration: 200ms;
+}
 .box-sheet {
   transition:
-    transform 380ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 380ms var(--ease-drawer),
     opacity 240ms ease;
   @starting-style {
     transform: translateY(100%);
   }
+}
+.box-sheet[data-closing] {
+  transform: translateY(100%);
+  transition-duration: 240ms;
+}
+.box-sheet[data-dragging] {
+  transition: none;
 }
 @media (min-width: 768px) {
   .box-sheet {
@@ -326,6 +343,31 @@ input {
       opacity: 0;
     }
   }
+  .box-sheet[data-closing] {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+/* A row that appears while the page is open, such as a task moved here by an approval, slides in. */
+.box-enter {
+  transition:
+    opacity 260ms ease,
+    transform 360ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+/* A count that changes rolls the new number in. */
+@keyframes box-tick {
+  from {
+    opacity: 0;
+    transform: translateY(40%);
+  }
+}
+.box-tick {
+  display: inline-block;
+  animation: box-tick 320ms var(--ease-out);
 }
 /* Settings: the usage ring fills and the day bars grow, once. */
 .settings-ring {
@@ -388,7 +430,14 @@ input {
   .box-sheet {
     transition: opacity 200ms ease;
   }
-  .box-live {
+  .box-live,
+  .box-tick {
     animation: none;
+  }
+  .box-enter {
+    transition: opacity 200ms ease;
+    @starting-style {
+      transform: none;
+    }
   }
 }

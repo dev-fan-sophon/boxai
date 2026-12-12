@@ -23,7 +23,7 @@ export function Toggle(props: { checked: boolean; onChange: (on: boolean) => voi
       aria-label={props.label}
       className='group relative inline-flex h-[26px] w-[44px] shrink-0 cursor-pointer items-center rounded-full bg-neutral-200 p-[3px] outline-none transition-colors duration-200 ease-out focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-40 data-[checked]:bg-[#0a7cff]'
     >
-      <SwitchThumb className='block size-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-[260ms] ease-[cubic-bezier(0.34,1.4,0.64,1)] group-active:scale-x-110 data-[checked]:translate-x-[18px]' />
+      <SwitchThumb className='block size-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-[260ms] ease-spring group-active:scale-x-110 data-[checked]:translate-x-[18px]' />
     </Switch>
   )
 }
@@ -43,7 +43,7 @@ export function Segmented<T extends string>(props: {
       aria-label={props.label}
       className={`relative inline-flex rounded-full bg-ink/[0.06] p-[3px] ${props.className ?? ''}`}
     >
-      <SegmentedControlIndicator className='absolute top-[var(--segmented-control-indicator-top)] left-[var(--segmented-control-indicator-left)] h-[var(--segmented-control-indicator-height)] w-[var(--segmented-control-indicator-width)] rounded-full bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.12)] transition-[left,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] dark:bg-neutral-200' />
+      <SegmentedControlIndicator className='absolute top-[var(--segmented-control-indicator-top)] left-[var(--segmented-control-indicator-left)] h-[var(--segmented-control-indicator-height)] w-[var(--segmented-control-indicator-width)] rounded-full bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.12)] transition-[left,width] duration-300 ease-drawer dark:bg-neutral-200' />
       {props.options.map((option) => (
         <SegmentedControlItem
           key={option.value}

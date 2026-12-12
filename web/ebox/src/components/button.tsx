@@ -21,7 +21,7 @@ export function Button({
     <button
       type='button'
       {...props}
-      className={`inline-flex items-center justify-center rounded-xl font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a7cff] disabled:opacity-50 ${look} ${scale} ${className}`}
+      className={`inline-flex items-center justify-center rounded-xl font-medium transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a7cff] disabled:opacity-50 ${look} ${scale} ${className}`}
     />
   )
 }

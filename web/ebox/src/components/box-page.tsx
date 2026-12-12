@@ -39,7 +39,9 @@ import { toast } from './liquid-glass/glass-toast'
  * at the end, and a new task starts from the composer at the bottom.
  */
 
-const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+// Reduce motion is on when the system asks for it or the person chose it in Ebox's settings.
+const reduced = () =>
+  typeof window !== 'undefined' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduce')
 
 /** A number that counts to its value, so a change reads as a change. */
 function useCountUp(value: number): number {
@@ -177,7 +179,9 @@ function Pipeline(props: { definition: BoxDefinition; tasks: BoxTask[]; amount?:
                   />
                   <span className='truncate'>{t(stage.label)}</span>
                 </span>
-                <span className='mt-2 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums'>{inStage.length}</span>
+                <span className='mt-2 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums'>
+                  <span key={inStage.length} className='box-tick'>{inStage.length}</span>
+                </span>
                 {props.amount && (
                   <span className={`mt-1.5 truncate text-[12px] tabular-nums ${sum > 0 ? '' : 'invisible'} ${active ? 'text-surface/60' : 'text-neutral-400'}`} aria-hidden={sum === 0}>{formatAmount(sum)}</span>
                 )}
@@ -315,7 +319,7 @@ function TaskTable(props: {
             const status = props.statuses.get(task.thread_id)
             const value = props.amount ? task.fields[props.amount.id] : undefined
             return (
-              <li key={task.thread_id} className='border-b border-ink/[0.04] last:border-b-0'>
+              <li key={task.thread_id} className='box-enter border-b border-ink/[0.04] last:border-b-0'>
                 <button
                   type='button'
                   onClick={() => props.onOpen(task.thread_id)}
@@ -408,7 +412,7 @@ function Deadlines(props: { state: BoxState; days: number; title: string; onOpen
                 </span>
                 <ul className='min-w-0 flex-1'>
                   {tasks.map((task) => (
-                    <li key={task.thread_id}>
+                    <li key={task.thread_id} className='box-enter'>
                       <button
                         type='button'
                         onClick={() => props.onOpen(task.thread_id)}
@@ -452,7 +456,7 @@ function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: str
                 {inStage.slice(0, 12).map((task) => {
                   const value = props.amount ? task.fields[props.amount.id] : undefined
                   return (
-                    <li key={task.thread_id}>
+                    <li key={task.thread_id} className='box-enter'>
                       <button
                         type='button'
                         onClick={() => props.onOpen(task.thread_id)}
