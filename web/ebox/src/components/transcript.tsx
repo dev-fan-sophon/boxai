@@ -448,6 +448,12 @@ export function Transcript({
           {t('Working…')}
         </div>
       )}
+      {/* A run stopped before the model replied leaves no message of its own to mark it. */}
+      {!running && live.runFailure && entries.at(-1)?.model?.[0]?.role === 'user' && (
+        <p className='my-1 text-[13px] text-neutral-400'>
+          {live.runFailure.reason === 'aborted' ? t('Stopped') : t('The model returned an error.')}
+        </p>
+      )}
     </div>
     </ThreadContext.Provider>
   )

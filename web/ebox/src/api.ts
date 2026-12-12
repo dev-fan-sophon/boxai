@@ -254,6 +254,8 @@ export type Live = {
   run?: { taskId: number }
   generation?: { attempt: number; message?: AssistantMessage }
   tools?: LiveTool[]
+  /** Why the last run ended early, such as when someone stopped it. */
+  runFailure?: { reason: string }
 }
 
 export type View = { before: number | null; entries: Entry[]; live: Live }
