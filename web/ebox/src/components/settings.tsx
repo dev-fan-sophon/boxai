@@ -401,7 +401,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                           )}
                         </span>
                         <span className='mt-1.5 flex items-center gap-1.5 px-1 text-[12px] font-medium text-neutral-700'>
-                          <Icon size={13} weight={chosen ? 'fill' : 'regular'} />
+                          <Icon size={14} weight={chosen ? 'fill' : 'regular'} />
                           {theme === 'light' ? t('Light') : theme === 'dark' ? t('Dark') : t('Automatic')}
                         </span>
                       </button>

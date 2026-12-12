@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowsLeftRight, CalendarBlank, Check, CheckCircle, Clock, Crown, IdentificationBadge, ListChecks, Plus, Trash, UserSwitch, X } from '@phosphor-icons/react'
+import { Hourglass, ArrowRight, ArrowsLeftRight, CalendarBlank, Check, CheckCircle, Crown, IdentificationBadge, ListChecks, Plus, Trash, UserSwitch, X } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -23,7 +23,7 @@ function Section(props: { icon: Icon; tone: string; title: string; description: 
     <section className='rounded-2xl border border-ink/[0.07] bg-surface/80 p-4 md:p-5'>
       <header className='flex items-start gap-3'>
         <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${props.tone}`}>
-          <Glyph size={18} weight='duotone' />
+          <Glyph size={16} weight='duotone' />
         </span>
         <div className='min-w-0 flex-1'>
           <h2 className='text-[15px] font-semibold text-neutral-900'>{props.title}</h2>
@@ -139,12 +139,12 @@ function HandoverCard(props: { handover: Handover; me: Me; admin: boolean; team:
                             onClick={() => setChosen((list) => (picked ? list.filter((id) => id !== item.id) : [...list, item.id]))}
                             className={`flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors ${picked ? 'border-[#0a7cff] bg-[#0a7cff] text-white' : 'border-ink/[0.2]'}`}
                           >
-                            {picked && <Check size={11} weight='bold' />}
+                            {picked && <Check size={12} weight='bold' />}
                           </button>
                         ) : item.state === 'accepted' ? (
                           <CheckCircle size={20} weight='fill' className='shrink-0 text-emerald-500' />
                         ) : (
-                          <Clock size={20} className='shrink-0 text-amber-500' />
+                          <Hourglass size={20} weight='duotone' className='shrink-0 text-amber-500' />
                         )}
                         <div className='min-w-0 flex-1'>
                           <p className='truncate text-[13px] font-medium text-neutral-900'>
@@ -160,7 +160,7 @@ function HandoverCard(props: { handover: Handover; me: Me; admin: boolean; team:
                         </div>
                         {item.to_name ? (
                           <span className='flex shrink-0 items-center gap-1.5 text-[12px] text-neutral-600'>
-                            <ArrowRight size={11} className='text-neutral-400' />
+                            <ArrowRight size={12} className='text-neutral-400' />
                             <Avatar id={item.to_id!} name={item.to_name} size='xs' ring={false} />
                             <span className='hidden max-w-24 truncate sm:inline'>{item.to_name}</span>
                           </span>
@@ -305,7 +305,7 @@ export function StandIns(props: { me: Me; admin: boolean; team: WorkspaceMember[
     >
       {data.standing_in_for.length > 0 && (
         <p className='mb-3 flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-[13px] text-violet-800'>
-          <UserSwitch size={15} />
+          <UserSwitch size={14} />
           {t('Today you stand in for {{names}}', { names: data.standing_in_for.map((person) => person.name).join(', ') })}
         </p>
       )}
@@ -327,7 +327,7 @@ export function StandIns(props: { me: Me; admin: boolean; team: WorkspaceMember[
                 <li key={item.id} className='grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-3'>
                   <span className='flex min-w-0 items-center gap-1 text-[12px]'>
                     <Avatar id={item.from_id} name={item.from_name} size='xs' ring={false} />
-                    <ArrowRight size={10} className='shrink-0 text-neutral-400' />
+                    <ArrowRight size={12} className='shrink-0 text-neutral-400' />
                     <Avatar id={item.to_id} name={item.to_name} size='xs' ring={false} />
                     <span className='truncate text-neutral-700'>{item.to_name}</span>
                   </span>
@@ -456,7 +456,7 @@ export function WorkCalendarSection(props: { admin: boolean }) {
             {day.name && <span className='text-rose-600'>· {day.name}</span>}
             {props.admin && (
               <button type='button' aria-label={t('Remove')} className='rounded-full p-0.5 hover:bg-rose-100' onClick={() => void save({ ...calendar, holidays: calendar.holidays.filter((item) => item.date !== day.date) })}>
-                <Trash size={11} />
+                <Trash size={12} />
               </button>
             )}
           </li>

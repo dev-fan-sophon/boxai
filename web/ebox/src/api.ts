@@ -29,6 +29,8 @@ export type Space = {
   updated_at: number
   can_manage?: boolean
   members?: number[]
+  /** The template its tracker came from; absent for a blank one. */
+  template?: string
 }
 export type TaskCard = {
   number: number | null

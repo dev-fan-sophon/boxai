@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CheckCircle, FileText, IdentificationCard, Lock, Plus, Sparkle, Warning, X } from '@phosphor-icons/react'
+import { LockSimple, ArrowRight, Check, CheckCircle, FileText, IdentificationCard, Plus, Sparkle, Warning, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -87,7 +87,7 @@ export function SetupSteps(props: { state: BoxState; onAddFiles: () => void; onP
                 {step.done ? <Check size={12} weight='bold' /> : index + 1}
               </span>
               <span className={`min-w-0 flex-1 ${step.done ? 'line-through decoration-emerald-300' : 'font-medium text-neutral-800'}`}>{title(step)}</span>
-              {!step.done && <ArrowRight size={13} className='shrink-0 text-neutral-400' />}
+              {!step.done && <ArrowRight size={14} className='shrink-0 text-neutral-400' />}
             </button>
           </li>
         ))}
@@ -180,7 +180,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
       {records.length === 0 ? (
         <div className='flex flex-col items-center gap-2 px-5 pt-4 pb-8 text-center'>
           <span className='flex size-12 items-center justify-center rounded-2xl bg-[#0a7cff]/10 text-[#0a7cff]'>
-            <IdentificationCard size={24} weight='duotone' />
+            <IdentificationCard size={28} weight='duotone' />
           </span>
           <p className='max-w-sm text-[13px] text-neutral-500'>{t('Upload a document and Ebox proposes the record from it, or add one yourself.')}</p>
         </div>
@@ -219,7 +219,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
                     </span>
                     {record.state === 'draft' && (
                       <span className='flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-700'>
-                        <Sparkle size={11} weight='fill' />
+                        <Sparkle size={12} weight='fill' />
                         {t('Draft')}
                       </span>
                     )}
@@ -278,7 +278,7 @@ function RecordField(props: {
       </div>
       {confirmed && (
         <p className='mt-1 flex items-center gap-1 truncate text-[11px] text-neutral-400'>
-          {confirmed.source_name ? <FileText size={11} /> : <CheckCircle size={11} />}
+          {confirmed.source_name ? <FileText size={12} /> : <CheckCircle size={12} />}
           <span className='truncate'>{confirmed.source_name || confirmed.decided_by || confirmed.by_name}</span>
         </p>
       )}
@@ -288,7 +288,7 @@ function RecordField(props: {
           <ArrowRight size={12} className='text-amber-500' />
           <span className='min-w-0 text-[13px] font-semibold text-neutral-900'>{valueWords(props.field, proposal.value, t)}</span>
           <span className='col-span-3 flex items-center gap-1 truncate text-[11px] text-amber-800'>
-            <Sparkle size={11} weight='fill' />
+            <Sparkle size={12} weight='fill' />
             <span className='truncate'>{proposal.source_name || t('Ebox')}</span>
           </span>
           {props.editable && (
@@ -364,7 +364,7 @@ export function RecordSheet(props: { spaceId: string; state: BoxState; recordId:
           </div>
           {waiting > 0 && (
             <span className='flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[12px] font-medium text-amber-800'>
-              <Warning size={13} weight='fill' />
+              <Warning size={14} weight='fill' />
               {t('{{count}} to check', { count: waiting })}
             </span>
           )}
@@ -390,7 +390,7 @@ export function RecordSheet(props: { spaceId: string; state: BoxState; recordId:
                 <span className='flex items-center gap-1.5 text-[12px] font-medium text-neutral-500'>
                   {field.label}
                   {kind.key.includes(field.id) && <span className='rounded bg-[#0a7cff]/10 px-1 text-[10px] text-[#0a62cc]'>{t('Key')}</span>}
-                  {kind.private?.includes(field.id) && <Lock size={11} />}
+                  {kind.private?.includes(field.id) && <LockSimple size={12} />}
                 </span>
                 <FieldEditor
                   field={field}
@@ -439,7 +439,7 @@ export function RecordSheet(props: { spaceId: string; state: BoxState; recordId:
             </div>
             {hidden.size > 0 && (
               <p className='flex items-center gap-1.5 text-[12px] text-neutral-400'>
-                <Lock size={12} />
+                <LockSimple size={12} />
                 {t('{{count}} private fields are visible to the Space’s managers only', { count: hidden.size })}
               </p>
             )}

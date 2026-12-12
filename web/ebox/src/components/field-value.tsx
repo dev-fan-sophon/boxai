@@ -63,7 +63,7 @@ export function ValueChip(props: { field: BoxField; value: FieldValue | undefine
         onClick={() => props.onOpenFile?.(value.file)}
         className='inline-flex min-w-0 items-center gap-1.5 rounded-lg bg-sky-50 px-2 py-0.5 text-[12px] font-medium text-sky-800 enabled:hover:bg-sky-100'
       >
-        <FileText size={13} weight='duotone' className='shrink-0' />
+        <FileText size={14} weight='duotone' className='shrink-0' />
         <span className='truncate'>{leaf(value.name)}</span>
       </button>
     )
@@ -171,7 +171,7 @@ export function FieldEditor(props: {
             value: file.id,
             label: (
               <span className='flex items-center gap-1.5'>
-                <FileText size={13} weight='duotone' className='text-sky-600' />
+                <FileText size={14} weight='duotone' className='text-sky-600' />
                 {leaf(file.path)}
               </span>
             ),
@@ -233,7 +233,7 @@ function MissingToggle(props: { value: FieldValue | undefined; busy: boolean; on
       onClick={() => props.onSave(next ? { missing: next } : null)}
       className='flex size-6 shrink-0 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-ink/[0.06] hover:text-neutral-700'
     >
-      {next === 'na' ? <Prohibit size={13} /> : next === null ? <X size={13} /> : <Question size={13} />}
+      {next === 'na' ? <Prohibit size={14} /> : next === null ? <X size={13} /> : <Question size={14} />}
     </button>
   )
 }

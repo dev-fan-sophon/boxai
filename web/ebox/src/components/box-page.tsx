@@ -156,14 +156,14 @@ function Pipeline(props: { definition: BoxDefinition; tasks: BoxTask[]; amount?:
             />
           ))}
       </div>
-      <ol className='mt-4 grid auto-cols-[minmax(132px,1fr)] grid-flow-col gap-2 overflow-x-auto pb-1'>
+      <ol className='mt-4 grid snap-x auto-cols-[minmax(132px,1fr)] grid-flow-col gap-2 overflow-x-auto overscroll-x-contain pb-1 max-md:[mask-image:linear-gradient(to_right,black_82%,transparent)]'>
         {props.definition.stages.map((stage, index) => {
           const inStage = props.tasks.filter((task) => task.stage === stage.id)
           const sum = props.amount ? inStage.reduce((total, task) => total + (Number(task.fields[props.amount!.id]) || 0), 0) : 0
           const active = props.selected === stage.id
           const tone = stage.final ? (stage.id === done?.id ? 'bg-emerald-500' : 'bg-neutral-300') : undefined
           return (
-            <li key={stage.id}>
+            <li key={stage.id} className='snap-start'>
               <button
                 type='button'
                 aria-pressed={active}
@@ -328,12 +328,12 @@ function TaskTable(props: {
                         <span className={`truncate text-[14px] ${isFinal(definition, task.stage) ? 'text-neutral-500' : 'font-medium text-neutral-900'}`}>
                           {task.title || t('Untitled task')}
                         </span>
-                        {status?.running && <CircleNotch size={13} className='shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />}
+                        {status?.running && <CircleNotch size={14} className='shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />}
                         {status?.waiting && <Question size={14} weight='fill' className='shrink-0 text-amber-500' aria-label={t('Needs an answer')} />}
-                        {task.suggestion && <Sparkle size={13} weight='fill' className='shrink-0 text-violet-500' aria-label={t('Ebox suggests a change')} />}
-                        {task.duplicate && !task.duplicate.merged && <Copy size={13} weight='bold' className='shrink-0 text-amber-500' aria-label={t('Possible duplicate')} />}
+                        {task.suggestion && <Sparkle size={14} weight='fill' className='shrink-0 text-violet-500' aria-label={t('Ebox suggests a change')} />}
+                        {task.duplicate && !task.duplicate.merged && <Copy size={14} className='shrink-0 text-amber-500' aria-label={t('Possible duplicate')} />}
                         {task.sla_due && daysUntil(task.sla_due) < 0 && !isFinal(definition, task.stage) && (
-                          <Timer size={13} weight='bold' className='shrink-0 text-rose-500' aria-label={t('Stage is late')} />
+                          <Timer size={14} className='shrink-0 text-rose-500' aria-label={t('Stage is late')} />
                         )}
                       </span>
                       <span className='flex min-w-0 items-center gap-1.5 text-[12px] text-neutral-400'>

@@ -1,4 +1,4 @@
-import { CaretRight, CircleNotch, GearSix, Plus, NotePencil, SquaresFour, WarningCircle } from '@phosphor-icons/react'
+import { CaretRight, CircleNotch, GearSix, Plus, NotePencil, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -9,6 +9,7 @@ import { nameColor } from './name-color'
 import type { Space, Thread } from '../api'
 import { GlassButton } from './liquid-glass/glass-button'
 import { TranslatedText } from './translatable'
+import { TEMPLATE_LOOKS } from './space'
 
 function groupOf(thread: Thread, now: number): string {
   if (thread.status === 'running') return 'Running'
@@ -66,7 +67,7 @@ function StatusCard(props: { me: Me; threads: Thread[]; team: boolean; onTeam: (
             onClick={props.onSettings}
             className='group flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors duration-150 hover:bg-ink/[0.05] hover:text-neutral-900'
           >
-            <GearSix size={17} className='transition-transform duration-500 ease-out group-hover:rotate-90' />
+            <GearSix size={16} className='transition-transform duration-500 ease-out group-hover:rotate-90' />
           </button>
         </div>
         <div className='mt-1.5 flex items-center gap-3 px-1.5 text-[12px] text-neutral-500 tabular-nums'>
@@ -162,19 +163,25 @@ export function Sidebar({
             </div>
             {spaces.length === 0 && <p className='px-3 pb-2 text-[12px] text-neutral-500'>{t('Create a space to work on a goal with your team.')}</p>}
             <ul>
-              {spaces.map((space) => (
+              {spaces.map((space) => {
+                const look = TEMPLATE_LOOKS[space.template ?? 'blank'] ?? TEMPLATE_LOOKS.blank
+                const current = space.id === currentSpace
+                return (
                 <li key={space.id}>
                   <button
                     type='button'
                     onClick={() => onSpace(space.id)}
-                    aria-current={space.id === currentSpace ? 'page' : undefined}
-                    className='flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900'
+                    aria-current={current ? 'page' : undefined}
+                    className='flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900'
                   >
-                    <SquaresFour size={15} className='shrink-0 text-neutral-500' />
+                    <span className={`flex size-6 shrink-0 items-center justify-center rounded-lg ${look.tone}`}>
+                      <look.icon size={14} weight={current ? 'fill' : 'regular'} />
+                    </span>
                     <span className='min-w-0 flex-1 truncate'><TranslatedText text={space.name} /></span>
                   </button>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           </section>
         )}
@@ -191,7 +198,7 @@ export function Sidebar({
                     type='button'
                     onClick={() => onOpen(thread.id)}
                     aria-current={thread.id === current ? 'page' : undefined}
-                    className='flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900'
+                    className='flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900'
                   >
                     <span className='min-w-0 flex-1 truncate'>
                       <TranslatedText text={thread.title} />

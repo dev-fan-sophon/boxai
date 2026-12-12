@@ -310,7 +310,7 @@ export function ArtifactCard({
         onClick={() => setExpanded(!open)}
         className='flex w-full items-center gap-2.5 px-4 py-3 text-left'
       >
-        <KindIcon size={18} className='shrink-0 text-[#0a7cff]' />
+        <KindIcon size={16} className='shrink-0 text-[#0a7cff]' />
         <span className='min-w-0 flex-1'>
           <span className='block truncate text-[14px] font-semibold text-neutral-900'>
             <TranslatedText text={details.title} />
@@ -320,7 +320,7 @@ export function ArtifactCard({
             {newest > details.version && ` · ${t('Replaced by v{{version}}', { version: newest })}`}
           </span>
         </span>
-        {state === 'answered' && <CheckCircle size={17} weight='fill' className='shrink-0 text-emerald-500' />}
+        {state === 'answered' && <CheckCircle size={16} weight='fill' className='shrink-0 text-emerald-500' />}
         {editable && details.wait && (
           <span className='shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700'>
             {t('Waiting for an answer')}
@@ -364,7 +364,7 @@ export function ArtifactCard({
                 <ul className='mb-2 flex flex-col gap-1.5'>
                   {comments.map((comment, index) => (
                     <li key={index} className='flex items-start gap-2 rounded-xl bg-ink/[0.03] px-3 py-2 text-[13px]'>
-                      <ChatCircleText size={15} className='mt-0.5 shrink-0 text-neutral-500' />
+                      <ChatCircleText size={14} className='mt-0.5 shrink-0 text-neutral-500' />
                       <span className='min-w-0 flex-1'>
                         <span className='text-neutral-500'>“{comment.quote}”</span> {comment.text}
                       </span>

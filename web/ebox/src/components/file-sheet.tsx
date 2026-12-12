@@ -1,4 +1,4 @@
-import { ArrowRight, Buildings, LockSimple, SealCheck, Translate, UsersThree, CalendarPlus, Check, Coins, DownloadSimple, ListChecks, Trash, WarningCircle } from '@phosphor-icons/react'
+import { CheckCircle, ArrowRight, Buildings, LockSimple, SealCheck, Translate, UsersThree, CalendarPlus, Coins, DownloadSimple, ListChecks, Trash, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -97,7 +97,7 @@ export function FileSheet(props: {
             href={spaceFileUrl(props.space.id, file.id)}
             className='inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-ink/[0.1] px-3 text-[13px] font-medium text-neutral-800 transition-transform hover:bg-ink/[0.03] active:scale-[0.97]'
           >
-            <DownloadSimple size={14} weight='bold' />
+            <DownloadSimple size={14} />
             {t('Download')}
           </a>
           {props.onDelete && (
@@ -117,13 +117,13 @@ export function FileSheet(props: {
 
         {file.review === 'pending' && (
           <div className='flex flex-wrap items-center gap-2.5 rounded-2xl border border-violet-200 bg-violet-50 p-3 text-[13px] text-violet-900'>
-            <Translate size={18} weight='duotone' className='shrink-0 text-violet-600' />
+            <Translate size={16} weight='duotone' className='shrink-0 text-violet-600' />
             <span className='min-w-0 flex-1'>
               {t('Machine translation of {{path}}. Members see it after a reviewer confirms it reads right.', { path: file.translation_of ?? '' })}
             </span>
             {writer && (
               <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { reviewed: true }), t('Confirmed'))}>
-                <SealCheck size={14} weight='bold' />
+                <SealCheck size={14} />
                 {t('Confirm the translation')}
               </Button>
             )}
@@ -131,13 +131,13 @@ export function FileSheet(props: {
         )}
         {file.review === 'reviewed' && (
           <p className='-mt-3 inline-flex items-center gap-1.5 justify-self-start rounded-full bg-emerald-50 px-2.5 py-1 text-[12px] font-medium text-emerald-700'>
-            <SealCheck size={13} weight='fill' />
+            <SealCheck size={14} weight='fill' />
             {t('Translation reviewed by {{name}}', { name: file.reviewed_by ?? '' })}
           </p>
         )}
 
         {(props.space.can_manage || (file.audience?.length ?? 0) > 0) && (
-          <Section icon={<LockSimple size={13} />} title={t('Who can see it')}>
+          <Section icon={<LockSimple size={14} />} title={t('Who can see it')}>
             <div className='flex flex-wrap gap-1.5'>
               <button
                 type='button'
@@ -145,7 +145,7 @@ export function FileSheet(props: {
                 onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { audience: [] }))}
                 className={`flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${!file.audience?.length ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.05] text-neutral-600 enabled:hover:bg-ink/[0.08]'}`}
               >
-                <UsersThree size={13} />
+                <UsersThree size={14} />
                 {t('Everyone in the Space')}
               </button>
               {roles.map((role) => {
@@ -245,7 +245,7 @@ export function FileSheet(props: {
         )}
 
         {facts && facts.key_facts.length > 0 && (
-          <Section icon={<ListChecks size={14} weight='bold' />} title={t('Key facts')}>
+          <Section icon={<ListChecks size={14} />} title={t('Key facts')}>
             <ul className='grid gap-1.5'>
               {facts.key_facts.map((fact, index) => (
                 <li key={index} className='flex gap-2.5 rounded-xl px-1 text-[13px] leading-relaxed text-neutral-700'>
@@ -260,7 +260,7 @@ export function FileSheet(props: {
         )}
 
         {dates.length > 0 && (
-          <Section icon={<CalendarPlus size={14} weight='bold' />} title={t('Dates in this file')}>
+          <Section icon={<CalendarPlus size={14} />} title={t('Dates in this file')}>
             <ol className='relative grid gap-0'>
               {dates.map((item, index) => {
                 const past = daysUntil(item.date) < 0
@@ -294,7 +294,7 @@ export function FileSheet(props: {
                         }
                         className={`flex size-8 shrink-0 items-center justify-center self-start rounded-full transition-[background-color,color,transform] duration-150 active:scale-[0.92] ${tracked.includes(key) ? 'bg-emerald-50 text-emerald-600' : 'text-neutral-400 hover:bg-sky-50 hover:text-sky-700'}`}
                       >
-                        {tracked.includes(key) ? <Check size={15} weight='bold' /> : <CalendarPlus size={16} />}
+                        {tracked.includes(key) ? <CheckCircle size={16} weight='fill' /> : <CalendarPlus size={16} />}
                       </button>
                     )}
                   </li>

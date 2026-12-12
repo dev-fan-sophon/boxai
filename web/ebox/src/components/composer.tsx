@@ -220,11 +220,11 @@ export function Composer({
                   {image ? (
                     <img src={attachmentUrl(file.attachment!.id)} alt='' className='size-7 shrink-0 rounded-md object-cover' />
                   ) : loading ? (
-                    <CircleNotch size={15} className='shrink-0 animate-spin text-neutral-400' />
+                    <CircleNotch size={14} className='shrink-0 animate-spin text-neutral-400' />
                   ) : file.error ? (
-                    <WarningCircle size={15} weight='fill' className='shrink-0 text-rose-500' />
+                    <WarningCircle size={14} weight='fill' className='shrink-0 text-rose-500' />
                   ) : (
-                    <Paperclip size={15} className='shrink-0 text-neutral-500' />
+                    <Paperclip size={14} className='shrink-0 text-neutral-500' />
                   )}
                   <span className='min-w-0 truncate'>{file.name}</span>
                   {loading && file.attachment && <span className='shrink-0 text-neutral-400'>{t('Reading…')}</span>}
@@ -297,7 +297,7 @@ export function Composer({
             onClick={() => picker.current?.click()}
             className='flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
           >
-            <Paperclip size={19} />
+            <Paperclip size={20} />
           </button>
           {model && model.options.length > 0 && (
             <Select value={model.value} onValueChange={(next: unknown) => typeof next === 'string' && next && model.onChange(next)}>
@@ -348,7 +348,7 @@ export function Composer({
               className='w-10 shrink-0 !px-0 bg-[#0a7cff] text-white disabled:opacity-40'
               onClick={() => void send()}
             >
-              <ArrowUp size={18} weight='bold' />
+              <ArrowUp size={16} weight='bold' />
             </GlassButton>
           )}
         </div>

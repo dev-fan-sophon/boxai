@@ -23,7 +23,7 @@ const field =
   'h-10 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
 
 /** Each template's tile; a template the page does not know yet gets the blank one. */
-const TEMPLATE_LOOKS: Record<string, { icon: Icon; tone: string }> = {
+export const TEMPLATE_LOOKS: Record<string, { icon: Icon; tone: string }> = {
   blank: { icon: Plus, tone: 'bg-neutral-100 text-neutral-600' },
   admin: { icon: Buildings, tone: 'bg-sky-100 text-sky-700' },
   recruiting: { icon: UserPlus, tone: 'bg-violet-100 text-violet-700' },
@@ -181,7 +181,7 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                             const FeatureIcon = look.icon
                             return (
                               <span key={feature} title={t(look.label)} aria-label={t(look.label)} className='flex size-6 items-center justify-center rounded-full bg-ink/[0.04] text-neutral-600'>
-                                <FeatureIcon size={13} weight='bold' />
+                                <FeatureIcon size={14} />
                               </span>
                             )
                           })}
@@ -192,7 +192,7 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                       className={`absolute top-3 right-3 flex size-5 items-center justify-center rounded-full transition-[background-color,opacity,transform] duration-200 ${selected ? 'scale-100 bg-[#0a7cff] text-white opacity-100' : 'scale-75 opacity-0'}`}
                       aria-hidden
                     >
-                      <Check size={11} weight='bold' />
+                      <Check size={12} weight='bold' />
                     </span>
                   </button>
                 )
@@ -267,11 +267,11 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
       >
         <span className='mt-0.5 shrink-0'>
           {task.waiting.length > 0 ? (
-            <Question size={18} weight='fill' className='text-amber-500' aria-label={t('Needs an answer')} />
+            <Question size={16} weight='fill' className='text-amber-500' aria-label={t('Needs an answer')} />
           ) : task.status === 'running' ? (
-            <CircleNotch size={18} className='animate-spin text-[#0a7cff]' aria-label={t('Running')} />
+            <CircleNotch size={16} className='animate-spin text-[#0a7cff]' aria-label={t('Running')} />
           ) : task.status === 'error' ? (
-            <WarningCircle size={18} weight='fill' className='text-rose-500' aria-label={t('Failed')} />
+            <WarningCircle size={16} weight='fill' className='text-rose-500' aria-label={t('Failed')} />
           ) : (
             <span className='mt-1 block size-2.5 rounded-full bg-neutral-300' aria-hidden />
           )}
@@ -363,7 +363,7 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
                       }
                       className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] disabled:active:scale-100 ${on ? 'bg-violet-100 text-violet-800' : editable ? 'border border-dashed border-ink/[0.15] text-neutral-400 hover:border-ink/[0.3] hover:text-neutral-700' : 'hidden'}`}
                     >
-                      {on ? <Check size={11} weight='bold' /> : <Plus size={11} weight='bold' />}
+                      {on ? <Check size={12} weight='bold' /> : <Plus size={12} weight='bold' />}
                       <TranslatedText text={role.label} />
                     </button>
                   )
@@ -443,7 +443,7 @@ export function SpaceSection(props: {
       <Card title={t('Results')} description={t('Reports, plans, and decisions Ebox wrote in this space.')}>
         {results.length === 0 ? (
           <div className='flex items-center gap-3 rounded-2xl bg-neutral-50 px-4 py-5 text-[13px] text-neutral-500'>
-            <FileText size={22} weight='duotone' className='shrink-0 text-neutral-400' />
+            <FileText size={28} weight='duotone' className='shrink-0 text-neutral-400' />
             {t('When Ebox writes a report or asks for a decision, it lands here.')}
           </div>
         ) : (
@@ -460,7 +460,7 @@ export function SpaceSection(props: {
                     className='flex w-full items-center gap-3 rounded-2xl border border-ink/[0.06] p-3 text-left transition-[transform,border-color] duration-200 active:scale-[0.99] [@media(hover:hover)]:hover:border-ink/[0.12]'
                   >
                     <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${look.tone}`}>
-                      <Glyph size={18} weight='duotone' />
+                      <Glyph size={16} weight='duotone' />
                     </span>
                     <span className='min-w-0 flex-1'>
                       <span className='block truncate text-[14px] font-medium text-neutral-900'>

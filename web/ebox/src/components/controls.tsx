@@ -78,7 +78,7 @@ export function Picker(props: {
           {/* The label comes from the options, since the list mounts only when it opens. */}
           <SelectValue>{props.options.find((option) => option.value === props.value)?.label ?? props.placeholder}</SelectValue>
         </span>
-        <CaretUpDown size={13} className='shrink-0 text-neutral-400' />
+        <CaretUpDown size={14} className='shrink-0 text-neutral-400' />
       </SelectTrigger>
       <SelectContent
         sideOffset={6}
@@ -95,7 +95,7 @@ export function Picker(props: {
                 <SelectItemText className='block truncate font-medium'>{option.label}</SelectItemText>
                 {option.hint && <span className='block truncate text-[12px] text-neutral-500'>{option.hint}</span>}
               </span>
-              <CheckIcon size={13} weight='bold' className='shrink-0 text-[#0a7cff] opacity-0 group-data-[selected]:opacity-100' />
+              <CheckIcon size={14} className='shrink-0 text-[#0a7cff] opacity-0 group-data-[selected]:opacity-100' />
             </SelectItem>
           ))}
         </SelectList>
@@ -147,7 +147,7 @@ export function DateField(props: { value: string; onChange: (value: string) => v
       <div className={`inline-flex h-9 items-center rounded-full bg-ink/[0.05] pr-1 pl-3.5 transition-colors focus-within:ring-2 focus-within:ring-[#0a7cff]/40 hover:bg-ink/[0.08] ${props.className ?? ''}`}>
         <DatePickerInput aria-label={props.label} className='w-full min-w-0 bg-transparent text-[13px] text-neutral-900 tabular-nums outline-none placeholder:text-neutral-400 disabled:opacity-40' />
         <DatePickerTrigger aria-label={t('Choose date')} className='flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-ink/[0.06] hover:text-neutral-900 disabled:opacity-40'>
-          <CalendarBlank size={15} />
+          <CalendarBlank size={14} />
         </DatePickerTrigger>
       </div>
       <DatePickerContent

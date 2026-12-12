@@ -478,7 +478,7 @@ export function App() {
               className={`hidden rounded-full p-2 lg:block ${boxOpen ? 'bg-ink/[0.06] text-neutral-900' : 'text-neutral-500 hover:bg-ink/[0.05]'}`}
               onClick={() => toggleBox(!boxOpen)}
             >
-              <Kanban size={18} />
+              <Kanban size={16} />
             </button>
           )}
           {threadId && (threadInfo?.can_delete ?? true) && (
@@ -488,7 +488,7 @@ export function App() {
               className='rounded-full p-2 text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
               onClick={() => void remove()}
             >
-              <Trash size={18} />
+              <Trash size={16} />
             </button>
           )}
         </header>

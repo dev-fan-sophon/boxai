@@ -1,4 +1,4 @@
-import { CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, Lock, MagnifyingGlass, Translate, UploadSimple, WarningCircle } from '@phosphor-icons/react'
+import { LockSimple, CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, MagnifyingGlass, Translate, UploadSimple, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent, FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -59,11 +59,11 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
               <span className='truncate'>{facts?.headline ? leaf(file.path) : t(KINDS[facts?.kind ?? 'other'].label)}</span>
               {file.version > 1 && <span className='shrink-0 rounded bg-ink/[0.05] px-1 text-[10px] font-semibold text-neutral-600'>v{file.version}</span>}
               {file.audience && file.audience.length > 0 && (
-                <Lock size={12} weight='bold' className='shrink-0 text-neutral-500' aria-label={t('Only some roles can see this')} />
+                <LockSimple size={12} weight='bold' className='shrink-0 text-neutral-500' aria-label={t('Only some roles can see this')} />
               )}
               {file.review === 'pending' && (
                 <span className='flex shrink-0 items-center gap-0.5 rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-700'>
-                  <Translate size={11} weight='bold' />
+                  <Translate size={12} weight='bold' />
                   {t('Unreviewed')}
                 </span>
               )}
@@ -73,7 +73,7 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
 
         {file.status === 'failed' ? (
           <span className='flex items-center gap-1.5 text-[13px] text-rose-600'>
-            <WarningCircle size={15} />
+            <WarningCircle size={14} />
             {t('Could not read the text')}
           </span>
         ) : reading ? (
@@ -283,7 +283,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
           </p>
         </div>
         <form className='relative flex-[1_1_16rem]' onSubmit={(event) => void search(event)}>
-          <MagnifyingGlass size={15} className='pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400' />
+          <MagnifyingGlass size={14} className='pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400' />
           <input
             className='h-9 w-full rounded-full bg-ink/[0.05] pr-3 pl-9 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 focus:bg-ink/[0.07]'
             value={query}
@@ -307,7 +307,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
             className={`mt-4 flex w-full items-center gap-3 rounded-2xl border-[1.5px] border-dashed px-4 py-3.5 text-left transition-[background-color,border-color,transform] duration-200 active:scale-[0.995] ${dragging ? 'border-[#0a7cff] bg-sky-50' : 'border-ink/[0.12] bg-neutral-50/60 [@media(hover:hover)]:hover:border-ink/[0.2] [@media(hover:hover)]:hover:bg-neutral-50'}`}
           >
             <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors ${dragging ? 'bg-[#0a7cff] text-white' : 'bg-surface text-neutral-600 shadow-sm'}`}>
-              {uploading > 0 ? <CircleNotch size={18} className='animate-spin' /> : <UploadSimple size={18} weight='bold' />}
+              {uploading > 0 ? <CircleNotch size={16} className='animate-spin' /> : <UploadSimple size={16} />}
             </span>
             <span className='min-w-0 flex-1'>
               <span className='block text-[14px] font-medium text-neutral-900'>
@@ -373,7 +373,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
               }}
               className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors ${newFolder === null && folder === path ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.04] text-neutral-700 hover:bg-ink/[0.07]'}`}
             >
-              <Folder size={13} weight={newFolder === null && folder === path ? 'fill' : 'regular'} />
+              <Folder size={14} weight={newFolder === null && folder === path ? 'fill' : 'regular'} />
               {path ? path : t('All files')}
               <span className='tabular-nums opacity-60'>{(files ?? []).filter((file) => file.state === 'active' && (!path || file.path.startsWith(`${path}/`))).length}</span>
             </button>

@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, Hourglass, IdentificationBadge, LockSimple, Timer, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
+import { IdentificationCard, ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, Hourglass, LockSimple, Timer, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -443,7 +443,7 @@ export function TaskDetail(props: {
             {task.sla_due && <SlaChip due={task.sla_due} days={task.sla_days ?? 0} />}
             {task.record && (
               <span className='inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-[#0a7cff]/10 px-2 py-0.5 text-[#0a62cc]'>
-                <IdentificationBadge size={12} weight='bold' />
+                <IdentificationCard size={12} weight='bold' />
                 <span className='truncate'>#{task.record.number} {task.record.title}</span>
               </span>
             )}
@@ -520,7 +520,7 @@ export function TaskDetail(props: {
 
       {task.duplicate && !task.duplicate.merged && (
         <div className='box-reveal flex flex-wrap items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[13px]'>
-          <Copy size={18} weight='duotone' className='shrink-0 text-amber-600' />
+          <Copy size={16} weight='duotone' className='shrink-0 text-amber-600' />
           <p className='min-w-0 flex-1 text-amber-900'>
             {t('This may repeat an open task:')}{' '}
             <button type='button' className='font-semibold underline decoration-amber-300 underline-offset-2' onClick={() => props.onOpenThread(task.duplicate!.thread_id)}>
@@ -557,7 +557,7 @@ export function TaskDetail(props: {
       {suggestion && (
         <div className='box-reveal overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-b from-violet-50 to-surface'>
           <p className='flex items-center gap-1.5 px-3.5 pt-3 text-[13px] font-semibold text-violet-800'>
-            <Sparkle size={15} weight='fill' />
+            <Sparkle size={14} weight='fill' />
             {t('Ebox suggests')}
             <span className='ml-auto text-[11px] font-normal text-violet-500 tabular-nums'>{formatTime(suggestion.at)}</span>
           </p>
@@ -567,7 +567,7 @@ export function TaskDetail(props: {
                 <span className='rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800'>{t(suggestedStep.label)}</span>
                 <span className='flex min-w-0 items-center gap-1 text-[12px] text-neutral-500'>
                   {t(stageLabel(definition, task.stage))}
-                  <ArrowRight size={11} weight='bold' className='shrink-0' />
+                  <ArrowRight size={12} weight='bold' className='shrink-0' />
                   <span className='truncate font-medium text-neutral-800'>{t(stageLabel(definition, suggestedStep.to))}</span>
                 </span>
               </SuggestRow>
@@ -673,7 +673,7 @@ export function TaskDetail(props: {
       {task.actions.length === 0 && task.stage !== 'draft' && !isFinal(definition, task.stage) && (
         // Nothing for this reader to do: say whose turn it is, so an empty panel does not read as stuck.
         <p className='flex flex-wrap items-center gap-1.5 rounded-xl bg-ink/[0.03] px-3 py-2 text-[12px] text-neutral-500'>
-          <Hourglass size={13} weight='bold' className='shrink-0' />
+          <Hourglass size={14} className='shrink-0' />
           {t('Next step by')}
           {[
             ...new Set(
@@ -753,7 +753,7 @@ function StageTrack(props: { definition: BoxDefinition; stage: string }) {
       </ol>
       {off && props.stage !== 'draft' && (
         <p className='mt-2 inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[12px] font-medium text-rose-700'>
-          <XCircle size={13} weight='fill' />
+          <XCircle size={14} weight='fill' />
           {t(off.label)}
         </p>
       )}
@@ -778,7 +778,7 @@ function SuggestRow(props: { label: string; before?: string; after?: string; tra
             {props.before !== undefined && (
               <>
                 <span className='truncate text-neutral-400 line-through decoration-neutral-300'>{props.before}</span>
-                <ArrowRight size={11} weight='bold' className='shrink-0 text-violet-400' />
+                <ArrowRight size={12} weight='bold' className='shrink-0 text-violet-400' />
               </>
             )}
             <span className='min-w-0 font-medium text-violet-900'>{props.after && props.translate ? <TranslatedText text={props.after} /> : (props.after ?? '—')}</span>

@@ -156,9 +156,9 @@ function ToolCard({
           <span className='min-w-0 truncate text-neutral-500'>· {argument}</span>
         )}
         <span className='ml-auto shrink-0'>
-          {running && <CircleNotch size={15} className='animate-spin text-neutral-400' />}
-          {result && !failed && <CheckCircle size={15} weight='fill' className='text-emerald-500' />}
-          {failed && <WarningCircle size={15} weight='fill' className='text-rose-500' />}
+          {running && <CircleNotch size={14} className='animate-spin text-neutral-400' />}
+          {result && !failed && <CheckCircle size={14} weight='fill' className='text-emerald-500' />}
+          {failed && <WarningCircle size={14} weight='fill' className='text-rose-500' />}
         </span>
       </div>
       {errorText && <p className='mt-1.5 text-[13px] text-rose-600'>{errorText}</p>}
@@ -203,7 +203,7 @@ function ToolCard({
                 download={asset.name}
                 className='flex items-center gap-2 rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[14px] font-medium text-neutral-800 hover:bg-ink/[0.07]'
               >
-                <FileText size={18} className='shrink-0 text-[#0a7cff]' />
+                <FileText size={16} className='shrink-0 text-[#0a7cff]' />
                 <span className='truncate'>{asset.name ?? t('Download')}</span>
               </a>
             )
@@ -416,7 +416,7 @@ export function Transcript({
           <div
             className={`flex max-w-[85%] min-w-0 items-start gap-2 rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed break-words ${mine ? 'rounded-br-lg bg-[#0a7cff] text-white' : 'rounded-bl-lg bg-neutral-800 text-surface'}`}
           >
-            <ChatCircleText size={17} className='mt-1 shrink-0 opacity-80' />
+            <ChatCircleText size={16} className='mt-1 shrink-0 opacity-80' />
             <span className='min-w-0'>
               <span className='block truncate text-[12px] opacity-80'>
                 <TranslatedText text={answer.title} />
@@ -459,7 +459,7 @@ export function Transcript({
       )}
       {running && !(partial && partial.content.length > 0) && liveTools.size === 0 && (
         <div className='flex items-center gap-2 text-[13px] text-neutral-500'>
-          <CircleNotch size={15} className='animate-spin' />
+          <CircleNotch size={14} className='animate-spin' />
           {t('Working…')}
         </div>
       )}

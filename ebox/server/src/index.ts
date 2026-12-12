@@ -871,7 +871,8 @@ api.put('/team/roles/members/:userId', async (c) => {
   }
 })
 
-api.get('/spaces', (c) => c.json({ success: true, data: listSpaces(c.get('user')) }))
+// Each Space carries the template its tracker came from, so the sidebar shows that template's icon.
+api.get('/spaces', (c) => c.json({ success: true, data: listSpaces(c.get('user')).map((space) => ({ ...space, template: boxOf(space.id).definition.template })) }))
 
 api.get('/spaces-archived', (c) => c.json({ success: true, data: archivedSpaces(c.get('user')) }))
 
