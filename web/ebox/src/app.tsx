@@ -465,7 +465,7 @@ export function App() {
                 onClick={() => openSpace(threadInfo.space!.id)}
                 className='block truncate text-[12px] font-normal text-[#0a7cff]'
               >
-                {threadInfo.space.name}
+                <TranslatedText text={threadInfo.space.name} />
               </button>
             )}
             {settings ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}

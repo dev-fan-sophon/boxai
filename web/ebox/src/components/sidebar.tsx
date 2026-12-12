@@ -171,7 +171,7 @@ export function Sidebar({
                     className='flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900'
                   >
                     <SquaresFour size={15} className='shrink-0 text-neutral-500' />
-                    <span className='min-w-0 flex-1 truncate'>{space.name}</span>
+                    <span className='min-w-0 flex-1 truncate'><TranslatedText text={space.name} /></span>
                   </button>
                 </li>
               ))}

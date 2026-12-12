@@ -15,6 +15,7 @@ import {
   valueText,
 } from '../box.ts'
 import type { Task } from '../box.ts'
+import { knownTeam } from '../gateway.ts'
 import { teamRoles } from '../roles.ts'
 import { createThread, db } from '../store.ts'
 import type { Space } from '../spaces.ts'
@@ -111,7 +112,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
         due_date: { type: 'string', description: 'YYYY-MM-DD, Vietnam time' },
         assignee_user_id: { type: 'integer' },
         assignee_name: { type: 'string' },
-        fields: { type: 'object', description: 'Field id to value: number, YYYY-MM-DD, a select option, { file, name }, { id, name } for a person, or { missing: "unknown" | "na" }' },
+        fields: { type: 'object', description: 'Field id to value: number, YYYY-MM-DD, a select option, { file, name }, a person as { id, name } or their name as the team knows it (read_box lists the people), or { missing: "unknown" | "na" }' },
         reason: { type: 'string', description: 'Why, with the source' },
       },
       required: ['reason'],
@@ -129,7 +130,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
             typeof args.assignee_user_id === 'number'
               ? { id: args.assignee_user_id, name: String(args.assignee_name ?? args.assignee_user_id) }
               : undefined,
-          fields: args.fields && typeof args.fields === 'object' ? (args.fields as Record<string, unknown>) : undefined,
+          fields: args.fields && typeof args.fields === 'object' ? withPeople(args.fields as Record<string, unknown>) : undefined,
           reason: String(args.reason ?? ''),
         })
         const definition = boxOf(thread.space_id).definition
@@ -174,6 +175,20 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     },
   })
 
+  // The agent often knows a person only by name: match it to one team member, or leave it for a person to choose.
+  const withPeople = (fields: Record<string, unknown>) => {
+    const definition = boxOf(thread.space_id).definition
+    const team = knownTeam(thread.user_id)
+    return Object.fromEntries(
+      Object.entries(fields).map(([id, value]) => {
+        if (typeof value !== 'string' || definition.fields.find((field) => field.id === id)?.type !== 'person') return [id, value]
+        const wanted = value.trim().toLowerCase()
+        const matches = team.filter((member) => [member.username, member.display_name].some((name) => name && name.toLowerCase() === wanted))
+        return [id, matches.length === 1 ? { id: matches[0]!.user_id, name: matches[0]!.display_name || matches[0]!.username } : { missing: 'unknown' }]
+      })
+    )
+  }
+
   const readBox = defineTool({
     name: 'read_box',
     description: "Read the Space's Box definition in force, as JSON, before you draft a change to it.",
@@ -183,8 +198,10 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
       const { version, definition } = boxOf(thread.space_id)
       const team = teamRoles(space().workspace_id)
       const roles = team.length > 0 ? team.map((role) => `${role.id} (${role.label})`).join(', ') : 'none yet'
+      const people = knownTeam(thread.user_id).map((member) => `${member.user_id} ${member.display_name || member.username} (${member.username})`)
       return text(
-        `Version ${version}${version === 0 ? ' (the default)' : ''}:\n${JSON.stringify(definition, null, 2)}\n\nThe team's roles: ${roles}. Declare a team role in roles with the same id, and everyone who holds it in the team plays it here.`
+        `Version ${version}${version === 0 ? ' (the default)' : ''}:\n${JSON.stringify(definition, null, 2)}\n\nThe team's roles: ${roles}. Declare a team role in roles with the same id, and everyone who holds it in the team plays it here.` +
+          `\n\nThe team's people, for person fields as { id, name }: ${people.join('; ') || 'not known yet'}.`
       )
     },
   })

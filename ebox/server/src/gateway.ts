@@ -321,5 +321,10 @@ export async function teamMembers(cookie: string, userId: number): Promise<TeamM
   })
   const body = (await response.json().catch(() => null)) as { success?: boolean; data?: TeamMember[] } | null
   if (!response.ok || !body?.success) throw new GatewayError('could not read your team', response.status)
+  seenTeams.set(userId, body.data ?? [])
   return body.data ?? []
 }
+
+/** The team each person last saw, so the agent working for them can name people (it has no session to ask with). */
+const seenTeams = new Map<number, TeamMember[]>()
+export const knownTeam = (userId: number): TeamMember[] => seenTeams.get(userId) ?? []
