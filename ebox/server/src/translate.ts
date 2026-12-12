@@ -75,13 +75,21 @@ export function setPrefs(userId: number, prefs: { lang: Language; translate: boo
  */
 export function languageOf(text: string): Language | '' {
   const letters = text.replace(/https?:\/\/\S+|@[\w.-]+|`[^`]*`/g, '')
-  if (/[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(letters)) return 'vi'
-  if (/[\u3040-\u30ff]/.test(letters)) return 'ja'
-  if (/[\u4e00-\u9fff]/.test(letters)) return 'zh'
-  if (/[\u0400-\u04ff]/.test(letters)) return 'ru'
+  // The script most of the text is written in; a Vietnamese term in a Chinese reply keeps it Chinese.
+  const han = (letters.match(/[\u4e00-\u9fff]/g) ?? []).length
+  const kana = (letters.match(/[\u3040-\u30ff]/g) ?? []).length
+  const cyrillic = (letters.match(/[\u0400-\u04ff]/g) ?? []).length
+  const words = letters.match(/[a-zà-ỹđ]{2,}/gi) ?? []
+  const latin = words.join('').length
+  // One Chinese character says about as much as three Latin letters.
+  const cjk = (han + kana) * 3
+  if (cjk > 0 && cjk >= latin && cjk >= cyrillic) return kana > 0 ? 'ja' : 'zh'
+  if (cyrillic > 0 && cyrillic >= latin) return 'ru'
+  if (words.length === 0) return ''
+  const vietnamese = words.filter((word) => /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹãõĩũ]/i.test(word)).length
+  if (vietnamese / words.length >= 0.3) return 'vi'
   if (/[çœèëîïùûàâéêô]/i.test(letters) && /\b(le|la|les|des|est|et|pour|une|vous|nous)\b/i.test(letters)) return 'fr'
-  if (/[a-z]{2,}/i.test(letters)) return 'en'
-  return ''
+  return 'en'
 }
 
 /** A translation's cache key: its language, its text, and the glossary terms it used, if any. */
@@ -136,6 +144,13 @@ async function callModel(userId: number, lang: Language, texts: string[], terms:
   throw last
 }
 
+/** Whether `output` is a translation of `text`, not the same words back in their own language. */
+export function translated(text: string, output: string, source: Language | ''): boolean {
+  if (!output.trim()) return false
+  if (output.trim() === text.trim()) return false
+  return !source || languageOf(output) !== source
+}
+
 /** The model's array of strings, from a reply that may wrap it in a code fence; null when it does not fit. */
 export function parseTranslations(raw: string, length: number): string[] | null {
   const start = raw.indexOf('[')
@@ -172,7 +187,7 @@ export async function translateTexts(
     if (!source || source === lang) return
     const key = keyFor(index)
     const cached = database.prepare('SELECT text FROM translations WHERE key = ?').get(key) as { text: string } | undefined
-    if (cached) {
+    if (cached && translated(text, cached.text, source)) {
       result[index] = cached.text
       return
     }
@@ -214,6 +229,11 @@ export async function translateTexts(
       try {
         const values = await call
         batch.forEach((item, at) => {
+          // A text the model gave back in its own language is not a translation: report it, so the reader can retry.
+          if (!translated(item.text, values[at]!, languageOf(item.text))) {
+            failedKeys.add(item.key)
+            return
+          }
           insert.run(item.key, values[at]!, Date.now())
           result[item.index] = values[at]!
         })

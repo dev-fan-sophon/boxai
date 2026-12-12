@@ -235,9 +235,24 @@ export function threadFor(user: GatewayUser, id: string): Thread | undefined {
 }
 
 /** Only a thread's starter, or whoever manages its Space, deletes it. */
+const BOOKKEEPING = ['create', 'edit', 'suggest', 'dismiss', 'draft', 'confirm', 'reminder', 'overdue']
+
+/** Whether anyone moved the task between stages: any Box event beyond creating and editing it. */
+function actedOn(threadId: string): boolean {
+  try {
+    const row = db()
+      .prepare(`SELECT 1 FROM task_events WHERE thread_id = ? AND action NOT IN (${BOOKKEEPING.map(() => '?').join(', ')}) LIMIT 1`)
+      .get(threadId, ...BOOKKEEPING)
+    return row !== undefined
+  } catch {
+    return false
+  }
+}
+
 export function canDeleteThread(user: GatewayUser, thread: Thread): boolean {
-  if (thread.user_id === user.id) return true
-  if (!thread.space_id) return false
+  if (!thread.space_id) return thread.user_id === user.id
+  // A Space task's starter may delete it only until someone has acted on it in the Box: its history is the team's record.
+  if (thread.user_id === user.id && !actedOn(thread.id)) return true
   try {
     return canManage(user, getSpace(user, thread.space_id))
   } catch {

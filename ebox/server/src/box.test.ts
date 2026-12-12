@@ -129,6 +129,10 @@ test('conditional actions follow the task’s fields', () => {
   assert.deepEqual(box.allowedActions(director, space, task).map((action) => action.id), ['approve_big'])
   task = box.act(director, space, task, 'approve_big', task.version, '')
   assert.throws(() => box.editTask(person(2, 50), space, task, { fields: { amount: 50_000_000 } }, task.version), box.BoxProblem, 'the requester cannot change an approved amount')
+  box.editTask(manager, space, task, { assignee: { id: 3, name: 'u3' } }, task.version)
+  task = box.findTask(task.thread_id)!
+  assert.throws(() => box.editTask(person(3, 50), space, task, { fields: { amount: 50_000_000 } }, task.version), /locked/, 'nor the assignee')
+  assert.throws(() => box.editTask(manager, space, task, { fields: { amount: 50_000_000 } }, task.version), /locked/, 'nor a manager')
   task = box.act(manager, space, task, 'pay', task.version, '')
   assert.throws(() => box.editTask(manager, space, task, { fields: { amount: 1 } }, task.version), box.BoxProblem, 'nobody edits a finished task')
 })
@@ -205,6 +209,7 @@ test('only @ebox or @boxai calls the agent, and it reads each chat message once'
   const chat = await import('./chat.ts')
   for (const text of ['@ebox check this', 'please @Ebox', 'hi\n@boxai?']) assert.ok(chat.callsAgent(text), text)
   for (const text of ['@an check this', 'mail an@ebox.vn', '@eboxer', 'ebox please']) assert.ok(!chat.callsAgent(text), text)
+  assert.deepEqual([...chat.mentionedHandles('Nhờ anh @eboxt1 duyệt, cc @Linh.Tran. Mail an@ebox.vn')], ['eboxt1', 'linh.tran'])
   const base = { user_id: 2, author: 'u2', badge: 'member', attachments: [], mentions: [], after_entry: 3 }
   chat.addChat({ ...base, thread_id: 'chat-a', text: 'one' })
   chat.addChat({ ...base, thread_id: 'chat-b', text: 'other thread' })
@@ -214,4 +219,59 @@ test('only @ebox or @boxai calls the agent, and it reads each chat message once'
   chat.addChat({ ...base, thread_id: 'chat-a', text: 'three' })
   assert.deepEqual(chat.unseenChat('chat-a').map((message) => message.text), ['three'])
   assert.deepEqual(chat.threadChat('chat-a').map((message) => message.text), ['one', 'two', 'three'], 'the transcript keeps all of it')
+})
+
+test('amounts read as people type them, so a typed amount cannot slip under an approval limit', () => {
+  const cases: [unknown, number | null][] = [
+    ['4.028.400', 4_028_400], ['40.000.000', 40_000_000], ['4,028,400', 4_028_400], ['4 028 400 đ', 4_028_400],
+    ['40.000.000 VND', 40_000_000], ['1,5', 1.5], ['1.5', 1.5], ['1.234,5', 1234.5], ['1,234.5', 1234.5],
+    [4028400, 4028400], ['4.02.84', null], ['abc', null], ['', null], ['1.2.3,4,5', null],
+  ]
+  for (const [raw, expected] of cases) assert.equal(box.parseAmount(raw), expected, String(raw))
+  for (const typing of ['0002-12-20', '0020-12-20', '2026-13-01']) assert.throws(() => box.parseDue(typing), box.BoxProblem, typing)
+  assert.equal(box.dueDate(box.parseDue('2026-12-20')), '2026-12-20')
+  const manager = person(1, 80, 'admin')
+  const space = spaces.createSpace(manager, { name: 'Expenses' })
+  const definition = box.validateBox({
+    title: 'Expenses',
+    stages: [{ id: 'submitted', label: 'Submitted' }, { id: 'approved', label: 'Approved', final: true }],
+    fields: [{ id: 'amount', label: 'Amount', type: 'number' }],
+    actions: [{ id: 'approve', label: 'Approve', from: ['submitted'], to: 'approved', by: ['manager'], if: { field: 'amount', op: 'lte', value: 5_000_000 } }],
+    views: [{ id: 'all', title: 'All', type: 'list' }],
+  })
+  box.decideBox(manager, space, box.draftBox(space.id, definition, { name: 'u1', via: 'user' }).version, true)
+  let task = newTask(space, person(2, 80))
+  task = box.editTask(manager, space, task, { fields: { amount: '40.000.000' } }, task.version)
+  assert.equal(task.fields.amount, 40_000_000)
+  assert.deepEqual(box.allowedActions(manager, space, task), [], 'forty million is over a manager’s limit')
+  assert.throws(() => box.editTask(manager, space, task, { fields: { amount: '4.02.84' } }, task.version), /must be a number/)
+})
+
+test('nobody approves or pays their own request, and its history outlives the requester’s delete button', () => {
+  const manager = person(1, 90, 'admin')
+  const space = spaces.createSpace(manager, { name: 'Expenses' })
+  const definition = box.validateBox({
+    title: 'Expenses',
+    stages: [{ id: 'submitted', label: 'Submitted' }, { id: 'approved', label: 'Approved' }, { id: 'paid', label: 'Paid', final: true }],
+    roles: [{ id: 'accounting', label: 'Accounting' }],
+    actions: [
+      { id: 'approve', label: 'Approve', from: ['submitted'], to: 'approved', by: ['manager'] },
+      { id: 'pay', label: 'Pay', from: ['approved'], to: 'paid', by: ['role:accounting'] },
+      { id: 'withdraw', label: 'Withdraw', from: ['submitted'], to: 'paid', by: ['requester'] },
+    ],
+    views: [{ id: 'all', title: 'All', type: 'list' }],
+  })
+  box.decideBox(manager, space, box.draftBox(space.id, definition, { name: 'u1', via: 'user' }).version, true)
+  box.setBoxRoles(space.id, 2, ['accounting'])
+  const accountant = person(2, 90)
+  const own = newTask(space, manager, 'manager’s own expense')
+  assert.deepEqual(box.allowedActions(manager, space, own).map((action) => action.id), ['withdraw'], 'a manager cannot approve their own')
+  let task = newTask(space, accountant, 'accountant’s own expense')
+  assert.deepEqual(box.allowedActions(accountant, space, task).map((action) => action.id), ['withdraw'], 'what names the requester stays theirs')
+  const thread = store.findThread(task.thread_id)!
+  assert.ok(spaces.canDeleteThread(accountant, thread), 'deletable before anyone acted')
+  task = box.act(manager, space, task, 'approve', task.version, '')
+  assert.deepEqual(box.allowedActions(accountant, space, task), [], 'the accountant cannot pay her own')
+  assert.ok(!spaces.canDeleteThread(accountant, thread), 'once approved, its starter cannot delete it')
+  assert.ok(spaces.canDeleteThread(manager, thread), 'a manager still can')
 })

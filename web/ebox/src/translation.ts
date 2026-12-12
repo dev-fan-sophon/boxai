@@ -13,7 +13,8 @@ import i18n from './i18n'
 
 type Result = { state: 'pending' } | { state: 'done'; text: string | null } | { state: 'failed' }
 
-let reader: { lang: Language; on: boolean } = { lang: 'en', on: true }
+// Nothing is translated until the account's language is known, so no text goes to the wrong language first.
+let reader: { lang: Language; on: boolean; known: boolean } = { lang: 'en', on: true, known: false }
 const results = new Map<string, Result>()
 const listeners = new Set<() => void>()
 let queue: string[] = []
@@ -28,8 +29,8 @@ const changed = () => {
 
 /** Sets the reader's language and whether to translate; called with the account's preferences. */
 export function setReader(lang: Language, on: boolean): void {
-  if (reader.lang === lang && reader.on === on) return
-  reader = { lang, on }
+  if (reader.known && reader.lang === lang && reader.on === on) return
+  reader = { lang, on, known: true }
   changed()
 }
 
@@ -94,15 +95,17 @@ export type Translated = {
   /** What to show: the translation, or the original while it loads, fails, or is not needed. */
   text: string
   translated: boolean
+  /** Asked for and not back yet. */
+  pending: boolean
   failed: boolean
   retry: () => void
 }
 
 /** One text in the reader's language. `skip` leaves the reader's own writing as it is. */
 export function useTranslated(text: string, skip = false): Translated {
-  const lang = useSyncExternalStore(subscribe, () => reader.lang)
+  const lang = useSyncExternalStore(subscribe, () => `${reader.lang}:${reader.known}`)
   useVersion()
-  const active = reader.on && !skip && text.trim().length > 0 && text.length <= 6000
+  const active = reader.known && reader.on && !skip && text.trim().length > 0 && text.length <= 6000
   useEffect(() => {
     if (active) request(text)
   }, [active, text, lang])
@@ -110,6 +113,7 @@ export function useTranslated(text: string, skip = false): Translated {
   return {
     text: result?.state === 'done' && result.text ? result.text : text,
     translated: result?.state === 'done' && Boolean(result.text),
+    pending: result?.state === 'pending',
     failed: result?.state === 'failed',
     retry: () => {
       results.delete(keyOf(text))
@@ -121,11 +125,11 @@ export function useTranslated(text: string, skip = false): Translated {
 
 /** Many short texts, such as a Box's labels: a lookup that falls back to the original. */
 export function useTranslatedMap(texts: string[]): (text: string) => string {
-  const key = useSyncExternalStore(subscribe, () => `${reader.lang}:${reader.on}`)
+  const key = useSyncExternalStore(subscribe, () => `${reader.lang}:${reader.on}:${reader.known}`)
   useVersion()
   const joined = texts.join('\u0001')
   useEffect(() => {
-    if (!reader.on) return
+    if (!reader.on || !reader.known) return
     for (const text of joined.split('\u0001')) if (text.trim() && text.length <= 6000) request(text)
   }, [joined, key])
   return (text: string) => {

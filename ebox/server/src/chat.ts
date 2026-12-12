@@ -31,6 +31,11 @@ export function callsAgent(text: string): boolean {
   return /(^|[^\w@])@(ebox|boxai)(?![\w])/i.test(text)
 }
 
+/** The usernames a message @mentions, lowercased; an address such as an@ebox.vn is not a mention. */
+export function mentionedHandles(text: string): Set<string> {
+  return new Set([...text.matchAll(/(?:^|[^\w@.])@([\w.-]*\w)/g)].map((match) => match[1]!.toLowerCase()))
+}
+
 const events = new EventEmitter()
 events.setMaxListeners(0)
 

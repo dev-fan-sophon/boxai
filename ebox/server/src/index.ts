@@ -24,11 +24,14 @@ import {
   attachmentBytes,
   attachmentContent,
   failInterrupted,
+  findAttachment,
   getAttachment,
   isImage,
   MAX_ATTACHMENTS,
   MAX_IMAGE_BYTES,
   MAX_UPLOAD_BYTES,
+  sharedWith,
+  shareWithThread,
   viewOf,
 } from './attachments.ts'
 import type { Attachment } from './attachments.ts'
@@ -100,6 +103,7 @@ import {
   boxRoles,
   rolesIn,
   canEditTask,
+  fieldsOpen,
   canSeeTask,
   confirmDraft,
   decideBox,
@@ -122,7 +126,7 @@ import {
 import type { Task } from './box.ts'
 import { notifyUser } from './push.ts'
 import { teamMembers } from './gateway.ts'
-import { addChat, callsAgent, onChat, threadChat } from './chat.ts'
+import { addChat, callsAgent, mentionedHandles, onChat, threadChat } from './chat.ts'
 import { GlossaryProblem, setGlossary, teamGlossary, workspaceOfSpace } from './glossary.ts'
 import { forReader, isLanguage, MAX_TEXT_CHARS, MAX_TEXTS, prefsOf, setPrefs, translateTexts } from './translate.ts'
 import type { ChatAttachment } from './chat.ts'
@@ -219,6 +223,9 @@ function signed(input: Input, user: GatewayUser, badge: string): Input {
   return { ...input, content, entry: { kind: 'boxai.user', data: { ...data, author, author_id: user.id, badge } } }
 }
 
+const attachmentIds = (input: Input) =>
+  ((input.entry?.data as { attachments?: { id: string }[] } | undefined)?.attachments ?? []).map((item) => item.id)
+
 /** Who someone is in a Space, such as "manager · Accounting": their Space role and the roles they play there. */
 function badgeOf(user: GatewayUser, space: Space): string {
   const labels = new Map([...teamRoles(space.workspace_id), ...boxOf(space.id).definition.roles].map((role) => [role.id, role.label]))
@@ -229,6 +236,7 @@ function badgeOf(user: GatewayUser, space: Space): string {
 /** Submits a user's message, recording them as a participant of a Space thread. */
 async function submitAs(user: GatewayUser, thread: Thread, input: Input): Promise<void> {
   if (!thread.space_id) return submit(thread, input)
+  shareWithThread(thread.id, attachmentIds(input))
   addParticipant(thread.id, user.id, user.username)
   touchSpace(thread.space_id)
   return submit(thread, signed(input, user, badgeOf(user, getSpace(user, thread.space_id))), user.id)
@@ -238,14 +246,16 @@ async function submitAs(user: GatewayUser, thread: Thread, input: Input): Promis
  * The people a Space message mentions, who join the task and get a push.
  * Mentions must be team members who can see the Space.
  */
-async function mention(c: Context<AuthEnv>, thread: Thread, space: Space, mentionIds: unknown, body: string): Promise<number[]> {
+async function mention(c: Context<AuthEnv>, thread: Thread, space: Space, input: Input, body: string): Promise<number[]> {
   const user = c.get('user')
-  const wanted = new Set(Array.isArray(mentionIds) ? mentionIds.map(Number).filter((id) => Number.isSafeInteger(id) && id !== user.id) : [])
-  if (wanted.size === 0) return []
+  const wanted = new Set(Array.isArray(input.mentions) ? input.mentions.map(Number).filter((id) => Number.isSafeInteger(id) && id !== user.id) : [])
+  // A mention typed by hand counts as much as one picked from the list.
+  const typed = mentionedHandles(input.text)
+  if (wanted.size === 0 && typed.size === 0) return []
   const team = await teamMembers(c.req.header('cookie') ?? '', user.id)
   const people = new Set(spacePeople(space.id).map((person) => person.user_id))
   const mentioned = team
-    .filter((member) => wanted.has(member.user_id))
+    .filter((member) => member.user_id !== user.id && (wanted.has(member.user_id) || typed.has(member.username.toLowerCase())))
     .filter((member) => space.visibility === 'workspace' || people.has(member.user_id) || member.user_id === space.created_by)
   for (const person of mentioned) {
     addParticipant(thread.id, person.user_id, person.username)
@@ -266,6 +276,7 @@ async function postChat(c: Context<AuthEnv>, thread: Thread & { space_id: string
   )
   addParticipant(thread.id, user.id, user.username)
   touchSpace(space.id)
+  shareWithThread(thread.id, attachmentIds(input))
   const body = Array.from(input.text || attachments.map((file) => file.name).join(', ')).slice(0, 140).join('')
   return addChat({
     thread_id: thread.id,
@@ -274,7 +285,7 @@ async function postChat(c: Context<AuthEnv>, thread: Thread & { space_id: string
     badge: badgeOf(user, space),
     text: input.text,
     attachments,
-    mentions: await mention(c, thread, space, input.mentions, body),
+    mentions: await mention(c, thread, space, input, body),
     after_entry: last.at(-1)?.id ?? 0,
   })
 }
@@ -309,6 +320,7 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
     overdue: task.due_at !== null && task.due_at < Date.now() && !boxOf(space.id).definition.stages.find((stage) => stage.id === task.stage)?.final && task.stage !== DRAFT,
     actions: allowedActions(user, space, task).map((action) => ({ id: action.id, label: action.label, note: action.note === true })),
     can_edit: canEditTask(user, space, task),
+    fields_open: fieldsOpen(boxOf(space.id).definition, task),
   }
 }
 
@@ -495,7 +507,7 @@ api.post('/threads/:id/messages', async (c) => {
   const refused = await checkImages(input, input.model ?? thread.model)
   if (refused) return c.json({ success: false, message: refused }, 400)
   await submitAs(c.get('user'), thread, input)
-  if (thread.space_id) await mention(c, thread, getSpace(c.get('user'), thread.space_id), input.mentions, Array.from(input.text).slice(0, 140).join(''))
+  if (thread.space_id) await mention(c, thread, getSpace(c.get('user'), thread.space_id), input, Array.from(input.text).slice(0, 140).join(''))
   return c.json({ success: true })
 })
 
@@ -521,8 +533,35 @@ api.get('/uploads/:id', (c) => {
   return c.json({ success: true, data: viewOf(attachment) })
 })
 
+/**
+ * An attachment the caller may open: their own, or one sent in a Space task
+ * they can see (`thread`). Messages sent before tasks recorded their
+ * attachments are checked against the task's entries once, then recorded.
+ */
+async function readableAttachment(c: Context<AuthEnv>, id: string) {
+  const user = c.get('user')
+  const own = getAttachment(user.id, id)
+  if (own) return own
+  const thread = visibleThread(user, c.req.query('thread') ?? '')
+  if (!thread?.space_id) return undefined
+  const attachment = findAttachment(id)
+  if (!attachment) return undefined
+  if (sharedWith(id, thread.id)) return attachment
+  const inChat = threadChat(thread.id).some((message) => message.attachments.some((item) => item.id === id))
+  let inEntries = false
+  for (let before = Number.MAX_SAFE_INTEGER, pages = 0; !inChat && !inEntries && pages < 20; pages += 1) {
+    const page = await entriesBefore(thread, before, 50)
+    if (page.length === 0) break
+    inEntries = page.some((entry) => JSON.stringify((entry as { data?: unknown }).data ?? null).includes(id))
+    before = page[0]!.id
+  }
+  if (!inChat && !inEntries) return undefined
+  shareWithThread(thread.id, [id])
+  return attachment
+}
+
 api.get('/uploads/:id/content', async (c) => {
-  const attachment = getAttachment(c.get('user').id, c.req.param('id'))
+  const attachment = await readableAttachment(c, c.req.param('id'))
   if (!attachment) return c.json({ success: false, message: 'attachment not found' }, 404)
   const bytes = await attachmentBytes(attachment)
   // Only images render inline; anything else downloads, so an HTML upload never runs here.
@@ -775,7 +814,7 @@ api.post('/spaces/:id/threads', async (c) => {
   addParticipant(thread.id, c.get('user').id, c.get('user').username)
   startTask(thread, space, { id: c.get('user').id, name: c.get('user').username })
   await submitAs(c.get('user'), thread, input)
-  await mention(c, thread, space, input.mentions, Array.from(input.text).slice(0, 140).join(''))
+  await mention(c, thread, space, input, Array.from(input.text).slice(0, 140).join(''))
   void nameThread(thread, input.text || names?.map((file) => file.name).join(', ') || '')
   return c.json({ success: true, data: threadView(c.get('user'), findThread(thread.id)!) })
 })

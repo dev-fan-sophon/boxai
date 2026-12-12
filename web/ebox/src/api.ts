@@ -98,6 +98,8 @@ export type BoxTask = {
   updated_at: number
   actions: { id: string; label: string; note: boolean }[]
   can_edit: boolean
+  /** Amounts and other details change only while the task is in its first stage. */
+  fields_open: boolean
 }
 export type BoxEvent = { id: number; actor_name: string; via: 'user' | 'agent' | 'system'; action: string; detail: string; created_at: number }
 export type BoxVersionInfo = { version: number; state: 'draft' | 'published' | 'discarded'; author_name: string; via: 'user' | 'agent'; note: string; created_at: number; decided_by: string | null }
@@ -343,7 +345,8 @@ export const api = {
     request<Entry[]>(`/threads/${id}/entries?before=${before}`),
 }
 
-export const attachmentUrl = (id: string) => `/ebox-api/uploads/${id}/content`
+/** `thread` lets others in a Space task open what someone sent there. */
+export const attachmentUrl = (id: string, thread?: string) => `/ebox-api/uploads/${id}/content${thread ? `?thread=${thread}` : ''}`
 
 export const spaceApi = {
   list: () => request<Space[]>('/spaces'),

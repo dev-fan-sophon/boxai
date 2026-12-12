@@ -557,6 +557,9 @@ function meets(task: Task, condition: Condition | undefined): boolean {
 export function allowedActions(user: GatewayUser, space: Space, task: Task, definition = boxOf(space.id).definition): BoxAction[] {
   if (task.stage === DRAFT) return []
   const mine = principals(user, space, task)
+  // Nobody approves or pays their own request: as its requester, an action is yours
+  // only when it names the requester or you are the task's assignee.
+  if (task.requester_id === user.id) for (const who of [...mine]) if (who === 'manager' || who.startsWith('role:')) mine.delete(who)
   return definition.actions.filter(
     (action) => action.from.includes(task.stage) && action.by.some((who) => mine.has(who)) && meets(task, action.if)
   )
@@ -573,6 +576,11 @@ export function canEditTask(user: GatewayUser, space: Space, task: Task): boolea
   const mine = principals(user, space, task)
   if (mine.has('manager') || mine.has('assignee')) return true
   return mine.has('requester') && (task.stage === DRAFT || task.stage === definition.stages[0]!.id)
+}
+
+/** A task's fields change only while it is a draft or in the first stage. */
+export function fieldsOpen(definition: BoxDefinition, task: Task): boolean {
+  return task.stage === DRAFT || task.stage === definition.stages[0]!.id
 }
 
 function checkVersion(task: Task, version: unknown): void {
@@ -612,6 +620,9 @@ export type TaskChange = { assignee?: { id: number; name: string } | null; due_d
 export function parseDue(value: unknown): number | null {
   if (value === null || value === '') return null
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new BoxProblem('a due date is YYYY-MM-DD')
+  const year = Number(value.slice(0, 4))
+  // A year typed digit by digit (0002, 0020) is never a real date.
+  if (year < 2000 || year > 2100) throw new BoxProblem('a date must be between 2000 and 2100')
   const time = Date.parse(`${value}T23:59:59+07:00`)
   if (Number.isNaN(time)) throw new BoxProblem('a due date is YYYY-MM-DD')
   return time
@@ -619,6 +630,34 @@ export function parseDue(value: unknown): number | null {
 
 export function dueDate(time: number | null): string | null {
   return time === null ? null : new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+/**
+ * A number as people type it. Amounts decide approvals, so "4.028.400" and
+ * "4,028,400" are four million (thousands separators, as in Vietnamese and
+ * English), "1,5" and "1.5" are one and a half, and anything unclear is
+ * refused rather than guessed. Currency marks and spaces are ignored.
+ */
+export function parseAmount(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  if (typeof raw !== 'string') return null
+  let text = raw.replace(/[\s\u00a0]|₫|đ|vnd|usd|\$/gi, '')
+  if (!/^-?[\d.,]+$/.test(text) || !/\d/.test(text)) return null
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(text) || /^-?\d{1,3}(,\d{3})+$/.test(text)) {
+    text = text.replace(/[.,]/g, '')
+  } else if (text.includes('.') && text.includes(',')) {
+    const decimal = text.lastIndexOf('.') > text.lastIndexOf(',') ? '.' : ','
+    const grouping = decimal === '.' ? ',' : '.'
+    const [whole, fraction, ...rest] = text.split(decimal)
+    if (rest.length > 0 || !/^-?\d{1,3}([.,]\d{3})*$/.test(whole!) || whole!.includes(decimal)) return null
+    text = `${whole!.split(grouping).join('')}.${fraction}`
+  } else {
+    const separators = text.match(/[.,]/g) ?? []
+    if (separators.length > 1) return null
+    text = text.replace(',', '.')
+  }
+  const number = Number(text)
+  return Number.isFinite(number) ? number : null
 }
 
 function readFields(definition: BoxDefinition, input: Record<string, unknown>, current: Task['fields']): Task['fields'] {
@@ -629,8 +668,8 @@ function readFields(definition: BoxDefinition, input: Record<string, unknown>, c
     if (raw === null || raw === '') {
       delete result[key]
     } else if (field.type === 'number') {
-      const number = Number(raw)
-      if (!Number.isFinite(number)) throw new BoxProblem(`${field.label} must be a number`)
+      const number = parseAmount(raw)
+      if (number === null) throw new BoxProblem(`${field.label} must be a number, such as 4.028.400`)
       result[key] = number
     } else if (field.type === 'date') {
       parseDue(raw)
@@ -665,6 +704,8 @@ export function editTask(user: GatewayUser, space: Space, task: Task, change: Ta
     said.push(`due: ${change.due_date ?? '—'}`)
   }
   if (change.fields !== undefined) {
+    // What was approved stays what is paid: after the first stage nobody changes a task's details.
+    if (!fieldsOpen(boxOf(space.id).definition, task)) throw new BoxProblem('details are locked once a task moves on; reject it and submit again to change them', 409)
     changes.fields = JSON.stringify(readFields(boxOf(space.id).definition, change.fields, task.fields))
     said.push(Object.entries(change.fields).map(([key, value]) => `${key}: ${String(value ?? '—')}`).join(', '))
   }

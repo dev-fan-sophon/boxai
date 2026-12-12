@@ -20,6 +20,7 @@
     "react-dom": "catalog:",
     "react-i18next": "^17.0.8",
     "react-markdown": "catalog:",
+    "remark-cjk-friendly": "catalog:",
     "remark-gfm": "catalog:"
   },
   "devDependencies": {

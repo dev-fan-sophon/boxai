@@ -72,7 +72,9 @@ function readableDetail(detail: string, definition: BoxDefinition, t: (key: stri
         .split(', ')
         .map((pair) => {
           const match = /^([a-z][a-z0-9_]*): (.*)$/s.exec(pair)
-          return match && keys[match[1]!] ? `${keys[match[1]!]}: ${match[2]}` : pair
+          if (!match || !keys[match[1]!]) return pair
+          const numeric = definition.fields.some((field) => field.id === match[1] && field.type === 'number') && /^-?\d+(\.\d+)?$/.test(match[2]!)
+          return `${keys[match[1]!]}: ${numeric ? formatAmount(Number(match[2])) : match[2]}`
         })
         .join(', ')
     })
@@ -445,6 +447,8 @@ function TaskDetail(props: {
   spaceId: string
   threadId: string
   definition: BoxDefinition
+  /** The task's version as the Box last saw it: a change by someone else, or by Ebox, reloads the detail. */
+  version?: number
   manager: boolean
   me: Me
   onBack: () => void
@@ -459,7 +463,7 @@ function TaskDetail(props: {
   const load = useCallback(() => {
     boxApi.task(props.spaceId, props.threadId).then(setTask, (error: unknown) => toast.error(t(message(error))))
   }, [props.spaceId, props.threadId, t])
-  useEffect(load, [load])
+  useEffect(load, [load, props.version])
   useEffect(() => {
     if (props.manager) workspaceApi.members().then(setTeam, () => setTeam([]))
   }, [props.manager])
@@ -536,19 +540,18 @@ function TaskDetail(props: {
         <dt className='text-neutral-500'>{t('Due')}</dt>
         <dd>
           {task.can_edit ? (
-            <input
-              type='date'
-              className={`rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px] ${task.overdue ? 'text-rose-600' : ''}`}
+            <DateInput
+              className={task.overdue ? 'text-rose-600' : ''}
               value={task.due_date ?? ''}
               disabled={busy}
-              onChange={(event) => void run(() => boxApi.edit(props.spaceId, task.thread_id, { due_date: event.target.value || null }, task.version))}
+              onSave={(value) => void run(() => boxApi.edit(props.spaceId, task.thread_id, { due_date: value || null }, task.version))}
             />
           ) : (
             <span className={task.overdue ? 'text-rose-600' : 'text-neutral-900'}>{task.due_date ?? '—'}</span>
           )}
         </dd>
         {definition.fields.map((field) => (
-          <FieldRow key={field.id} field={field} value={task.fields[field.id]} editable={task.can_edit} busy={busy}
+          <FieldRow key={field.id} field={field} value={task.fields[field.id]} editable={task.can_edit && task.fields_open !== false} busy={busy}
             onSave={(value) => run(() => boxApi.edit(props.spaceId, task.thread_id, { fields: { [field.id]: value } }, task.version))} />
         ))}
       </dl>
@@ -578,7 +581,7 @@ function TaskDetail(props: {
             {suggestion.due_date && <li>{t('Due {{date}}', { date: suggestion.due_date })}</li>}
             {suggestion.assignee && <li>{t('Assign to {{name}}', { name: suggestion.assignee.name })}</li>}
             {suggestion.fields && Object.entries(suggestion.fields).map(([key, value]) => (
-              <li key={key}>{definition.fields.find((field) => field.id === key)?.label ?? key}: {String(value)}</li>
+              <li key={key}>{definition.fields.find((field) => field.id === key)?.label ?? key}: {typeof value === 'number' ? formatAmount(value) : String(value)}</li>
             ))}
           </ul>
           <p className='mt-1 text-violet-700'>
@@ -646,6 +649,40 @@ function TaskDetail(props: {
   )
 }
 
+/**
+ * A date typed or picked: it saves once the date is whole, when the field is
+ * left or on Enter, so typing a year digit by digit never saves half a date.
+ */
+function DateInput(props: { value: string; disabled: boolean; className?: string; onSave: (value: string) => void }) {
+  const { t } = useTranslation()
+  const [value, setValue] = useState(props.value)
+  useEffect(() => setValue(props.value), [props.value])
+  const save = () => {
+    if (value === props.value) return
+    if (value !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      toast.error(t('Enter a whole date, or pick one'))
+      setValue(props.value)
+      return
+    }
+    props.onSave(value)
+  }
+  return (
+    <input
+      type='date'
+      lang={i18n.language}
+      className={`rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px] ${props.className ?? ''}`}
+      value={value}
+      disabled={props.disabled}
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={save}
+      onKeyDown={(event) => event.key === 'Enter' && save()}
+    />
+  )
+}
+
+/** An amount with the reader's thousands separators, such as 4.028.400 in Vietnamese. */
+export const formatAmount = (value: number) => value.toLocaleString(i18n.language)
+
 function FieldRow(props: {
   field: BoxDefinition['fields'][number]
   value: string | number | undefined
@@ -653,20 +690,25 @@ function FieldRow(props: {
   busy: boolean
   onSave: (value: string | number | null) => Promise<unknown>
 }) {
-  const [value, setValue] = useState(props.value === undefined ? '' : String(props.value))
-  useEffect(() => setValue(props.value === undefined ? '' : String(props.value)), [props.value])
+  const shown = props.value === undefined ? '' : typeof props.value === 'number' ? formatAmount(props.value) : String(props.value)
+  const [value, setValue] = useState(shown)
+  useEffect(() => setValue(shown), [shown])
+  // Numbers go to the server as typed: it reads "4.028.400" as four million and refuses what is unclear.
   const save = () => {
-    if (value === (props.value === undefined ? '' : String(props.value))) return
-    void props.onSave(value === '' ? null : props.field.type === 'number' ? Number(value) : value)
+    if (value.trim() === shown) return
+    void props.onSave(value.trim() === '' ? null : value.trim())
   }
   return (
     <>
       <dt className='text-neutral-500'>{props.field.label}</dt>
       <dd>
-        {props.editable ? (
+        {props.editable && props.field.type === 'date' ? (
+          <DateInput value={value} disabled={props.busy} onSave={(next) => void props.onSave(next || null)} />
+        ) : props.editable ? (
           <input
-            type={props.field.type === 'number' ? 'number' : props.field.type === 'date' ? 'date' : 'text'}
-            className='w-full rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
+            type='text'
+            inputMode={props.field.type === 'number' ? 'decimal' : undefined}
+            className='w-full rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px] tabular-nums'
             value={value}
             disabled={props.busy}
             onChange={(event) => setValue(event.target.value)}
@@ -674,7 +716,7 @@ function FieldRow(props: {
             onKeyDown={(event) => event.key === 'Enter' && save()}
           />
         ) : (
-          <span className='text-neutral-900'>{value || '—'}</span>
+          <span className='text-neutral-900 tabular-nums'>{value || '—'}</span>
         )}
       </dd>
     </>
@@ -870,6 +912,7 @@ export function BoxPanel(props: {
             spaceId={props.spaceId}
             threadId={selected}
             definition={state.definition}
+            version={state.tasks.find((task) => task.thread_id === selected)?.version}
             manager={manager}
             me={props.me}
             onBack={() => setSelected(null)}

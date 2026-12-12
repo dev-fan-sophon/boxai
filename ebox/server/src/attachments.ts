@@ -214,3 +214,31 @@ export function failInterrupted(): void {
     .prepare("UPDATE attachments SET status = 'failed', error = 'interrupted; upload the file again' WHERE status = 'processing'")
     .run()
 }
+
+/**
+ * Attachments sent in a Space task belong to the task as well as to their
+ * uploader: everyone who can see the task, such as the manager approving an
+ * expense, opens its receipt.
+ */
+let linksReady = false
+function links() {
+  const database = db()
+  if (!linksReady) {
+    database.exec(`CREATE TABLE IF NOT EXISTS attachment_threads (
+      attachment_id TEXT NOT NULL,
+      thread_id TEXT NOT NULL,
+      PRIMARY KEY (attachment_id, thread_id)
+    )`)
+    linksReady = true
+  }
+  return database
+}
+
+export function shareWithThread(threadId: string, attachmentIds: string[]): void {
+  const insert = links().prepare('INSERT OR IGNORE INTO attachment_threads (attachment_id, thread_id) VALUES (?, ?)')
+  for (const id of attachmentIds) insert.run(id, threadId)
+}
+
+export function sharedWith(attachmentId: string, threadId: string): boolean {
+  return links().prepare('SELECT 1 FROM attachment_threads WHERE attachment_id = ? AND thread_id = ?').get(attachmentId, threadId) !== undefined
+}

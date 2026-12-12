@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api, ApiError, setGatewayUser, spaceApi, watchThread } from './api'
 import type { ChatMessage, Entry, Me, Space, Thread, ThreadInfo, View } from './api'
-import { BoxPanel } from './components/box'
+import { BoxPanel, SPACE_CHANGED } from './components/box'
 import { Button } from './components/button'
 import { Composer } from './components/composer'
 import { JoinPage } from './components/join'
@@ -213,6 +213,8 @@ export function App() {
   const running = Boolean(view?.live.run)
   useEffect(() => {
     void refreshThreads()
+    // A run may have suggested a change or drafted a task: the Box beside it reloads.
+    if (!running) window.dispatchEvent(new Event(SPACE_CHANGED))
   }, [running, refreshThreads])
 
   const thread = threads.find((item) => item.id === threadId) ?? (threadInfo?.id === threadId ? threadInfo : undefined)
@@ -226,10 +228,26 @@ export function App() {
     return [...byId.values()].sort((a, b) => a.id - b.id)
   }, [earlier, view])
 
+  // The transcript keeps growing after it renders (translations, cards, chat), and the composer
+  // floats over its end: follow both, so the newest message stays in view above the composer.
+  const content = useRef<HTMLDivElement>(null)
+  const composer = useRef<HTMLDivElement>(null)
+  const [composerHeight, setComposerHeight] = useState(160)
   useEffect(() => {
     const element = scroller.current
     if (element && stickToBottom.current) element.scrollTop = element.scrollHeight
-  }, [entries, view?.live])
+  }, [entries, view?.live, chat, composerHeight])
+  useEffect(() => {
+    if (!threadId) return
+    const observer = new ResizeObserver(() => {
+      const element = scroller.current
+      if (element && stickToBottom.current) element.scrollTop = element.scrollHeight
+      if (composer.current) setComposerHeight(composer.current.offsetHeight)
+    })
+    if (content.current) observer.observe(content.current)
+    if (composer.current) observer.observe(composer.current)
+    return () => observer.disconnect()
+  }, [threadId, view === null])
 
   const chooseModel = (value: string) => {
     setModel(value)
@@ -497,7 +515,7 @@ export function App() {
                 stickToBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80
               }}
             >
-              <div className='mx-auto w-full max-w-3xl px-4 pt-4 pb-40 md:px-6'>
+              <div ref={content} className='mx-auto w-full max-w-3xl px-4 pt-4 md:px-6' style={{ paddingBottom: composerHeight + 32 }}>
                 {hasEarlier && (
                   <div className='mb-4 flex justify-center'>
                     <Button size='sm' onClick={() => void loadEarlier()}>
@@ -512,7 +530,7 @@ export function App() {
                 )}
               </div>
             </div>
-            <div className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
+            <div ref={composer} className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
               <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
                 <Composer
                   running={running}

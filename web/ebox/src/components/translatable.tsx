@@ -34,6 +34,7 @@ export function Translatable({
           {original ? t('Show translation') : `${t('Machine translated')} · ${t('Show original')}`}
         </button>
       )}
+      {translated.pending && <span className={`px-1 text-[11px] text-neutral-400 ${className}`}>{t('Translating…')}</span>}
       {translated.failed && (
         <button type='button' onClick={translated.retry} className={`px-1 text-[11px] text-amber-600 hover:text-amber-800 ${className}`}>
           {t('Could not translate. Retry')}

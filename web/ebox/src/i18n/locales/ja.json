@@ -361,5 +361,7 @@
   "No terms yet.": "用語はまだありません。",
   "Note": "メモ",
   "Add term": "用語を追加",
-  "Title": "タイトル"
+  "Title": "タイトル",
+  "Enter a whole date, or pick one": "日付をすべて入力するか、カレンダーから選んでください",
+  "Translating…": "翻訳中…"
 }

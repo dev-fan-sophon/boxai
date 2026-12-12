@@ -19,6 +19,10 @@ test('a text’s language comes from its letters, so text already in the reader�
     ['Please check the advance', 'en'],
     ['@eboxt2 3.000.000 https://you-box.com', ''],
     ['Café', 'en'],
+    ['付款单号（Phiếu chi）请在周五前处理，按 Điều 3 执行', 'zh'],
+    ['Please ask Nguyễn Văn An to sign the contract today', 'en'],
+    ['Đề nghị tạm ứng cho chuyến công tác Hà Nội (business trip)', 'vi'],
+    ['Phiếu chi', 'vi'],
   ]
   for (const [text, lang] of cases) assert.equal(languageOf(text), lang, text)
   // Same language or nothing to translate: answered without any model call (none is reachable here).
@@ -26,6 +30,14 @@ test('a text’s language comes from its letters, so text already in the reader�
   // A text that needs a model nobody can reach is reported as failed, so the reader can retry; it is not cached as "no translation".
   process.env.EBOX_TRANSLATE_MODEL = process.env.EBOX_TRANSLATE_FALLBACK = 'nonexistent'
   assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026'], 'en'), { texts: [null, null], failed: [0] })
+})
+
+test('the same words back in their own language are not a translation', async () => {
+  const { translated } = await import('./translate.ts')
+  assert.equal(translated('@eboxt2 付款后请上传回单', '@eboxt2 付款后请上传回单', 'zh'), false)
+  assert.equal(translated('付款后请上传回单', '付款后，请上传回单。', 'zh'), false, 'reworded but still Chinese')
+  assert.equal(translated('付款后请上传回单', 'Sau khi thanh toán, vui lòng tải biên lai lên', 'zh'), true)
+  assert.equal(translated('Dạ em xem rồi', '', 'vi'), false)
 })
 
 test('only a JSON array of strings of the same length is taken from the model', () => {

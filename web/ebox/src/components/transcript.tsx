@@ -280,6 +280,7 @@ type Bubble = {
 /** One person's message: the viewer's on the right, everyone else's on the left under their name. */
 function UserBubble({ text, attachments, from, chat }: Bubble) {
   const { t } = useTranslation()
+  const thread = useContext(ThreadContext)?.id
   const mine = !from
   const tone = mine
     ? chat
@@ -311,13 +312,13 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
         <div className={`flex max-w-[85%] flex-wrap gap-1.5 ${mine ? 'justify-end' : ''}`}>
           {attachments.map((attachment) =>
             attachment.mime.startsWith('image/') ? (
-              <a key={attachment.id} href={attachmentUrl(attachment.id)} target='_blank' rel='noopener noreferrer'>
-                <img src={attachmentUrl(attachment.id)} alt={attachment.name} className='size-28 rounded-2xl bg-black/5 object-cover' />
+              <a key={attachment.id} href={attachmentUrl(attachment.id, thread)} target='_blank' rel='noopener noreferrer'>
+                <img src={attachmentUrl(attachment.id, thread)} alt={attachment.name} className='size-28 rounded-2xl bg-black/5 object-cover' />
               </a>
             ) : (
               <a
                 key={attachment.id}
-                href={attachmentUrl(attachment.id)}
+                href={attachmentUrl(attachment.id, thread)}
                 className='flex max-w-60 items-center gap-1.5 rounded-2xl border border-black/[0.07] bg-white/80 px-3 py-2 text-[13px] text-neutral-700'
               >
                 <Paperclip size={14} className='shrink-0' />
