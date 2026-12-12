@@ -126,6 +126,12 @@ body,
   height: 100%;
 }
 
+/* Pages scroll inside the shell; a glass button's refraction canvas reaching past the
+   viewport's edge must not make the whole document scroll. */
+#root {
+  overflow: clip;
+}
+
 body {
   margin: 0;
   background: var(--background);
