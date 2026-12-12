@@ -388,7 +388,7 @@ export function App() {
           threads={threads}
           current={threadId}
           team={team}
-          teamName={me.workspace?.name ?? null}
+          me={me}
           onOpen={open}
           onNew={() => open(null)}
           onTeam={openTeam}
@@ -410,7 +410,7 @@ export function App() {
           threads={threads}
           current={threadId}
           team={team}
-          teamName={me.workspace?.name ?? null}
+          me={me}
           onOpen={open}
           onNew={() => open(null)}
           onTeam={openTeam}

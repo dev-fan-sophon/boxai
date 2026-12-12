@@ -439,5 +439,9 @@
   "Live": "Trực tiếp",
   "Drafted by Ebox: keep or discard": "Ebox soạn nháp: giữ hoặc bỏ",
   "{{count}} more": "Thêm {{count}}",
-  "Task": "Công việc"
+  "Task": "Công việc",
+  "Settings": "Cài đặt",
+  "{{count}} running": "{{count}} đang chạy",
+  "{{count}} failed": "{{count}} lỗi",
+  "{{amount}} this month": "{{amount}} tháng này"
 }

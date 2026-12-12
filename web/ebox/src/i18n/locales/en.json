@@ -439,5 +439,9 @@
   "Live": "Live",
   "Drafted by Ebox: keep or discard": "Drafted by Ebox: keep or discard",
   "{{count}} more": "{{count}} more",
-  "Task": "Task"
+  "Task": "Task",
+  "Settings": "Settings",
+  "{{count}} running": "{{count}} running",
+  "{{count}} failed": "{{count}} failed",
+  "{{amount}} this month": "{{amount}} this month"
 }

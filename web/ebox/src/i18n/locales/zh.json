@@ -439,5 +439,9 @@
   "Live": "实时",
   "Drafted by Ebox: keep or discard": "Ebox 起草：保留或丢弃",
   "{{count}} more": "还有 {{count}} 项",
-  "Task": "任务"
+  "Task": "任务",
+  "Settings": "设置",
+  "{{count}} running": "{{count}} 个运行中",
+  "{{count}} failed": "{{count}} 个失败",
+  "{{amount}} this month": "本月 {{amount}}"
 }

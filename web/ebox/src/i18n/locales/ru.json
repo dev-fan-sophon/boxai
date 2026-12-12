@@ -439,5 +439,9 @@
   "Live": "В реальном времени",
   "Drafted by Ebox: keep or discard": "Черновик Ebox: оставить или удалить",
   "{{count}} more": "Ещё {{count}}",
-  "Task": "Задача"
+  "Task": "Задача",
+  "Settings": "Настройки",
+  "{{count}} running": "Выполняется: {{count}}",
+  "{{count}} failed": "Ошибок: {{count}}",
+  "{{amount}} this month": "{{amount}} за месяц"
 }

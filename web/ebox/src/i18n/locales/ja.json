@@ -439,5 +439,9 @@
   "Live": "ライブ",
   "Drafted by Ebox: keep or discard": "Ebox の下書き：残すか破棄",
   "{{count}} more": "他 {{count}} 件",
-  "Task": "タスク"
+  "Task": "タスク",
+  "Settings": "設定",
+  "{{count}} running": "実行中 {{count}}",
+  "{{count}} failed": "失敗 {{count}}",
+  "{{amount}} this month": "今月 {{amount}}"
 }

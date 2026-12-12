@@ -439,5 +439,9 @@
   "Live": "En direct",
   "Drafted by Ebox: keep or discard": "Brouillon d’Ebox : garder ou supprimer",
   "{{count}} more": "{{count}} de plus",
-  "Task": "Tâche"
+  "Task": "Tâche",
+  "Settings": "Réglages",
+  "{{count}} running": "{{count}} en cours",
+  "{{count}} failed": "{{count}} en échec",
+  "{{amount}} this month": "{{amount}} ce mois-ci"
 }

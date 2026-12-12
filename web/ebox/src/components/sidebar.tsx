@@ -1,11 +1,13 @@
-import { CircleNotch, Plus, NotePencil, SquaresFour, UsersThree, WarningCircle } from '@phosphor-icons/react'
+import { CaretRight, CircleNotch, GearSix, Plus, NotePencil, SquaresFour, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { disablePush, enablePush, pushState } from '../push'
 import type { PushState } from '../push'
-import { LANGUAGES } from '../api'
-import type { Language } from '../api'
+import { LANGUAGES, workspaceApi } from '../api'
+import type { Language, Me } from '../api'
+import { GlassDialog, GlassDialogContent, GlassDialogFooter, GlassDialogClose, GlassDialogTitle, GlassDialogTrigger } from './liquid-glass/glass-dialog'
+import { nameColor } from './name-color'
 import { chooseLanguage, interfaceLanguage, readerLanguage } from '../translation'
 import { Switch } from './liquid-glass/controls/Switch'
 import { toast } from './liquid-glass/glass-toast'
@@ -44,20 +46,23 @@ function Notifications() {
     }
   }
   return (
-    <div className='border-t border-black/[0.06] px-4 py-3'>
+    <div className='border-t border-black/[0.08] pt-3'>
       {state === 'needs-install' ? (
         <p className='text-[12px] leading-snug text-neutral-500'>
           {t('To get notifications on iPhone, tap Share, then Add to Home Screen, and open Ebox from there.')}
         </p>
       ) : (
         <>
+          <div className='[&>div]:flex [&>div]:justify-between'>
           <Switch
             size='sm'
+            labelSide='left'
             checked={state === 'on'}
             disabled={busy || state === 'denied'}
             onChange={(on) => void change(on)}
             label={t('Notifications')}
           />
+          </div>
           <p className='mt-1 text-[12px] leading-snug text-neutral-500'>
             {state === 'denied'
               ? t('Notifications are blocked in your browser settings.')
@@ -86,13 +91,13 @@ function LanguageSettings() {
     }
   }
   return (
-    <div className='border-t border-black/[0.06] px-4 py-3'>
-      <label className='flex items-center justify-between gap-2 text-[13px] text-neutral-700'>
+    <div className='pb-3'>
+      <label className='flex items-center justify-between gap-2 text-[14px] text-neutral-800'>
         {t('Language')}
         <select
           value={lang}
           onChange={(event) => void save(event.target.value as Language, on)}
-          className='rounded-lg border border-black/[0.1] bg-white px-2 py-1 text-[13px]'
+          className='rounded-full border-0 bg-black/[0.05] px-3 py-1.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-[#0a7cff]/40'
         >
           {LANGUAGES.map((code) => (
             <option key={code} value={code}>
@@ -101,20 +106,108 @@ function LanguageSettings() {
           ))}
         </select>
       </label>
-      <div className='mt-2'>
-        <Switch size='sm' checked={on} onChange={(next) => void save(lang, next)} label={t('Translate teammates’ messages')} />
+      <div className='mt-3 [&>div]:flex [&>div]:justify-between'>
+        <Switch size='sm' labelSide='left' checked={on} onChange={(next) => void save(lang, next)} label={t('Translate teammates’ messages')} />
       </div>
       <p className='mt-1 text-[12px] leading-snug text-neutral-500'>{t('Messages, answers, and the Box show in your language. The original is what counts.')}</p>
     </div>
   )
 }
 
+/** Who you are, what's moving, and this month's spend; settings open from the gear. */
+function StatusCard(props: { me: Me; threads: Thread[]; team: boolean; onTeam: () => void }) {
+  const { t } = useTranslation()
+  const [usage, setUsage] = useState<{ used: number; limit: number; perUnit: number } | null>(null)
+  const workspace = props.me.workspace
+  useEffect(() => {
+    if (!workspace) return
+    workspaceApi.self().then(
+      (self) => setUsage({ used: self.month_used ?? 0, limit: self.monthly_limit ?? 0, perUnit: self.quota_per_unit || 500000 }),
+      () => setUsage(null)
+    )
+  }, [workspace])
+  const running = props.threads.filter((thread) => thread.status === 'running').length
+  const failed = props.threads.filter((thread) => thread.status === 'error').length
+  const dollars = (quota: number) => `$${(quota / (usage?.perUnit ?? 500000)).toFixed(2)}`
+  const share = usage && usage.limit > 0 ? Math.min(1, usage.used / usage.limit) : 0
+  return (
+    <div className='px-2 pt-2 pb-[max(env(safe-area-inset-bottom),0.5rem)]'>
+      <div className='rounded-2xl border border-black/[0.06] bg-white/70 p-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'>
+        <div className='flex items-center gap-1'>
+          <button
+            type='button'
+            onClick={props.onTeam}
+            aria-current={props.team ? 'page' : undefined}
+            className='flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left transition-colors duration-150 hover:bg-black/[0.04] aria-[current=page]:bg-black/[0.05]'
+          >
+            <span
+              className='flex size-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold text-white'
+              style={{ background: nameColor(props.me.id) }}
+            >
+              {props.me.username.slice(0, 1).toUpperCase()}
+            </span>
+            <span className='min-w-0 flex-1'>
+              <span className='block truncate text-[13px] font-medium text-neutral-900'>{props.me.username}</span>
+              <span className='block truncate text-[12px] text-neutral-500'>
+                {workspace ? `${workspace.name} · ${workspace.role === 'admin' ? t('Admin') : t('Member')}` : t('Team')}
+              </span>
+            </span>
+            <CaretRight size={12} className='shrink-0 text-neutral-400' />
+          </button>
+          <GlassDialog>
+            <GlassDialogTrigger asChild>
+              <button
+                type='button'
+                aria-label={t('Settings')}
+                className='flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors duration-150 hover:bg-black/[0.05] hover:text-neutral-900'
+              >
+                <GearSix size={17} />
+              </button>
+            </GlassDialogTrigger>
+            <GlassDialogContent>
+              <GlassDialogTitle>{t('Settings')}</GlassDialogTitle>
+              <div>
+                <LanguageSettings />
+                <Notifications />
+              </div>
+              <GlassDialogFooter>
+                <GlassDialogClose variant='solid'>{t('Close')}</GlassDialogClose>
+              </GlassDialogFooter>
+            </GlassDialogContent>
+          </GlassDialog>
+        </div>
+        <div className='mt-1.5 flex items-center gap-3 px-1.5 text-[12px] text-neutral-500 tabular-nums'>
+          <span className='flex items-center gap-1.5'>
+            <span className={`size-1.5 rounded-full ${running > 0 ? 'box-live bg-[#0a7cff]' : 'bg-neutral-300'}`} />
+            {t('{{count}} running', { count: running })}
+          </span>
+          {failed > 0 && (
+            <span className='flex items-center gap-1 text-rose-600'>
+              <WarningCircle size={12} weight='fill' />
+              {t('{{count}} failed', { count: failed })}
+            </span>
+          )}
+          {usage && <span className='ml-auto'>{usage.limit > 0 ? `${dollars(usage.used)} / ${dollars(usage.limit)}` : t('{{amount}} this month', { amount: dollars(usage.used) })}</span>}
+        </div>
+        {usage && usage.limit > 0 && (
+          <div className='mx-1.5 mt-1.5 mb-0.5 h-1 overflow-hidden rounded-full bg-black/[0.06]' aria-hidden>
+            <div
+              className={`box-bar h-full origin-left rounded-full ${share > 0.9 ? 'bg-rose-500' : share > 0.7 ? 'bg-amber-500' : 'bg-[#0a7cff]'}`}
+              style={{ width: `${Math.max(share * 100, 2)}%` }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** Threads grouped by what needs attention: running work first, then by recency. */
 export function Sidebar({
+  me,
   threads,
   current,
   team,
-  teamName,
   onOpen,
   onNew,
   onTeam,
@@ -126,14 +219,15 @@ export function Sidebar({
   currentSpace: string | null
   onSpace: (id: string) => void
   threads: Thread[]
+  me: Me
   current: string | null
   team: boolean
-  teamName: string | null
   onOpen: (id: string) => void
   onNew: () => void
   onTeam: () => void
 }) {
   const { t } = useTranslation()
+  const teamName = me.workspace?.name ?? null
   const now = Date.now()
   const groups = new Map<string, Thread[]>()
   for (const thread of threads) {
@@ -220,21 +314,7 @@ export function Sidebar({
           </section>
         ))}
       </div>
-      <div className='pb-[env(safe-area-inset-bottom)]'>
-        <div className='border-t border-black/[0.06] px-2 py-2'>
-          <button
-            type='button'
-            onClick={onTeam}
-            aria-current={team ? 'page' : undefined}
-            className='flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[14px] text-neutral-700 hover:bg-black/[0.04] aria-[current=page]:bg-black/[0.06] aria-[current=page]:text-neutral-900'
-          >
-            <UsersThree size={16} className='shrink-0' />
-            <span className='min-w-0 flex-1 truncate'>{teamName ?? t('Team')}</span>
-          </button>
-        </div>
-        <LanguageSettings />
-        <Notifications />
-      </div>
+      <StatusCard me={me} threads={threads} team={team} onTeam={onTeam} />
     </nav>
   )
 }
