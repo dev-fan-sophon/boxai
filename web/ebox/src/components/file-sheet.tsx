@@ -48,7 +48,7 @@ export function FileSheet(props: {
   const writer = props.space.role !== 'viewer'
   const [roles, setRoles] = useState<TeamRole[]>([])
   useEffect(() => {
-    if (props.space.can_manage) teamRolesApi.get(i18n.language.startsWith('vi') ? 'vi' : 'en').then((data) => setRoles(data.roles), () => setRoles([]))
+    if (props.space.can_manage) teamRolesApi.get(i18n.language.slice(0, 2)).then((data) => setRoles(data.roles), () => setRoles([]))
   }, [props.space.can_manage, i18n.language])
   useEffect(() => {
     spaceApi.versions(props.space.id, file.id).then(setVersions, () => setVersions([]))

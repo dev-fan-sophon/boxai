@@ -521,7 +521,7 @@ function TeamRoles(props: { admin: boolean }) {
   const [data, setData] = useState<TeamRolesData | null>(null)
   const [members, setMembers] = useState<WorkspaceMember[]>([])
   const [custom, setCustom] = useState('')
-  const lang = i18n.language.startsWith('vi') ? 'vi' : 'en'
+  const lang = i18n.language.slice(0, 2)
   const load = useCallback(() => {
     teamRolesApi.get(lang).then(setData, (error: unknown) => toast.error(t(message(error))))
     workspaceApi.members().then(setMembers, () => setMembers([]))

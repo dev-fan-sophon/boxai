@@ -57,14 +57,14 @@ export function roleId(label: string): string {
 }
 
 /** Roles most teams need, with the ids the Space templates use. */
-export const PRESET_ROLES: { id: string; label: { vi: string; en: string } }[] = [
-  { id: 'director', label: { vi: 'Giám đốc', en: 'Director' } },
-  { id: 'accounting', label: { vi: 'Kế toán', en: 'Accounting' } },
-  { id: 'hr', label: { vi: 'Nhân sự', en: 'HR' } },
-  { id: 'admin_office', label: { vi: 'Hành chính', en: 'Office admin' } },
-  { id: 'legal', label: { vi: 'Pháp chế', en: 'Legal' } },
-  { id: 'purchasing', label: { vi: 'Mua hàng', en: 'Purchasing' } },
-  { id: 'bilingual', label: { vi: 'Duyệt bản dịch', en: 'Translation reviewer' } },
+export const PRESET_ROLES: { id: string; label: { vi: string; en: string; zh: string } }[] = [
+  { id: 'director', label: { vi: 'Giám đốc', en: 'Director', zh: '总监' } },
+  { id: 'accounting', label: { vi: 'Kế toán', en: 'Accounting', zh: '会计' } },
+  { id: 'hr', label: { vi: 'Nhân sự', en: 'HR', zh: '人事' } },
+  { id: 'admin_office', label: { vi: 'Hành chính', en: 'Office admin', zh: '行政' } },
+  { id: 'legal', label: { vi: 'Pháp chế', en: 'Legal', zh: '法务' } },
+  { id: 'purchasing', label: { vi: 'Mua hàng', en: 'Purchasing', zh: '采购' } },
+  { id: 'bilingual', label: { vi: 'Duyệt bản dịch', en: 'Translation reviewer', zh: '译文审校' } },
 ]
 
 export function teamRoles(workspaceId: number): TeamRole[] {

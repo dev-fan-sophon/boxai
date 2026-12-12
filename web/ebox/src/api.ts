@@ -558,7 +558,7 @@ export const glossaryApi = {
 }
 
 export const teamRolesApi = {
-  get: (lang: 'vi' | 'en') => request<TeamRoles>(`/team/roles?lang=${lang}`),
+  get: (lang: string) => request<TeamRoles>(`/team/roles?lang=${lang}`),
   set: (roles: TeamRole[]) => request<TeamRole[]>('/team/roles', { method: 'PUT', body: JSON.stringify({ roles }) }),
   setMember: (userId: number, roles: string[]) =>
     request<string[]>(`/team/roles/members/${userId}`, { method: 'PUT', body: JSON.stringify({ roles }) }),

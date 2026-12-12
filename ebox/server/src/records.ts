@@ -176,9 +176,12 @@ const normalized = (value: FieldValue | undefined) =>
 /** An active record with the same key values, such as the same phone number or employee number. */
 export function sameKey(spaceId: string, kind: RecordType, values: Record<string, FieldValue>, except?: string): SpaceRecord | undefined {
   if (kind.key.length === 0 || kind.key.some((key) => !filled(values[key]))) return undefined
-  return spaceRecords(spaceId).find(
-    (record) => record.id !== except && kind.key.every((key) => filled(record.values[key]) && normalized(record.values[key]) === normalized(values[key]))
-  )
+  return spaceRecords(spaceId).find((record) => {
+    if (record.id === except) return false
+    // A draft holds Ebox's readings until someone confirms them; the same person drafted twice is still one.
+    const known = record.state === 'draft' ? { ...proposedValues(record), ...record.values } : record.values
+    return kind.key.every((key) => filled(known[key]) && normalized(known[key]) === normalized(values[key]))
+  })
 }
 
 const titleOf = (kind: RecordType, values: Record<string, FieldValue>) => (filled(values[kind.title]) ? valueText(values[kind.title]) : '')

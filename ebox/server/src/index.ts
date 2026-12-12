@@ -833,9 +833,12 @@ api.put('/team/glossary', async (c) => {
 api.get('/team/roles', (c) => {
   const workspace = c.get('user').workspace
   if (!workspace || workspace.status !== 1) return c.json({ success: false, message: 'join a team first' }, 403)
-  const lang = c.req.query('lang') === 'vi' ? 'vi' : 'en'
+  const asked = c.req.query('lang')
+  const lang = asked === 'vi' || asked === 'zh' ? asked : 'en'
   const presets = PRESET_ROLES.map((role) => ({ id: role.id, label: role.label[lang] }))
-  return c.json({ success: true, data: { roles: teamRoles(workspace.id), holders: teamRoleHolders(workspace.id), presets } })
+  // A common role reads in the reader's language, whoever added it in theirs.
+  const roles = teamRoles(workspace.id).map((role) => ({ ...role, label: presets.find((preset) => preset.id === role.id)?.label ?? role.label }))
+  return c.json({ success: true, data: { roles, holders: teamRoleHolders(workspace.id), presets } })
 })
 
 api.put('/team/roles', async (c) => {
