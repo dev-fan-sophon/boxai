@@ -133,3 +133,98 @@ input {
 .artifact-body img { margin: 0.5rem 0; max-width: 100%; border-radius: 0.6rem; }
 .artifact-body details { margin: 0.5rem 0; }
 .artifact-body summary { cursor: pointer; font-weight: 500; }
+
+/* The Box page: blocks rise into place once, in order; numbers and bars grow from zero. */
+@keyframes box-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes box-fade {
+  from {
+    opacity: 0;
+  }
+}
+.box-reveal {
+  animation: box-rise 520ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+.box-bar {
+  transform-origin: left center;
+  transition:
+    transform 700ms var(--ease-out),
+    flex-grow 700ms var(--ease-out);
+  @starting-style {
+    transform: scaleX(0);
+  }
+}
+.box-spark-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 900ms var(--ease-out) 200ms;
+  @starting-style {
+    stroke-dashoffset: 1;
+  }
+}
+.box-spark-area {
+  fill: currentColor;
+  opacity: 0.08;
+}
+.box-spark-dot {
+  fill: currentColor;
+}
+@keyframes box-live {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.box-live {
+  animation: box-live 2.4s ease-in-out infinite;
+}
+.box-scrim {
+  transition: opacity 240ms ease;
+  @starting-style {
+    opacity: 0;
+  }
+}
+.box-sheet {
+  transition:
+    transform 380ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 240ms ease;
+  @starting-style {
+    transform: translateY(100%);
+  }
+}
+@media (min-width: 768px) {
+  .box-sheet {
+    @starting-style {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .box-reveal {
+    animation-name: box-fade;
+    animation-duration: 200ms;
+    animation-delay: 0ms;
+  }
+  .box-bar,
+  .box-spark-line,
+  .box-sheet {
+    transition: opacity 200ms ease;
+  }
+  .box-live {
+    animation: none;
+  }
+}

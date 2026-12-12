@@ -8,7 +8,6 @@ import type { SpacePerson, SpaceRole } from '../api'
 import type { Me, SpaceDetail, SpaceFile, SpaceInput, SpaceSearchHit, SpaceTemplate, SpaceVisibility, TaskCard, WorkspaceMember } from '../api'
 import { SPACE_CHANGED } from './box'
 import { Button } from './button'
-import { Composer } from './composer'
 import { formatDate, formatDay, formatTime } from '../format'
 import i18n from '../i18n'
 import { useTranslatedMap } from '../translation'
@@ -803,64 +802,4 @@ export function SpaceSection(props: {
       </Card>
     )
   return <div className='@container grid grid-cols-[minmax(0,1fr)] gap-3 px-3 pb-6'>{body}</div>
-}
-
-/** A Space: its tasks as the conversation, and a composer to start the next one. The rest lives in its Box. */
-export function SpacePage(props: {
-  me: Me
-  spaceId: string
-  model: { value: string; options: string[]; onChange: (value: string) => void }
-  onOpenThread: (id: string) => void
-}) {
-  const { t } = useTranslation()
-  const { space } = useSpace(props.spaceId)
-  const [people, setPeople] = useState<{ id: number; name: string; handle: string }[]>([])
-  useEffect(() => {
-    spaceApi.people(props.spaceId).then(
-      (list) => setPeople(list.filter((person) => person.user_id !== props.me.id).map((person) => ({ id: person.user_id, name: person.name, handle: person.username }))),
-      () => setPeople([])
-    )
-  }, [props.spaceId, props.me.id])
-  const start = async (text: string, attachments: string[], mentions: number[]) => {
-    if (!props.model.value) {
-      toast.error(t('No model is available for your account.'))
-      return false
-    }
-    try {
-      const created = await spaceApi.startTask(props.spaceId, text, attachments, props.model.value, mentions)
-      props.onOpenThread(created.id)
-      return true
-    } catch (error) {
-      toast.error(t('Could not send the message'), { description: t(message(error)) })
-      return false
-    }
-  }
-
-  if (!space) return <p className='px-6 text-[13px] text-neutral-400'>{t('Loading…')}</p>
-  return (
-    <div className='flex min-h-0 flex-1 flex-col'>
-      <div className='min-h-0 flex-1 overflow-y-auto'>
-        <div className='mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end px-4 pb-4 md:px-6'>
-          <div className='pt-6 pb-4 text-center'>
-            <h2 className='text-[24px] font-semibold tracking-tight text-neutral-900'>{space.name}</h2>
-            {space.goal && <p className='mx-auto mt-2 line-clamp-2 max-w-xl text-[14px] text-neutral-500'>{space.goal.split('\n')[0]}</p>}
-          </div>
-          {space.threads.length > 0 && (
-            <ul className='mx-auto w-full max-w-xl'>
-              {[...space.threads].reverse().map((task) => (
-                <TaskRow key={task.id} task={task} onOpen={props.onOpenThread} />
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-      <div className='mx-auto w-full max-w-3xl px-4 pb-[max(env(safe-area-inset-bottom),1rem)] md:px-6'>
-        {space.role === 'viewer' ? (
-          <p className='px-1 text-[13px] text-neutral-500'>{t('You can view this space. Ask a manager to let you work in it.')}</p>
-        ) : (
-          <Composer running={false} onSend={start} onStop={() => undefined} model={props.model} people={people} />
-        )}
-      </div>
-    </div>
-  )
 }

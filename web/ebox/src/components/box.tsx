@@ -1,29 +1,27 @@
-import { ArrowsOutSimple, CaretLeft, CaretRight, FileText, Lightbulb, Sparkle, Swap, WarningCircle, X } from '@phosphor-icons/react'
+import { ArrowsOutSimple, CaretLeft, CaretRight, Lightbulb, Sparkle, Swap, WarningCircle, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import i18n from '../i18n'
-import { ApiError, boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
+import { ApiError, boxApi, spaceApi, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxState, BoxTask, BoxView, Me, WorkspaceMember } from '../api'
 import { Button } from './button'
 import { TranslatedText } from './translatable'
-import { formatAmount, formatDate, formatDay, formatTime } from '../format'
+import { formatAmount, formatDay, formatTime } from '../format'
 import { useTranslatedMap } from '../translation'
-import type { SpaceSectionId } from './space'
 import { toast } from './liquid-glass/glass-toast'
 
-function message(error: unknown): string {
+export function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-const stageLabel = (definition: BoxDefinition, stage: string) =>
+export const stageLabel = (definition: BoxDefinition, stage: string) =>
   stage === 'draft' ? 'Draft' : (definition.stages.find((item) => item.id === stage)?.label ?? stage)
 
-const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
+export const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
 
 /** What a Box shows in words: the labels its definition declares, the actions offered, and task titles. */
-function labelsOf(state: BoxState): string[] {
+export function labelsOf(state: BoxState): string[] {
   const { definition } = state
   // Built-in labels have their own translations in the locale files.
   return [
@@ -37,7 +35,7 @@ function labelsOf(state: BoxState): string[] {
   ].filter((label) => !i18n.exists(label))
 }
 
-function localized(state: BoxState, translate: (text: string) => string): BoxState {
+export function localized(state: BoxState, translate: (text: string) => string): BoxState {
   const { definition } = state
   const tr = (label: string) => (i18n.exists(label) ? label : translate(label))
   return {
@@ -85,12 +83,12 @@ function readableDetail(detail: string, definition: BoxDefinition, t: (key: stri
 /** Fired when the Box or the Space folder changes, so the other side of the page reloads. */
 export const SPACE_CHANGED = 'ebox-space-changed'
 
-const DAY = 24 * 60 * 60 * 1000
+export const DAY = 24 * 60 * 60 * 1000
 /** The Box's dates are Vietnam days, like due dates. */
-const vnDay = (time: number) => new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+export const vnDay = (time: number) => new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
 /** Horizontal bars with labels and values, plain CSS so the sidebar stays light. */
-function Bars(props: {
+export function Bars(props: {
   rows: { key: string; label: string; value: number; tone?: string }[]
   format?: (value: number) => string
   selected?: string | null
@@ -106,8 +104,8 @@ function Bars(props: {
             <span className='w-24 shrink-0 truncate text-left text-[12px] text-neutral-600'>{row.label}</span>
             <span className='h-5 min-w-0 flex-1 rounded-md bg-black/[0.04]'>
               <span
-                className={`block h-full rounded-md ${row.tone ?? 'bg-[#0a7cff]/70'} ${active ? 'ring-2 ring-[#0a7cff]' : ''}`}
-                style={{ width: `${row.value === 0 ? 0 : Math.max(4, (row.value / max) * 100)}%` }}
+                className={`box-bar block h-full rounded-md ${row.tone ?? 'bg-[#0a7cff]/70'} ${active ? 'ring-2 ring-[#0a7cff]' : ''}`}
+                style={{ transform: `scaleX(${row.value === 0 ? 0 : Math.max(0.04, row.value / max)})` }}
               />
             </span>
             <span className='w-16 shrink-0 text-right text-[12px] text-neutral-800 tabular-nums'>{props.format ? props.format(row.value) : row.value}</span>
@@ -134,89 +132,10 @@ function Bars(props: {
   )
 }
 
-function Stat(props: { label: string; value: number; tone?: string; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type='button'
-      aria-pressed={props.active}
-      onClick={props.onClick}
-      className={`rounded-xl border bg-white px-3 py-2 text-left hover:bg-black/[0.02] ${props.active ? 'border-[#0a7cff]' : 'border-black/[0.07]'}`}
-    >
-      <span className={`block text-[20px] font-semibold tabular-nums ${props.tone ?? 'text-neutral-900'}`}>{props.value}</span>
-      <span className='block text-[12px] text-neutral-500'>{props.label}</span>
-    </button>
-  )
-}
-
 type Pick = (id: string) => void
 
-/** Counts that matter today and every stage as a bar; a count or bar filters the list below. */
-function Overview(props: { state: BoxState; me: Me; onSelect: Pick }) {
-  const { t } = useTranslation()
-  const [filter, setFilter] = useState<string | null>(null)
-  const { definition } = props.state
-  const now = Date.now()
-  const tasks = props.state.tasks.filter((task) => task.stage !== 'draft')
-  const open = tasks.filter((task) => !isFinal(definition, task.stage))
-  const month = vnDay(now).slice(0, 7)
-  const groups: Record<string, BoxTask[]> = {
-    mine: open.filter((task) => task.assignee_id === props.me.id),
-    overdue: open.filter((task) => task.overdue),
-    week: open.filter((task) => task.due_at !== null && !task.overdue && task.due_at < now + 7 * DAY),
-    // The first final stage is the one that means done (Paid, Received); later ones are rejected or cancelled.
-    done: tasks.filter((task) => task.stage === definition.stages.find((stage) => stage.final)?.id && vnDay(task.updated_at).slice(0, 7) === month),
-  }
-  const shown = filter === null ? [] : (groups[filter] ?? tasks.filter((task) => task.stage === filter))
-  const pick = (key: string) => setFilter((current) => (current === key ? null : key))
-  const cards = [
-    { key: 'mine', label: t('Assigned to me'), tone: undefined },
-    { key: 'overdue', label: t('Overdue'), tone: 'text-rose-600' },
-    { key: 'week', label: t('Due this week'), tone: 'text-amber-600' },
-    { key: 'done', label: t('Done this month'), tone: 'text-emerald-600' },
-  ]
-  return (
-    <div className='grid grid-cols-[minmax(0,1fr)] gap-3 px-3'>
-      <div className='grid grid-cols-2 gap-2'>
-        {cards.map((card) => (
-          <Stat
-            key={card.key}
-            label={card.label}
-            value={groups[card.key]!.length}
-            tone={groups[card.key]!.length ? card.tone : undefined}
-            active={filter === card.key}
-            onClick={() => pick(card.key)}
-          />
-        ))}
-      </div>
-      <section>
-        <h3 className='mb-1 px-1 text-[12px] font-semibold text-neutral-500'>{t('By stage')}</h3>
-        <Bars
-          rows={definition.stages.map((stage) => ({
-            key: stage.id,
-            label: t(stage.label),
-            value: tasks.filter((task) => task.stage === stage.id).length,
-            tone: stage.final ? 'bg-emerald-500/60' : undefined,
-          }))}
-          selected={filter}
-          onSelect={setFilter}
-        />
-      </section>
-      {filter !== null &&
-        (shown.length === 0 ? (
-          <p className='px-2 text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
-        ) : (
-          <ul>
-            {shown.map((task) => (
-              <TaskRow key={task.thread_id} task={task} definition={definition} selected={false} onSelect={() => props.onSelect(task.thread_id)} />
-            ))}
-          </ul>
-        ))}
-    </div>
-  )
-}
-
 /** A month of due dates; a day lists its tasks. */
-function Calendar(props: { state: BoxState; onSelect: Pick }) {
+export function Calendar(props: { state: BoxState; onSelect: Pick }) {
   const { t, i18n } = useTranslation()
   const today = vnDay(Date.now())
   const [month, setMonth] = useState(today.slice(0, 7))
@@ -289,7 +208,7 @@ function Calendar(props: { state: BoxState; onSelect: Pick }) {
 }
 
 /** A number field summed, or tasks counted, by stage, month, or assignee. */
-function Stats(props: { state: BoxState; view: BoxView }) {
+export function Stats(props: { state: BoxState; view: BoxView }) {
   const { t, i18n } = useTranslation()
   const { definition } = props.state
   const tasks = props.state.tasks.filter((task) => task.stage !== 'draft')
@@ -319,47 +238,8 @@ function Stats(props: { state: BoxState; view: BoxView }) {
   )
 }
 
-/** The folder's newest uploads with what changed, so a new rule is seen where the work happens. */
-function FileActivity(props: { spaceId: string; state: BoxState }) {
-  const { t } = useTranslation()
-  if (props.state.files.length === 0) return <p className='px-5 text-[13px] text-neutral-500'>{t('No files yet.')}</p>
-  return (
-    <ol className='grid grid-cols-1 gap-2 px-3'>
-      {props.state.files.map((file) => (
-        <li key={file.id} className={`rounded-xl border border-black/[0.06] bg-white px-3 py-2 ${file.current && file.state === 'active' ? '' : 'opacity-60'}`}>
-          <a href={spaceFileUrl(props.spaceId, file.id)} className='flex items-center gap-1.5 text-[13px] font-medium text-neutral-900'>
-            <FileText size={14} className='shrink-0 text-neutral-400' />
-            <span className='min-w-0 flex-1 truncate'>{file.path}</span>
-            <span className='shrink-0 rounded-md bg-black/[0.05] px-1.5 text-[11px] text-neutral-600'>v{file.version}</span>
-          </a>
-          <p className='text-[12px] text-neutral-500'>
-            {file.uploader_name} · {formatDate(file.created_at)}
-            {file.effective_from && ` · ${t('from {{date}}', { date: file.effective_from })}`}
-            {file.state === 'superseded' && ` · ${t('Replaced')}`}
-          </p>
-          {file.changes ? (
-            <ul className='mt-1 list-disc pl-4 text-[12px] text-neutral-700'>
-              {file.changes.split('\n').map((line, index) => (
-                <li key={index}>
-                  <TranslatedText text={line} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            file.summary && (
-              <p className='mt-1 line-clamp-2 text-[12px] text-neutral-600'>
-                <TranslatedText text={file.summary} />
-              </p>
-            )
-          )}
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 /** Replacements Ebox proposed when two documents disagree; a person confirms which applies. */
-function SupersedeQueue(props: { spaceId: string; state: BoxState; onChanged: () => void }) {
+export function SupersedeQueue(props: { spaceId: string; state: BoxState; onChanged: () => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   if (props.state.supersessions.length === 0) return null
@@ -400,7 +280,7 @@ function SupersedeQueue(props: { spaceId: string; state: BoxState; onChanged: ()
 }
 
 /** Which tasks a view shows, in the order it shows them. */
-function select(view: BoxView, state: BoxState, me: Me): BoxTask[] {
+export function select(view: BoxView, state: BoxState, me: Me): BoxTask[] {
   const now = Date.now()
   let tasks = state.tasks.filter((task) => task.stage !== 'draft')
   if (view.stages) tasks = tasks.filter((task) => view.stages!.includes(task.stage))
@@ -451,7 +331,7 @@ function TaskRow(props: { task: BoxTask; definition: BoxDefinition; selected: bo
 }
 
 /** One task: its fields, the agent's suggestion, the actions the viewer may take, and its trail. */
-function TaskDetail(props: {
+export function TaskDetail(props: {
   spaceId: string
   threadId: string
   definition: BoxDefinition
@@ -461,7 +341,8 @@ function TaskDetail(props: {
   /** Viewers only read: no Take it. */
   viewer?: boolean
   me: Me
-  onBack: () => void
+  /** Called when the task goes away: discarded, deleted, or no longer visible. */
+  onBack?: () => void
   onOpenThread: (id: string) => void
   onChanged: () => void
 }) {
@@ -476,7 +357,7 @@ function TaskDetail(props: {
   const load = useCallback(() => {
     boxApi.task(props.spaceId, props.threadId).then(setTask, (error: unknown) => {
       // Gone, or moved on with the Space being left: back to the list, nothing to report.
-      if (error instanceof ApiError && error.status === 404) return back.current()
+      if (error instanceof ApiError && error.status === 404) return back.current?.()
       toast.error(t(message(error)))
     })
   }, [props.spaceId, props.threadId, t])
@@ -515,11 +396,7 @@ function TaskDetail(props: {
   const forward = task.actions.find((action) => !action.note) ?? (task.actions.length === 1 ? task.actions[0] : undefined)
   const noteFor = task.actions.filter((action) => action.note).map((action) => (i18n.exists(action.label) ? t(action.label) : action.label))
   return (
-    <div className='grid grid-cols-[minmax(0,1fr)] gap-3 px-3 pb-6'>
-      <button type='button' onClick={props.onBack} className='flex items-center gap-1 text-[13px] text-neutral-500 hover:text-neutral-900'>
-        <CaretLeft size={14} />
-        {t('All tasks')}
-      </button>
+    <div className='grid grid-cols-[minmax(0,1fr)] gap-3 px-4 pb-6'>
       <div>
         <p className='text-[12px] text-neutral-400'>#{task.number}</p>
         <h3 className='text-[16px] font-semibold text-neutral-900'>{task.title ? <TranslatedText text={task.title} /> : t('Untitled task')}</h3>
@@ -589,7 +466,7 @@ function TaskDetail(props: {
             <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.draft(props.spaceId, task.thread_id, true))}>
               {t('Keep')}
             </Button>
-            <Button size='sm' disabled={busy} onClick={() => void run(async () => { await boxApi.draft(props.spaceId, task.thread_id, false); props.onBack() })}>
+            <Button size='sm' disabled={busy} onClick={() => void run(async () => { await boxApi.draft(props.spaceId, task.thread_id, false); props.onBack?.() })}>
               {t('Discard')}
             </Button>
           </div>
@@ -752,7 +629,7 @@ function FieldRow(props: {
 }
 
 /** What waits on the Space's managers: a Box definition Ebox drafted and knowledge notes to approve. */
-function ManagerQueue(props: { spaceId: string; state: BoxState; onChanged: () => void }) {
+export function ManagerQueue(props: { spaceId: string; state: BoxState; onChanged: () => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const { draft, knowledge } = props.state
@@ -819,30 +696,14 @@ function ManagerQueue(props: { spaceId: string; state: BoxState; onChanged: () =
 }
 
 /**
- * A Space's Box: the standing view of its tasks. It sits beside the Space or
- * one of its tasks; on a phone it fills the screen.
+ * Beside a Space task: that task's Box card (stage, details, actions, history),
+ * with the way to the Space's whole Box page.
  */
-export function BoxPanel(props: {
-  spaceId: string
-  me: Me
-  /** The task open in the conversation, which the Box shows first. */
-  focus: string | null
-  onOpenThread: (id: string) => void
-  onClose?: () => void
-  onExpand?: () => void
-  /** The sidebar is expanded, so the board lays its stages out as columns. */
-  wide?: boolean
-  /** The Space's own parts, each a tab beside the Box's. */
-  sections?: (section: SpaceSectionId) => ReactNode
-}) {
+export function TaskPanel(props: { spaceId: string; me: Me; focus: string; onOpenThread: (id: string) => void; onOpenBox: () => void; onClose?: () => void }) {
   const { t } = useTranslation()
   const [raw, setState] = useState<BoxState | null>(null)
-  // The Box reads in each person's language: its labels and task titles, translated once and kept.
   const tr = useTranslatedMap(raw ? labelsOf(raw) : [])
   const state = raw ? localized(raw, tr) : null
-  const [viewId, setViewId] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string | null>(props.focus)
-  const [tab, setTab] = useState<'box' | SpaceSectionId>('box')
   const [failed, setFailed] = useState('')
   const load = useCallback(() => {
     boxApi.get(props.spaceId).then(
@@ -858,170 +719,52 @@ export function BoxPanel(props: {
     window.addEventListener(SPACE_CHANGED, load)
     return () => window.removeEventListener(SPACE_CHANGED, load)
   }, [load])
-  useEffect(() => {
-    setSelected(props.focus)
-    if (props.focus) setTab('box')
-  }, [props.focus])
-  // The Box stays current while it is open: other people act on tasks too.
+  // Other people act on the task too.
   useEffect(() => {
     const timer = setInterval(load, 15_000)
     return () => clearInterval(timer)
   }, [load])
 
-  const header = (
-    <div className='flex items-center gap-2 px-3 pt-3 pb-2'>
-      <h2 className='min-w-0 flex-1 truncate text-[15px] font-semibold text-neutral-900'>{state ? t(state.definition.title) : 'Box'}</h2>
-      {props.onExpand && (
-        <button type='button' aria-label={t('Expand the Box')} className='rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05]' onClick={props.onExpand}>
-          <ArrowsOutSimple size={16} />
-        </button>
-      )}
-      {props.onClose && (
-        <button type='button' aria-label={t('Close the Box')} className='rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05]' onClick={props.onClose}>
-          <X size={16} />
-        </button>
-      )}
-    </div>
-  )
-  const tabs: { id: 'box' | SpaceSectionId; label: string }[] = [
-    { id: 'box', label: t('Box') },
-    { id: 'tasks', label: t('Tasks') },
-    { id: 'results', label: t('Results') },
-    { id: 'files', label: t('Files') },
-    { id: 'people', label: t('People') },
-    { id: 'about', label: t('Goal') },
-  ]
-  const tabRow = props.sections && (
-    <div className='flex gap-0.5 overflow-x-auto border-b border-black/[0.06] px-2' role='tablist' aria-label={t('Space')}>
-      {tabs.map((item) => (
-        <button
-          key={item.id}
-          type='button'
-          role='tab'
-          aria-selected={tab === item.id}
-          onClick={() => setTab(item.id)}
-          className={`shrink-0 border-b-2 px-2.5 py-2 text-[13px] font-medium ${tab === item.id ? 'border-neutral-900 text-neutral-900' : 'border-transparent text-neutral-500 hover:text-neutral-800'}`}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  )
-  if (props.sections && tab !== 'box') {
-    return (
-      <div className='flex h-full min-h-0 flex-col'>
-        {header}
-        {tabRow}
-        <div className='min-h-0 flex-1 overflow-y-auto pt-3'>{props.sections(tab)}</div>
-      </div>
-    )
-  }
-  if (failed) {
-    return (
-      <div className='flex h-full flex-col'>
-        {header}
-        <p className='flex items-center gap-1 px-3 text-[13px] text-rose-600'>
-          <WarningCircle size={14} />
-          {t(failed)}
-        </p>
-      </div>
-    )
-  }
-  if (!state) return <div className='flex h-full flex-col'>{header}</div>
-
-  const manager = state.role === 'manager'
-  const drafts = state.tasks.filter((task) => task.stage === 'draft')
-  const view = state.definition.views.find((item) => item.id === viewId) ?? state.definition.views[0]!
-  const tasks = select(view, state, props.me)
+  const task = state?.tasks.find((item) => item.thread_id === props.focus)
   return (
     <div className='flex h-full min-h-0 flex-col'>
-      {header}
-      {tabRow}
-      <div className={`min-h-0 flex-1 overflow-y-auto ${tabRow ? 'pt-3' : ''}`}>
-        {selected && state.tasks.some((task) => task.thread_id === selected) ? (
+      <div className='flex items-center gap-2 px-4 pt-3 pb-2'>
+        <h2 className='min-w-0 flex-1 truncate text-[13px] font-medium tracking-wide text-neutral-500 uppercase'>{state ? t(state.definition.title) : 'Box'}</h2>
+        <button
+          type='button'
+          onClick={props.onOpenBox}
+          className='flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-medium text-[#0a7cff] transition-colors duration-150 hover:bg-[#0a7cff]/[0.08]'
+        >
+          {t('Open Box')}
+          <ArrowsOutSimple size={14} />
+        </button>
+        {props.onClose && (
+          <button type='button' aria-label={t('Close the Box')} className='rounded-full p-1.5 text-neutral-500 hover:bg-black/[0.05]' onClick={props.onClose}>
+            <X size={16} />
+          </button>
+        )}
+      </div>
+      <div className='min-h-0 flex-1 overflow-y-auto'>
+        {failed ? (
+          <p className='flex items-center gap-1 px-4 text-[13px] text-rose-600'>
+            <WarningCircle size={14} />
+            {t(failed)}
+          </p>
+        ) : !state ? null : task ? (
           <TaskDetail
-            key={selected}
+            key={task.thread_id}
             spaceId={props.spaceId}
-            threadId={selected}
+            threadId={task.thread_id}
             definition={state.definition}
-            version={state.tasks.find((task) => task.thread_id === selected)?.version}
-            manager={manager}
+            version={task.version}
+            manager={state.role === 'manager'}
             viewer={state.role === 'viewer'}
             me={props.me}
-            onBack={() => setSelected(null)}
             onOpenThread={props.onOpenThread}
             onChanged={load}
           />
         ) : (
-          <div className='grid grid-cols-[minmax(0,1fr)] gap-3 pb-6'>
-            {manager && <ManagerQueue spaceId={props.spaceId} state={state} onChanged={load} />}
-            <SupersedeQueue spaceId={props.spaceId} state={state} onChanged={load} />
-            {drafts.length > 0 && (
-              <div className='px-3'>
-                <h3 className='px-2.5 text-[12px] font-semibold tracking-wide text-violet-700 uppercase'>{t('Drafted by Ebox')}</h3>
-                <ul>
-                  {drafts.map((task) => (
-                    <TaskRow key={task.thread_id} task={task} definition={state.definition} selected={false} onSelect={() => setSelected(task.thread_id)} />
-                  ))}
-                </ul>
-              </div>
-            )}
-            <div className='flex gap-1 overflow-x-auto px-3' role='tablist'>
-              {state.definition.views.map((item) => (
-                <button
-                  key={item.id}
-                  type='button'
-                  role='tab'
-                  aria-selected={item.id === view.id}
-                  onClick={() => setViewId(item.id)}
-                  className={`shrink-0 rounded-full px-3 py-1 text-[13px] ${item.id === view.id ? 'bg-neutral-900 text-white' : 'bg-black/[0.04] text-neutral-700 hover:bg-black/[0.07]'}`}
-                >
-                  {t(item.title)}
-                </button>
-              ))}
-            </div>
-            {view.type === 'overview' ? (
-              <Overview state={state} me={props.me} onSelect={setSelected} />
-            ) : view.type === 'calendar' ? (
-              <Calendar state={state} onSelect={setSelected} />
-            ) : view.type === 'stats' ? (
-              <Stats state={state} view={view} />
-            ) : view.type === 'files' ? (
-              <FileActivity spaceId={props.spaceId} state={state} />
-            ) : view.type === 'board' ? (
-              <div
-                className={props.wide ? 'grid gap-2 overflow-x-auto px-3' : 'grid gap-3 px-3'}
-                style={props.wide ? { gridTemplateColumns: `repeat(${state.definition.stages.length}, minmax(160px, 1fr))` } : undefined}
-              >
-                {state.definition.stages.map((stage) => {
-                  const inStage = tasks.filter((task) => task.stage === stage.id)
-                  return (
-                    <section key={stage.id} className={props.wide ? 'rounded-xl bg-black/[0.025] py-2' : ''}>
-                      <h3 className='px-2.5 text-[12px] font-semibold text-neutral-500'>
-                        {t(stage.label)} <span className='text-neutral-400'>{inStage.length}</span>
-                      </h3>
-                      <ul>
-                        {inStage.map((task) => (
-                          <TaskRow key={task.thread_id} task={task} definition={state.definition} selected={false} onSelect={() => setSelected(task.thread_id)} />
-                        ))}
-                      </ul>
-                    </section>
-                  )
-                })}
-              </div>
-            ) : tasks.length === 0 ? (
-              <p className='px-5 text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
-            ) : (
-              <ul className='px-3'>
-                {tasks.map((task) => (
-                  <TaskRow key={task.thread_id} task={task} definition={state.definition} selected={false} onSelect={() => setSelected(task.thread_id)} />
-                ))}
-              </ul>
-            )}
-            <p className='px-5 text-[12px] text-neutral-400'>
-              {state.version === 0 ? t('Default Box. Ask Ebox in a task to change its stages, fields, or approvals.') : t('Box version {{version}}', { version: state.version })}
-            </p>
-          </div>
+          <p className='px-4 text-[13px] text-neutral-500'>{t('This conversation is not a task in the Box.')}</p>
         )}
       </div>
     </div>

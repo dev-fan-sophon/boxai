@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 
 import { api, ApiError, setGatewayUser, spaceApi, watchThread } from './api'
 import type { ChatMessage, Entry, Me, Space, Thread, ThreadInfo, View } from './api'
-import { BoxPanel, SPACE_CHANGED } from './components/box'
+import { SPACE_CHANGED, TaskPanel } from './components/box'
+import { BoxPage } from './components/box-page'
 import { Button } from './components/button'
 import { Composer } from './components/composer'
 import { JoinPage } from './components/join'
@@ -21,7 +22,7 @@ import {
 import { GlassStyles } from './components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from './components/liquid-glass/glass-toast'
 import { Sidebar } from './components/sidebar'
-import { SpaceForm, SpacePage, SpaceSection } from './components/space'
+import { SpaceForm, SpaceSection } from './components/space'
 import type { SpaceSectionId } from './components/space'
 import { TeamPage } from './components/team'
 import { Transcript } from './components/transcript'
@@ -83,7 +84,6 @@ export function App() {
   const [drawer, setDrawer] = useState(false)
   // The Box sits beside a Space and its tasks; on narrow screens it is a full-screen tab.
   const [boxOpen, setBoxOpen] = useState(() => localStorage.getItem('ebox-box') !== 'closed')
-  const [boxWide, setBoxWide] = useState(false)
   const [mobileBox, setMobileBox] = useState(false)
   const [confirmDelete] = useState(() => createConfirm())
   const scroller = useRef<HTMLDivElement>(null)
@@ -202,8 +202,8 @@ export function App() {
     return watchThread(threadId, setView, addChat)
   }, [threadId, addChat])
 
-  // In a Space task, the people you can @mention.
-  const taskSpace = threadInfo?.space?.id
+  // In a Space task: the people you can @mention, and the task's Box card beside the conversation.
+  const taskSpace = threadId ? threadInfo?.space?.id : undefined
   useEffect(() => {
     setPeople([])
     if (!taskSpace) return
@@ -356,7 +356,7 @@ export function App() {
     setBoxOpen(open)
     localStorage.setItem('ebox-box', open ? 'open' : 'closed')
   }
-  // The Space's tasks, results, folder, people, and goal live in its Box beside the conversation.
+  // The Space's results, folder, people, and goal close its Box page.
   const spaceSections = (section: SpaceSectionId) =>
     boxSpace ? (
       <SpaceSection
@@ -442,9 +442,9 @@ export function App() {
                 {threadInfo.space.name}
               </button>
             )}
-            {team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? (spaces.find((space) => space.id === spaceId)?.name ?? '') : <TranslatedText text={thread?.title ?? ''} />}
+            {team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
           </h1>
-          {boxSpace && (
+          {taskSpace && (
             <button
               type='button'
               aria-label={t('Box')}
@@ -466,7 +466,7 @@ export function App() {
             </button>
           )}
         </header>
-        {boxSpace && (
+        {taskSpace && (
           <div className='flex gap-1 px-3 pb-2 lg:hidden' role='tablist'>
             {[false, true].map((box) => (
               <button
@@ -477,18 +477,18 @@ export function App() {
                 onClick={() => setMobileBox(box)}
                 className={`flex-1 rounded-full py-1.5 text-[13px] font-medium ${mobileBox === box ? 'bg-neutral-900 text-white' : 'bg-black/[0.04] text-neutral-700'}`}
               >
-                {box ? t('Box') : spaceId ? t('Space') : t('Conversation')}
+                {box ? t('Box') : t('Conversation')}
               </button>
             ))}
           </div>
         )}
 
-        {boxSpace && mobileBox ? (
+        {taskSpace && threadId && mobileBox ? (
           <div className='min-h-0 flex-1 lg:hidden'>
-            <BoxPanel spaceId={boxSpace} me={me} focus={threadId} onOpenThread={openTask} sections={spaceSections} />
+            <TaskPanel spaceId={taskSpace} me={me} focus={threadId} onOpenThread={openTask} onOpenBox={() => openSpace(taskSpace)} />
           </div>
         ) : null}
-        <div className={`flex min-h-0 flex-1 flex-col ${boxSpace && mobileBox ? 'hidden lg:flex' : ''}`}>
+        <div className={`flex min-h-0 flex-1 flex-col ${taskSpace && mobileBox ? 'hidden lg:flex' : ''}`}>
         {team ? (
           <TeamPage me={me} onBack={() => open(null)} onChanged={reload} />
         ) : spaceId === 'new' ? (
@@ -505,13 +505,7 @@ export function App() {
             </div>
           </div>
         ) : spaceId ? (
-          <SpacePage
-            key={spaceId}
-            me={me}
-            spaceId={spaceId}
-            model={modelPicker}
-            onOpenThread={openTask}
-          />
+          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} sections={spaceSections} />
         ) : threadId ? (
           <>
             <div
@@ -586,20 +580,16 @@ export function App() {
         )}
         </div>
       </main>
-      {boxSpace && boxOpen && (
-        <aside
-          className={`hidden shrink-0 border-l border-black/[0.06] bg-white/70 pt-[env(safe-area-inset-top)] lg:block ${boxWide ? 'w-[min(720px,55vw)]' : 'w-[360px]'}`}
-        >
-          <BoxPanel
-            key={boxSpace}
-            spaceId={boxSpace}
+      {taskSpace && threadId && boxOpen && (
+        <aside className='hidden w-[380px] shrink-0 border-l border-black/[0.06] bg-white/70 pt-[env(safe-area-inset-top)] lg:block'>
+          <TaskPanel
+            key={taskSpace}
+            spaceId={taskSpace}
             me={me}
             focus={threadId}
             onOpenThread={openTask}
-            onExpand={() => setBoxWide((wide) => !wide)}
-            wide={boxWide}
+            onOpenBox={() => openSpace(taskSpace)}
             onClose={() => toggleBox(false)}
-            sections={spaceSections}
           />
         </aside>
       )}
