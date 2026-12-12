@@ -15,7 +15,7 @@ export type Thread = {
   updated_at: number
 }
 /** One thread as GET /threads/:id gives it: its Space, and whether the viewer may delete it. */
-export type ThreadInfo = Thread & { space: { id: string; name: string } | null; can_delete: boolean }
+export type ThreadInfo = Thread & { space: { id: string; name: string } | null; can_delete: boolean; read_only?: boolean }
 
 export type SpaceVisibility = 'workspace' | 'members'
 export type Space = {
@@ -102,6 +102,8 @@ export type BoxTask = {
   can_edit: boolean
   /** Amounts and other details change only while the task is in its first stage. */
   fields_open: boolean
+  /** Whether the reader may accept Ebox's suggestion with their own rights. */
+  can_accept?: boolean
 }
 export type BoxEvent = { id: number; actor_name: string; via: 'user' | 'agent' | 'system'; action: string; detail: string; created_at: number }
 export type BoxVersionInfo = { version: number; state: 'draft' | 'published' | 'discarded'; author_name: string; via: 'user' | 'agent'; note: string; created_at: number; decided_by: string | null }
@@ -351,6 +353,8 @@ export const api = {
 }
 
 /** `thread` lets others in a Space task open what someone sent there. */
+/** A file Ebox generated in a task, readable by everyone in the task. */
+export const assetUrl = (thread: string, assetId: number) => `/ebox-api/threads/${thread}/assets/${assetId}/content`
 export const attachmentUrl = (id: string, thread?: string) => `/ebox-api/uploads/${id}/content${thread ? `?thread=${thread}` : ''}`
 
 export const spaceApi = {

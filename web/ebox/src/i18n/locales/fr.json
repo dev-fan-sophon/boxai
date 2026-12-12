@@ -404,5 +404,21 @@
   "Waiting for an answer": "En attente de réponse",
   "{{name}} answered": "Réponse de {{name}}",
   "You are already in this team.": "Vous faites déjà partie de cette équipe.",
-  "Open Ebox": "Ouvrir Ebox"
+  "Open Ebox": "Ouvrir Ebox",
+  "restage": "Déplacé par une mise à jour de la Box",
+  "Someone who can make this change accepts it.": "Une personne habilitée à faire ce changement l’acceptera.",
+  "You can view this space but not write in it.": "Vous pouvez consulter cet espace mais pas y écrire.",
+  "task not found": "Tâche introuvable",
+  "thread not found": "Conversation introuvable",
+  "file not found": "Fichier introuvable",
+  "you cannot take this action on this task now": "Vous ne pouvez pas effectuer cette action sur cette tâche maintenant.",
+  "this action needs a note": "Ajoutez une note pour cette action.",
+  "the task changed since you opened it; reload it": "La tâche a changé depuis que vous l’avez ouverte. Rechargez-la.",
+  "only the requester, the assignee, or a manager edits this task": "Seuls le demandeur, le responsable ou un manager peuvent modifier cette tâche.",
+  "you can only view this space": "Vous pouvez seulement consulter cet espace.",
+  "Failed to fetch": "Impossible de joindre Ebox. Vérifiez votre connexion.",
+  "Enter a number, such as 4.028.400": "Saisissez un nombre, par exemple 4.028.400",
+  "there is no suggestion to accept": "Cette suggestion n’existe plus.",
+  "this draft is no longer pending": "Ce brouillon a déjà été traité.",
+  "only the space’s managers publish its Box": "Seuls les managers de l’espace peuvent publier sa Box."
 }

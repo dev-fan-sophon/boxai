@@ -513,11 +513,13 @@ async function summarize(fileId: string): Promise<void> {
   const answer = await models.complete(
     model,
     { systemPrompt: prompt, messages: [{ role: 'user', content, timestamp: Date.now() }] },
-    { maxTokens: 1500, signal: AbortSignal.timeout(120_000) }
+    // Reasoning models spend part of this before they answer; a long bilingual contract needs room.
+    { maxTokens: 8000, signal: AbortSignal.timeout(180_000) }
   )
   if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
-  const parsed = parseSummary(answer.content.map((part) => (part.type === 'text' ? part.text : '')).join(''))
-  if (!parsed) throw new Error('the summary was not JSON')
+  const raw = answer.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+  const parsed = parseSummary(raw)
+  if (!parsed) throw new Error(`the summary was not JSON (${answer.stopReason}, ${raw.length} chars): ${raw.slice(0, 200)}`)
   database
     .prepare('UPDATE space_files SET summary = ?, facts = ?, changes = ?, effective_from = COALESCE(effective_from, ?) WHERE id = ?')
     .run(parsed.summary, JSON.stringify(parsed.facts), row.version > 1 ? parsed.changes : null, parsed.effective_from, fileId)
@@ -530,7 +532,7 @@ async function summarize(fileId: string): Promise<void> {
   const spaceRow = database.prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ? AND archived = 0').get(row.space_id) as Space | undefined
   // Only a Box that tracks deadlines takes them: an expense Box has no stage for a contract expiry.
   if (!spaceRow || !boxOf(spaceRow.id).definition.draft_from_files) return
-  for (const due of parsed.facts.due_dates.filter((item) => item.date >= today && !known.has(item.date)).slice(0, 3)) {
+  for (const due of parsed.facts.due_dates.filter((item) => item.date >= today && !known.has(item.date)).slice(0, 8)) {
     const thread = createThread(row.uploaded_by, Array.from(due.what).slice(0, 200).join(''), id, row.space_id)
     addParticipant(thread.id, row.uploaded_by, row.uploader_name)
     draftTask(thread, spaceRow, { id: row.uploaded_by, name: row.uploader_name }, due.date, `${row.path}: ${due.what}`)

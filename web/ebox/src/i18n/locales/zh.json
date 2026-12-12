@@ -404,5 +404,21 @@
   "Waiting for an answer": "等待回答",
   "{{name}} answered": "{{name}} 的回答",
   "You are already in this team.": "你已经在这个团队里了。",
-  "Open Ebox": "打开 Ebox"
+  "Open Ebox": "打开 Ebox",
+  "restage": "Box 更新后移动",
+  "Someone who can make this change accepts it.": "由有权执行此更改的人接受。",
+  "You can view this space but not write in it.": "你可以查看这个空间，但不能在其中发言。",
+  "task not found": "找不到这个任务",
+  "thread not found": "找不到这个对话",
+  "file not found": "找不到这个文件",
+  "you cannot take this action on this task now": "你现在不能对这个任务执行此操作。",
+  "this action needs a note": "此操作需要填写备注。",
+  "the task changed since you opened it; reload it": "任务在你打开后已被修改，请重新加载。",
+  "only the requester, the assignee, or a manager edits this task": "只有申请人、负责人或管理者可以编辑这个任务。",
+  "you can only view this space": "你只能查看这个空间。",
+  "Failed to fetch": "连接不上 Ebox，请检查网络。",
+  "Enter a number, such as 4.028.400": "请输入数字，例如 4.028.400",
+  "there is no suggestion to accept": "这条建议已不存在。",
+  "this draft is no longer pending": "这个草稿已经处理过了。",
+  "only the space’s managers publish its Box": "只有空间管理者可以发布 Box。"
 }

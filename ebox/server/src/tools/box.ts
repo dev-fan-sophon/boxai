@@ -180,7 +180,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     name: 'draft_box',
     description: `Draft a new Box definition for this Space when someone asks to change its stages, fields, roles, actions, views, or reminders. A manager reviews and publishes it in the Box. Give the whole definition:
 { title, privacy: "space" | "own" (own: members see only their own tasks),
-  stages: [{ id, label, final? }] (the first is where tasks start; at least one final),
+  stages: [{ id, label, final? }] (the first is where tasks start; at least one final; the first final stage means done, later ones rejected or cancelled),
   fields: [{ id, label, type: "text" | "number" | "date" }],
   roles: [{ id, label }] (reuse a team role's id from read_box so its holders play it; other roles managers assign in the Space),
   actions: [{ id, label, from: [stage], to: stage, by: ["requester" | "assignee" | "manager" | "role:<id>"], note?: true, if?: { field, op: "gt"|"gte"|"lt"|"lte", value } }],

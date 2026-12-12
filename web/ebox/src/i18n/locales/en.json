@@ -404,5 +404,21 @@
   "Waiting for an answer": "Waiting for an answer",
   "{{name}} answered": "{{name}} answered",
   "You are already in this team.": "You are already in this team.",
-  "Open Ebox": "Open Ebox"
+  "Open Ebox": "Open Ebox",
+  "restage": "Moved by a Box update",
+  "Someone who can make this change accepts it.": "Someone who can make this change accepts it.",
+  "You can view this space but not write in it.": "You can view this space but not write in it.",
+  "task not found": "Task not found",
+  "thread not found": "Conversation not found",
+  "file not found": "File not found",
+  "you cannot take this action on this task now": "You can’t take this action on this task now.",
+  "this action needs a note": "Add a note for this action.",
+  "the task changed since you opened it; reload it": "The task changed since you opened it. Reload it.",
+  "only the requester, the assignee, or a manager edits this task": "Only the requester, the assignee, or a manager can edit this task.",
+  "you can only view this space": "You can only view this space.",
+  "Failed to fetch": "Couldn’t reach Ebox. Check your connection.",
+  "Enter a number, such as 4.028.400": "Enter a number, such as 4.028.400",
+  "there is no suggestion to accept": "That suggestion is gone.",
+  "this draft is no longer pending": "This draft was already decided.",
+  "only the space’s managers publish its Box": "Only the space’s managers can publish its Box."
 }

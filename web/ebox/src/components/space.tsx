@@ -392,7 +392,18 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
   const picker = useRef<HTMLInputElement>(null)
   const writer = props.space.role !== 'viewer'
   const load = useCallback(() => {
-    spaceApi.files(props.space.id).then(setFiles, (error: unknown) => toast.error(t(message(error))))
+    spaceApi.files(props.space.id).then(
+      (next) =>
+        setFiles((previous) => {
+          // A new summary may have drafted deadline tasks: the Box reloads to show them.
+          const summarized = new Set(previous?.filter((file) => file.summary).map((file) => file.id))
+          if (previous && next.some((file) => file.summary && !summarized.has(file.id))) {
+            setTimeout(() => window.dispatchEvent(new Event(SPACE_CHANGED)))
+          }
+          return next
+        }),
+      (error: unknown) => toast.error(t(message(error)))
+    )
   }, [props.space.id, t])
   useEffect(load, [load])
   useEffect(() => {
@@ -401,7 +412,7 @@ function Files(props: { space: SpaceDetail; me: Me; model: string }) {
   }, [load])
   // Documents are read and summarized in the background; refresh until they are.
   useEffect(() => {
-    if (!files?.some((file) => file.status === 'processing' || (file.status === 'ready' && !file.summary && Date.now() - file.created_at < 5 * 60_000))) return
+    if (!files?.some((file) => file.status === 'processing' || (file.status === 'ready' && !file.summary && Date.now() - file.created_at < 20 * 60_000))) return
     const timer = setTimeout(load, 4000)
     return () => clearTimeout(timer)
   }, [files, load])

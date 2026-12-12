@@ -127,7 +127,7 @@ import {
 } from './box.ts'
 import type { Task } from './box.ts'
 import { notifyUser } from './push.ts'
-import { teamMembers } from './gateway.ts'
+import { actAsHeaders, teamMembers } from './gateway.ts'
 import { addChat, callsAgent, mentionedHandles, onChat, threadChat } from './chat.ts'
 import { GlossaryProblem, setGlossary, teamGlossary, workspaceOfSpace } from './glossary.ts'
 import { forReader, isLanguage, MAX_TEXT_CHARS, MAX_TEXTS, prefsOf, setPrefs, translateTexts } from './translate.ts'
@@ -207,7 +207,7 @@ function threadView(user: GatewayUser, thread: Thread) {
       space = null
     }
   }
-  return { ...thread, space, can_delete: canDeleteThread(user, thread) }
+  return { ...thread, space, can_delete: canDeleteThread(user, thread), read_only: space !== null && readOnly(user, thread) }
 }
 
 /**
@@ -316,13 +316,23 @@ function readOnly(user: GatewayUser, thread: Thread): boolean {
 
 /** What a Box shows of a task, with the actions the viewer may take on it. */
 function taskView(user: GatewayUser, space: Space, task: Task) {
+  const definition = boxOf(space.id).definition
+  const actions = allowedActions(user, space, task, definition)
+  const suggestion = task.suggestion
+  // Accepting applies the suggestion with the reader's own rights, so offer it only to someone who holds them.
+  const changes = suggestion && (suggestion.due_date !== undefined || suggestion.fields || suggestion.assignee)
+  const canAccept =
+    !!suggestion &&
+    (!suggestion.action || actions.some((action) => action.id === suggestion.action)) &&
+    (!changes || (canEditTask(user, space, task) && (!suggestion.fields || fieldsOpen(definition, task))))
   return {
     ...task,
     due_date: dueDate(task.due_at),
     overdue: task.due_at !== null && task.due_at < Date.now() && !boxOf(space.id).definition.stages.find((stage) => stage.id === task.stage)?.final && task.stage !== DRAFT,
-    actions: allowedActions(user, space, task).map((action) => ({ id: action.id, label: action.label, note: action.note === true })),
+    actions: actions.map((action) => ({ id: action.id, label: action.label, note: action.note === true })),
     can_edit: canEditTask(user, space, task),
-    fields_open: fieldsOpen(boxOf(space.id).definition, task),
+    can_accept: canAccept,
+    fields_open: fieldsOpen(definition, task),
   }
 }
 
@@ -577,6 +587,38 @@ api.get('/uploads/:id/content', async (c) => {
   })
 })
 
+/**
+ * A file Ebox generated in a task. It is stored as the task owner's asset, so
+ * everyone who can see the task reads it through here, and only files a tool
+ * result in this task produced.
+ */
+api.get('/threads/:id/assets/:assetId/content', async (c) => {
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
+  const assetId = Number(c.req.param('assetId'))
+  if (!thread || !Number.isSafeInteger(assetId) || assetId < 1) return c.json({ success: false, message: 'file not found' }, 404)
+  let produced = false
+  for (let before = Number.MAX_SAFE_INTEGER, pages = 0; !produced && pages < 40; pages += 1) {
+    const page = await entriesBefore(thread, before, 50)
+    if (page.length === 0) break
+    produced = page.some((entry) => {
+      const message = entry.model?.[0] as { role?: string; details?: { assets?: { asset_id?: unknown }[] } } | undefined
+      return message?.role === 'toolResult' && (message.details?.assets ?? []).some((asset) => asset.asset_id === assetId)
+    })
+    before = page[0]!.id
+  }
+  if (!produced) return c.json({ success: false, message: 'file not found' }, 404)
+  const upstream = await fetch(`${config.gatewayBaseUrl}/api/internal/playground/assets/${assetId}/content?download=${c.req.query('download') === '1' ? 1 : 0}`, {
+    headers: actAsHeaders(thread.user_id),
+  })
+  if (!upstream.ok || !upstream.body) return c.json({ success: false, message: 'file not found' }, 404)
+  const headers = new Headers({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' })
+  for (const name of ['Content-Type', 'Content-Length', 'Content-Disposition']) {
+    const value = upstream.headers.get(name)
+    if (value) headers.set(name, value)
+  }
+  return new Response(upstream.body, { status: 200, headers })
+})
+
 api.get('/threads/:id/artifacts', (c) => {
   const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
@@ -637,6 +679,7 @@ api.post('/threads/:id/artifacts/:name/responses', async (c) => {
 api.post('/threads/:id/stop', async (c) => {
   const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  if (readOnly(c.get('user'), thread)) return c.json({ success: false, message: 'you can only view this space' }, 403)
   await stop(thread)
   return c.json({ success: true })
 })

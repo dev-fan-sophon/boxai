@@ -1,7 +1,7 @@
 import type { GatewayUser } from './gateway.ts'
 import { canSee, spaceRole } from './spaces.ts'
 import type { Space } from './spaces.ts'
-import { memberTeamRoles } from './roles.ts'
+import { memberTeamRoles, teamRoleHolders } from './roles.ts'
 import { db, participants } from './store.ts'
 import type { Thread } from './store.ts'
 
@@ -341,6 +341,16 @@ function versionRow(row: Record<string, unknown> | undefined): BoxVersion | unde
   return { ...(row as unknown as BoxVersion), definition: JSON.parse(String(row.definition)) as BoxDefinition }
 }
 
+/** The definition in force before `version` was published. */
+function previousDefinition(spaceId: string, version: number): BoxDefinition {
+  const row = versionRow(
+    store()
+      .prepare(`SELECT * FROM box_versions WHERE space_id = ? AND state = 'published' AND version < ? ORDER BY version DESC LIMIT 1`)
+      .get(spaceId, version) as Record<string, unknown> | undefined
+  )
+  return row?.definition ?? DEFAULT_BOX
+}
+
 /** The definition in force: the newest published one, or the default. */
 export function boxOf(spaceId: string): { version: number; definition: BoxDefinition } {
   const row = versionRow(
@@ -377,17 +387,31 @@ export function decideBox(user: GatewayUser, space: Space, version: number, publ
   if (spaceRole(user, space) !== 'manager') throw new BoxProblem('only the space’s managers publish its Box', 403)
   const draft = boxDraft(space.id)
   if (!draft || draft.version !== version) throw new BoxProblem('this draft is no longer pending', 409)
-  if (publish) {
-    const stages = new Set(draft.definition.stages.map((stage) => stage.id))
-    const used = store()
-      .prepare(`SELECT DISTINCT stage FROM tasks WHERE space_id = ? AND stage != ?`)
-      .all(space.id, DRAFT) as { stage: string }[]
-    const orphaned = used.map((row) => row.stage).filter((stage) => !stages.has(stage))
-    if (orphaned.length > 0) throw new BoxProblem(`tasks are still in stages this draft removes: ${orphaned.join(', ')}`, 409)
-  }
   store()
     .prepare('UPDATE box_versions SET state = ?, decided_by = ? WHERE space_id = ? AND version = ?')
     .run(publish ? 'published' : 'discarded', user.username, space.id, version)
+  if (publish) {
+    // Tasks in a stage the new Box drops move to its first stage, or its first final one if they were finished,
+    // so renaming or merging stages never strands work. Deleted tasks are left alone.
+    const before = previousDefinition(space.id, version)
+    const next = draft.definition
+    const kept = new Set(next.stages.map((stage) => stage.id))
+    const open = next.stages[0]!
+    const closed = next.stages.find((stage) => stage.final) ?? open
+    const stranded = store()
+      .prepare(
+        `SELECT t.thread_id FROM tasks t JOIN threads th ON th.id = t.thread_id WHERE t.space_id = ? AND t.stage != ? AND th.deleted = 0`
+      )
+      .all(space.id, DRAFT) as { thread_id: string }[]
+    for (const { thread_id } of stranded) {
+      const task = findTask(thread_id)!
+      if (kept.has(task.stage)) continue
+      const old = before.stages.find((stage) => stage.id === task.stage)
+      const target = old?.final ? closed : open
+      const moved = bump(task, { stage: target.id })
+      record(moved, { id: user.id, name: user.username, via: 'user' }, 'restage', `${old?.label ?? task.stage} → ${target.label}`)
+    }
+  }
   return versionRow(
     store().prepare('SELECT * FROM box_versions WHERE space_id = ? AND version = ?').get(space.id, version) as Record<string, unknown>
   )!
@@ -564,6 +588,18 @@ export function allowedActions(user: GatewayUser, space: Space, task: Task, defi
   // Nobody approves or pays their own request: as its requester, an action is yours
   // only when it names the requester or you are the task's assignee.
   if (task.requester_id === user.id) for (const who of [...mine]) if (who === 'manager' || who.startsWith('role:')) mine.delete(who)
+  // A role whose only holder is the requester would leave the request with nobody to approve it:
+  // then the Space's managers stand in for that role.
+  if (task.requester_id !== user.id && mine.has('manager')) {
+    const holders = [...boxRoles(space.id), ...teamRoleHolders(space.workspace_id)]
+    for (const action of definition.actions) {
+      for (const who of action.by) {
+        if (!who.startsWith('role:')) continue
+        const role = who.slice(5)
+        if (!holders.some((row) => row.role === role && row.user_id !== task.requester_id)) mine.add(who)
+      }
+    }
+  }
   return definition.actions.filter(
     (action) => action.from.includes(task.stage) && action.by.some((who) => mine.has(who)) && meets(task, action.if)
   )
@@ -582,9 +618,23 @@ export function canEditTask(user: GatewayUser, space: Space, task: Task): boolea
   return mine.has('requester') && (task.stage === DRAFT || task.stage === definition.stages[0]!.id)
 }
 
-/** A task's fields change only while it is a draft or in the first stage. */
+/**
+ * A task's fields change until it is approved: while it is a draft, in the first stage, or in any
+ * stage from which an approval that reads the fields (an action with a condition, such as an
+ * amount limit) still lies ahead. Comparing quotes can change the supplier and amount; an approved
+ * amount cannot.
+ */
 export function fieldsOpen(definition: BoxDefinition, task: Task): boolean {
-  return task.stage === DRAFT || task.stage === definition.stages[0]!.id
+  if (task.stage === DRAFT || task.stage === definition.stages[0]!.id) return true
+  const ahead = new Set(definition.actions.filter((action) => action.if).flatMap((action) => action.from))
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const action of definition.actions) {
+      if (!ahead.has(action.to)) continue
+      for (const stage of action.from) if (!ahead.has(stage)) ahead.add(stage), (grew = true)
+    }
+  }
+  return ahead.has(task.stage)
 }
 
 function checkVersion(task: Task, version: unknown): void {
@@ -673,7 +723,7 @@ function readFields(definition: BoxDefinition, input: Record<string, unknown>, c
       delete result[key]
     } else if (field.type === 'number') {
       const number = parseAmount(raw)
-      if (number === null) throw new BoxProblem(`${field.label} must be a number, such as 4.028.400`)
+      if (number === null) throw new BoxProblem('Enter a number, such as 4.028.400')
       result[key] = number
     } else if (field.type === 'date') {
       parseDue(raw)

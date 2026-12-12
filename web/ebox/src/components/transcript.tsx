@@ -24,7 +24,7 @@ import type { Icon } from '@phosphor-icons/react'
 import { createContext, Fragment, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { attachmentUrl } from '../api'
+import { assetUrl, attachmentUrl } from '../api'
 import { nameColor } from './name-color'
 import { Translatable, TranslatedText } from './translatable'
 import type {
@@ -182,22 +182,24 @@ function ToolCard({
       {assets.length > 0 && (
         <div className='mt-2.5 grid gap-2 sm:grid-cols-2'>
           {assets.map((asset) => {
+            // Through Ebox, so everyone in the task opens it, not only the person whose run made it.
+            const url = threadId ? assetUrl(threadId, asset.asset_id) : asset.url
             if (asset.mime?.startsWith('image/') || call.name === 'generate_image') {
               return (
-                <a key={asset.asset_id} href={asset.url} target='_blank' rel='noopener noreferrer'>
-                  <img src={asset.url} alt={asset.name ?? ''} className='w-full rounded-xl bg-black/5' />
+                <a key={asset.asset_id} href={url} target='_blank' rel='noopener noreferrer'>
+                  <img src={url} alt={asset.name ?? ''} className='w-full rounded-xl bg-black/5' />
                 </a>
               )
             }
             if (asset.mime?.startsWith('video/') || call.name === 'generate_video') {
               return (
-                <video key={asset.asset_id} src={asset.url} controls playsInline className='w-full rounded-xl bg-black' />
+                <video key={asset.asset_id} src={url} controls playsInline className='w-full rounded-xl bg-black' />
               )
             }
             return (
               <a
                 key={asset.asset_id}
-                href={asset.url}
+                href={url}
                 download={asset.name}
                 className='flex items-center gap-2 rounded-xl bg-black/[0.04] px-3 py-2.5 text-[14px] font-medium text-neutral-800 hover:bg-black/[0.07]'
               >

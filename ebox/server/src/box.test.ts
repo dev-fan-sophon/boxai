@@ -272,6 +272,48 @@ test('nobody approves or pays their own request, and its history outlives the re
   assert.ok(spaces.canDeleteThread(accountant, thread), 'deletable before anyone acted')
   task = box.act(manager, space, task, 'approve', task.version, '')
   assert.deepEqual(box.allowedActions(accountant, space, task), [], 'the accountant cannot pay her own')
+  assert.deepEqual(box.allowedActions(manager, space, task).map((action) => action.id), ['pay'], 'with no other accountant, a manager stands in')
+  assert.deepEqual(box.allowedActions(manager, space, own).map((action) => action.id), ['withdraw'], 'but never on their own request')
   assert.ok(!spaces.canDeleteThread(accountant, thread), 'once approved, its starter cannot delete it')
   assert.ok(spaces.canDeleteThread(manager, thread), 'a manager still can')
+})
+
+test('publishing a Box that drops stages moves their tasks instead of refusing', () => {
+  const manager = person(1, 60)
+  const space = spaces.createSpace(manager, { name: 'Purchases' })
+  const working = newTask(space, manager, 'working')
+  const finished = newTask(space, manager, 'finished')
+  store.db().prepare("UPDATE tasks SET stage = 'done' WHERE thread_id = ?").run(finished.thread_id)
+  const deleted = newTask(space, manager, 'deleted')
+  store.db().prepare('UPDATE threads SET deleted = 1 WHERE id = ?').run(deleted.thread_id)
+
+  const definition = {
+    ...box.DEFAULT_BOX,
+    stages: [{ id: 'asked', label: 'Asked' }, { id: 'closed', label: 'Closed', final: true }],
+    actions: [{ id: 'close', label: 'Close', from: ['asked'], to: 'closed', by: ['manager' as const] }],
+    views: [{ id: 'overview', title: 'Overview', type: 'overview' as const }],
+  }
+  box.decideBox(manager, space, box.draftBox(space.id, definition, { name: 'u1', via: 'user' }).version, true)
+  assert.equal(box.findTask(working.thread_id)!.stage, 'asked', 'unfinished work starts over in the first stage')
+  assert.equal(box.findTask(finished.thread_id)!.stage, 'closed', 'finished work stays finished')
+  const left = store.db().prepare('SELECT stage FROM tasks WHERE thread_id = ?').get(deleted.thread_id) as { stage: string }
+  assert.equal(left.stage, 'open', 'deleted tasks are left alone')
+})
+
+test('details stay editable until the approval that reads them, then lock', () => {
+  const definition = box.validateBox({
+    title: 'Purchases',
+    stages: [{ id: 'new', label: 'New' }, { id: 'quotes', label: 'Quotes' }, { id: 'approval', label: 'Approval' }, { id: 'ordered', label: 'Ordered' }, { id: 'done', label: 'Done', final: true }],
+    fields: [{ id: 'amount', label: 'Amount', type: 'number' }],
+    actions: [
+      { id: 'take', label: 'Take', from: ['new'], to: 'quotes', by: ['manager'] },
+      { id: 'ask', label: 'Ask', from: ['quotes'], to: 'approval', by: ['manager'] },
+      { id: 'approve', label: 'Approve', from: ['approval'], to: 'ordered', by: ['manager'], if: { field: 'amount', op: 'lt', value: 100 } },
+      { id: 'receive', label: 'Receive', from: ['ordered'], to: 'done', by: ['manager'] },
+    ],
+    views: [{ id: 'all', title: 'All', type: 'list' }],
+  })
+  const at = (stage: string) => box.fieldsOpen(definition, { stage } as Parameters<typeof box.fieldsOpen>[1])
+  assert.deepEqual(['new', 'quotes', 'approval', 'ordered', 'done'].map(at), [true, true, true, false, false])
+  assert.equal(box.fieldsOpen(box.DEFAULT_BOX, { stage: 'waiting' } as Parameters<typeof box.fieldsOpen>[1]), false, 'without approvals, the first stage only')
 })

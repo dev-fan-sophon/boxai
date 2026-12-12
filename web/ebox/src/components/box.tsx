@@ -163,7 +163,8 @@ function Overview(props: { state: BoxState; me: Me; onSelect: Pick }) {
     mine: open.filter((task) => task.assignee_id === props.me.id),
     overdue: open.filter((task) => task.overdue),
     week: open.filter((task) => task.due_at !== null && !task.overdue && task.due_at < now + 7 * DAY),
-    done: tasks.filter((task) => isFinal(definition, task.stage) && vnDay(task.updated_at).slice(0, 7) === month),
+    // The first final stage is the one that means done (Paid, Received); later ones are rejected or cancelled.
+    done: tasks.filter((task) => task.stage === definition.stages.find((stage) => stage.final)?.id && vnDay(task.updated_at).slice(0, 7) === month),
   }
   const shown = filter === null ? [] : (groups[filter] ?? tasks.filter((task) => task.stage === filter))
   const pick = (key: string) => setFilter((current) => (current === key ? null : key))
@@ -457,6 +458,8 @@ function TaskDetail(props: {
   /** The task's version as the Box last saw it: a change by someone else, or by Ebox, reloads the detail. */
   version?: number
   manager: boolean
+  /** Viewers only read: no Take it. */
+  viewer?: boolean
   me: Me
   onBack: () => void
   onOpenThread: (id: string) => void
@@ -467,9 +470,15 @@ function TaskDetail(props: {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
+  const back = useRef(props.onBack)
+  back.current = props.onBack
   const [team, setTeam] = useState<WorkspaceMember[]>([])
   const load = useCallback(() => {
-    boxApi.task(props.spaceId, props.threadId).then(setTask, (error: unknown) => toast.error(t(message(error))))
+    boxApi.task(props.spaceId, props.threadId).then(setTask, (error: unknown) => {
+      // Gone, or moved on with the Space being left: back to the list, nothing to report.
+      if (error instanceof ApiError && error.status === 404) return back.current()
+      toast.error(t(message(error)))
+    })
   }, [props.spaceId, props.threadId, t])
   useEffect(load, [load, props.version])
   useEffect(() => {
@@ -546,7 +555,7 @@ function TaskDetail(props: {
             </select>
           ) : task.assignee_name ? (
             <span className='text-neutral-900'>{task.assignee_name}</span>
-          ) : task.stage !== 'draft' && !isFinal(definition, task.stage) ? (
+          ) : !props.viewer && task.stage !== 'draft' && !isFinal(definition, task.stage) ? (
             <Button size='sm' disabled={busy} onClick={() => void run(() => boxApi.edit(props.spaceId, task.thread_id, { assignee_id: props.me.id }, task.version))}>
               {t('Take it')}
             </Button>
@@ -605,10 +614,14 @@ function TaskDetail(props: {
             <TranslatedText text={suggestion.reason} />
           </p>
           <p className='mt-1 text-[12px] text-violet-600'>{t('Nothing changes until a person accepts.')}</p>
-          <div className='mt-2 flex gap-2'>
-            <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, true, task.version))}>
-              {t('Accept')}
-            </Button>
+          <div className='mt-2 flex flex-wrap items-center gap-2'>
+            {task.can_accept === false ? (
+              <span className='text-[12px] text-violet-700'>{t('Someone who can make this change accepts it.')}</span>
+            ) : (
+              <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, true, task.version))}>
+                {t('Accept')}
+              </Button>
+            )}
             <Button size='sm' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, false, task.version))}>
               {t('Dismiss')}
             </Button>
@@ -933,6 +946,7 @@ export function BoxPanel(props: {
             definition={state.definition}
             version={state.tasks.find((task) => task.thread_id === selected)?.version}
             manager={manager}
+            viewer={state.role === 'viewer'}
             me={props.me}
             onBack={() => setSelected(null)}
             onOpenThread={props.onOpenThread}

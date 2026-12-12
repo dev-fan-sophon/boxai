@@ -279,7 +279,7 @@ export function App() {
       }
       return true
     } catch (error) {
-      toast.error(t('Could not send the message'), { description: message(error) })
+      toast.error(t('Could not send the message'), { description: t(message(error)) })
       return false
     }
   }
@@ -289,7 +289,7 @@ export function App() {
     try {
       await api.stop(threadId)
     } catch (error) {
-      toast.error(t('Could not stop the task'), { description: message(error) })
+      toast.error(t('Could not stop the task'), { description: t(message(error)) })
     }
   }
 
@@ -301,7 +301,7 @@ export function App() {
       if (threadInfo?.space) openSpace(threadInfo.space.id)
       else open(null)
     } catch (error) {
-      toast.error(t('Could not delete the task'), { description: message(error) })
+      toast.error(t('Could not delete the task'), { description: t(message(error)) })
     }
   }
 
@@ -314,7 +314,7 @@ export function App() {
       if (page.length === 0) setNoMoreEarlier(true)
       setEarlier((list) => [...page, ...list])
     } catch (error) {
-      toast.error(t('Could not load earlier messages'), { description: message(error) })
+      toast.error(t('Could not load earlier messages'), { description: t(message(error)) })
     }
   }
 
@@ -544,14 +544,20 @@ export function App() {
             </div>
             <div ref={setComposer} className='pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-6'>
               <div className='pointer-events-auto mx-auto w-full max-w-3xl'>
-                <Composer
-                  running={running}
-                  onSend={send}
-                  onStop={() => void stop()}
-                  model={modelPicker}
-                  people={taskSpace ? people : undefined}
-                  placeholder={taskSpace ? t('Message the team; @Ebox asks the agent') : undefined}
-                />
+                {threadInfo?.read_only ? (
+                  <p className='rounded-2xl bg-white/90 px-4 py-3 text-center text-[13px] text-neutral-500 shadow-sm'>
+                    {t('You can view this space but not write in it.')}
+                  </p>
+                ) : (
+                  <Composer
+                    running={running}
+                    onSend={send}
+                    onStop={() => void stop()}
+                    model={modelPicker}
+                    people={taskSpace ? people : undefined}
+                    placeholder={taskSpace ? t('Message the team; @Ebox asks the agent') : undefined}
+                  />
+                )}
               </div>
             </div>
           </>

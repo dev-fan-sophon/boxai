@@ -404,5 +404,21 @@
   "Waiting for an answer": "回答待ち",
   "{{name}} answered": "{{name}} の回答",
   "You are already in this team.": "すでにこのチームのメンバーです。",
-  "Open Ebox": "Ebox を開く"
+  "Open Ebox": "Ebox を開く",
+  "restage": "Box の更新で移動",
+  "Someone who can make this change accepts it.": "この変更の権限を持つ人が承認します。",
+  "You can view this space but not write in it.": "このスペースは閲覧のみで、書き込みはできません。",
+  "task not found": "タスクが見つかりません",
+  "thread not found": "会話が見つかりません",
+  "file not found": "ファイルが見つかりません",
+  "you cannot take this action on this task now": "現在このタスクにはこの操作を実行できません。",
+  "this action needs a note": "この操作にはメモが必要です。",
+  "the task changed since you opened it; reload it": "開いた後にタスクが変更されました。再読み込みしてください。",
+  "only the requester, the assignee, or a manager edits this task": "このタスクを編集できるのは申請者、担当者、マネージャーのみです。",
+  "you can only view this space": "このスペースは閲覧のみです。",
+  "Failed to fetch": "Ebox に接続できません。接続を確認してください。",
+  "Enter a number, such as 4.028.400": "数値を入力してください（例：4.028.400）",
+  "there is no suggestion to accept": "その提案はもうありません。",
+  "this draft is no longer pending": "この下書きはすでに処理されました。",
+  "only the space’s managers publish its Box": "Box を公開できるのはスペースのマネージャーのみです。"
 }

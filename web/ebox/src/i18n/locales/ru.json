@@ -404,5 +404,21 @@
   "Waiting for an answer": "Ждёт ответа",
   "{{name}} answered": "Ответ {{name}}",
   "You are already in this team.": "Вы уже в этой команде.",
-  "Open Ebox": "Открыть Ebox"
+  "Open Ebox": "Открыть Ebox",
+  "restage": "Перенесено при обновлении Box",
+  "Someone who can make this change accepts it.": "Принять может тот, у кого есть право на это изменение.",
+  "You can view this space but not write in it.": "Вы можете просматривать это пространство, но не писать в нём.",
+  "task not found": "Задача не найдена",
+  "thread not found": "Разговор не найден",
+  "file not found": "Файл не найден",
+  "you cannot take this action on this task now": "Сейчас вы не можете выполнить это действие с задачей.",
+  "this action needs a note": "Добавьте примечание к этому действию.",
+  "the task changed since you opened it; reload it": "Задача изменилась после открытия. Обновите её.",
+  "only the requester, the assignee, or a manager edits this task": "Изменять задачу могут только автор запроса, исполнитель или руководитель.",
+  "you can only view this space": "Вы можете только просматривать это пространство.",
+  "Failed to fetch": "Не удалось связаться с Ebox. Проверьте подключение.",
+  "Enter a number, such as 4.028.400": "Введите число, например 4.028.400",
+  "there is no suggestion to accept": "Это предложение уже недоступно.",
+  "this draft is no longer pending": "По этому черновику уже принято решение.",
+  "only the space’s managers publish its Box": "Публиковать Box могут только руководители пространства."
 }

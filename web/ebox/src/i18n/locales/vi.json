@@ -404,5 +404,21 @@
   "Waiting for an answer": "Đang chờ trả lời",
   "{{name}} answered": "{{name}} đã trả lời",
   "You are already in this team.": "Bạn đã ở trong nhóm này.",
-  "Open Ebox": "Mở Ebox"
+  "Open Ebox": "Mở Ebox",
+  "restage": "Chuyển do cập nhật Box",
+  "Someone who can make this change accepts it.": "Người có quyền thực hiện thay đổi này sẽ chấp nhận.",
+  "You can view this space but not write in it.": "Bạn chỉ có thể xem không gian này, không thể viết.",
+  "task not found": "Không tìm thấy công việc",
+  "thread not found": "Không tìm thấy cuộc trò chuyện",
+  "file not found": "Không tìm thấy tệp",
+  "you cannot take this action on this task now": "Bạn không thể thực hiện thao tác này với công việc lúc này.",
+  "this action needs a note": "Hãy thêm ghi chú cho thao tác này.",
+  "the task changed since you opened it; reload it": "Công việc đã thay đổi từ khi bạn mở. Hãy tải lại.",
+  "only the requester, the assignee, or a manager edits this task": "Chỉ người yêu cầu, người phụ trách hoặc quản lý mới sửa được công việc này.",
+  "you can only view this space": "Bạn chỉ có thể xem không gian này.",
+  "Failed to fetch": "Không kết nối được Ebox. Hãy kiểm tra mạng.",
+  "Enter a number, such as 4.028.400": "Nhập một số, ví dụ 4.028.400",
+  "there is no suggestion to accept": "Đề xuất đó không còn nữa.",
+  "this draft is no longer pending": "Bản nháp này đã được quyết định.",
+  "only the space’s managers publish its Box": "Chỉ quản lý của không gian mới đăng được Box."
 }
