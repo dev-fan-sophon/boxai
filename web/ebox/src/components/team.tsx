@@ -675,7 +675,7 @@ function Glossary(props: { admin: boolean }) {
       {terms.length === 0 && <p className='mb-2 text-[13px] text-neutral-500'>{t('No terms yet.')}</p>}
       {terms.length > 0 && (
         <div className='overflow-x-auto'>
-          <table className='w-full min-w-[560px] text-[13px]'>
+          <table className='w-full min-w-[640px] text-[13px]'>
             <thead>
               <tr className='text-left text-[12px] text-neutral-500'>
                 {GLOSSARY_LANGS.map(([code, name]) => (
@@ -704,11 +704,12 @@ function Glossary(props: { admin: boolean }) {
                       )}
                     </td>
                   ))}
-                  <td className='py-1 pr-2'>
+                  <td className='w-[30%] py-1 pr-2'>
                     {props.admin ? (
                       <input
                         className='h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2 outline-none focus:border-[#0a7cff]'
                         value={term.note}
+                        title={term.note}
                         maxLength={200}
                         onChange={(event) => change(index, { note: event.target.value })}
                       />

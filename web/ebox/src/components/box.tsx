@@ -54,6 +54,31 @@ function localized(state: BoxState, translate: (text: string) => string): BoxSta
   }
 }
 
+/**
+ * A history note with the Box's words instead of its ids: "assignee: An" reads
+ * "Assignee: An", a field id its label, and "open → done" the stages' labels.
+ * Older notes were written with ids, so this reads them too.
+ */
+function readableDetail(detail: string, definition: BoxDefinition, t: (key: string) => string): string {
+  const stage = (id: string) => definition.stages.find((item) => item.id === id)?.label ?? id
+  const keys: Record<string, string> = { assignee: t('Assignee'), due: t('Due'), title: t('Title') }
+  for (const field of definition.fields) keys[field.id] = field.label
+  return detail
+    .split(' · ')
+    .map((part) => {
+      const move = /^([a-z][a-z0-9_]*) → ([a-z][a-z0-9_]*)$/.exec(part)
+      if (move) return `${stage(move[1]!)} → ${stage(move[2]!)}`
+      return part
+        .split(', ')
+        .map((pair) => {
+          const match = /^([a-z][a-z0-9_]*): (.*)$/s.exec(pair)
+          return match && keys[match[1]!] ? `${keys[match[1]!]}: ${match[2]}` : pair
+        })
+        .join(', ')
+    })
+    .join(' · ')
+}
+
 /** Fired when the Box or the Space folder changes, so the other side of the page reloads. */
 export const SPACE_CHANGED = 'ebox-space-changed'
 
@@ -603,14 +628,14 @@ function TaskDetail(props: {
         <ol className='mt-1 grid gap-1 text-[12px] text-neutral-600'>
           {task.events.map((event) => (
             <li key={event.id}>
-              <span className='text-neutral-400'>{new Date(event.created_at).toLocaleString()}</span>{' '}
+              <span className='whitespace-nowrap text-neutral-400'>{new Date(event.created_at).toLocaleString()}</span>{' '}
               <span className='font-medium text-neutral-800'>{event.actor_name}</span>
               {event.via === 'agent' && <span className='text-violet-600'> ({t('via Ebox')})</span>}{' '}
               {t(definition.actions.find((action) => action.id === event.action)?.label ?? event.action)}
               {event.detail && (
                 <span className='text-neutral-500'>
                   {' · '}
-                  <TranslatedText text={event.detail} />
+                  <TranslatedText text={readableDetail(event.detail, definition, t)} />
                 </span>
               )}
             </li>

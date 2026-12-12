@@ -360,5 +360,6 @@
   "Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.": "Собственные слова команды на каждом языке, например должности и названия документов. Перевод, Ebox и сводки файлов всегда используют эти формы.",
   "No terms yet.": "Терминов пока нет.",
   "Note": "Примечание",
-  "Add term": "Добавить термин"
+  "Add term": "Добавить термин",
+  "Title": "Название"
 }

@@ -360,5 +360,6 @@
   "Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.": "役職名や文書名など、チーム独自の言葉の各言語での表記です。翻訳、Ebox、ファイル要約は常にこの表記を使います。",
   "No terms yet.": "用語はまだありません。",
   "Note": "メモ",
-  "Add term": "用語を追加"
+  "Add term": "用語を追加",
+  "Title": "タイトル"
 }
