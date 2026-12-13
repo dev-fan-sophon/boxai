@@ -740,5 +740,11 @@
   "View the demo as": "Démo : voir en tant que",
   "Leave the demo": "Quitter la démo",
   "This browser will need the access code again.": "Ce navigateur devra saisir de nouveau le code d’accès.",
-  "The demo has no accounts: you are one of its three people.": "La démo n’a pas de comptes : vous êtes l’une de ses trois personnes."
+  "The demo has no accounts: you are one of its three people.": "La démo n’a pas de comptes : vous êtes l’une de ses trois personnes.",
+  "First, name your team": "D’abord, nommez votre équipe",
+  "Desks and teammates live in your team. You can rename it later.": "Les pôles et vos collègues sont dans l’équipe. Vous pourrez la renommer.",
+  "For example: Hai Phong Factory": "Par exemple : Usine de Hai Phong",
+  "Continue": "Continuer",
+  "First task": "Première tâche",
+  "Getting started": "Premiers pas"
 }

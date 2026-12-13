@@ -785,6 +785,40 @@ export const workspaceApi = {
     gateway<{ items: WorkspaceAuditEvent[] | null; total: number }>(`/audit?p=${page}&page_size=50`),
 }
 
+/**
+ * A team's short name, its address on you-box.com, made from the team's name
+ * so that a newcomer names the team and nothing else. Empty when the name has
+ * fewer than three Latin letters or digits to make one from.
+ */
+export function shortNameFrom(name: string): string {
+  const short = name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24)
+    .replace(/-+$/, '')
+  return short.length >= 3 ? short : ''
+}
+
+/** Creates a team from its name alone, adding a few random letters to its short name while another team or the site has that one. */
+export async function createTeam(name: string): Promise<void> {
+  const base = shortNameFrom(name)
+  const tail = () => crypto.randomUUID().slice(0, 4)
+  let shortName = base || `team-${tail()}`
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await workspaceApi.create(name, shortName)
+      return
+    } catch (error) {
+      if (attempt >= 3 || !(error instanceof Error) || error.message !== 'this short name is taken') throw error
+      shortName = `${base || 'team'}-${tail()}`
+    }
+  }
+}
+
 export const inviteLink = (code: string) => `${window.location.origin}/ebox/join/${code}`
 
 export type Account = { id: number; username: string; display_name: string; email: string }

@@ -26,6 +26,7 @@ import { Sidebar } from './components/sidebar'
 import { applyLook } from './appearance'
 import { SpaceForm, SpaceSection } from './components/space'
 import type { SpaceSectionId } from './components/space'
+import { NameTeam } from './components/name-team'
 import { TeamPage } from './components/team'
 import { Transcript } from './components/transcript'
 import { TranslatedText } from './components/translatable'
@@ -86,6 +87,8 @@ export function App() {
   const [earlier, setEarlier] = useState<Entry[]>([])
   const [noMoreEarlier, setNoMoreEarlier] = useState(false)
   const [drawer, setDrawer] = useState(false)
+  // Someone without a team is asked to name one first; they may put it off for this visit.
+  const [teamLater, setTeamLater] = useState(false)
   // The Box sits beside a Space and its tasks; on narrow screens it is a full-screen tab.
   const [boxOpen, setBoxOpen] = useState(() => localStorage.getItem('ebox-box') !== 'closed')
   const [mobileBox, setMobileBox] = useState(false)
@@ -615,6 +618,8 @@ export function App() {
               </div>
             </div>
           </>
+        ) : !me.workspace && !teamLater ? (
+          <NameTeam onLater={() => setTeamLater(true)} />
         ) : (
           <div className='flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]'>
             <div className='w-full max-w-2xl'>

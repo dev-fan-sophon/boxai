@@ -740,5 +740,11 @@
   "View the demo as": "Демо: смотреть как",
   "Leave the demo": "Выйти из демо",
   "This browser will need the access code again.": "В этом браузере потребуется снова ввести код доступа.",
-  "The demo has no accounts: you are one of its three people.": "В демо нет учётных записей: вы — один из трёх участников."
+  "The demo has no accounts: you are one of its three people.": "В демо нет учётных записей: вы — один из трёх участников.",
+  "First, name your team": "Сначала назовите команду",
+  "Desks and teammates live in your team. You can rename it later.": "Отделы и коллеги находятся в команде. Название можно изменить позже.",
+  "For example: Hai Phong Factory": "Например: Завод в Хайфоне",
+  "Continue": "Продолжить",
+  "First task": "Первая задача",
+  "Getting started": "Начало работы"
 }

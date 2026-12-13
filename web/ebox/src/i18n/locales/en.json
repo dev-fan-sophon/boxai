@@ -740,5 +740,11 @@
   "View the demo as": "View the demo as",
   "Leave the demo": "Leave the demo",
   "This browser will need the access code again.": "This browser will need the access code again.",
-  "The demo has no accounts: you are one of its three people.": "The demo has no accounts: you are one of its three people."
+  "The demo has no accounts: you are one of its three people.": "The demo has no accounts: you are one of its three people.",
+  "First, name your team": "First, name your team",
+  "Desks and teammates live in your team. You can rename it later.": "Desks and teammates live in your team. You can rename it later.",
+  "For example: Hai Phong Factory": "For example: Hai Phong Factory",
+  "Continue": "Continue",
+  "First task": "First task",
+  "Getting started": "Getting started"
 }

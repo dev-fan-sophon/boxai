@@ -740,5 +740,11 @@
   "View the demo as": "デモ：表示する人",
   "Leave the demo": "デモを終了",
   "This browser will need the access code again.": "このブラウザでは再度アクセスコードが必要になります。",
-  "The demo has no accounts: you are one of its three people.": "デモにはアカウントがありません。チームの3人のうちの1人として操作します。"
+  "The demo has no accounts: you are one of its three people.": "デモにはアカウントがありません。チームの3人のうちの1人として操作します。",
+  "First, name your team": "まずチームに名前を付けましょう",
+  "Desks and teammates live in your team. You can rename it later.": "デスクとメンバーはチームの中にあります。名前は後で変更できます。",
+  "For example: Hai Phong Factory": "例：ハイフォン工場",
+  "Continue": "続ける",
+  "First task": "最初のタスク",
+  "Getting started": "はじめに"
 }

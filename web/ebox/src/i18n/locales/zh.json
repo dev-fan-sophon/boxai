@@ -740,5 +740,11 @@
   "View the demo as": "演示：切换身份",
   "Leave the demo": "退出演示",
   "This browser will need the access code again.": "此浏览器下次进入需要重新输入访问码。",
-  "The demo has no accounts: you are one of its three people.": "演示环境没有账号：你是团队三个人中的一位。"
+  "The demo has no accounts: you are one of its three people.": "演示环境没有账号：你是团队三个人中的一位。",
+  "First, name your team": "先给团队起个名字",
+  "Desks and teammates live in your team. You can rename it later.": "业务台和同事都在团队里，名字以后可以改。",
+  "For example: Hai Phong Factory": "例如：海防工厂",
+  "Continue": "继续",
+  "First task": "第一件事",
+  "Getting started": "开始使用"
 }

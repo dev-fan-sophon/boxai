@@ -740,5 +740,11 @@
   "View the demo as": "Demo: xem với vai",
   "Leave the demo": "Thoát bản demo",
   "This browser will need the access code again.": "Trình duyệt này sẽ cần nhập lại mã truy cập.",
-  "The demo has no accounts: you are one of its three people.": "Bản demo không có tài khoản: bạn là một trong ba người của nhóm."
+  "The demo has no accounts: you are one of its three people.": "Bản demo không có tài khoản: bạn là một trong ba người của nhóm.",
+  "First, name your team": "Trước tiên, hãy đặt tên cho nhóm",
+  "Desks and teammates live in your team. You can rename it later.": "Các phòng và đồng nghiệp đều nằm trong nhóm. Bạn có thể đổi tên sau.",
+  "For example: Hai Phong Factory": "Ví dụ: Nhà máy Hải Phòng",
+  "Continue": "Tiếp tục",
+  "First task": "Việc đầu tiên",
+  "Getting started": "Bắt đầu"
 }
