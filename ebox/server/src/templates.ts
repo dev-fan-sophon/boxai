@@ -42,7 +42,7 @@ type Spec = {
   due_from?: { field: string; days: number }
   records?: { label: T3; fields: FieldSpec[]; title: string; key: string[]; track?: { field: string; days: number }[]; private?: string[] }
 }
-type TemplateSpec = { id: string; icon: string; name: T3; summary: T3; goal: { vi: string; en: string }; spec: Spec }
+type TemplateSpec = { id: string; icon: string; name: T3; summary: T3; goal: T3; spec: Spec }
 export type Template = TemplateSpec & { box: (lang: Lang) => BoxDefinition }
 
 /** A template's Box in one language, with the other languages' labels as its translations. */
@@ -121,6 +121,11 @@ const SPECS: TemplateSpec[] = [
 - Answer from the rules in the folder and cite the file. When no rule covers it, say so and ask the owner; never guess.
 - Finishing needs proof (a photo of the repair, the signed paper): remind the assignee to attach it in the Proof field.
 - It is done only when the requester confirms. Then propose a knowledge/ note on how it was handled.`,
+      zh: `按制度快速办好员工的行政请求。
+- 每个请求是一个任务：谁需要、请求类型、要什么、何时要。缺信息就用 ask_user 问清楚。
+- 依据文件夹里的制度回答并注明出处。没有制度覆盖时直说，并请负责人决定，不要猜。
+- 办结要有凭证（修好的照片、签好的文件）：提醒负责人把它放进“凭证”字段。
+- 申请人确认才算完成。完成后建议在 knowledge/ 里记下这次的办法。`,
     },
     spec: {
       title: t('Yêu cầu hành chính', 'Admin requests', '行政请求'),
@@ -174,6 +179,11 @@ const SPECS: TemplateSpec[] = [
 - Read the attached quote or invoice: check sums, tax, and the supplier's name; point out errors or gaps and suggest the amount with suggest_task_change.
 - Managers approve up to 20,000,000 VND; more needs the director. Purchasing orders, the requester confirms receipt, accounting pays once the invoice and payment proof are attached.
 - For a new supplier, propose its record from the quote with propose_record. Never say something is approved or paid until a person did it in the tracker.`,
+      zh: `买对东西，按限额付款，单据齐全。
+- 每个申请是一个任务，带金额（VND）、供应商和事由。
+- 阅读附上的报价单或发票：核对合计、税额和供应商名称；指出错漏，并用 suggest_task_change 建议金额。
+- 主管可批到 20,000,000 đ，超过需要总监批准。采购下单，申请人确认收货，发票和付款凭证齐全后会计付款。
+- 新供应商：用 propose_record 从报价单建议它的档案。台账里没有人操作之前，绝不说已批准或已付款。`,
     },
     spec: {
       title: t('Mua hàng & chi phí', 'Purchases & expenses', '采购与费用'),
@@ -262,6 +272,11 @@ const SPECS: TemplateSpec[] = [
 - Read the CV against the position's requirements in the folder. Quote the CV for every judgement; mark what is unverified as unverified.
 - When choosing between candidates, publish a comparison with publish_artifact for the manager to decide. Never reject a candidate yourself.
 - Answer pay, benefits, and shifts only from approved documents; otherwise say HR will answer. Keep candidates' data inside this desk.`,
+      zh: `按时招到岗位需要的人，评价公平、有依据。
+- 每位候选人是一个任务和一份候选人档案（以电话号码为准）。号码重复时提示，不建第二份档案。
+- 对照文件夹里的岗位要求阅读简历。每条评价都要引用简历原文；未核实的内容标明“未核实”。
+- 需要在多位候选人之间选择时，用 publish_artifact 发布对比，交主管决定。绝不自行淘汰候选人。
+- 薪资、福利和班次只按已批准的文件回答；没有就说明由人事答复。候选人资料不出这个业务台。`,
     },
     spec: {
       title: t('Ứng viên', 'Candidates', '候选人'),
@@ -346,6 +361,11 @@ const SPECS: TemplateSpec[] = [
 - Read uploaded contracts, IDs, and health checks and propose values to the record with propose_record, citing the source. When a new document disagrees with a value, keep both for HR to choose.
 - Filed is not verified: move to Verifying only with all three documents; arrival counts only when HR confirms.
 - Salary and ID numbers are private; never mention them in shared chat. When the start date moves, update it and say which deadlines moved with it.`,
+      zh: `材料不齐不到岗，档案不会归错人。
+- 每位新人是一个任务和一份员工档案，以工号为准。绝不按姓名或文件名匹配材料。
+- 阅读上传的合同、身份证件和体检报告，用 propose_record 把内容建议进档案并注明来源。新材料与已有内容不一致时，两者都保留，由人事选择。
+- “已归档”不等于“已核实”：三份材料齐全才进入核实，人事确认才算到岗。
+- 薪资和证件号码属于隐私，不在共享对话里提及。入职日期变动时更新它，并说明哪些期限随之变化。`,
     },
     spec: {
       title: t('Nhập môn', 'Onboarding', '入职'),
@@ -419,6 +439,11 @@ const SPECS: TemplateSpec[] = [
 - The record drafts a task before the expiry; its owner confirms it.
 - When a new version arrives, say what changed (price, term, clauses) and cite both versions.
 - Renewing or ending is the owner's decision; you prepare the facts and the drafts.`,
+      zh: `不让任何合同、许可证或保险在无人知晓时到期。
+- 每份上传的文件：读出签约方、金额、到期日和通知期，用 propose_record 建议它的合同档案（以合同编号为准）。
+- 档案会在到期前起草任务，由负责人确认。
+- 有新版本时，说明变了什么（价格、期限、条款），并引用两个版本。
+- 续签还是终止由负责人决定；你只准备事实和草稿。`,
     },
     spec: {
       title: t('Gia hạn', 'Renewals', '续签'),
@@ -485,6 +510,11 @@ const SPECS: TemplateSpec[] = [
 - Only summarize facts, dates, documents present and missing, with citations. Never give a legal conclusion or compensation figure: legal or a lawyer decides.
 - Build the timeline with publish_artifact from the contract, attendance, messages, and policies.
 - Closing a leaving case starts a handover of the person's work in the tracker; remind the owner to finish it.`,
+      zh: `按正确程序、凭证据处理离职、纪律和工伤。
+- 每个案件是一个私密任务；选对类型，因为每种类型程序不同（辞职、到期不续、协商解除、公司解除、纪律、工伤）。
+- 只整理事实、时间点、已有和缺少的材料，并注明出处。绝不给出法律结论或赔偿金额：这由法务或律师决定。
+- 用 publish_artifact 根据合同、考勤、消息和制度建立时间线。
+- 离职案件结案时，台账会发起此人工作的交接；提醒负责人完成交接。`,
     },
     spec: {
       title: t('Quan hệ lao động', 'Employee relations', '员工关系'),
@@ -563,7 +593,7 @@ export function templateList(lang: Lang) {
       icon: template.icon,
       name: template.name[lang],
       summary: template.summary[lang],
-      goal: lang === 'vi' ? template.goal.vi : template.goal.en,
+      goal: template.goal[lang],
       /** The way a task goes, ending in one of the final stages: "New → Doing → Done / Cancelled". */
       flow: `${box.stages.filter((stage) => !stage.final).map((stage) => stage.label).join(' → ')} → ${box.stages.filter((stage) => stage.final).map((stage) => stage.label).join(' / ')}`,
       stages: box.stages.map((stage) => ({ label: stage.label, final: stage.final === true, sla_days: stage.sla_days ?? null })),

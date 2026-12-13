@@ -170,7 +170,7 @@ test('every Space template is a valid Box in both languages, with a goal a Space
     for (const lang of ['vi', 'en', 'zh'] as const) {
       const definition = template.box(lang)
       assert.deepEqual(box.validateBox(definition), definition, `${template.id} (${lang}) is already canonical`)
-      assert.ok(Array.from(template.goal[lang === 'vi' ? 'vi' : 'en']).length <= 2000, `${template.id} (${lang}) goal fits a Space`)
+      assert.ok(Array.from(template.goal[lang]).length <= 2000, `${template.id} (${lang}) goal fits a Space`)
     }
   }
 })
