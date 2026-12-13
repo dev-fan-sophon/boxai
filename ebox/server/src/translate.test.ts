@@ -39,10 +39,10 @@ test('a text’s language comes from its letters, so text already in the reader�
 
 test('the same words back in their own language are not a translation', async () => {
   const { translated } = await import('./translate.ts')
-  assert.equal(translated('@eboxt2 付款后请上传回单', '@eboxt2 付款后请上传回单', 'zh'), false)
-  assert.equal(translated('付款后请上传回单', '付款后，请上传回单。', 'zh'), false, 'reworded but still Chinese')
-  assert.equal(translated('付款后请上传回单', 'Sau khi thanh toán, vui lòng tải biên lai lên', 'zh'), true)
-  assert.equal(translated('Dạ em xem rồi', '', 'vi'), false)
+  assert.equal(translated('@eboxt2 付款后请上传回单', '@eboxt2 付款后请上传回单', 'vi'), false)
+  assert.equal(translated('付款后请上传回单', '付款后，请上传回单。', 'vi'), false, 'reworded but still Chinese')
+  assert.equal(translated('付款后请上传回单', 'Sau khi thanh toán, vui lòng tải biên lai lên', 'vi'), true)
+  assert.equal(translated('Dạ em xem rồi', '', 'en'), false)
 })
 
 test('a translation is marked only when an amount or reference number differs', async () => {
@@ -94,6 +94,31 @@ test('a name both models leave as written is shown as it is, without an error or
   const sentence = 'Vui lòng gửi báo giá của nhà cung cấp trước thứ Sáu tuần này nhé'
   fetch.mock.mockImplementation(async () => modelResponse([sentence]))
   assert.deepEqual(await translateTexts(1, [sentence], 'zh'), { texts: [null], failed: [0], check: [] }, 'a sentence left untranslated still fails')
+})
+
+test('whole lines in another language are translated in a text mostly in the reader’s own; names and table cells are not', async (t) => {
+  const { sourceFor } = await import('./translate.ts')
+  const ask = '@Alex — Please provide the following for #6 (2027 Accounting Software Licence Renewal):\n- **Amount (VND):** Total renewal cost for 2027.\n- **Quote:** Upload the supplier’s official quotation.'
+  const mixed = `林岚，收到。#6 当前处于「待审批」，我会在收到补充资料后提交台账更新建议。\n\n${ask}`
+  assert.equal(sourceFor(mixed, 'en'), 'zh', 'the English reader has two Chinese sentences to read')
+  assert.equal(sourceFor(mixed, 'zh'), 'en')
+  assert.equal(sourceFor(mixed, 'vi'), 'en')
+  const names = `${ask}\n- Supplier: Công ty TNHH Thang máy Hải Phòng\n| 备注 | 请在周五前把三家供应商的报价单发给采购部门审核 |`
+  assert.equal(sourceFor(names, 'en'), '', 'one company name and a table row are not prose to translate')
+
+  const english = `Lin Lan, received. #6 is now at “To approve”; I will propose the tracker update once the missing documents arrive.\n\n${ask}`
+  let replies = [[mixed.replace('林岚，收到。', 'Lin Lan, received.')], [english]]
+  const fetch = t.mock.method(globalThis, 'fetch', async () => modelResponse(replies.length > 1 ? replies.shift()! : replies[0]!))
+  assert.deepEqual(await translateTexts(1, [mixed], 'en'), { texts: [english], failed: [], check: [] })
+  assert.equal(fetch.mock.callCount(), 2, 'a reply that left a Chinese sentence is asked again')
+
+  const kept = `${ask}\n- 海防越骏电梯维保有限公司\n- 海防市安盛办公用品贸易有限公司`
+  assert.equal(sourceFor(kept, 'en'), 'zh')
+  replies = [[kept]]
+  assert.deepEqual(await translateTexts(1, [kept], 'en'), { texts: [null], failed: [], check: [] }, 'both models keep the names: nothing failed')
+  assert.equal(fetch.mock.callCount(), 4)
+  assert.deepEqual(await translateTexts(2, [kept], 'en'), { texts: [null], failed: [], check: [] })
+  assert.equal(fetch.mock.callCount(), 4, 'and it is not asked again')
 })
 
 test('a glossary note edit invalidates a cached translation even when the forms stay the same', async (t) => {

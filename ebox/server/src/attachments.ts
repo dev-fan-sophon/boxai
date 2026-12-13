@@ -250,3 +250,8 @@ export function shareWithThread(threadId: string, attachmentIds: string[]): void
 export function sharedWith(attachmentId: string, threadId: string): boolean {
   return links().prepare('SELECT 1 FROM attachment_threads WHERE attachment_id = ? AND thread_id = ?').get(attachmentId, threadId) !== undefined
 }
+
+/** Whether an attachment was sent in a Space task, rather than uploaded to a folder. */
+export function sentInTask(attachmentId: string): boolean {
+  return links().prepare('SELECT 1 FROM attachment_threads WHERE attachment_id = ?').get(attachmentId) !== undefined
+}

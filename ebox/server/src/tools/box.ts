@@ -17,6 +17,7 @@ import {
 import type { Task } from '../box.ts'
 import { knownTeam } from '../gateway.ts'
 import { teamRoles } from '../roles.ts'
+import { fileByPath, threadHidden } from '../space-files.ts'
 import { createThread, db } from '../store.ts'
 import type { Space } from '../spaces.ts'
 
@@ -112,7 +113,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
         due_date: { type: 'string', description: 'YYYY-MM-DD, Vietnam time' },
         assignee_user_id: { type: 'integer' },
         assignee_name: { type: 'string' },
-        fields: { type: 'object', description: 'Field id to value: number, YYYY-MM-DD, a select option, { file, name }, a person as { id, name } or their name as the team knows it (read_box lists the people), or { missing: "unknown" | "na" }' },
+        fields: { type: 'object', description: 'Field id to value: number, YYYY-MM-DD, a select option, a file as its path in the folder, a person as { id, name } or their name as the team knows it (read_box lists the people), or { missing: "unknown" | "na" }' },
         reason: { type: 'string', description: 'Why, with the source' },
       },
       required: ['reason'],
@@ -130,7 +131,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
             typeof args.assignee_user_id === 'number'
               ? { id: args.assignee_user_id, name: String(args.assignee_name ?? args.assignee_user_id) }
               : undefined,
-          fields: args.fields && typeof args.fields === 'object' ? withPeople(args.fields as Record<string, unknown>) : undefined,
+          fields: args.fields && typeof args.fields === 'object' ? asValues(args.fields as Record<string, unknown>) : undefined,
           reason: String(args.reason ?? ''),
         })
         const definition = boxOf(thread.space_id).definition
@@ -175,13 +176,24 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     },
   })
 
-  // The agent often knows a person only by name: match it to one team member, or leave it for a person to choose.
-  const withPeople = (fields: Record<string, unknown>) => {
+  // The agent knows a person by name and a file by its path in the folder: match a name to one team
+  // member, or leave it for a person to choose, and a path to the document's current version.
+  const asValues = (fields: Record<string, unknown>) => {
     const definition = boxOf(thread.space_id).definition
     const team = knownTeam(thread.user_id)
+    const hidden = threadHidden(space(), thread.id, thread.user_id)
     return Object.fromEntries(
       Object.entries(fields).map(([id, value]) => {
-        if (typeof value !== 'string' || definition.fields.find((field) => field.id === id)?.type !== 'person') return [id, value]
+        const type = definition.fields.find((field) => field.id === id)?.type
+        if (type === 'file') {
+          const given = typeof value === 'object' && value !== null ? (value as { file?: unknown; name?: unknown }) : { file: value }
+          if ('missing' in given) return [id, value]
+          const paths = [given.name, given.file].filter((item): item is string => typeof item === 'string' && item !== '')
+          const file = paths.map((path) => fileByPath(thread.space_id, path)).find((found) => found && !hidden.has(found.path))
+          if (!file) throw new BoxProblem(`No file at ${JSON.stringify(paths[0] ?? '')} in the folder. Give the path list_files shows, such as "#12 quote.pdf".`)
+          return [id, { file: file.id, name: file.path }]
+        }
+        if (typeof value !== 'string' || type !== 'person') return [id, value]
         const wanted = value.trim().toLowerCase()
         const matches = team.filter((member) => [member.username, member.display_name].some((name) => name && name.toLowerCase() === wanted))
         return [id, matches.length === 1 ? { id: matches[0]!.user_id, name: matches[0]!.display_name || matches[0]!.username } : { missing: 'unknown' }]

@@ -79,6 +79,7 @@ import {
   deleteSpaceFile,
   fileVersions,
   getSpaceFile,
+  keepTaskAttachment,
   listSpaceFiles,
   migrateSpaceIndex,
   pendingSupersessions,
@@ -114,7 +115,7 @@ import { addDelegation, DelegationProblem, endDelegation, standingInFor, teamDel
 import { answerItems, assignItems, closeHandover, HandoverProblem, startHandover, visibleHandovers } from './handover.ts'
 import { CalendarProblem, setWorkCalendar, workCalendar } from './workdays.ts'
 import { hiddenPaths, markReviewed, readable, REVIEWER_ROLE, setAudience } from './space-files.ts'
-import type { Reader } from './space-files.ts'
+import type { Reader, SpaceFile } from './space-files.ts'
 import type { BoxDefinition } from './box.ts'
 import { askedAt, askTarget, blockedBy, evidenceFor, filled, followUpSpace, missingFor, noteAnswer, noteAsk, settleDuplicate, slaDue, slaNotices } from './box.ts'
 import { waitingArtifacts } from './artifacts.ts'
@@ -261,13 +262,41 @@ function badgeOf(user: GatewayUser, space: Space): string {
   return [...new Set([spaceRole(user, space) ?? '', ...roles])].filter(Boolean).join(' · ')
 }
 
+/**
+ * Keeps a message's attachments in the Space folder, where a tracker field can hold them. A tracker
+ * that keeps tasks to their own people does not: the folder is the whole desk's, so a private
+ * task's files stay in the task. A full folder keeps the file in the task alone.
+ */
+function keepAttachments(user: GatewayUser, thread: Thread, space: Space, input: Input): SpaceFile[] {
+  const task = findTask(thread.id)
+  if (!task || boxOf(space.id).definition.privacy !== 'space') return []
+  const kept: SpaceFile[] = []
+  for (const id of attachmentIds(input)) {
+    const attachment = findAttachment(id)
+    if (!attachment) continue
+    try {
+      kept.push(keepTaskAttachment(user, space, task.number, attachment))
+    } catch (error) {
+      if (!(error instanceof SpaceProblem)) throw error
+    }
+  }
+  return kept
+}
+
 /** Submits a user's message, recording them as a participant of a Space thread. */
 async function submitAs(user: GatewayUser, thread: Thread, input: Input): Promise<void> {
   if (!thread.space_id) return submit(thread, input)
+  const space = getSpace(user, thread.space_id)
   shareWithThread(thread.id, attachmentIds(input))
   addParticipant(thread.id, user.id, user.username)
   touchSpace(thread.space_id)
-  return submit(thread, signed(input, user, badgeOf(user, getSpace(user, thread.space_id))), user.id)
+  const kept = keepAttachments(user, thread, space, input)
+  const paths = kept.map((file) => `${JSON.stringify(file.path)} · v${file.version}`).join(', ')
+  const filed =
+    kept.length === 0 || typeof input.content === 'string'
+      ? input
+      : { ...input, content: [...input.content, { type: 'text' as const, text: `[Files] The attachments are kept in the folder as ${paths}. Cite them by these paths, and give one as the value of a file field.` }] }
+  return submit(thread, signed(filed, user, badgeOf(user, space)), user.id)
 }
 
 /**
@@ -305,6 +334,7 @@ async function postChat(c: Context<AuthEnv>, thread: Thread & { space_id: string
   addParticipant(thread.id, user.id, user.username)
   touchSpace(space.id)
   shareWithThread(thread.id, attachmentIds(input))
+  keepAttachments(user, thread, space, input)
   const body = Array.from(input.text || attachments.map((file) => file.name).join(', ')).slice(0, 140).join('')
   return addChat({
     thread_id: thread.id,

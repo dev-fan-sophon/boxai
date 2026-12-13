@@ -163,3 +163,37 @@ test('opted-out uploads never backfill and restricted versions do not draft wide
   assert.equal(box.spaceTasks(space.id).length, 0)
   assert.equal(records.spaceRecords(space.id).length, 0)
 })
+
+test('a file sent in a task is kept in the folder under the task number, as its versions, and starts no other work', async () => {
+  const attachments = await import('./attachments.ts')
+  const { boxTools } = await import('./tools/box.ts')
+  const space = desk('recruiting')
+  const task = box.startTask(createThread(1, 'Minh', 'fixture', space.id), space, { id: 1, name: 'Lan' })
+  const send = async (body: string) => {
+    const sent = await attachments.addAttachment(user, new File([body], 'cv.txt', { type: 'text/plain' }))
+    while (attachments.findAttachment(sent.id)!.status === 'processing') await new Promise((resolve) => setTimeout(resolve, 5))
+    attachments.shareWithThread(task.thread_id, [sent.id])
+    return files.keepTaskAttachment(user, space, task.number, attachments.findAttachment(sent.id)!)
+  }
+  const fields = { name: 'Minh', position: 'Bếp', phone: '090-555-0000' }
+  response = { kind: 'cv', summary: 'CV of Minh', evidence: Object.entries(fields).map(([field, value]) => ({ field, value, quote: `${field}: ${value}` })) }
+  const body = Object.entries(fields).map(([field, value]) => `${field}: ${value}`).join('\n')
+  const first = await send(body)
+  assert.equal(first.path, `#${task.number} cv.txt`)
+  await files.summarizeMissing()
+  assert.equal(files.getSpaceFile(space.id, first.id)?.summary, 'CV of Minh', 'the folder shows what it says')
+  assert.deepEqual(box.spaceTasks(space.id).map((item) => item.thread_id), [task.thread_id], 'the task it was sent in is its work')
+  assert.equal(records.spaceRecords(space.id).length, 0)
+
+  const again = await send(`${body}\nyears: 4`)
+  assert.deepEqual([again.path, again.version], [first.path, 2], 'the same name in the same task is its next version')
+  const other = box.startTask(createThread(1, 'An', 'fixture', space.id), space, { id: 1, name: 'Lan' })
+  const elsewhere = await attachments.addAttachment(user, new File(['x'], 'cv.txt', { type: 'text/plain' }))
+  assert.equal(files.keepTaskAttachment(user, space, other.number, elsewhere).version, 1, 'another task’s file of that name is another document')
+
+  const suggest = boxTools({ id: task.thread_id, user_id: 1, model: 'fixture', space_id: space.id }).find((tool) => tool.name === 'suggest_task_change')!
+  const missing = await suggest.execute({ fields: { cv: 'cv.txt' }, reason: 'sent in the task' } as never, undefined as never, {} as never)
+  assert.match(JSON.stringify(missing), /No file at/)
+  await suggest.execute({ fields: { cv: first.path }, reason: 'sent in the task' } as never, undefined as never, {} as never)
+  assert.deepEqual(box.findTask(task.thread_id)?.suggestion?.fields, { cv: { file: again.id, name: again.path } }, 'a path fills a file field with its current version')
+})

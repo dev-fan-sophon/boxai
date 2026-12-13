@@ -51,21 +51,24 @@ function store() {
   return database
 }
 
+/** How much a text says in each script: one Chinese character says about as much as three Latin letters. */
+function scripts(text: string) {
+  const letters = text.normalize('NFC').replace(literals, ' ')
+  const han = (letters.match(/[\u4e00-\u9fff]/g) ?? []).length
+  const kana = (letters.match(/[\u3040-\u30ff]/g) ?? []).length
+  const cyrillic = (letters.match(/[\u0400-\u04ff]/g) ?? []).length
+  const words = letters.match(/\p{Script=Latin}{2,}/gu) ?? []
+  return { letters, kana, cjk: (han + kana) * 3, cyrillic, words, latin: words.join('').length }
+}
+
 /**
  * The language a text is written in, from its letters; '' when it has none
  * worth translating. Vietnamese is told apart from French by its own
  * letters, Japanese from Chinese by kana; other Latin text counts as English.
  */
 export function languageOf(text: string): Language | '' {
-  const letters = text.normalize('NFC').replace(literals, ' ')
   // The script most of the text is written in; a Vietnamese term in a Chinese reply keeps it Chinese.
-  const han = (letters.match(/[\u4e00-\u9fff]/g) ?? []).length
-  const kana = (letters.match(/[\u3040-\u30ff]/g) ?? []).length
-  const cyrillic = (letters.match(/[\u0400-\u04ff]/g) ?? []).length
-  const words = letters.match(/\p{Script=Latin}{2,}/gu) ?? []
-  const latin = words.join('').length
-  // One Chinese character says about as much as three Latin letters.
-  const cjk = (han + kana) * 3
+  const { letters, kana, cjk, cyrillic, words, latin } = scripts(text)
   if (cjk > 0 && cjk >= latin && cjk >= cyrillic) return kana > 0 ? 'ja' : 'zh'
   if (cyrillic > 0 && cyrillic >= latin) return 'ru'
   if (words.length === 0) return ''
@@ -80,6 +83,33 @@ export function languageOf(text: string): Language | '' {
   return 'en'
 }
 
+/** A line says a sentence from about eight Chinese characters or five English words; shorter ones are names and labels. */
+const LINE_WEIGHT = 24
+/** Lines in another language make a text mixed from about two sentences' worth. */
+const ASIDE_WEIGHT = 45
+
+/**
+ * The language a reader of `lang` needs a text translated from, or '' when nothing does: the
+ * language most of it is written in, or, when that is the reader's, the language of whole lines
+ * of prose written in another, as when Ebox answers one person in Chinese and asks the next in
+ * English. Table rows are left out: their cells are names and values.
+ */
+export function sourceFor(text: string, lang: Language): Language | '' {
+  const main = languageOf(text)
+  if (main !== lang) return main
+  const asides = new Map<Language, number>()
+  for (const line of text.split('\n')) {
+    if (line.trimStart().startsWith('|')) continue
+    const language = languageOf(line)
+    if (!language || language === lang) continue
+    const { cjk, cyrillic, latin } = scripts(line)
+    const weight = Math.max(cjk, cyrillic, latin)
+    if (weight >= LINE_WEIGHT) asides.set(language, (asides.get(language) ?? 0) + weight)
+  }
+  const [aside, weight] = [...asides].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]
+  return weight >= ASIDE_WEIGHT ? aside : ''
+}
+
 /** A translation's cache key: its language, its text, and the glossary terms it used, if any. */
 const keyOf = (lang: Language, text: string, terms = '') =>
   createHash('sha256').update(terms ? `${lang}\u0000${text}\u0000${terms}` : `${lang}\u0000${text}`).digest('hex')
@@ -89,7 +119,7 @@ Translate each string of the JSON array the user sends into ${NAMES[lang]}. Repl
 - Keep Markdown, line breaks, and HTML-free structure as they are.
 - Keep exactly as written: people's names, @mentions, numbers, amounts and currencies, dates, times, codes, IDs, file names and paths, URLs, and text in backticks.
 - Translate meaning plainly and keep the tone. Do not add, explain, or leave anything out.
-- A string already in ${NAMES[lang]} comes back unchanged.${
+- A string already in ${NAMES[lang]} comes back unchanged. In a string that mixes languages, translate every part that is not in ${NAMES[lang]}.${
   terms.length > 0
     ? `\n- The team's glossary: when a string uses one of these terms, in any language, write the term's ${NAMES[lang]} form (${lang}) exactly; a term without that form stays as written.\n${glossaryLines(terms)}`
     : ''
@@ -107,8 +137,8 @@ export function fallbackModel(): string {
  * Each text's translation, or null where no model translated it. The fallback model retries
  * the texts the first one failed, left untranslated, or gave other figures. A translation
  * whose figures no model kept still comes back; `translateTexts` marks it for the reader.
- * A short text both models give back unchanged, such as a company name, comes back as itself:
- * it needs no translation.
+ * A text both models give back unchanged comes back as itself when it is short, such as a
+ * company name, or mostly in the reader's language already: it needs no translation.
  */
 async function callModel(userId: number, lang: Language, texts: string[], terms: Term[]): Promise<(string | null)[]> {
   const deadline = Date.now() + DEADLINE_MS
@@ -136,7 +166,7 @@ async function callModel(userId: number, lang: Language, texts: string[], terms:
       rest = rest.filter((index, at) => {
         const value = parsed[at]!
         if (value.trim() === texts[index]!.trim()) unchanged[index]! += 1
-        if (!translated(texts[index]!, value, languageOf(texts[index]!))) return true
+        if (!translated(texts[index]!, value, lang)) return true
         if (!sameFigures(texts[index]!, value)) {
           result[index] ??= value
           return true
@@ -151,7 +181,11 @@ async function callModel(userId: number, lang: Language, texts: string[], terms:
       console.error(`translation with ${id} failed:`, error instanceof Error ? error.message : error)
     }
   }
-  return result.map((value, index) => (value === null && unchanged[index] === 2 && Array.from(texts[index]!.trim()).length <= NAME_CHARS ? texts[index]! : value))
+  return result.map((value, index) => {
+    const text = texts[index]!
+    const asIs = unchanged[index] === 2 && (Array.from(text.trim()).length <= NAME_CHARS || languageOf(text) === lang)
+    return value === null && asIs ? text : value
+  })
 }
 
 // Codes, numbers, links and Markdown marks belong to no language; `languageOf` leaves them out.
@@ -177,10 +211,15 @@ export function sameFigures(text: string, output: string): boolean {
   return figures(text) === figures(output)
 }
 
-/** Whether `output` is a translation of `text`, not the same words back in their own language. */
-export function translated(text: string, output: string, source: Language | ''): boolean {
+/** Whether `output` is `text` in `lang`, not the same words back in the language a reader of `lang` needed them translated from. */
+export function translated(text: string, output: string, lang: Language): boolean {
   if (!output.trim() || output.trim() === text.trim()) return false
-  return !source || languageOf(output) !== source
+  const source = sourceFor(text, lang)
+  if (!source) return true
+  // Most of the text was in the source language: the translation's main language is another.
+  if (languageOf(text) === source) return languageOf(output) !== source
+  // Only some lines were: none of them is left.
+  return sourceFor(output, lang) !== source
 }
 
 /** The model's array of strings, from a reply that may wrap it in a code fence; null when it does not fit. */
@@ -221,11 +260,10 @@ export async function translateTexts(
   const todo: { index: number; text: string; key: string; terms: Term[] }[] = []
   const waits: Promise<void>[] = []
   texts.forEach((text, index) => {
-    const source = languageOf(text)
-    if (!source || source === lang) return
+    if (!sourceFor(text, lang)) return
     const key = keys[index]!
     const cached = database.prepare('SELECT text FROM translations WHERE key = ?').get(key) as { text: string } | undefined
-    if (cached && (cached.text === text || translated(text, cached.text, source))) {
+    if (cached && (cached.text === text || translated(text, cached.text, lang))) {
       // A name cached as itself stays as written.
       if (cached.text !== text) result[index] = cached.text
       return

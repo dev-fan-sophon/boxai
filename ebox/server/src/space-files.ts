@@ -1,4 +1,4 @@
-import { addAttachment, excerpts, findAttachment, isImage } from './attachments.ts'
+import { addAttachment, excerpts, findAttachment, isImage, sentInTask } from './attachments.ts'
 import { boxOf, draftTask, findTask, rolesIn } from './box.ts'
 import { groundedReadings, proposeFileWork } from './file-analysis.ts'
 import type { Comparison } from './file-analysis.ts'
@@ -198,31 +198,24 @@ function indexAttachment(attachment: Attachment, user: GatewayUser | undefined):
   }
 }
 
-/** Adds a file, or the next version of the document at its path. */
-export async function addSpaceFile(
-  user: GatewayUser | { id: number; username: string; group: string },
-  space: Space,
-  file: File,
-  folderInput: unknown,
-  options: { translation_of?: string } = {}
-): Promise<SpaceFile> {
-  const database = files()
-  const folder = normalizeFolder(folderInput)
-  const usage = database
+type Uploader = GatewayUser | { id: number; username: string; group: string }
+
+/** Refuses a file the Space or the team has no room for. */
+function checkRoom(space: Space, path: string, size: number): void {
+  const usage = files()
     .prepare(
       `SELECT COALESCE(SUM(CASE WHEN f.space_id = ? AND f.current = 1 THEN 1 ELSE 0 END), 0) AS here, COALESCE(SUM(a.size), 0) AS bytes
        FROM space_files f JOIN attachments a ON a.id = f.attachment_id WHERE f.workspace_id = ? AND f.deleted = 0`
     )
     .get(space.id, space.workspace_id) as { here: number; bytes: number }
-  const path = (folder ? `${folder}/` : '') + cleanName(file.name || 'file')
   if (Array.from(path).length > MAX_PATH_CHARS) throw new SpaceProblem('the file path is too long')
   if (usage.here >= MAX_FILES_PER_SPACE && !currentAt(space.id, path)) throw new SpaceProblem('this space has reached 5000 files')
-  if (usage.bytes + file.size > MAX_BYTES_PER_WORKSPACE) throw new SpaceProblem('your team has used its 5 GB of file storage')
-  const uploader = 'role' in user ? user : undefined
-  let indexed = false
-  const attachment = await addAttachment(user, file, (settled) => {
-    if (!indexed) indexAttachment(settled, uploader)
-  })
+  if (usage.bytes + size > MAX_BYTES_PER_WORKSPACE) throw new SpaceProblem('your team has used its 5 GB of file storage')
+}
+
+/** Puts a stored attachment at a path as the document's newest version. */
+function place(user: Uploader, space: Space, path: string, attachment: Attachment, translationOf?: string): string {
+  const database = files()
   const id = crypto.randomUUID()
   database.exec('BEGIN IMMEDIATE')
   try {
@@ -248,14 +241,14 @@ export async function addSpaceFile(
         Date.now(),
         (previous?.version ?? 0) + 1,
         previous?.audience ??
-          (options.translation_of
-            ? ((database.prepare('SELECT audience FROM space_files WHERE space_id = ? AND path = ? AND current = 1 AND deleted = 0').get(space.id, options.translation_of) as
+          (translationOf
+            ? ((database.prepare('SELECT audience FROM space_files WHERE space_id = ? AND path = ? AND current = 1 AND deleted = 0').get(space.id, translationOf) as
                 | { audience: string | null }
                 | undefined)?.audience ?? null)
             : null),
         // A new version of a translation needs its review again.
-        options.translation_of ? 'pending' : null,
-        options.translation_of ?? null,
+        translationOf ? 'pending' : null,
+        translationOf ?? null,
         summaryModel() === 'off' || isImage(attachment.mime) ? 0 : 1
       )
     database.exec('COMMIT')
@@ -263,12 +256,43 @@ export async function addSpaceFile(
     database.exec('ROLLBACK')
     throw error
   }
+  return id
+}
+
+/** Adds a file, or the next version of the document at its path. */
+export async function addSpaceFile(user: Uploader, space: Space, file: File, folderInput: unknown, options: { translation_of?: string } = {}): Promise<SpaceFile> {
+  const folder = normalizeFolder(folderInput)
+  const path = (folder ? `${folder}/` : '') + cleanName(file.name || 'file')
+  checkRoom(space, path, file.size)
+  const uploader = 'role' in user ? user : undefined
+  let indexed = false
+  const attachment = await addAttachment(user, file, (settled) => {
+    if (!indexed) indexAttachment(settled, uploader)
+  })
+  const id = place(user, space, path, attachment, options.translation_of)
   // Images are ready at once, and a document's read may already have finished.
   const current = findAttachment(attachment.id)
   if (current && current.status !== 'processing') {
     indexed = true
     indexAttachment(current, uploader)
   } else index(id, path, null)
+  return getSpaceFile(space.id, id)!
+}
+
+/**
+ * Keeps an attachment sent in a task in the Space folder, under the task's number, so it has a
+ * path to cite and a tracker field can hold it. Sending the same name again in the task adds a
+ * version; the same attachment is kept once.
+ */
+export function keepTaskAttachment(user: GatewayUser, space: Space, taskNumber: number, attachment: Attachment): SpaceFile {
+  const kept = files()
+    .prepare('SELECT id FROM space_files WHERE space_id = ? AND attachment_id = ? AND deleted = 0')
+    .get(space.id, attachment.id) as { id: string } | undefined
+  if (kept) return getSpaceFile(space.id, kept.id)!
+  const path = `#${taskNumber} ${cleanName(attachment.name)}`
+  checkRoom(space, path, attachment.size)
+  const id = place(user, space, path, attachment)
+  indexAttachment(attachment, user)
   return getSpaceFile(space.id, id)!
 }
 
@@ -669,8 +693,9 @@ async function summarize(fileId: string, user?: GatewayUser): Promise<void> {
   const spaceQuery = database.prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ? AND archived = 0')
   const space = spaceQuery.get(row.space_id) as Space | undefined
   const upload = getSpaceFile(row.space_id, fileId)
-  const text = spaceFileAttachment(row.space_id, fileId)?.text
-  if (!space || !upload || !text?.trim() || (user && !canWrite(user, space))) return
+  const attachment = spaceFileAttachment(row.space_id, fileId)
+  const text = attachment?.text
+  if (!space || !upload || !attachment || !text?.trim() || (user && !canWrite(user, space))) return
   const box = boxOf(space.id)
   const previous = upload.version > 1 ? fileVersions(space.id, upload.path).find((v) => v.version === upload.version - 1 && !v.audience && v.review !== 'pending') : undefined
   const references: Comparison[] = []
@@ -709,8 +734,9 @@ async function summarize(fileId: string, user?: GatewayUser): Promise<void> {
   if (!current?.current || current.state !== 'active' || !live || boxOf(space.id).version !== box.version || (user && !canWrite(user, live))) return
   // Task creation owns its transaction. Keep the remainder synchronous and retain the summary even on a draft error.
   try {
-    // A restricted original or a translation cannot give rise to wider-visible work.
-    if (user && user.id === current.uploaded_by && !current.audience && !current.translation_of && !current.review) {
+    // A restricted original or a translation cannot give rise to wider-visible work, and a file
+    // sent in a task already has its work: that task, where Ebox read it.
+    if (user && user.id === current.uploaded_by && !current.audience && !current.translation_of && !current.review && !sentInTask(attachment.id)) {
       const contract = proposeFileWork(user, live, box.definition, current, previous?.id, facts, readings, id)
       const known = new Set(previous?.facts?.due_dates.map((due) => due.date))
       const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
