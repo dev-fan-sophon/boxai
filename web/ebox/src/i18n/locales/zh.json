@@ -736,5 +736,9 @@
   "Confirm: {{action}}": "确认{{action}}",
   "#{{number}} still needs {{fields}}. Send me what you have and I’ll fill in the rest.": "#{{number}} 还缺{{fields}}。把手头的资料发给我，其余我来填。",
   "{{count}} of yours in progress": "你有 {{count}} 件事在办",
-  "Nothing of yours in progress": "你现在没有在办的事"
+  "Nothing of yours in progress": "你现在没有在办的事",
+  "View the demo as": "演示：切换身份",
+  "Leave the demo": "退出演示",
+  "This browser will need the access code again.": "此浏览器下次进入需要重新输入访问码。",
+  "The demo has no accounts: you are one of its three people.": "演示环境没有账号：你是团队三个人中的一位。"
 }

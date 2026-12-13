@@ -62,9 +62,29 @@ export const config = {
   get devApiKey() {
     return process.env.EBOX_DEV_API_KEY?.trim() || ''
   },
+  /**
+   * The public demo: with an access code set, nobody signs in. A visitor who
+   * knows the code is one of the demo team's three people (see demo.ts).
+   */
+  get demoCode() {
+    return process.env.EBOX_DEMO_CODE?.trim() || ''
+  },
+  /**
+   * The one gateway account every demo visitor's work runs as and is billed
+   * to. Its balance is all the demo can spend.
+   */
+  get demoUserId() {
+    const raw = process.env.EBOX_DEMO_USER_ID?.trim()
+    return raw ? Number(raw) : 0
+  },
 }
 
 export function assertConfig(): void {
+  if (config.demoCode && config.demoCode.length < 8) throw new Error('EBOX_DEMO_CODE must have at least 8 characters')
+  if (config.demoUserId && !config.demoCode) throw new Error('EBOX_DEMO_USER_ID only applies with EBOX_DEMO_CODE')
+  if (config.demoCode && !config.devUserId && !(Number.isSafeInteger(config.demoUserId) && config.demoUserId > 0)) {
+    throw new Error('EBOX_DEMO_USER_ID is required with EBOX_DEMO_CODE')
+  }
   if (config.devUserId) {
     if (!config.devApiKey) throw new Error('EBOX_DEV_API_KEY is required')
     return

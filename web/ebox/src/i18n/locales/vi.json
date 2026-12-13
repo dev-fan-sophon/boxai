@@ -736,5 +736,9 @@
   "Confirm: {{action}}": "Xác nhận: {{action}}",
   "#{{number}} still needs {{fields}}. Send me what you have and I’ll fill in the rest.": "#{{number}} còn thiếu {{fields}}. Gửi cho tôi những gì bạn có, phần còn lại tôi sẽ điền.",
   "{{count}} of yours in progress": "Bạn có {{count}} việc đang xử lý",
-  "Nothing of yours in progress": "Bạn hiện không có việc nào đang xử lý"
+  "Nothing of yours in progress": "Bạn hiện không có việc nào đang xử lý",
+  "View the demo as": "Demo: xem với vai",
+  "Leave the demo": "Thoát bản demo",
+  "This browser will need the access code again.": "Trình duyệt này sẽ cần nhập lại mã truy cập.",
+  "The demo has no accounts: you are one of its three people.": "Bản demo không có tài khoản: bạn là một trong ba người của nhóm."
 }

@@ -371,6 +371,31 @@ OVH_S3_ACCESS_KEY_ID=<ebox-storage S3 access key>
 OVH_S3_SECRET_ACCESS_KEY=<ebox-storage S3 secret>
 ```
 
+**The Ebox demo (`demo.you-box.com`).** The same Ebox release also runs as
+`boxai-ebox-demo.service` on port 3210 with its own data directory
+(`/opt/boxai/data/ebox-demo`). Nobody signs in: a visitor who has the access
+code is one of the demo team's three people and can switch between them.
+Everything the gateway does for a visitor (model calls, file parsing, generated
+documents) runs as one gateway account, so that account's balance is all the
+demo can spend; top it up in the admin console. Each night
+`boxai-ebox-demo-reset.timer` makes the data equal to
+`/opt/boxai/data/ebox-demo-seed` again. `/opt/boxai/ebox-demo.env` (mode 600)
+holds:
+
+```text
+EBOX_DEMO_CODE=<access code, at least 8 characters; share it as https://demo.you-box.com/enter?code=...>
+EBOX_DEMO_USER_ID=<id of the gateway account the demo is billed to>
+INTERNAL_SERVICE_SECRET=<same as ebox.env>
+TAVILY_API_KEY=<same as ebox.env>
+GATEWAY_BASE_URL=http://127.0.0.1:8008
+```
+
+`scripts/deploy-ebox.sh` restarts the demo whenever that file exists. nginx:
+`deploy/nginx/ebox-demo.conf.example`. To change what the demo starts from,
+stop the service, edit the data, copy it over the seed, and start it again.
+Never set `EBOX_DEMO_CODE` in `ebox.env`: it replaces sign-in for the whole
+service.
+
 **Delivery model (CORS-safe):**
 
 - **Private** objects (`uploads/`, `outputs/`) are always streamed

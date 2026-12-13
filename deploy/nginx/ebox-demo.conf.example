@@ -1,0 +1,41 @@
+# The Ebox public demo on its own host. Everything goes to the demo service
+# (boxai-ebox-demo.service), which asks for the access code before it serves
+# a page or an API. Installed as /etc/nginx/conf.d/ebox-demo.conf.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name demo.you-box.com;
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name demo.you-box.com;
+    ssl_certificate /etc/letsencrypt/live/demo.you-box.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/demo.you-box.com/privkey.pem;
+    if ($cloudflare_origin_allowed = 0) { return 403; }
+
+    client_max_body_size 32m;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+
+    location /.well-known/acme-challenge/ { root /var/www/html; }
+
+    # Buffering stays off for the SSE event stream.
+    location / {
+        proxy_pass http://127.0.0.1:3210;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}

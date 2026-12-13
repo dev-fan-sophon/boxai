@@ -1,4 +1,5 @@
 import { config } from './config.ts'
+import { demoTeam } from './demo.ts'
 
 /**
  * Client for the gateway's internal API, the same contract boxai-chat uses.
@@ -40,11 +41,14 @@ export function gatewayFailureMessage(value: unknown): string {
   return typeof failure.message === 'string' ? failure.message : ''
 }
 
+/** The gateway account a person's work runs as: their own, or in the demo the one account that pays for every visitor. */
+const actor = (userId: number) => config.demoUserId || userId
+
 /** Headers that make the gateway run a request as `userId`. */
 export function actAsHeaders(userId: number): Record<string, string> {
   return {
     'X-BoxAI-Internal-Secret': config.internalSecret,
-    'X-BoxAI-Act-As-User': String(userId),
+    'X-BoxAI-Act-As-User': String(actor(userId)),
     // Members' Ebox usage is paid by their team when they have one.
     'X-BoxAI-Workspace-Funding': '1',
     // Files Ebox creates live in OVH Object Storage, not the main site's R2.
@@ -59,7 +63,7 @@ async function gatewayFetch<T>(
   const headers = new Headers(init.headers)
   headers.set('X-BoxAI-Internal-Secret', config.internalSecret)
   if (init.actAsUserId) {
-    headers.set('X-BoxAI-Act-As-User', String(init.actAsUserId))
+    headers.set('X-BoxAI-Act-As-User', String(actor(init.actAsUserId)))
     headers.set('X-BoxAI-Storage-Backend', 'ovh')
   }
   if (typeof init.body === 'string' && !headers.has('content-type')) {
@@ -316,6 +320,10 @@ export type TeamMember = { user_id: number; username: string; display_name: stri
 
 /** The caller's team as the gateway knows it, read with their own session. */
 export async function teamMembers(cookie: string, userId: number): Promise<TeamMember[]> {
+  if (config.demoCode) {
+    seenTeams.set(userId, demoTeam())
+    return demoTeam()
+  }
   const response = await fetch(`${config.gatewayBaseUrl}/api/workspace/members`, {
     headers: { Cookie: cookie, 'BoxAI-User': String(userId) },
   })

@@ -11,6 +11,7 @@ import { agentModels } from './catalog.ts'
 import { followUps } from './brief.ts'
 import type { AuthEnv } from './auth.ts'
 import { assertConfig, config } from './config.ts'
+import { demo, demoPeople } from './demo.ts'
 import { closeAll, closeThread, entriesBefore, recover, stop, submit, watch } from './runtime.ts'
 import type { SubmitInput } from './runtime.ts'
 import {
@@ -516,6 +517,8 @@ api.get('/me', (c) => {
       // what the gateway requires to create one.
       can_create_workspace: !user.workspace && (user.agent_allowed ?? user.role >= 10),
       workspace: user.workspace ?? null,
+      // The people a demo visitor can be, for the web app's switcher.
+      demo: config.demoCode ? { people: demoPeople() } : null,
       prefs: prefsOf(user.id),
     },
   })
@@ -1724,6 +1727,8 @@ const isUpload = (c: Context) =>
   c.req.path === '/ebox-api/uploads' || (c.req.method === 'POST' && /^\/ebox-api\/spaces\/[\w-]+\/files$/.test(c.req.path))
 app.use('*', (c, next) => (isUpload(c) ? uploadLimit(c, next) : messageLimit(c, next)))
 app.get('/healthz', (c) => c.json({ status: 'ok' }))
+// The demo's gate stands in front of everything below.
+if (config.demoCode) app.route('/', demo)
 app.route('/ebox-api', api)
 // Ebox was BoxAI Agent at /agent/; old links, bookmarks, and notifications land here.
 app.get('/agent', (c) => c.redirect('/ebox/', 301))

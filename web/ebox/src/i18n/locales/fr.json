@@ -736,5 +736,9 @@
   "Confirm: {{action}}": "Confirmer : {{action}}",
   "#{{number}} still needs {{fields}}. Send me what you have and I’ll fill in the rest.": "Il manque encore {{fields}} à #{{number}}. Envoyez-moi ce que vous avez, je remplis le reste.",
   "{{count}} of yours in progress": "{{count}} à vous en cours",
-  "Nothing of yours in progress": "Rien à vous en cours"
+  "Nothing of yours in progress": "Rien à vous en cours",
+  "View the demo as": "Démo : voir en tant que",
+  "Leave the demo": "Quitter la démo",
+  "This browser will need the access code again.": "Ce navigateur devra saisir de nouveau le code d’accès.",
+  "The demo has no accounts: you are one of its three people.": "La démo n’a pas de comptes : vous êtes l’une de ses trois personnes."
 }

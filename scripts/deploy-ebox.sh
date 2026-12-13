@@ -12,6 +12,9 @@
 # /opt/boxai/data/agent to /opt/boxai/data/ebox, and swaps the agent
 # locations in nginx for the Ebox ones (backed up, tested, then reloaded).
 #
+# When the host has /opt/boxai/ebox-demo.env, the public demo
+# (boxai-ebox-demo.service, demo.you-box.com) restarts on the new release too.
+#
 # Usage: ./scripts/deploy-ebox.sh
 set -euo pipefail
 
@@ -54,6 +57,9 @@ echo "==> upload release ${RELEASE_ID}"
 "${SSH[@]}" "mkdir -p /opt/boxai/ebox-releases/${RELEASE_ID}"
 tar -C "$STAGE" -czf - web server | "${SSH[@]}" "tar -xz -C /opt/boxai/ebox-releases/${RELEASE_ID}"
 "${SSH[@]}" "cat > /etc/systemd/system/boxai-ebox.service" < deploy/boxai-ebox.service
+for unit in boxai-ebox-demo.service boxai-ebox-demo-reset.service boxai-ebox-demo-reset.timer; do
+  "${SSH[@]}" "cat > /etc/systemd/system/${unit}" < "deploy/${unit}"
+done
 "${SSH[@]}" "cat > /opt/boxai/ebox-releases/${RELEASE_ID}/ebox.conf" < deploy/nginx/ebox.conf.example
 
 "${SSH[@]}" bash -s -- "$RELEASE_ID" <<'REMOTE'
@@ -113,6 +119,24 @@ if ! curl -fsS http://127.0.0.1:3200/healthz >/dev/null; then
   journalctl -u boxai-ebox -n 60 --no-pager
   echo "EBOX_HEALTH_FAIL" >&2
   exit 1
+fi
+
+# The public demo runs this same release. It is set up once by hand (see
+# docs/environment.md) and then follows every deploy.
+if [[ -s /opt/boxai/ebox-demo.env ]]; then
+  echo "==> restart the demo"
+  systemctl enable boxai-ebox-demo.service boxai-ebox-demo-reset.timer >/dev/null 2>&1
+  systemctl restart boxai-ebox-demo.service
+  systemctl start boxai-ebox-demo-reset.timer
+  for _ in $(seq 1 30); do
+    if curl -fsS http://127.0.0.1:3210/healthz >/dev/null 2>&1; then break; fi
+    sleep 1
+  done
+  if ! curl -fsS http://127.0.0.1:3210/healthz >/dev/null; then
+    journalctl -u boxai-ebox-demo -n 60 --no-pager
+    echo "EBOX_DEMO_HEALTH_FAIL" >&2
+    exit 1
+  fi
 fi
 
 CONF=/etc/nginx/conf.d/boxai.conf

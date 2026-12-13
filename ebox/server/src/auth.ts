@@ -1,6 +1,7 @@
 import { createMiddleware } from 'hono/factory'
 
 import { config } from './config.ts'
+import { demoPerson, hasDemoAccess } from './demo.ts'
 import { GatewayError, resolveSession } from './gateway.ts'
 import type { GatewayUser } from './gateway.ts'
 
@@ -26,6 +27,11 @@ function sessionCookie(header: string | undefined): string {
 }
 
 export const sessionAuth = createMiddleware<AuthEnv>(async (c, next) => {
+  if (config.demoCode) {
+    if (!hasDemoAccess(c.req.header('cookie'))) return c.json({ success: false, message: 'the demo needs its access code' }, 401)
+    c.set('user', demoPerson(c.req.header('cookie')))
+    return next()
+  }
   if (config.devUserId) {
     c.set('user', { id: config.devUserId, username: 'dev', role: 1, group: 'default', agent_allowed: true, workspace: null })
     return next()

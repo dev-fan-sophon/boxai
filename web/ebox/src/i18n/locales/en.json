@@ -736,5 +736,9 @@
   "Confirm: {{action}}": "Confirm: {{action}}",
   "#{{number}} still needs {{fields}}. Send me what you have and I’ll fill in the rest.": "#{{number}} still needs {{fields}}. Send me what you have and I’ll fill in the rest.",
   "{{count}} of yours in progress": "{{count}} of yours in progress",
-  "Nothing of yours in progress": "Nothing of yours in progress"
+  "Nothing of yours in progress": "Nothing of yours in progress",
+  "View the demo as": "View the demo as",
+  "Leave the demo": "Leave the demo",
+  "This browser will need the access code again.": "This browser will need the access code again.",
+  "The demo has no accounts: you are one of its three people.": "The demo has no accounts: you are one of its three people."
 }

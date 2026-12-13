@@ -225,6 +225,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
   }
 
   const lang = prefs.lang ?? 'en'
+  const demo = props.me.demo !== null
   const defaultModel = prefs.model && props.models.includes(prefs.model) ? prefs.model : (props.models[0] ?? null)
   const deviceZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
   const pushOn = push === 'on'
@@ -482,8 +483,8 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
           </div>
 
           <div id='settings-security' className='scroll-mt-4'>
-            <Group title={t('Account and security')} description={t('Your BoxAI account signs you in to Ebox.')}>
-              <Row icon={<Fingerprint size={16} />} label='Passkey' hint={passkey ? t('Sign in with Face ID, Touch ID, or your device PIN.') : t('Sign in without a password on this device.')}>
+            <Group title={t('Account and security')} description={demo ? t('The demo has no accounts: you are one of its three people.') : t('Your BoxAI account signs you in to Ebox.')}>
+              {!demo && <Row icon={<Fingerprint size={16} />} label='Passkey' hint={passkey ? t('Sign in with Face ID, Touch ID, or your device PIN.') : t('Sign in without a password on this device.')}>
                 {passkey === null ? (
                   <span className='skeleton h-8 w-20 rounded-full' />
                 ) : passkey ? (
@@ -495,15 +496,15 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                     {t('Add')}
                   </button>
                 )}
-              </Row>
-              <Row icon={<ShieldCheck size={16} />} label={t('Two-step verification')} hint={twoFactor ? t('On: sign-in asks for a code from your app.') : t('Off. Turn it on in your BoxAI account.')}>
+              </Row>}
+              {!demo && <Row icon={<ShieldCheck size={16} />} label={t('Two-step verification')} hint={twoFactor ? t('On: sign-in asks for a code from your app.') : t('Off. Turn it on in your BoxAI account.')}>
                 <a href='/profile?tab=security' className='rounded-full bg-ink/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-neutral-700 transition-colors hover:bg-ink/[0.09]'>
                   {twoFactor ? t('Manage') : t('Turn on')}
                 </a>
-              </Row>
-              <Row icon={<SignOut size={16} />} label={t('Sign out')} hint={t('Signs you out of BoxAI on this browser.')}>
+              </Row>}
+              <Row icon={<SignOut size={16} />} label={demo ? t('Leave the demo') : t('Sign out')} hint={demo ? t('This browser will need the access code again.') : t('Signs you out of BoxAI on this browser.')}>
                 <button type='button' onClick={() => void signOut()} className='rounded-full bg-ink/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-neutral-700 transition-colors hover:bg-ink/[0.09]'>
-                  {t('Sign out')}
+                  {demo ? t('Leave the demo') : t('Sign out')}
                 </button>
               </Row>
             </Group>

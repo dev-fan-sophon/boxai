@@ -736,5 +736,9 @@
   "Confirm: {{action}}": "確定：{{action}}",
   "#{{number}} still needs {{fields}}. Send me what you have and I’ll fill in the rest.": "#{{number}} には {{fields}} がまだ必要です。お手元の資料を送っていただければ、残りは私が入力します。",
   "{{count}} of yours in progress": "あなたの案件 {{count}} 件が進行中",
-  "Nothing of yours in progress": "あなたの進行中の案件はありません"
+  "Nothing of yours in progress": "あなたの進行中の案件はありません",
+  "View the demo as": "デモ：表示する人",
+  "Leave the demo": "デモを終了",
+  "This browser will need the access code again.": "このブラウザでは再度アクセスコードが必要になります。",
+  "The demo has no accounts: you are one of its three people.": "デモにはアカウントがありません。チームの3人のうちの1人として操作します。"
 }

@@ -40,6 +40,28 @@ function StatusCard(props: { me: Me; threads: Thread[]; team: boolean; onTeam: (
   return (
     <div className='px-2 pt-2 pb-[max(env(safe-area-inset-bottom),0.5rem)]'>
       <div className='rounded-2xl border border-ink/[0.06] bg-surface/70 p-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'>
+        {props.me.demo && (
+          // The demo has no sign-in: a visitor picks which of its people to be, and the page reloads as them.
+          <div className='mb-1.5 px-0.5'>
+            <p className='px-1 pb-1 text-[11px] font-medium text-neutral-500'>{t('View the demo as')}</p>
+            <div className='flex gap-0.5 rounded-xl bg-ink/[0.05] p-0.5'>
+              {props.me.demo.people.map((person) => {
+                const current = person.id === props.me.id
+                return (
+                  <a
+                    key={person.id}
+                    href={`/as/${person.id}`}
+                    aria-current={current ? 'true' : undefined}
+                    className='flex min-w-0 flex-1 items-center justify-center gap-1 rounded-[10px] px-1 py-1 text-[12px] text-neutral-600 transition-[background-color,color,transform] duration-150 hover:text-neutral-900 active:scale-[0.97] aria-[current=true]:bg-surface aria-[current=true]:font-medium aria-[current=true]:text-neutral-900 aria-[current=true]:shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                  >
+                    <span className='size-1.5 shrink-0 rounded-full' style={{ background: nameColor(person.id) }} />
+                    <span className='truncate'>{person.username}</span>
+                  </a>
+                )
+              })}
+            </div>
+          </div>
+        )}
         <div className='flex items-center gap-1'>
           <button
             type='button'

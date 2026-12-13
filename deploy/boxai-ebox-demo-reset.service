@@ -1,0 +1,12 @@
+[Unit]
+Description=Put the Ebox demo's data back to its seed
+ConditionPathExists=/opt/boxai/data/ebox-demo-seed/index.sqlite
+
+# Visitors share the demo and change it. Each night it returns to the seed:
+# the demo stops so no SQLite file is open, the data directory is made equal
+# to the seed, and the demo starts again.
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl stop boxai-ebox-demo.service
+ExecStart=/usr/bin/rsync -a --delete /opt/boxai/data/ebox-demo-seed/ /opt/boxai/data/ebox-demo/
+ExecStart=/usr/bin/systemctl start boxai-ebox-demo.service

@@ -1,0 +1,10 @@
+[Unit]
+Description=Reset the Ebox demo every night
+
+[Timer]
+# 03:00 in Vietnam.
+OnCalendar=*-*-* 20:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

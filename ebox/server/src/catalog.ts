@@ -65,7 +65,8 @@ export async function acceptsImages(model: string): Promise<boolean> {
 
 /** The agent models `cookie`'s user may call, the default first. */
 export async function agentModels(cookie: string, userId: number): Promise<string[]> {
-  if (config.devUserId) return [...VERIFIED]
+  // A demo visitor has no session to ask the gateway with.
+  if (config.devUserId || config.demoCode) return [...VERIFIED]
   // The gateway's user API wants the user's ID next to the session cookie.
   const response = await fetch(`${config.gatewayBaseUrl}/api/user/models`, {
     headers: { Cookie: cookie, 'BoxAI-User': String(userId) },

@@ -495,6 +495,8 @@ export type Me = {
   allowed: boolean
   can_create_workspace: boolean
   workspace: SessionWorkspace | null
+  /** Set on the public demo: the people a visitor can be. */
+  demo: { people: { id: number; username: string }[] } | null
 }
 
 export const api = {

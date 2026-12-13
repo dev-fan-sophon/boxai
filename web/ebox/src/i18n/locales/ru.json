@@ -736,5 +736,9 @@
   "Confirm: {{action}}": "Подтвердить: {{action}}",
   "#{{number}} still needs {{fields}}. Send me what you have and I’ll fill in the rest.": "В #{{number}} ещё не хватает: {{fields}}. Пришлите мне то, что есть, остальное я заполню.",
   "{{count}} of yours in progress": "Ваших в работе: {{count}}",
-  "Nothing of yours in progress": "Ваших задач в работе нет"
+  "Nothing of yours in progress": "Ваших задач в работе нет",
+  "View the demo as": "Демо: смотреть как",
+  "Leave the demo": "Выйти из демо",
+  "This browser will need the access code again.": "В этом браузере потребуется снова ввести код доступа.",
+  "The demo has no accounts: you are one of its three people.": "В демо нет учётных записей: вы — один из трёх участников."
 }
