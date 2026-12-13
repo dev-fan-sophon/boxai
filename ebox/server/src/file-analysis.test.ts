@@ -197,3 +197,33 @@ test('a file sent in a task is kept in the folder under the task number, as its 
   await suggest.execute({ fields: { cv: first.path }, reason: 'sent in the task' } as never, undefined as never, {} as never)
   assert.deepEqual(box.findTask(task.thread_id)?.suggestion?.fields, { cv: { file: again.id, name: again.path } }, 'a path fills a file field with its current version')
 })
+
+test('a read refused for lack of balance says why, waits, and resumes for its uploader once there is balance', async () => {
+  const space = desk('contracts')
+  // Reads earlier tests left queued finish before the gateway starts refusing.
+  await files.summarizeMissing()
+  const answer = globalThis.fetch
+  globalThis.fetch = async () =>
+    Response.json({ error: { message: "Your team's balance is used up.", type: 'boxai_error', code: 'insufficient_team_quota' } }, { status: 403 })
+  const refused = await upload(space, 'lease.txt', 'contract', { landlord: 'An' })
+  assert.deepEqual([refused.summary, refused.summary_state, refused.summary_problem], [null, 'unread', 'team_balance'])
+  globalThis.fetch = async () => Response.json({ error: { message: 'bad gateway' } }, { status: 502 })
+  const busy = await upload(space, 'notice.txt', 'other', { topic: 'Tet' })
+  globalThis.fetch = answer
+  assert.equal(busy.summary_problem, 'busy')
+
+  await files.summarizeMissing()
+  assert.equal(files.getSpaceFile(space.id, refused.id)?.summary_state, 'unread', 'a restart does not read it again by itself')
+  assert.equal(files.resumeReading({ ...user, id: 2 }), 0, 'someone else coming back does not read it at their cost')
+
+  response = { kind: 'contract', summary: 'Lease with An' }
+  assert.equal(files.resumeReading(user), 1, 'only what waited for balance resumes')
+  assert.equal(files.getSpaceFile(space.id, refused.id)?.summary_state, 'reading')
+  await files.summarizeMissing()
+  const read = files.getSpaceFile(space.id, refused.id)!
+  assert.deepEqual([read.summary, read.summary_state, read.summary_problem], ['Lease with An', null, null])
+
+  assert.equal(files.readAgain(user, space.id, busy.id)?.summary_state, 'reading', 'a person asks for the other one')
+  await files.summarizeMissing()
+  assert.equal(files.getSpaceFile(space.id, busy.id)?.summary, 'Lease with An')
+})

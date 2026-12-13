@@ -264,6 +264,12 @@ export type InboxTask = BoxTask & { space_name: string }
 export type FileKind = 'contract' | 'quote' | 'invoice' | 'policy' | 'form' | 'report' | 'cv' | 'employee' | 'supplier' | 'other'
 export type FileEvidence = { field: string; quote: string; line: number; offset: number }
 export type SourceContext = { path: string; version: number; line: number; quote: string; before: string; after: string }
+/**
+ * Why a model call did not go through. The first four are fixed by topping up or raising a limit;
+ * work that hit one waits and resumes by itself.
+ */
+export type Problem = 'team_balance' | 'member_limit' | 'team_off' | 'balance' | 'busy' | 'failed'
+
 export type SpaceFile = {
   id: string
   path: string
@@ -314,6 +320,10 @@ export type SpaceFile = {
   review?: 'pending' | 'reviewed' | null
   reviewed_by?: string | null
   translation_of?: string | null
+  /** A document Ebox can read that has no summary: Ebox is on it, or it is not read. */
+  summary_state: 'reading' | 'unread' | null
+  /** Why the last read of an unread document did not go through. */
+  summary_problem: Problem | null
 }
 export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string; version: number; old: boolean }
 export type TemplateLang = 'vi' | 'en' | 'zh'
@@ -346,6 +356,8 @@ export type AssistantMessage = {
   model?: string
   stopReason?: 'stop' | 'toolUse' | 'length' | 'error' | 'aborted' | 'pending'
   errorMessage?: string
+  /** Why a turn with `stopReason: 'error'` failed. */
+  problem?: Problem
 }
 export type UserMessage = {
   role: 'user'
@@ -509,7 +521,11 @@ export const api = {
   testPush: (body: string) => request<{ devices: number }>(`/push/test?body=${encodeURIComponent(body)}`, { method: 'POST' }),
   /** Each text in `lang`; null where it already is, or where it failed (listed in `failed`). `check` lists translations whose figures differ from the original. */
   translate: (texts: string[], lang: Language) =>
-    request<{ texts: (string | null)[]; failed: number[]; check: number[] }>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
+    request<{ texts: (string | null)[]; failed: number[]; check: number[]; problem?: Problem }>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
+  /** Picks up the reader's work that waited for balance; the number of documents Ebox reads now. */
+  resume: () => request<{ files: number }>('/resume', { method: 'POST' }),
+  /** Runs a task again from where a failed turn left it. */
+  retry: (id: string) => request<void>(`/threads/${id}/retry`, { method: 'POST' }),
   threads: () => request<Thread[]>('/threads'),
   thread: (id: string) => request<ThreadInfo>(`/threads/${id}`),
   createThread: (content: string, attachments: string[], model: string) =>
@@ -579,6 +595,8 @@ export const spaceApi = {
     form.set('folder', folder)
     return request<SpaceFile & { candidates: SpaceFile[] }>(`/spaces/${id}/files`, { method: 'POST', body: form })
   },
+  /** Asks Ebox to read a document it has no summary for. */
+  readFile: (id: string, fileId: string) => request<SpaceFile>(`/spaces/${id}/files/${fileId}/summary`, { method: 'POST' }),
   removeFile: (id: string, fileId: string) => request<void>(`/spaces/${id}/files/${fileId}`, { method: 'DELETE' }),
   versions: (id: string, fileId: string) => request<SpaceFile[]>(`/spaces/${id}/files/${fileId}/versions`),
   /** Marks a document replaced by the one at `superseded_by` (null: active again), or sets its effective date. */

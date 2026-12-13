@@ -868,11 +868,6 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
                   </p>
                 </div>
               </div>
-              {workspace.quota <= 0 && (
-                <p className='mb-3 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-800'>
-                  {t('The team balance is used up, so Ebox cannot run. Contact BoxAI to top up.')}
-                </p>
-              )}
               {admin ? (
                 <div className='flex items-end gap-2'>
                   <label className='grid flex-1 gap-1 text-[13px] text-neutral-600'>

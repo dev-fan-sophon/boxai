@@ -27,6 +27,7 @@ import { applyLook } from './appearance'
 import { SpaceForm, SpaceSection } from './components/space'
 import type { SpaceSectionId } from './components/space'
 import { NameTeam } from './components/name-team'
+import { FundingNotice } from './components/problem'
 import { TeamPage } from './components/team'
 import { Transcript } from './components/transcript'
 import { TranslatedText } from './components/translatable'
@@ -475,6 +476,7 @@ export function App() {
       )}
 
       <main className='relative flex min-w-0 flex-1 flex-col'>
+        <FundingNotice teamId={me?.workspace?.id} onTeam={openTeam} />
         <header className='flex items-center gap-2 px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2 md:px-6'>
           <button
             type='button'

@@ -12,7 +12,8 @@ import { followUps } from './brief.ts'
 import type { AuthEnv } from './auth.ts'
 import { assertConfig, config } from './config.ts'
 import { demo, demoPeople } from './demo.ts'
-import { closeAll, closeThread, entriesBefore, recover, stop, submit, watch } from './runtime.ts'
+import { problemOf } from './problems.ts'
+import { closeAll, closeThread, entriesBefore, recover, retry, stop, submit, watch } from './runtime.ts'
 import type { SubmitInput } from './runtime.ts'
 import {
   ArtifactProblem,
@@ -85,8 +86,10 @@ import {
   migrateSpaceIndex,
   pendingSupersessions,
   reactivate,
+  readAgain,
   recentFileVersions,
   replacementCandidates,
+  resumeReading,
   searchSpaceFiles,
   setEffectiveFrom,
   spaceFileAttachment,
@@ -214,10 +217,20 @@ async function checkImages(input: Input, model: string): Promise<string | undefi
 }
 
 /** What a client renders: the transcript window without system entries, and the live and usage documents. */
+/** A thread's entries for a client. A failed turn says why it failed, so nobody reads the gateway's error text. */
+function clientEntries(entries: ConversationView['entries']) {
+  return entries.flatMap((entry) => {
+    if (entry.kind === 'pi.system') return []
+    const [message, ...rest] = entry.model ?? []
+    if (message?.role !== 'assistant' || message.stopReason !== 'error') return [entry]
+    return [{ ...entry, model: [{ ...message, problem: problemOf(message.errorMessage ?? '') }, ...rest] }]
+  })
+}
+
 function clientView(view: ConversationView) {
   return {
     before: view.before ?? null,
-    entries: view.entries.filter((entry) => entry.kind !== 'pi.system'),
+    entries: clientEntries(view.entries),
     live: view.docs['pi.live'] ?? {},
     usage: view.docs['pi.usage'] ?? null,
   }
@@ -657,6 +670,23 @@ api.post('/threads/:id/messages', async (c) => {
   return c.json({ success: true })
 })
 
+/** Runs a task again from where a failed turn left it. Whoever asks pays for it. */
+api.post('/threads/:id/retry', async (c) => {
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
+  if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  if (readOnly(c.get('user'), thread)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+  try {
+    await retry(thread, c.get('user').id)
+    return c.json({ success: true })
+  } catch (error) {
+    console.error(`ebox could not retry thread ${thread.id}:`, error)
+    return c.json({ success: false, message: 'this task has nothing to run again' }, 409)
+  }
+})
+
+/** Picks up the caller's work that waited for balance. The interface calls it when there is balance again. */
+api.post('/resume', (c) => c.json({ success: true, data: { files: resumeReading(c.get('user')) } }))
+
 api.post('/uploads', async (c) => {
   const form = await c.req.formData().catch(() => null)
   const file = form?.get('file')
@@ -827,11 +857,7 @@ api.get('/threads/:id/entries', async (c) => {
   if (!Number.isSafeInteger(before) || before < 1) {
     return c.json({ success: false, message: 'invalid cursor' }, 400)
   }
-  const entries = await entriesBefore(thread, before, 50)
-  return c.json({
-    success: true,
-    data: entries.filter((entry) => entry.kind !== 'pi.system'),
-  })
+  return c.json({ success: true, data: clientEntries(await entriesBefore(thread, before, 50)) })
 })
 
 api.get('/threads/:id/events', async (c) => {
@@ -1119,6 +1145,20 @@ api.patch('/spaces/:id/files/:fileId', async (c) => {
     if (typeof body.superseded_by === 'string') next = supersede(space.id, file.path, body.superseded_by)
     else if (body.superseded_by === null) next = reactivate(space.id, file.id)
     return c.json({ success: true, data: next })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
+/** A person asks Ebox to read a document it has no summary for. */
+api.post('/spaces/:id/files/:fileId/summary', (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+    const file = visibleFile(user, space, c.req.param('fileId'))
+    if (!file) return c.json({ success: false, message: 'file not found' }, 404)
+    return c.json({ success: true, data: readAgain(user, space.id, file.id) })
   } catch (error) {
     return spaceError(c, error)
   }

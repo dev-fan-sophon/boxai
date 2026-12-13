@@ -224,6 +224,14 @@ export async function submit(thread: Thread, input: SubmitInput, authorId = thre
   track(runtime)
 }
 
+/** Runs the conversation again from its last unanswered message, billed to whoever asks. */
+export async function retry(thread: Thread, userId: number): Promise<void> {
+  const runtime = await runtimeFor(thread)
+  billTo(runtime, userId)
+  await runtime.root.submit({ type: 'continue' }, ctx)
+  track(runtime)
+}
+
 export async function stop(thread: Thread): Promise<void> {
   const runtime = await runtimeFor(thread)
   await runtime.root.abort(ctx)

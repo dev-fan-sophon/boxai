@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useFunding } from '../funding'
 import { useTranslated } from '../translation'
 
 /**
@@ -22,6 +23,8 @@ export function Translatable({
 }) {
   const { t } = useTranslation()
   const translated = useTranslated(text, skip)
+  // While Ebox waits for balance, one notice says so; the text is asked for again when it is back.
+  const waiting = useFunding().problem !== null
   const [originalText, setOriginalText] = useState<string | null>(null)
   const original = originalText === text
   return (
@@ -39,7 +42,7 @@ export function Translatable({
         </button>
       )}
       {translated.pending && <span className={`px-1 text-[11px] text-neutral-400 ${className}`}>{t('Translating…')}</span>}
-      {translated.failed && (
+      {translated.failed && !waiting && (
         <button type='button' onClick={translated.retry} className={`px-1 text-[11px] text-amber-600 hover:text-amber-800 ${className}`}>
           {t('Could not translate. Retry')}
         </button>

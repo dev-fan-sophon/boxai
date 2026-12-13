@@ -6,6 +6,8 @@ import { PROVIDER_ID, userModels } from './models.ts'
 import { prefsOf } from './prefs.ts'
 import type { Language } from './prefs.ts'
 import { db } from './store.ts'
+import { isFunding, problemOf } from './problems.ts'
+import type { Problem } from './problems.ts'
 
 /**
  * People in one team read in different languages. What someone wrote is
@@ -140,7 +142,7 @@ export function fallbackModel(): string {
  * A text both models give back unchanged comes back as itself when it is short, such as a
  * company name, or mostly in the reader's language already: it needs no translation.
  */
-async function callModel(userId: number, lang: Language, texts: string[], terms: Term[]): Promise<(string | null)[]> {
+async function callModel(userId: number, lang: Language, texts: string[], terms: Term[]): Promise<{ values: (string | null)[]; problem?: Problem }> {
   const deadline = Date.now() + DEADLINE_MS
   const chars = texts.reduce((sum, text) => sum + text.length, 0)
   // The first model gets time for the length it writes; the second gets what is left.
@@ -148,6 +150,7 @@ async function callModel(userId: number, lang: Language, texts: string[], terms:
   const result: (string | null)[] = texts.map(() => null)
   let rest = texts.map((_, index) => index)
   const unchanged = texts.map(() => 0)
+  let problem: Problem | undefined
   for (const id of [translateModel(), fallbackModel()]) {
     const ms = id === translateModel() ? first : Math.max(1000, deadline - Date.now())
     try {
@@ -179,13 +182,19 @@ async function callModel(userId: number, lang: Language, texts: string[], terms:
       console.error(`translation with ${id}: ${rest.length} of ${sent} texts stayed untranslated or changed a figure`)
     } catch (error) {
       console.error(`translation with ${id} failed:`, error instanceof Error ? error.message : error)
+      // Without balance the second model is refused as well.
+      if (isFunding(problemOf(error))) {
+        problem = problemOf(error)
+        break
+      }
     }
   }
-  return result.map((value, index) => {
+  const values = result.map((value, index) => {
     const text = texts[index]!
     const asIs = unchanged[index] === 2 && (Array.from(text.trim()).length <= NAME_CHARS || languageOf(text) === lang)
     return value === null && asIs ? text : value
   })
+  return problem ? { values, problem } : { values }
 }
 
 // Codes, numbers, links and Markdown marks belong to no language; `languageOf` leaves them out.
@@ -247,7 +256,7 @@ export async function translateTexts(
   texts: string[],
   lang: Language,
   workspaceId: number | null = null
-): Promise<{ texts: (string | null)[]; failed: number[]; check: number[] }> {
+): Promise<{ texts: (string | null)[]; failed: number[]; check: number[]; problem?: Problem }> {
   const database = store()
   const glossary = teamGlossary(workspaceId)
   const used = texts.map((text) => termsIn(glossary, text))
@@ -292,6 +301,7 @@ export async function translateTexts(
     size += length
   }
   const failedKeys = new Set<string>()
+  let problem: Problem | undefined
   const insert = database.prepare('INSERT OR REPLACE INTO translations (key, text, created_at) VALUES (?, ?, ?)')
   await Promise.all(
     batches.map(async (batch) => {
@@ -303,7 +313,10 @@ export async function translateTexts(
       )
       await Promise.all(batch.map(async (item, at) => {
         // Readers asking at once share one answer.
-        const checked = call.then((values) => values[at] ?? null)
+        const checked = call.then((answer) => {
+          problem ??= answer.problem
+          return answer.values[at] ?? null
+        })
         pending.set(item.key, checked)
         const value = await checked
         pending.delete(item.key)
@@ -324,7 +337,8 @@ export async function translateTexts(
   })
   const failed = keys.flatMap((key, index) => (result[index] === null && failedKeys.has(key) ? [index] : []))
   const check = texts.flatMap((text, index) => (result[index] !== null && !sameFigures(text, result[index]!) ? [index] : []))
-  return { texts: result, failed, check }
+  // Texts refused for lack of balance are in `failed`; `problem` says why, so the interface explains it once.
+  return problem ? { texts: result, failed, check, problem } : { texts: result, failed, check }
 }
 
 /** One text for a reader who wants translations, such as a push; the original when it fails. */

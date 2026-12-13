@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { BoxField, FieldValue, SpaceFile, WorkspaceMember } from '../api'
 import { formatAmount, formatDay } from '../format'
+import { useFunding } from '../funding'
 import { useTranslated } from '../translation'
 import { Avatar } from './avatar'
 import { DateField, Picker } from './controls'
@@ -99,6 +100,7 @@ export function FieldEditor(props: {
   const [text, setText] = useState(plain)
   // Translate only the saved value, never a draft or the input submitted on blur.
   const hint = useTranslated(plain, field.type !== 'text' || text !== plain)
+  const waiting = useFunding().problem !== null
   useEffect(() => setText(plain), [plain])
   const save = (next: unknown) => void props.onSave(next)
   const missingOptions = [
@@ -238,7 +240,7 @@ export function FieldEditor(props: {
       )}
       <MissingToggle value={value} busy={props.busy} onSave={save} />
       {hint.translated && <span className='basis-full px-2 text-[12px] break-words text-neutral-500'>{hint.text}</span>}
-      {hint.failed && <button type='button' className='basis-full px-2 text-left text-[12px] text-amber-600' onClick={hint.retry}>{t('Could not translate. Retry')}</button>}
+      {hint.failed && !waiting && <button type='button' className='basis-full px-2 text-left text-[12px] text-amber-600' onClick={hint.retry}>{t('Could not translate. Retry')}</button>}
     </div>
   )
 }

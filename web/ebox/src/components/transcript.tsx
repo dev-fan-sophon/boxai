@@ -21,10 +21,12 @@ import {
   Wrench,
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
-import { createContext, Fragment, useContext } from 'react'
+import { createContext, Fragment, useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { assetUrl, attachmentUrl } from '../api'
+import { api, assetUrl, attachmentUrl } from '../api'
+import { ProblemNote } from './problem'
+import { toast } from './liquid-glass/glass-toast'
 import { nameColor } from './name-color'
 import { Translatable, TranslatedText } from './translatable'
 import type {
@@ -36,6 +38,7 @@ import type {
   UserEntryData,
   Live,
   LiveTool,
+  Problem,
   ToolCallPart,
   ToolResultMessage,
   UserMessage,
@@ -229,17 +232,43 @@ function Thinking({ text, active }: { text: string; active: boolean }) {
   )
 }
 
+/** A turn that did not go through: why, and, when nothing came after it, a way to run it again. */
+function FailedTurn({ problem, last }: { problem: Problem; last: boolean }) {
+  const { t } = useTranslation()
+  const thread = useContext(ThreadContext)?.id
+  const [busy, setBusy] = useState(false)
+  const again = async () => {
+    if (!thread) return
+    setBusy(true)
+    try {
+      await api.retry(thread)
+    } catch (error) {
+      toast.error(t(error instanceof Error ? error.message : String(error)))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className='my-2'>
+      <ProblemNote what={t('Ebox could not answer')} problem={problem} busy={busy} onRetry={last && thread ? () => void again() : undefined} />
+    </div>
+  )
+}
+
 function Assistant({
   message,
   results,
   live,
   streaming,
+  last = false,
 }: {
   message: AssistantMessage
   results: Map<string, ToolResultMessage>
   live: Map<string, LiveTool>
   /** The answer is still being written, or its run is still going. */
   streaming: boolean
+  /** Nothing came after it and nothing is running. */
+  last?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -270,12 +299,7 @@ function Assistant({
           />
         )
       })}
-      {message.stopReason === 'error' && (
-        <div className='my-2 flex items-start gap-2 rounded-2xl bg-rose-50 px-3.5 py-2.5 text-[13px] text-rose-700'>
-          <WarningCircle size={16} weight='fill' className='mt-0.5 shrink-0' />
-          <span>{message.errorMessage || t('The model returned an error.')}</span>
-        </div>
-      )}
+      {message.stopReason === 'error' && <FailedTurn problem={message.problem ?? 'failed'} last={last} />}
       {message.stopReason === 'aborted' && (
         <p className='my-1 text-[13px] text-neutral-400'>{t('Stopped')}</p>
       )}
@@ -400,9 +424,18 @@ export function Transcript({
     />
   )
 
+  // A failed turn that was run again is told by what came of the retry, not kept as a second notice.
+  const retried = new Set(
+    entries.flatMap((entry, index) => {
+      const message = entry.model?.[0]
+      const next = entries[index + 1]?.model?.[0]
+      return message?.role === 'assistant' && message.stopReason === 'error' && message.content.length === 0 && next?.role === 'assistant' ? [entry.id] : []
+    })
+  )
+
   const entryNode = (entry: Entry) => {
     const message = entry.model?.[0]
-    if (!message) return null
+    if (!message || retried.has(entry.id)) return null
     // The agent's own notes on earlier history, never something a person said.
     if (entry.kind === 'pi.compaction') return null
     if (entry.kind === 'boxai.answer') {
@@ -439,7 +472,9 @@ export function Transcript({
       return <UserBubble text={data.text} attachments={data.attachments ?? []} from={from} />
     }
     if (message.role === 'user') return <UserBubble text={userText(message)} attachments={[]} />
-    if (message.role === 'assistant') return <Assistant message={message} results={results} live={liveTools} streaming={running} />
+    if (message.role === 'assistant') {
+      return <Assistant message={message} results={results} live={liveTools} streaming={running} last={!running && entry.id === entries.at(-1)?.id} />
+    }
     return null
   }
 
@@ -468,11 +503,10 @@ export function Transcript({
         </div>
       )}
       {/* A run stopped before the model replied leaves no message of its own to mark it. */}
-      {!running && live.runFailure && entries.at(-1)?.model?.[0]?.role === 'user' && (
-        <p className='my-1 text-[13px] text-neutral-400'>
-          {live.runFailure.reason === 'aborted' ? t('Stopped') : t('The model returned an error.')}
-        </p>
-      )}
+      {!running &&
+        live.runFailure &&
+        entries.at(-1)?.model?.[0]?.role === 'user' &&
+        (live.runFailure.reason === 'aborted' ? <p className='my-1 text-[13px] text-neutral-400'>{t('Stopped')}</p> : <FailedTurn problem='failed' last />)}
     </div>
     </ThreadContext.Provider>
   )

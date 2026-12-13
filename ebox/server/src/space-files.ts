@@ -1,4 +1,6 @@
 import { addAttachment, excerpts, findAttachment, isImage, sentInTask } from './attachments.ts'
+import { FUNDING, problemOf } from './problems.ts'
+import type { Problem } from './problems.ts'
 import { boxOf, draftTask, findTask, rolesIn } from './box.ts'
 import { groundedReadings, proposeFileWork } from './file-analysis.ts'
 import type { Comparison } from './file-analysis.ts'
@@ -94,13 +96,24 @@ export type SpaceFile = {
   reviewed_by: string | null
   /** The original a translation was made from. */
   translation_of: string | null
+  /** A document Ebox can read that has no summary: Ebox is on it, or it is not read. Null otherwise. */
+  summary_state: 'reading' | 'unread' | null
+  /** Why the last read of an unread document did not go through. */
+  summary_problem: Problem | null
 }
 
-type Row = Omit<SpaceFile, 'current' | 'facts' | 'audience'> & { current: number; facts: string | null; audience: string | null; attachment_id: string }
+type Row = Omit<SpaceFile, 'current' | 'facts' | 'audience' | 'summary_state' | 'summary_problem'> & {
+  current: number
+  facts: string | null
+  audience: string | null
+  attachment_id: string
+  summary_error: Problem | null
+  has_text: number
+}
 
 const SELECT = `SELECT f.id, f.path, a.name, a.mime, a.size, a.status, a.error, f.uploaded_by, f.uploader_name, f.created_at, f.attachment_id,
   f.version, f.current, f.state, f.superseded_by, f.effective_from, f.summary, f.facts, f.changes,
-  f.audience, f.review, f.reviewed_by, f.translation_of
+  f.audience, f.review, f.reviewed_by, f.translation_of, f.summary_error, (a.text IS NOT NULL AND a.text != '') AS has_text
   FROM space_files f JOIN attachments a ON a.id = f.attachment_id`
 
 let ready = false
@@ -119,6 +132,7 @@ function files() {
   add('effective_from', 'effective_from TEXT')
   add('summary', 'summary TEXT')
   add('summary_pending', 'summary_pending INTEGER NOT NULL DEFAULT 0')
+  add('summary_error', 'summary_error TEXT')
   add('facts', 'facts TEXT')
   add('changes', 'changes TEXT')
   add('audience', 'audience TEXT')
@@ -297,8 +311,10 @@ export function keepTaskAttachment(user: GatewayUser, space: Space, taskNumber: 
 }
 
 function publicFile(row: Row): SpaceFile {
-  const { attachment_id: _attachment, current, facts, audience, ...file } = row
+  const { attachment_id: _attachment, current, facts, audience, summary_error, has_text, ...file } = row
   const parsed = facts ? (JSON.parse(facts) as FileFacts) : null
+  const summarizable = current === 1 && file.state === 'active' && file.status === 'ready' && has_text === 1 && !isImage(file.mime) && summaryModel() !== 'off'
+  const summary_state = file.summary || !summarizable ? null : reading.has(file.id) ? 'reading' : 'unread'
   // A once-public policy or task may now be restricted or no longer in force.
   if (parsed?.checks) {
     parsed.checks = parsed.checks.filter((check) => {
@@ -315,6 +331,8 @@ function publicFile(row: Row): SpaceFile {
     current: current === 1,
     facts: parsed,
     audience: audience ? (JSON.parse(audience) as string[]) : null,
+    summary_state,
+    summary_problem: summary_state === 'unread' ? summary_error : null,
   }
 }
 
@@ -675,11 +693,45 @@ export function parseSummary(raw: string | Record<string, unknown>): { summary: 
 }
 
 let summaries: Promise<void> = Promise.resolve()
+/** Files queued or being summarized in this process. */
+const reading = new Set<string>()
 
 /** Summaries run one at a time, so a large upload never floods the gateway. */
 function enqueueSummary(fileId: string, user?: GatewayUser): void {
   if (summaryModel() === 'off') return
-  summaries = summaries.then(() => summarize(fileId, user)).catch((error: unknown) => console.error(`ebox file ${fileId} summary failed:`, error))
+  reading.add(fileId)
+  summaries = summaries
+    .then(() => summarize(fileId, user))
+    .catch((error: unknown) => {
+      console.error(`ebox file ${fileId} summary failed:`, error)
+      files().prepare('UPDATE space_files SET summary_error = ? WHERE id = ? AND summary IS NULL').run(problemOf(error), fileId)
+    })
+    .finally(() => reading.delete(fileId))
+}
+
+/** A person asks Ebox to read a document that has no summary. */
+export function readAgain(user: GatewayUser, spaceId: string, fileId: string): SpaceFile | undefined {
+  if (!reading.has(fileId)) {
+    const queued = files()
+      .prepare(`UPDATE space_files SET summary_pending = 1, summary_error = NULL
+        WHERE space_id = ? AND id = ? AND deleted = 0 AND current = 1 AND state = 'active' AND summary IS NULL`)
+      .run(spaceId, fileId)
+    if (queued.changes > 0) enqueueSummary(fileId, user)
+  }
+  return getSpaceFile(spaceId, fileId)
+}
+
+/** Reads the documents `user` added that waited for balance. Called once there is some again. */
+export function resumeReading(user: GatewayUser): number {
+  if (!user.workspace) return 0
+  const waiting = files()
+    .prepare(
+      `SELECT f.id, f.space_id FROM space_files f JOIN spaces s ON s.id = f.space_id
+       WHERE s.workspace_id = ? AND s.archived = 0 AND f.uploaded_by = ? AND f.deleted = 0 AND f.current = 1 AND f.state = 'active'
+         AND f.summary IS NULL AND f.summary_error IN (${FUNDING.map(() => '?').join(', ')}) ORDER BY f.created_at LIMIT 300`
+    )
+    .all(user.workspace.id, user.id, ...FUNDING) as { id: string; space_id: string }[]
+  return waiting.filter((row) => readAgain(user, row.space_id, row.id)?.summary_state === 'reading').length
 }
 
 async function summarize(fileId: string, user?: GatewayUser): Promise<void> {

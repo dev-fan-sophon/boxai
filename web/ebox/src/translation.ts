@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 import { api, LANGUAGES } from './api'
+import { reportProblem } from './funding'
 import type { Language } from './api'
 import i18n from './i18n'
 
@@ -72,6 +73,7 @@ async function flush(): Promise<void> {
     requests.map(async (batch) => {
       try {
         const answer = await api.translate(batch, lang)
+        reportProblem(answer.problem)
         if (started !== generation) return
         batch.forEach((text, index) =>
           results.set(

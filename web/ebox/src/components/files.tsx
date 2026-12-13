@@ -1,4 +1,4 @@
-import { LockSimple, CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, MagnifyingGlass, Translate, UploadSimple, WarningCircle } from '@phosphor-icons/react'
+import { LockSimple, CalendarBlank, CircleNotch, Coins, FileText, Folder, FolderPlus, HourglassMedium, MagnifyingGlass, Translate, UploadSimple, WarningCircle } from '@phosphor-icons/react'
 import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { spaceApi, spaceFileUrl } from '../api'
 import type { Me, SpaceDetail, SpaceFile, SpaceSearchHit } from '../api'
 import { formatDate, formatDay } from '../format'
+import { useFunding } from '../funding'
 import { Avatar } from './avatar'
 import { message, SPACE_CHANGED } from './box'
 import { Button } from './button'
@@ -46,7 +47,8 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
   const old = file.state === 'superseded'
   const next = facts?.due_dates.map((item) => item.date).filter((day) => daysUntil(day) >= 0).sort()[0]
   const issues = reviewCount(file)
-  const reading = file.status === 'processing' || (file.status === 'ready' && !file.summary && !file.mime.startsWith('image/') && Date.now() - file.created_at < 20 * 60_000)
+  const reading = file.status === 'processing' || file.summary_state === 'reading'
+  const waiting = useFunding().problem !== null
   const folder = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : ''
   return (
     <TrackerRow index={props.index}>
@@ -91,6 +93,19 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
             <span className='skeleton h-2.5 w-full rounded-full' />
             <span className='skeleton h-2.5 w-2/3 rounded-full' />
           </span>
+        ) : file.summary_state === 'unread' ? (
+          // Why and what to do are in the file itself, one tap away.
+          waiting ? (
+            <span className='flex items-center gap-1.5 text-[13px] text-amber-700'>
+              <HourglassMedium size={14} weight='fill' />
+              {t('Waiting for balance')}
+            </span>
+          ) : (
+            <span className='flex items-center gap-1.5 text-[13px] text-neutral-500'>
+              <WarningCircle size={14} />
+              {t('Ebox has not read this yet')}
+            </span>
+          )
         ) : (
           file.summary && (
             <span className={`line-clamp-2 text-[13px] leading-relaxed text-neutral-600 ${old ? 'opacity-60' : ''}`}>
@@ -179,14 +194,16 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
       (error: unknown) => toast.error(t(message(error)))
     )
   }, [props.space.id, t])
-  useEffect(load, [load])
+  // Documents that waited for balance are being read again once it is back.
+  const { restored } = useFunding()
+  useEffect(load, [load, restored])
   useEffect(() => {
     window.addEventListener(SPACE_CHANGED, load)
     return () => window.removeEventListener(SPACE_CHANGED, load)
   }, [load])
   // Documents are read and summarized in the background; refresh until they are.
   useEffect(() => {
-    if (!files?.some((file) => file.status === 'processing' || (file.status === 'ready' && !file.summary && !file.mime.startsWith('image/') && Date.now() - file.created_at < 20 * 60_000))) return
+    if (!files?.some((file) => file.status === 'processing' || file.summary_state === 'reading')) return
     const timer = setTimeout(load, 4000)
     return () => clearTimeout(timer)
   }, [files, load])

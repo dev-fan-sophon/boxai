@@ -10,6 +10,7 @@ import { Avatar } from './avatar'
 import { message, SPACE_CHANGED } from './box'
 import { Button } from './button'
 import { FileEvidencePanel } from './file-evidence'
+import { ProblemNote } from './problem'
 import { DateField, Picker } from './controls'
 import { Countdown, daysUntil, KINDS, KindTile, leaf, size } from './file-kinds'
 import { Sheet } from './sheet'
@@ -186,16 +187,24 @@ export function FileSheet(props: {
           <div>
             <Translatable text={file.summary}>{(shown) => <p className='text-[14px] leading-relaxed text-neutral-800'>{shown}</p>}</Translatable>
           </div>
+        ) : file.summary_state === 'reading' ? (
+          <div className='grid gap-2'>
+            <span className='flex items-center gap-1.5 text-[12px] text-violet-600'>
+              <span className='box-live size-1.5 rounded-full bg-violet-500' />
+              {t('Ebox is reading it…')}
+            </span>
+            <span className='skeleton h-3 w-full rounded-full' />
+            <span className='skeleton h-3 w-4/5 rounded-full' />
+          </div>
         ) : (
-          file.status === 'ready' && !file.mime.startsWith('image/') && Date.now() - file.created_at < 20 * 60_000 && (
-            <div className='grid gap-2'>
-              <span className='flex items-center gap-1.5 text-[12px] text-violet-600'>
-                <span className='box-live size-1.5 rounded-full bg-violet-500' />
-                {t('Ebox is reading it…')}
-              </span>
-              <span className='skeleton h-3 w-full rounded-full' />
-              <span className='skeleton h-3 w-4/5 rounded-full' />
-            </div>
+          file.summary_state === 'unread' && (
+            <ProblemNote
+              what={t('Ebox has not read this yet')}
+              problem={file.summary_problem}
+              retry={t('Read it now')}
+              busy={busy}
+              onRetry={writer ? () => void run(() => spaceApi.readFile(props.space.id, file.id)) : undefined}
+            />
           )
         )}
 

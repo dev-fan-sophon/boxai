@@ -161,3 +161,13 @@ test('the glossary: one form per language, found in any form, and a changed term
   assert.notEqual(glossary.termsKey(glossary.termsIn(edited, 'giám đốc tạm ứng')), before, 'a new form makes the old translation stale')
   assert.equal(glossary.termsKey([]), '', 'text without terms keeps its translation')
 })
+
+test('a translation refused for lack of balance says why and does not try the second model', async (t) => {
+  process.env.EBOX_TRANSLATE_MODEL = 'first'
+  process.env.EBOX_TRANSLATE_FALLBACK = 'second'
+  const fetch = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: { message: 'You have reached your monthly limit in this team.', type: 'boxai_error', code: 'team_member_limit_exceeded' } }, { status: 403 })
+  )
+  assert.deepEqual(await translateTexts(1, ['Hợp đồng thuê kho đã ký'], 'en'), { texts: [null], failed: [0], check: [], problem: 'member_limit' })
+  assert.equal(fetch.mock.callCount(), 1)
+})
