@@ -7,11 +7,16 @@ import { test } from 'node:test'
 process.env.EBOX_DATA_DIR = mkdtempSync(join(tmpdir(), 'ebox-translate-'))
 process.env.EBOX_DEV_USER_ID = '1'
 process.env.EBOX_DEV_API_KEY = 'test'
+process.env.GATEWAY_BASE_URL = 'http://127.0.0.1:1'
 const { languageOf, parseTranslations, translateTexts } = await import('./translate.ts')
 
 test('a text’s language comes from its letters, so text already in the reader’s language is never sent to the model', async () => {
   const cases: [string, string][] = [
     ['Dạ em xem rồi, chứng từ đủ', 'vi'],
+    ['Xin chào', 'vi'],
+    ['Báo giá', 'vi'],
+    ['Chào anh', 'vi'],
+    ['XIN CHÀO'.normalize('NFD'), 'vi'],
     ['Le contrat est signé pour une année', 'fr'],
     ['请帮我核对这笔预支款', 'zh'],
     ['契約書を確認してください', 'ja'],
@@ -26,10 +31,10 @@ test('a text’s language comes from its letters, so text already in the reader�
   ]
   for (const [text, lang] of cases) assert.equal(languageOf(text), lang, text)
   // Same language or nothing to translate: answered without any model call (none is reachable here).
-  assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026', '@an'], 'vi'), { texts: [null, null, null], failed: [] })
+  assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026', '@an'], 'vi'), { texts: [null, null, null], failed: [], check: [] })
   // A text that needs a model nobody can reach is reported as failed, so the reader can retry; it is not cached as "no translation".
   process.env.EBOX_TRANSLATE_MODEL = process.env.EBOX_TRANSLATE_FALLBACK = 'nonexistent'
-  assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026'], 'en'), { texts: [null, null], failed: [0] })
+  assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026'], 'en'), { texts: [null, null], failed: [0], check: [] })
 })
 
 test('the same words back in their own language are not a translation', async () => {
@@ -38,6 +43,71 @@ test('the same words back in their own language are not a translation', async ()
   assert.equal(translated('付款后请上传回单', '付款后，请上传回单。', 'zh'), false, 'reworded but still Chinese')
   assert.equal(translated('付款后请上传回单', 'Sau khi thanh toán, vui lòng tải biên lai lên', 'zh'), true)
   assert.equal(translated('Dạ em xem rồi', '', 'vi'), false)
+})
+
+test('a translation is marked only when an amount or reference number differs', async () => {
+  const { sameFigures } = await import('./translate.ts')
+  const source = 'Hóa đơn 0001234 cho PO-2026-118: 22.680.000 đ, thanh toán ngày 18/12'
+  const valid = 'Invoice 0001234 for PO-2026-118: 22,680,000 đ, payment on December 18'
+  assert.ok(sameFigures(source, valid), 'separators and date wording are the language’s own')
+  assert.ok(sameFigures('请在周五下午 5 点前上传 PO-2026-118 的送货单', 'Please upload the delivery note for PO-2026-118 before 5:00 pm on Friday'), 'word order')
+  for (const [before, after] of [
+    ['22,680,000', '2,268,000'], ['22,680,000', '22.68 million'], ['0001234', '001234'], ['PO-2026-118', 'PO-2026-119'], [' for PO-2026-118', ''],
+  ] as const) assert.equal(sameFigures(source, valid.replace(before, after)), false, before)
+  assert.equal(sameFigures('500 VND và 500 VND', '500 VND'), false, 'a repeated amount that went missing')
+})
+
+function modelResponse(outputs: string[]) {
+  const chunk = { choices: [{ index: 0, delta: { role: 'assistant', content: JSON.stringify(outputs) }, finish_reason: 'stop' }] }
+  return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { 'Content-Type': 'text/event-stream' } })
+}
+
+test('readers asking at once share one call; a changed amount is retried, then shown marked instead of failing', async (t) => {
+  const invoice = 'Báo giá 500 VND'
+  const valid = 'Quote 500 VND'
+  // One reply per model call; the last one repeats.
+  let replies = [['Quote 50 VND', 'Hello'], [valid]]
+  const fetch = t.mock.method(globalThis, 'fetch', async () => modelResponse(replies.length > 1 ? replies.shift()! : replies[0]!))
+  const [first, second] = await Promise.all([
+    translateTexts(1, [invoice, 'Xin chào', invoice], 'en'),
+    translateTexts(2, [invoice], 'en'),
+  ])
+  assert.deepEqual(first, { texts: [valid, 'Hello', valid], failed: [], check: [] })
+  assert.deepEqual(second, { texts: [valid], failed: [], check: [] })
+  assert.equal(fetch.mock.callCount(), 2, 'the fallback model is asked only for the text whose amount changed')
+  const bill = 'Hóa đơn 700 VND'
+  replies = [['Invoice 70 VND'], ['Invoice 7 VND']]
+  const marked = { texts: ['Invoice 70 VND'], failed: [], check: [0] }
+  assert.deepEqual(await translateTexts(1, [bill], 'en'), marked)
+  assert.equal(fetch.mock.callCount(), 4)
+  assert.deepEqual(await translateTexts(2, [bill], 'en'), marked, 'kept with its mark, not billed again')
+  assert.equal(fetch.mock.callCount(), 4)
+})
+
+test('a name both models leave as written is shown as it is, without an error or another call', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => modelResponse(['Hòa Phát']))
+  const kept = { texts: [null], failed: [], check: [] }
+  assert.deepEqual(await translateTexts(1, ['Hòa Phát'], 'zh'), kept)
+  assert.equal(fetch.mock.callCount(), 2, 'the fallback model is asked before the name is kept')
+  assert.deepEqual(await translateTexts(2, ['Hòa Phát'], 'zh'), kept)
+  assert.equal(fetch.mock.callCount(), 2)
+  const sentence = 'Vui lòng gửi báo giá của nhà cung cấp trước thứ Sáu tuần này nhé'
+  fetch.mock.mockImplementation(async () => modelResponse([sentence]))
+  assert.deepEqual(await translateTexts(1, [sentence], 'zh'), { texts: [null], failed: [0], check: [] }, 'a sentence left untranslated still fails')
+})
+
+test('a glossary note edit invalidates a cached translation even when the forms stay the same', async (t) => {
+  const { setGlossary } = await import('./glossary.ts')
+  const [term] = setGlossary(72, [{ forms: { vi: 'Báo giá', en: 'Quote' }, note: 'noun' }])
+  const fetch = t.mock.method(globalThis, 'fetch', async () => modelResponse(['Quote']))
+  const read = () => translateTexts(1, ['Báo giá'], 'en', 72)
+  assert.deepEqual((await read()).texts, ['Quote'])
+  setGlossary(72, [term, { forms: { vi: 'Kho' } }])
+  assert.deepEqual((await read()).texts, ['Quote'])
+  assert.equal(fetch.mock.callCount(), 1)
+  setGlossary(72, [{ ...term, note: 'verb' }])
+  assert.deepEqual((await read()).texts, ['Quote'])
+  assert.equal(fetch.mock.callCount(), 2)
 })
 
 test('only a JSON array of strings of the same length is taken from the model', () => {

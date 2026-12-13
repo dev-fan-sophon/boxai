@@ -80,3 +80,111 @@ test('an ask_user question answers with the chosen label, or free text', () => {
   const free = artifacts.respondToArtifact('t4', 'ask-2', { version: 1, values: { answer: 'Mai' }, comments: [] })
   assert.equal(free.summary, 'Mai')
 })
+
+const box = await import('./box.ts')
+const spaces = await import('./spaces.ts')
+const store = await import('./store.ts')
+const manager: Parameters<typeof spaces.getSpace>[0] = {
+  id: 1, username: 'Lan', role: 1, group: 'default',
+  workspace: { id: 10, name: 'Team', short_name: 'team', status: 1, role: 'member' },
+}
+const requester = { ...manager, id: 2, username: 'Mai' }
+const offer = { name: 'review', title: 'Review', kind: 'decision', html: '<p>Ready?</p>', wait: true, boxActions: ['complete'] }
+const answer = { version: 1, values: {}, comments: [], boxAction: 'complete' }
+
+function reviewTask() {
+  const space = spaces.createSpace(manager, { name: 'Purchasing' })
+  const thread = store.createThread(requester.id, 'Order', 'm', space.id)
+  const task = box.startTask(thread, space, { id: requester.id, name: requester.username })
+  return { id: thread.id, task, space }
+}
+
+test('only an explicit bound action from an authorized person moves the current task once', () => {
+  const { id, task } = reviewTask()
+  assert.throws(() => artifacts.publishArtifact('private', offer), /Space task/)
+  assert.throws(() => artifacts.publishArtifact(id, { ...offer, kind: 'report' }), /requires a decision/)
+  assert.throws(() => artifacts.publishArtifact(id, { ...offer, boxActions: ['resume'] }), /current stage/)
+  const published = artifacts.publishArtifact(id, offer)
+  assert.equal(published.wait, true)
+  assert.equal(published.decision?.taskVersion, task.version)
+  assert.equal(artifacts.readArtifact(id, 'review', 1, requester)?.record.decision?.actions[0]?.allowed, false)
+  assert.equal(artifacts.readArtifact(id, 'review', 1, manager)?.record.decision?.actions[0]?.allowed, true)
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', { ...answer, by: { id: 1, name: 'Lan' } }), /choose one/)
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', answer, requester), /cannot take/)
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', { ...answer, boxAction: 'wait' }, manager), /not offered/)
+  assert.equal(artifacts.readArtifact(id, 'review')?.record.state, 'open')
+  assert.equal(box.findTask(id)?.stage, 'open')
+  const result = artifacts.respondToArtifact(id, 'review', answer, manager)
+  assert.equal(result.record.response?.boxAction, 'complete')
+  assert.equal(result.record.response?.by?.id, manager.id)
+  assert.equal(result.summary, `Mark done → Done · #${task.number} Order`)
+  assert.equal(result.applied?.task.stage, 'done')
+  assert.match(result.message, /already took/)
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', answer, manager), /no longer open/)
+  assert.deepEqual(box.taskEvents(id).map((event) => event.action), ['create', 'complete'])
+})
+
+test('HTML actions never execute a Box action, even when the ID matches', () => {
+  const { id } = reviewTask()
+  artifacts.publishArtifact(id, { ...offer, html: '<og-action value="complete">OK</og-action>' })
+  const response = artifacts.respondToArtifact(id, 'review', { version: 1, values: {}, comments: [], action: 'complete' }, manager)
+  assert.equal(response.summary, 'complete')
+  assert.equal(response.applied, undefined)
+  assert.equal(box.findTask(id)?.stage, 'open')
+})
+
+test('Box notes must come from a person, and failed answer writes roll back the entire action', () => {
+  const { id } = reviewTask()
+  artifacts.publishArtifact(id, { ...offer, boxActions: ['cancel'] })
+  const cancel = { ...answer, boxAction: 'cancel', values: { note: 'not a Box note' } }
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', cancel, requester), /needs a note/)
+  const input = { ...cancel, boxNote: 'Already ordered' }
+  store.db().exec(`CREATE TEMP TRIGGER reject_answer BEFORE UPDATE OF response ON artifacts BEGIN SELECT RAISE(ABORT, 'write failed'); END`)
+  try {
+    assert.throws(() => artifacts.respondToArtifact(id, 'review', input, requester), /write failed/)
+  } finally {
+    store.db().exec('DROP TRIGGER reject_answer')
+  }
+  assert.equal(box.findTask(id)?.stage, 'open')
+  assert.equal(artifacts.readArtifact(id, 'review')?.record.state, 'open')
+  assert.deepEqual(box.taskEvents(id).map((event) => event.action), ['create'])
+  artifacts.respondToArtifact(id, 'review', input, requester)
+  assert.match(box.taskEvents(id).at(-1)!.detail, /Already ordered/)
+})
+
+test('an edited task, replaced artifact, changed Box or missing fields prevents action', () => {
+  const { id, space, task } = reviewTask()
+  artifacts.publishArtifact(id, offer)
+  box.editTask(manager, space, task, { due_date: '2028-02-15' }, task.version)
+  assert.equal(artifacts.readArtifact(id, 'review', 1, manager)?.record.decision?.stale, true)
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', answer, manager), /task changed/)
+  artifacts.publishArtifact(id, offer)
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', answer, manager), /no longer open/)
+  const draft = box.draftBox(space.id, {
+    ...box.DEFAULT_BOX, fields: [{ id: 'quote', label: 'Quote', type: 'text' }],
+    actions: box.DEFAULT_BOX.actions.map((action) => action.id === 'complete' ? { ...action, requires: ['quote'] } : action),
+  }, { name: 'Lan', via: 'user' })
+  box.decideBox(manager, space, draft.version, true)
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', { ...answer, version: 2 }, manager), /Box changed/)
+  const latest = artifacts.publishArtifact(id, offer)
+  assert.deepEqual(latest.decision?.actions[0]?.missing, ['Quote'])
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', { ...answer, version: 3, values: { quote: 'x' } }, manager), /fill in first: Quote/)
+  assert.equal(box.findTask(id)?.stage, 'open')
+  assert.equal(artifacts.readArtifact(id, 'review')?.record.state, 'open')
+})
+
+test('the bound follow-up creates exactly one draft in the advertised Space', () => {
+  const { id, space } = reviewTask()
+  const target = spaces.createSpace(manager, { name: 'Warehouse' })
+  const draft = box.draftBox(space.id, {
+    ...box.DEFAULT_BOX,
+    actions: box.DEFAULT_BOX.actions.map((action) => action.id === 'complete' ? { ...action, then: { space: target.id } } : action),
+  }, { name: 'Lan', via: 'user' })
+  box.decideBox(manager, space, draft.version, true)
+  const published = artifacts.publishArtifact(id, offer)
+  assert.equal(published.decision?.actions[0]?.then?.name, target.name)
+  artifacts.respondToArtifact(id, 'review', answer, manager)
+  assert.throws(() => artifacts.respondToArtifact(id, 'review', answer, manager), /no longer open/)
+  assert.deepEqual(box.spaceTasks(target.id).map((task) => task.stage), [box.DRAFT])
+  assert.deepEqual(box.taskEvents(id).map((event) => event.action), ['create', 'complete', 'follow_up'])
+})

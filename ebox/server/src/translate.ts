@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { glossaryLines, teamGlossary, termsIn, termsKey } from './glossary.ts'
 import type { Term } from './glossary.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
-import { isLanguage, prefsOf } from './prefs.ts'
+import { prefsOf } from './prefs.ts'
 import type { Language } from './prefs.ts'
 import { db } from './store.ts'
 
@@ -28,6 +28,8 @@ export const MAX_TEXT_CHARS = 6000
 /** Small batches run side by side, so a page of long answers comes back within the proxy's 100 seconds. */
 const MAX_BATCH_CHARS = 2500
 const DEADLINE_MS = 85_000
+/** The longest text taken for a name when both models give it back unchanged; a sentence left as it was is a failure. */
+const NAME_CHARS = 40
 
 export function translateModel(): string {
   return process.env.EBOX_TRANSLATE_MODEL?.trim() || 'glm-5.3-flash'
@@ -55,12 +57,12 @@ function store() {
  * letters, Japanese from Chinese by kana; other Latin text counts as English.
  */
 export function languageOf(text: string): Language | '' {
-  const letters = text.replace(/https?:\/\/\S+|@[\w.-]+|`[^`]*`/g, '')
+  const letters = text.normalize('NFC').replace(literals, ' ')
   // The script most of the text is written in; a Vietnamese term in a Chinese reply keeps it Chinese.
   const han = (letters.match(/[\u4e00-\u9fff]/g) ?? []).length
   const kana = (letters.match(/[\u3040-\u30ff]/g) ?? []).length
   const cyrillic = (letters.match(/[\u0400-\u04ff]/g) ?? []).length
-  const words = letters.match(/[a-zà-ỹđ]{2,}/gi) ?? []
+  const words = letters.match(/\p{Script=Latin}{2,}/gu) ?? []
   const latin = words.join('').length
   // One Chinese character says about as much as three Latin letters.
   const cjk = (han + kana) * 3
@@ -70,6 +72,11 @@ export function languageOf(text: string): Language | '' {
   const vietnamese = words.filter((word) => /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹãõĩũ]/i.test(word)).length
   if (vietnamese / words.length >= 0.3) return 'vi'
   if (/[çœèëîïùûàâéêô]/i.test(letters) && /\b(le|la|les|des|est|et|pour|une|vous|nous)\b/i.test(letters)) return 'fr'
+  // Short greetings and business labels can contain only shared Latin accents.
+  const accented = words.filter((word) => /[àáèéìíòóùúý]/i.test(word))
+  if (accented.length / words.length >= 0.25 && accented.some((word) =>
+    /^(chào|báo|giá|cám|có|là|và|lòng|ngày|gì|tài|chính|hàng|hóa|tháng|toán)$/i.test(word)
+  )) return 'vi'
   return 'en'
 }
 
@@ -89,46 +96,90 @@ Translate each string of the JSON array the user sends into ${NAMES[lang]}. Repl
 }`
 
 /** Translations under way, so two readers asking at once share one call. */
-const pending = new Map<string, Promise<string>>()
+const pending = new Map<string, Promise<string | null>>()
 
 /** The second model, used when the first is slow or fails: an upstream can stall for a minute. */
 export function fallbackModel(): string {
   return process.env.EBOX_TRANSLATE_FALLBACK?.trim() || 'gpt-6.3-astra'
 }
 
-async function callModel(userId: number, lang: Language, texts: string[], terms: Term[]): Promise<string[]> {
+/**
+ * Each text's translation, or null where no model translated it. The fallback model retries
+ * the texts the first one failed, left untranslated, or gave other figures. A translation
+ * whose figures no model kept still comes back; `translateTexts` marks it for the reader.
+ * A short text both models give back unchanged, such as a company name, comes back as itself:
+ * it needs no translation.
+ */
+async function callModel(userId: number, lang: Language, texts: string[], terms: Term[]): Promise<(string | null)[]> {
   const deadline = Date.now() + DEADLINE_MS
   const chars = texts.reduce((sum, text) => sum + text.length, 0)
   // The first model gets time for the length it writes; the second gets what is left.
   const first = Math.min(15_000 + chars * 12, DEADLINE_MS - 20_000)
-  let last: unknown
+  const result: (string | null)[] = texts.map(() => null)
+  let rest = texts.map((_, index) => index)
+  const unchanged = texts.map(() => 0)
   for (const id of [translateModel(), fallbackModel()]) {
-    const ms = id === translateModel() ? first : deadline - Date.now()
+    const ms = id === translateModel() ? first : Math.max(1000, deadline - Date.now())
     try {
       const models = userModels(userId, [id])
       const model = models.getModel(PROVIDER_ID, id)
       if (!model) throw new Error(`translation model ${id} is not available`)
       const answer = await models.complete(
         model,
-        { systemPrompt: PROMPT(lang, terms), messages: [{ role: 'user', content: JSON.stringify(texts), timestamp: Date.now() }] },
+        { systemPrompt: PROMPT(lang, terms), messages: [{ role: 'user', content: JSON.stringify(rest.map((index) => texts[index])), timestamp: Date.now() }] },
         { maxTokens: 8000, signal: AbortSignal.timeout(ms) }
       )
       if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
-      const parsed = parseTranslations(answer.content.map((part) => (part.type === 'text' ? part.text : '')).join(''), texts.length)
+      const parsed = parseTranslations(answer.content.map((part) => (part.type === 'text' ? part.text : '')).join(''), rest.length)
       if (!parsed) throw new Error('the translation was not a JSON array of the same length')
-      return parsed
+      const sent = rest.length
+      rest = rest.filter((index, at) => {
+        const value = parsed[at]!
+        if (value.trim() === texts[index]!.trim()) unchanged[index]! += 1
+        if (!translated(texts[index]!, value, languageOf(texts[index]!))) return true
+        if (!sameFigures(texts[index]!, value)) {
+          result[index] ??= value
+          return true
+        }
+        result[index] = value
+        return false
+      })
+      if (rest.length === 0) break
+      // Counts only: message text stays out of the log.
+      console.error(`translation with ${id}: ${rest.length} of ${sent} texts stayed untranslated or changed a figure`)
     } catch (error) {
       console.error(`translation with ${id} failed:`, error instanceof Error ? error.message : error)
-      last = error
     }
   }
-  throw last
+  return result.map((value, index) => (value === null && unchanged[index] === 2 && Array.from(texts[index]!.trim()).length <= NAME_CHARS ? texts[index]! : value))
+}
+
+// Codes, numbers, links and Markdown marks belong to no language; `languageOf` leaves them out.
+const literals = new RegExp([
+  /`+[^`]*`+|https?:\/\/[^\s)]+|@[\w.-]+/,
+  /[#№]?\b[a-z_]+(?:[-./][a-z_]+)*[-./]?\d\w*(?:[.,:/-]\w+)*/,
+  /[#№+−-]?\d+(?:[.,:/-]\d+)*(?:[-_/]?[a-z]+[\w-]*)?[%‰]?/,
+  /[+−-]?\p{Sc}|(?<!\p{Script=Latin})(?:VND|VNĐ|USD|EUR|GBP|JPY|CNY|RMB|RUB|AUD|CAD|SGD|đ)(?!\p{Script=Latin})/u,
+  /\r?\n|^ {0,3}(?:#{1,6}|[-+*>])(?=\s)|\*+|_+|~~|\]\([^)]*\)|[\[\]|]/,
+].map((pattern) => pattern.source).join('|'), 'gimu')
+
+/**
+ * The amounts and reference numbers in a text: each run of three or more digits without its
+ * separators, so 22.680.000 and 22,680,000 are one amount. Days, hours and other short numbers
+ * are left out, because languages write them differently ("12月21日", "December 21").
+ */
+function figures(text: string): string {
+  return (text.match(/\d[\d.,]*\d/g) ?? []).map((run) => run.replace(/[.,]/g, '')).filter((digits) => digits.length >= 3).sort().join(' ')
+}
+
+/** Whether a translation kept the original's amounts and reference numbers. */
+export function sameFigures(text: string, output: string): boolean {
+  return figures(text) === figures(output)
 }
 
 /** Whether `output` is a translation of `text`, not the same words back in their own language. */
 export function translated(text: string, output: string, source: Language | ''): boolean {
-  if (!output.trim()) return false
-  if (output.trim() === text.trim()) return false
+  if (!output.trim() || output.trim() === text.trim()) return false
   return !source || languageOf(output) !== source
 }
 
@@ -148,33 +199,43 @@ export function parseTranslations(raw: string, length: number): string[] | null 
 
 /**
  * Each text in `lang`, or null where it is already in `lang` or has nothing
- * to translate. New translations are billed to `userId`, the reader.
+ * to translate. New translations are billed to `userId`, the reader. `check`
+ * lists the translations whose amounts or reference numbers differ from the
+ * original, for the reader to compare.
  */
 export async function translateTexts(
   userId: number,
   texts: string[],
   lang: Language,
   workspaceId: number | null = null
-): Promise<{ texts: (string | null)[]; failed: number[] }> {
+): Promise<{ texts: (string | null)[]; failed: number[]; check: number[] }> {
   const database = store()
   const glossary = teamGlossary(workspaceId)
   const used = texts.map((text) => termsIn(glossary, text))
-  const keyFor = (index: number) => keyOf(lang, texts[index]!, termsKey(used[index]!))
+  const keys = texts.map((text, index) => {
+    const terms = used[index]!
+    // A note also changes the instructions sent to the model.
+    return keyOf(lang, text, terms.length ? termsKey(terms) + glossaryLines(terms) : '')
+  })
   const result: (string | null)[] = texts.map(() => null)
   const todo: { index: number; text: string; key: string; terms: Term[] }[] = []
   const waits: Promise<void>[] = []
   texts.forEach((text, index) => {
     const source = languageOf(text)
     if (!source || source === lang) return
-    const key = keyFor(index)
+    const key = keys[index]!
     const cached = database.prepare('SELECT text FROM translations WHERE key = ?').get(key) as { text: string } | undefined
-    if (cached && translated(text, cached.text, source)) {
-      result[index] = cached.text
+    if (cached && (cached.text === text || translated(text, cached.text, source))) {
+      // A name cached as itself stays as written.
+      if (cached.text !== text) result[index] = cached.text
       return
     }
     const running = pending.get(key)
     if (running) {
-      waits.push(running.then((value) => void (result[index] = value), () => void failedKeys.add(key)))
+      waits.push(running.then((value) => {
+        if (value === null) failedKeys.add(key)
+        else if (value !== text) result[index] = value
+      }))
       return
     }
     if (!todo.some((item) => item.key === key)) todo.push({ index, text, key, terms: used[index]! })
@@ -202,28 +263,18 @@ export async function translateTexts(
         batch.map((item) => item.text),
         [...new Map(batch.flatMap((item) => item.terms).map((term) => [term.id, term])).values()]
       )
-      batch.forEach((item, at) => {
-        const one = call.then((values) => values[at]!)
-        one.catch(() => undefined)
-        pending.set(item.key, one)
-      })
-      try {
-        const values = await call
-        batch.forEach((item, at) => {
-          // A text the model gave back in its own language is not a translation: report it, so the reader can retry.
-          if (!translated(item.text, values[at]!, languageOf(item.text))) {
-            failedKeys.add(item.key)
-            return
-          }
-          insert.run(item.key, values[at]!, Date.now())
-          result[item.index] = values[at]!
-        })
-      } catch (error) {
-        console.error(`translation of ${batch.length} texts failed:`, error instanceof Error ? error.message : error)
-        for (const item of batch) failedKeys.add(item.key)
-      } finally {
-        for (const item of batch) pending.delete(item.key)
-      }
+      await Promise.all(batch.map(async (item, at) => {
+        // Readers asking at once share one answer.
+        const checked = call.then((values) => values[at] ?? null)
+        pending.set(item.key, checked)
+        const value = await checked
+        pending.delete(item.key)
+        if (value === null) failedKeys.add(item.key)
+        else {
+          insert.run(item.key, value, Date.now())
+          if (value !== item.text) result[item.index] = value
+        }
+      }))
     })
   )
   await Promise.all(waits)
@@ -233,8 +284,9 @@ export async function translateTexts(
     const first = texts.indexOf(text)
     if (first !== index) result[index] = result[first] ?? null
   })
-  const failed = texts.flatMap((text, index) => (result[index] === null && failedKeys.has(keyFor(index)) ? [index] : []))
-  return { texts: result, failed }
+  const failed = keys.flatMap((key, index) => (result[index] === null && failedKeys.has(key) ? [index] : []))
+  const check = texts.flatMap((text, index) => (result[index] !== null && !sameFigures(text, result[index]!) ? [index] : []))
+  return { texts: result, failed, check }
 }
 
 /** One text for a reader who wants translations, such as a push; the original when it fails. */

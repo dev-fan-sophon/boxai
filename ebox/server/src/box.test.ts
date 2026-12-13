@@ -496,3 +496,44 @@ test('a stand-in takes the absent approver’s actions, marked for them, but nev
   const own = newTask(space, standIn)
   assert.deepEqual(box.allowedActions(standIn, space, own).filter((action) => action.id === 'approve'), [], 'nobody approves their own request as a stand-in')
 })
+
+test('a desk asks for follow-up only on open tasks that are late or blocked, and reminds a blocked task’s owner once a workday', async () => {
+  const brief = await import('./brief.ts')
+  const workdays = await import('./workdays.ts')
+  const manager = person(1, 211)
+  const space = spaces.createSpace(manager, { name: 'Follow-up' })
+  publish(manager, space, purchaseBox())
+  const { definition } = box.boxOf(space.id)
+  const filled = { fields: { amount: '500', quote: { missing: 'na' } } }
+  const waiting = newTask(space, person(2, 211), 'printer')
+  let ready = newTask(space, person(3, 211), 'paper')
+  ready = box.editTask(person(3, 211), space, ready, filled, ready.version)
+  let closed = newTask(space, person(4, 211), 'ink')
+  closed = box.editTask(person(4, 211), space, closed, filled, closed.version)
+  closed = box.act(manager, space, closed, 'approve', closed.version, '')
+  closed = box.act(manager, space, closed, 'finish', closed.version, '')
+  const now = Date.now()
+  const late = { ...ready, due_at: now - 36 * 3_600_000 }
+  assert.deepEqual(
+    brief.deskAttention(definition, [waiting, late, { ...closed, due_at: late.due_at }], now).map((item) => [item.number, item.late, item.missing]),
+    [[late.number, 2, []], [waiting.number, 0, ['amount', 'quote']]],
+    'the late task first; a finished one never'
+  )
+  assert.deepEqual(brief.deskAttention(definition, [ready, closed], now), [])
+  assert.deepEqual(box.evidenceFor(definition, ready), ['amount', 'quote'], 'what the way forward needs, filled or not')
+  assert.equal(box.askedAt(waiting.thread_id), null)
+  box.noteAsk(waiting, { id: 1, name: 'lan' }, 'amount, quote')
+  assert.ok(box.askedAt(waiting.thread_id)! >= now, 'Ebox was sent to ask and waits for the reply')
+  assert.deepEqual(box.askTarget(waiting), { id: 2, name: 'u2' }, 'with nobody assigned, the requester is asked')
+  box.noteAnswer(waiting, { id: 2, name: 'u2' })
+  assert.equal(box.askedAt(waiting.thread_id), null, 'one reply settles the ask')
+
+  const mine = (at: number) => brief.followUps(at).filter((notice) => notice.url.endsWith(waiting.thread_id)).map((notice) => notice.userId)
+  // 10:00 in Vietnam on the first working day that starts at least a day from now.
+  let morning = Math.floor((now + 7 * 3_600_000) / 86_400_000) * 86_400_000 + 3 * 3_600_000 + 2 * 86_400_000
+  while (!workdays.isWorkday(workdays.workCalendar(211), new Date(morning + 7 * 3_600_000).toISOString().slice(0, 10))) morning += 86_400_000
+  assert.deepEqual(mine(morning - 60 * 3_600_000), [], 'not before the task has waited a day')
+  assert.deepEqual(mine(morning), [2], 'the requester of a task still in its first stage')
+  assert.deepEqual(mine(morning + 3_600_000), [], 'once a day')
+  assert.deepEqual(mine(morning + 12 * 3_600_000), [], 'not outside working hours')
+})

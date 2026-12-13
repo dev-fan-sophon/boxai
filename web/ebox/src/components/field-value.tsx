@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { BoxField, FieldValue, SpaceFile, WorkspaceMember } from '../api'
 import { formatAmount, formatDay } from '../format'
+import { useTranslated } from '../translation'
 import { Avatar } from './avatar'
 import { DateField, Picker } from './controls'
 import { leaf } from './file-kinds'
@@ -74,6 +75,8 @@ export function ValueChip(props: { field: BoxField; value: FieldValue | undefine
   return <span className='text-neutral-900'><TranslatedText text={String(value)} /></span>
 }
 
+const TEXT_FIELD =
+  'min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-[#0a7cff]/70 hover:border-ink/[0.1] hover:bg-surface focus:border-[#0a7cff] focus:bg-surface focus:placeholder:text-neutral-300'
 const MISSING = '__missing_unknown'
 const NA = '__missing_na'
 
@@ -94,6 +97,8 @@ export function FieldEditor(props: {
   const { field, value } = props
   const plain = value === undefined || isMissing(value) || typeof value === 'object' ? '' : typeof value === 'number' ? formatAmount(value) : String(value)
   const [text, setText] = useState(plain)
+  // Translate only the saved value, never a draft or the input submitted on blur.
+  const hint = useTranslated(plain, field.type !== 'text' || text !== plain)
   useEffect(() => setText(plain), [plain])
   const save = (next: unknown) => void props.onSave(next)
   const missingOptions = [
@@ -175,7 +180,7 @@ export function FieldEditor(props: {
                 {leaf(file.path)}
               </span>
             ),
-            hint: file.facts?.headline,
+            hint: file.facts?.headline && <TranslatedText text={file.facts.headline} />,
           })),
           ...missingOptions,
         ]}
@@ -195,17 +200,17 @@ export function FieldEditor(props: {
     save(text.trim() === '' ? null : text.trim())
   }
   return (
-    <div className={`flex items-center gap-1 rounded-lg ${ring}`}>
+    <div className={`flex flex-wrap items-center gap-1 rounded-lg ${ring}`}>
       {isMissing(value) ? (
         <button type='button' disabled={props.busy} onClick={() => save(null)} className='flex-1 text-left'>
           <ValueChip field={field} value={value} />
         </button>
-      ) : (
+      ) : field.type === 'number' ? (
         <input
           type='text'
           aria-label={field.label}
-          inputMode={field.type === 'number' ? 'decimal' : undefined}
-          className='w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-[13px] text-neutral-900 tabular-nums outline-none transition-colors placeholder:text-[#0a7cff]/70 hover:border-ink/[0.1] hover:bg-surface focus:border-[#0a7cff] focus:bg-surface focus:placeholder:text-neutral-300'
+          inputMode='decimal'
+          className={`${TEXT_FIELD} tabular-nums`}
           placeholder={t('Add')}
           value={text}
           disabled={props.busy}
@@ -213,8 +218,27 @@ export function FieldEditor(props: {
           onBlur={commit}
           onKeyDown={(event) => event.key === 'Enter' && commit()}
         />
+      ) : (
+        // A name or a note can be longer than the column: it wraps onto more lines, never clips.
+        <textarea
+          rows={1}
+          aria-label={field.label}
+          className={`${TEXT_FIELD} field-sizing-content block resize-none leading-5 [overflow-wrap:anywhere]`}
+          placeholder={t('Add')}
+          value={text}
+          disabled={props.busy}
+          onChange={(event) => setText(event.target.value.replace(/\n/g, ' '))}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            commit()
+          }}
+        />
       )}
       <MissingToggle value={value} busy={props.busy} onSave={save} />
+      {hint.translated && <span className='basis-full px-2 text-[12px] break-words text-neutral-500'>{hint.text}</span>}
+      {hint.failed && <button type='button' className='basis-full px-2 text-left text-[12px] text-amber-600' onClick={hint.retry}>{t('Could not translate. Retry')}</button>}
     </div>
   )
 }

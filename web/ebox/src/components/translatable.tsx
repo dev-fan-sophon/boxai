@@ -1,3 +1,4 @@
+import { Warning } from '@phosphor-icons/react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,17 +22,20 @@ export function Translatable({
 }) {
   const { t } = useTranslation()
   const translated = useTranslated(text, skip)
-  const [original, setOriginal] = useState(false)
+  const [originalText, setOriginalText] = useState<string | null>(null)
+  const original = originalText === text
   return (
     <>
       {children(original ? text : translated.text)}
       {translated.translated && (
         <button
           type='button'
-          onClick={() => setOriginal((value) => !value)}
-          className={`px-1 text-[11px] text-neutral-400 hover:text-neutral-700 ${className}`}
+          aria-pressed={original}
+          onClick={() => setOriginalText(original ? null : text)}
+          className={`px-1 text-[11px] ${translated.check && !original ? 'text-amber-600 hover:text-amber-800' : 'text-neutral-400 hover:text-neutral-700'} ${className}`}
         >
-          {original ? t('Show translation') : `${t('Machine translated')} · ${t('Show original')}`}
+          {translated.check && !original && <Warning weight='fill' className='mr-1 inline align-[-1px]' />}
+          {original ? t('Show translation') : `${translated.check ? t('Check the figures') : t('Machine translated')} · ${t('Show original')}`}
         </button>
       )}
       {translated.pending && <span className={`px-1 text-[11px] text-neutral-400 ${className}`}>{t('Translating…')}</span>}
@@ -46,5 +50,13 @@ export function Translatable({
 
 /** Inline text in the reader's language, for dense lists where a note under each line would crowd them. */
 export function TranslatedText({ text }: { text: string }) {
-  return <>{useTranslated(text).text}</>
+  const { t } = useTranslation()
+  const result = useTranslated(text)
+  if (!result.translated) return <>{text}</>
+  return (
+    <span title={text}>
+      {result.text}
+      {result.check && <Warning weight='fill' aria-label={t('Check the figures')} className='ml-1 inline align-[-1px] text-amber-600' />}
+    </span>
+  )
 }

@@ -642,7 +642,8 @@ export function findTask(threadId: string): Task | undefined {
 
 function insertTask(thread: Thread, space: Space, stage: string, requester: { id: number; name: string }, due: number | null): Task {
   const database = store()
-  database.exec('BEGIN IMMEDIATE')
+  const own = !database.isTransaction
+  if (own) database.exec('BEGIN IMMEDIATE')
   try {
     const { next } = database
       .prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM tasks WHERE workspace_id = ?')
@@ -654,9 +655,9 @@ function insertTask(thread: Thread, space: Space, stage: string, requester: { id
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(thread.id, space.id, space.workspace_id, next, stage, requester.id, requester.name, due, now, now, now)
-    database.exec('COMMIT')
+    if (own) database.exec('COMMIT')
   } catch (error) {
-    database.exec('ROLLBACK')
+    if (own) database.exec('ROLLBACK')
     throw error
   }
   return findTask(thread.id)!
@@ -697,6 +698,29 @@ function record(task: Task, actor: Actor, action: string, detail: string): void 
   store()
     .prepare('INSERT INTO task_events (thread_id, space_id, actor_id, actor_name, via, action, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .run(task.thread_id, task.space_id, actor.id, actor.name, actor.via, action, detail.slice(0, 4000), Date.now())
+}
+
+/** Someone sent Ebox to ask for the fields a task's next step waits on; the history keeps who and when, so nobody asks twice. */
+export function noteAsk(task: Task, actor: { id: number; name: string }, fields: string): void {
+  record(task, { ...actor, via: 'user' }, 'ask', fields)
+}
+
+/** The person Ebox asked has replied; their reply went to Ebox. */
+export function noteAnswer(task: Task, actor: { id: number; name: string }): void {
+  record(task, { ...actor, via: 'user' }, 'answer', '')
+}
+
+/** When Ebox was sent to ask for a task's missing fields and no reply has come since, else null. */
+export function askedAt(threadId: string): number | null {
+  const last = store()
+    .prepare("SELECT action, created_at FROM task_events WHERE thread_id = ? AND action IN ('ask', 'answer') ORDER BY id DESC LIMIT 1")
+    .get(threadId) as { action: string; created_at: number } | undefined
+  return last?.action === 'ask' ? last.created_at : null
+}
+
+/** Who can say what a task still lacks: whoever handles it, else the person who asked for it. */
+export function askTarget(task: Task): { id: number; name: string } {
+  return task.assignee_id ? { id: task.assignee_id, name: task.assignee_name ?? '' } : { id: task.requester_id, name: task.requester_name }
 }
 
 export function taskEvents(threadId: string, limit = 100): TaskEvent[] {
@@ -997,6 +1021,18 @@ export function missingFor(definition: BoxDefinition, task: Pick<Task, 'fields'>
   return (action.requires ?? [])
     .filter((id) => !filled(task.fields[id]))
     .map((id) => definition.fields.find((field) => field.id === id)?.label ?? id)
+}
+
+/** Follow up only on evidence shared by every applicable forward path. */
+export function blockedBy(definition: BoxDefinition, task: Task): string[] {
+  return evidenceFor(definition, task).filter((id) => !filled(task.fields[id]))
+}
+
+/** The fields every applicable way forward from the task's stage needs, filled or not. */
+export function evidenceFor(definition: BoxDefinition, task: Task): string[] {
+  const paths = definition.actions.filter((action) => action.from.includes(task.stage) && action.requires?.length &&
+    (!action.if || !filled(task.fields[action.if.field]) || meets(task, action.if)))
+  return paths[0]?.requires?.filter((id) => paths.every((action) => action.requires!.includes(id))) ?? []
 }
 
 /**

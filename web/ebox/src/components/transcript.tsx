@@ -153,7 +153,9 @@ function ToolCard({
         <ToolIcon size={16} className='shrink-0' />
         <span className='shrink-0 font-medium whitespace-nowrap text-neutral-800'>{title}</span>
         {typeof argument === 'string' && (
-          <span className='min-w-0 truncate text-neutral-500'>· {argument}</span>
+          <span className='min-w-0 truncate text-neutral-500'>
+            · {tool && ['message', 'title', 'prompt', 'reason', 'note'].includes(tool.arg) ? <TranslatedText text={argument} /> : argument}
+          </span>
         )}
         <span className='ml-auto shrink-0'>
           {running && <CircleNotch size={14} className='animate-spin text-neutral-400' />}
@@ -421,7 +423,9 @@ export function Transcript({
               <span className='block truncate text-[12px] opacity-80'>
                 <TranslatedText text={answer.title} />
               </span>
-              <TranslatedText text={answer.summary} />
+              <Translatable text={answer.summary} skip={mine} className='block text-white/80 hover:text-white'>
+                {(shown) => shown}
+              </Translatable>
             </span>
           </div>
         </div>

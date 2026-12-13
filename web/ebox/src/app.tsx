@@ -2,7 +2,7 @@ import { Kanban, List, Trash } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { api, ApiError, setGatewayUser, spaceApi, watchThread } from './api'
+import { api, ApiError, glossaryApi, setGatewayUser, spaceApi, watchThread } from './api'
 import type { ChatMessage, Entry, Me, Space, Thread, ThreadInfo, View } from './api'
 import { SPACE_CHANGED, TaskPanel } from './components/box'
 import { BoxPage } from './components/box-page'
@@ -30,7 +30,7 @@ import { TeamPage } from './components/team'
 import { Transcript } from './components/transcript'
 import { TranslatedText } from './components/translatable'
 import i18n from './i18n'
-import { interfaceLanguage, setReader } from './translation'
+import { interfaceLanguage, refreshTranslations, setReader } from './translation'
 
 // Bumped when the default changes, so a remembered old default gives way to the new one.
 const MODEL_KEY = 'ebox-model-v2'
@@ -93,6 +93,29 @@ export function App() {
   const scroller = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
   const lastScrollInput = useRef(0)
+
+  // Recheck after visiting Team or returning from another tab. The server
+  // still reuses translations whose relevant terms have not changed.
+  const glossary = useRef<string | null>(null)
+  useEffect(() => {
+    if (!me?.allowed || me.workspace?.status !== 1) return
+    let revision = 0
+    const check = () => {
+      const current = ++revision
+      void glossaryApi.get().then((terms) => {
+        if (current !== revision) return
+        const next = JSON.stringify(terms)
+        if (glossary.current !== null && glossary.current !== next) refreshTranslations()
+        glossary.current = next
+      }, () => undefined)
+    }
+    check()
+    window.addEventListener('focus', check)
+    return () => {
+      revision++
+      window.removeEventListener('focus', check)
+    }
+  }, [team, me?.allowed, me?.workspace?.id, me?.workspace?.status])
 
   const refreshSpaces = useCallback(() => {
     spaceApi.list().then(setSpaces, () => setSpaces([]))

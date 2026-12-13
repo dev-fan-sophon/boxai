@@ -173,15 +173,22 @@ function readValues(kind: RecordType, input: unknown, allowPrivate: boolean): Re
 const normalized = (value: FieldValue | undefined) =>
   value === undefined ? '' : typeof value === 'string' ? value.replace(/[\s.\-()]/g, '').toLowerCase() : JSON.stringify(value)
 
+export const phoneKey = (value: FieldValue | undefined) => normalized(value).replace(/^\+84(?=\d{9,10}$)/, '0')
+
 /** An active record with the same key values, such as the same phone number or employee number. */
 export function sameKey(spaceId: string, kind: RecordType, values: Record<string, FieldValue>, except?: string): SpaceRecord | undefined {
   if (kind.key.length === 0 || kind.key.some((key) => !filled(values[key]))) return undefined
-  return spaceRecords(spaceId).find((record) => {
-    if (record.id === except) return false
-    // A draft holds Ebox's readings until someone confirms them; the same person drafted twice is still one.
-    const known = record.state === 'draft' ? { ...proposedValues(record), ...record.values } : record.values
-    return kind.key.every((key) => filled(known[key]) && normalized(known[key]) === normalized(values[key]))
-  })
+  // Don't apply the UI's 1000-card limit. A partial confirmation can also leave the key pending.
+  const rows = store().prepare(`SELECT ${COLUMNS} FROM records WHERE space_id = ? AND state != 'archived' ORDER BY updated_at DESC`)
+  for (const row of rows.iterate(spaceId)) {
+    if (row.id === except) continue
+    const record = toRecord(row)
+    const known = kind.key.every((key) => filled(record.values[key])) ? record.values : { ...proposedValues(record), ...record.values }
+    if (kind.key.every((key) => {
+      const normalize = key === 'phone' ? phoneKey : normalized
+      return filled(known[key]) && normalize(known[key]) === normalize(values[key])
+    })) return record
+  }
 }
 
 const titleOf = (kind: RecordType, values: Record<string, FieldValue>) => (filled(values[kind.title]) ? valueText(values[kind.title]) : '')
@@ -322,7 +329,11 @@ export function confirmRecord(user: GatewayUser, space: Space, record: SpaceReco
     value: string
   }[]
   const values: Record<string, FieldValue> = { ...record.values }
-  for (const proposal of proposals) values[proposal.field] = JSON.parse(proposal.value) as FieldValue
+  for (const proposal of proposals) {
+    if (kind.private?.includes(proposal.field) && !seesPrivate(user, space)) throw new BoxProblem('only the Space’s managers confirm private fields', 403)
+    if (Object.hasOwn(values, proposal.field)) throw new BoxProblem('choose between competing readings before confirming', 409)
+    values[proposal.field] = JSON.parse(proposal.value) as FieldValue
+  }
   const duplicate = sameKey(space.id, kind, values, record.id)
   if (duplicate) throw new BoxProblem(`#${duplicate.number} ${duplicate.title} already has these details; merge them instead`, 409)
   store().prepare(`UPDATE record_values SET state = 'confirmed', decided_by = ? WHERE record_id = ? AND state = 'proposed'`).run(user.username, record.id)
@@ -395,5 +406,3 @@ export function upcomingDates(spaceId: string, days = 120): { record_id: string;
     .filter((item) => item.date >= new Date(Date.parse(today) - 30 * DAY).toISOString().slice(0, 10))
     .sort((a, b) => a.date.localeCompare(b.date))
 }
-
-

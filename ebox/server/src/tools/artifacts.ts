@@ -35,7 +35,7 @@ const VOCABULARY = `The HTML is a fragment, not a page. Allowed: section, h2, h3
 - <og-text name="key" [multiline] [placeholder="…"]></og-text>: free text.
 - <og-range name="key" min="0" max="10" [step="1"] [value="5"]></og-range>: a number.
 - <og-submit [label="…"]></og-submit>: sends the controls' values.
-- <og-action value="v">Label</og-action>: a button that sends just this action, such as approve or reject.
+- <og-action value="v">Label</og-action>: sends an answer only. It never changes a Box task.
 No scripts, styles, classes, iframes, or forms. Give each section an id so the user's comments can point at it. Use the user's language.`
 
 export function artifactTools(thread: { id: string; user_id: number; title: string }) {
@@ -65,6 +65,10 @@ ${VOCABULARY}`,
         },
         baseVersion: { type: 'integer', description: 'The version this update starts from' },
         wait: { type: 'boolean', description: 'End the turn and wait for the user to answer' },
+        boxActions: {
+          type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 10, uniqueItems: true,
+          description: 'For a decision on the current Space task, offer action IDs from get_task, e.g. ["complete"]. Ebox adds labeled buttons and required notes outside the HTML. Only an authorized person clicking a button moves the task. Omit for an answer only; supply again on each update.',
+        },
       },
       required: ['name'],
     },
@@ -100,10 +104,11 @@ ${VOCABULARY}`,
       const found = readArtifact(thread.id, String(name), typeof version === 'number' ? version : undefined)
       if (!found) return { output: text(`No artifact ${name}${version ? ` version ${version}` : ''}.`), isError: true }
       const { record, html } = found
+      const offered = record.decision ? `\nboxActions: ${JSON.stringify(record.decision.actions.map((action) => action.id))}` : ''
       const answer = record.response ? `\nAnswer: ${JSON.stringify(record.response)}` : ''
       return {
         output: text(
-          `${record.name} version ${record.version}, ${record.kind}, ${record.state}: ${record.title}${answer}\n\n${html}`
+          `${record.name} version ${record.version}, ${record.kind}, ${record.state}: ${record.title}${offered}${answer}\n\n${html}`
         ),
       }
     },
@@ -193,4 +198,3 @@ ${VOCABULARY}`,
 
   return [publish, read, list, ask, notify]
 }
-

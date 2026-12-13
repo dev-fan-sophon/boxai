@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 import { api, LANGUAGES } from './api'
 import type { Language } from './api'
@@ -11,7 +11,7 @@ import i18n from './i18n'
  * counts: every translated text can be read as written.
  */
 
-type Result = { state: 'pending' } | { state: 'done'; text: string | null } | { state: 'failed' }
+type Result = { state: 'pending' } | { state: 'done'; text: string | null; check: boolean } | { state: 'failed' }
 
 // Nothing is translated until the account's language is known, so no text goes to the wrong language first.
 let reader: { lang: Language; on: boolean; known: boolean } = { lang: 'en', on: true, known: false }
@@ -20,6 +20,8 @@ const listeners = new Set<() => void>()
 let queue: string[] = []
 let timer: ReturnType<typeof setTimeout> | null = null
 let version = 0
+let generation = 0
+const limit = 6000
 
 const keyOf = (text: string) => `${reader.lang}\u0000${text}`
 const changed = () => {
@@ -27,9 +29,20 @@ const changed = () => {
   for (const listener of listeners) listener()
 }
 
+/** Discard obsolete responses as well as session hits after a glossary edit. */
+export function refreshTranslations(): void {
+  generation++
+  results.clear()
+  queue = []
+  changed()
+}
+
 /** Sets the reader's language and whether to translate; called with the account's preferences. */
 export function setReader(lang: Language, on: boolean): void {
   if (reader.known && reader.lang === lang && reader.on === on) return
+  // A queued request belongs to the old reader language, not the next flush.
+  for (const text of queue) results.delete(keyOf(text))
+  queue = []
   reader = { lang, on, known: true }
   changed()
 }
@@ -40,6 +53,7 @@ export function readerLanguage(): { lang: Language; on: boolean } {
 
 async function flush(): Promise<void> {
   timer = null
+  const started = generation
   const lang = reader.lang
   const texts = queue
   queue = []
@@ -47,7 +61,7 @@ async function flush(): Promise<void> {
   const requests: string[][] = []
   let size = 0
   for (const text of texts) {
-    if (requests.length === 0 || size + text.length > 6000 || requests.at(-1)!.length >= 40) {
+    if (requests.length === 0 || size + text.length > limit || requests.at(-1)!.length >= 40) {
       requests.push([])
       size = 0
     }
@@ -58,13 +72,15 @@ async function flush(): Promise<void> {
     requests.map(async (batch) => {
       try {
         const answer = await api.translate(batch, lang)
+        if (started !== generation) return
         batch.forEach((text, index) =>
           results.set(
             `${lang}\u0000${text}`,
-            answer.failed.includes(index) ? { state: 'failed' } : { state: 'done', text: answer.texts[index] ?? null }
+            answer.failed.includes(index) ? { state: 'failed' } : { state: 'done', text: answer.texts[index] ?? null, check: answer.check.includes(index) }
           )
         )
       } catch {
+        if (started !== generation) return
         for (const text of batch) results.set(`${lang}\u0000${text}`, { state: 'failed' })
       }
       changed()
@@ -72,13 +88,66 @@ async function flush(): Promise<void> {
   )
 }
 
-function request(text: string): void {
+type Piece = { text: string; literal?: boolean }
+
+/** Keep Markdown code, link targets and boundary whitespace out of long-message requests. */
+export function translationPieces(text: string): Piece[] {
+  if (!text.trim()) return [{ text, literal: true }]
+  if (text.length <= limit) return [{ text }]
+  const pieces: Piece[] = []
+  const blocks = text.split(/(^ {0,3}```[^\n]*\n[\s\S]*?(?:^ {0,3}```+[ \t]*(?=\r?$)|(?![\s\S]))|^ {0,3}~~~[^\n]*\n[\s\S]*?(?:^ {0,3}~~~+[ \t]*(?=\r?$)|(?![\s\S]))|`[^`\n]+`|!?\[(?=[^\]\n]*\]\()|\]\([^\n)]*\)|https?:\/\/\S+)/gm)
+  for (const [index, block] of blocks.entries()) {
+    if (index % 2) {
+      pieces.push({ text: block, literal: true })
+      continue
+    }
+    for (let start = 0; start < block.length;) {
+      let end = Math.min(start + limit, block.length)
+      if (end < block.length) {
+        const window = block.slice(start, end)
+        const newline = window.lastIndexOf('\n')
+        const boundary = newline >= 0 ? newline : window.lastIndexOf(' ')
+        if (boundary >= 0) end = start + boundary + 1
+        else if (/[\uD800-\uDBFF]/.test(window.at(-1)!)) end--
+      }
+      const part = block.slice(start, end)
+      const body = part.trim()
+      const prefix = part.length - part.trimStart().length
+      if (prefix) pieces.push({ text: part.slice(0, prefix), literal: true })
+      if (body) pieces.push({ text: body })
+      if (prefix + body.length < part.length) pieces.push({ text: part.slice(prefix + body.length), literal: true })
+      start = end
+    }
+  }
+  return pieces
+}
+
+function request({ text, literal }: Piece): void {
+  if (literal) return
   const key = keyOf(text)
   const known = results.get(key)
   if (known && known.state !== 'failed') return
   results.set(key, { state: 'pending' })
   queue.push(text)
   timer ??= setTimeout(() => void flush(), 150)
+}
+
+function readPieces(pieces: Piece[]) {
+  let pending = false
+  let failed = false
+  let translated = false
+  let check = false
+  const text = pieces.map((piece) => {
+    if (piece.literal) return piece.text
+    const result = results.get(keyOf(piece.text))
+    pending ||= !result || result.state === 'pending'
+    failed ||= result?.state === 'failed'
+    if (result?.state !== 'done' || !result.text) return piece.text
+    translated = true
+    check ||= result.check
+    return result.text
+  }).join('')
+  return { text, pending, failed, translated, check }
 }
 
 const subscribe = (listener: () => void) => {
@@ -95,6 +164,8 @@ export type Translated = {
   /** What to show: the translation, or the original while it loads, fails, or is not needed. */
   text: string
   translated: boolean
+  /** An amount or reference number in the translation differs from the original. */
+  check: boolean
   /** Asked for and not back yet. */
   pending: boolean
   failed: boolean
@@ -103,21 +174,18 @@ export type Translated = {
 
 /** One text in the reader's language. `skip` leaves the reader's own writing as it is. */
 export function useTranslated(text: string, skip = false): Translated {
-  const lang = useSyncExternalStore(subscribe, () => `${reader.lang}:${reader.known}`)
   useVersion()
-  const active = reader.known && reader.on && !skip && text.trim().length > 0 && text.length <= 6000
+  const lang = reader.lang
+  const revision = generation
+  const active = reader.known && reader.on && !skip
+  const pieces = useMemo(() => active ? translationPieces(text) : [{ text, literal: true }], [active, text])
   useEffect(() => {
-    if (active) request(text)
-  }, [active, text, lang])
-  const result = active ? results.get(keyOf(text)) : undefined
+    pieces.forEach(request)
+  }, [pieces, lang, revision])
   return {
-    text: result?.state === 'done' && result.text ? result.text : text,
-    translated: result?.state === 'done' && Boolean(result.text),
-    pending: result?.state === 'pending',
-    failed: result?.state === 'failed',
+    ...readPieces(pieces),
     retry: () => {
-      results.delete(keyOf(text))
-      request(text)
+      pieces.forEach(request)
       changed()
     },
   }
@@ -125,17 +193,17 @@ export function useTranslated(text: string, skip = false): Translated {
 
 /** Many short texts, such as a Box's labels: a lookup that falls back to the original. */
 export function useTranslatedMap(texts: string[]): (text: string) => string {
-  const key = useSyncExternalStore(subscribe, () => `${reader.lang}:${reader.on}:${reader.known}`)
   useVersion()
-  const joined = texts.join('\u0001')
+  const key = `${reader.lang}:${reader.on}:${reader.known}:${generation}`
+  const joined = JSON.stringify(texts)
+  const map = useMemo(() => new Map((JSON.parse(joined) as string[]).map((text) => [text, translationPieces(text)])), [joined])
   useEffect(() => {
     if (!reader.on || !reader.known) return
-    for (const text of joined.split('\u0001')) if (text.trim() && text.length <= 6000) request(text)
-  }, [joined, key])
+    for (const pieces of map.values()) pieces.forEach(request)
+  }, [map, key])
   return (text: string) => {
-    if (!reader.on) return text
-    const result = results.get(keyOf(text))
-    return result?.state === 'done' && result.text ? result.text : text
+    const pieces = map.get(text)
+    return reader.on && pieces ? readPieces(pieces).text : text
   }
 }
 

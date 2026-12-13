@@ -10,6 +10,7 @@ import { ApiError, boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxField, BoxState, BoxTask, BoxView, FieldValue, Me, SpaceFile, WorkspaceMember } from '../api'
 import { FieldEditor, valueWords, ValueChip } from './field-value'
 import { TrackerRow } from './tracker-row'
+import { WorkflowDiff } from './workflow-diff'
 import { daysUntil } from './file-kinds'
 import { Avatar } from './avatar'
 import { Button } from './button'
@@ -56,12 +57,14 @@ export function labelsOf(state: BoxState): string[] {
   )
 }
 
-export function localized(state: BoxState, translate: (text: string) => string): BoxState {
+export function localized(state: BoxState, translate: (text: string) => string) {
   const { definition } = state
   const tr = (label: string) => agreed(definition, label) ?? (i18n.exists(label) ? label : translate(label))
   const field = <F extends { label: string; options?: string[] }>(item: F): F => ({ ...item, label: tr(item.label), ...(item.options ? { option_labels: item.options.map(tr) } : {}) })
   return {
     ...state,
+    // Review compares stored labels, never a translated live label against a raw draft.
+    reviewDefinition: state.draft ? definition : undefined,
     definition: {
       ...definition,
       title: tr(definition.title),
@@ -77,6 +80,7 @@ export function localized(state: BoxState, translate: (text: string) => string):
       ...task,
       title: tr(task.title),
       actions: task.actions.map((action) => ({ ...action, label: tr(action.label), missing: action.missing.map(tr) })),
+      evidence: task.evidence.map((item) => ({ ...item, label: tr(item.label) })),
     })),
   }
 }
@@ -792,7 +796,7 @@ function SuggestRow(props: { label: string; before?: string; after?: string; tra
 
 /** How each kind of event looks on the task's timeline. */
 function eventLook(event: BoxEvent, definition: BoxDefinition): { icon: Icon; tone: string } {
-  if (event.via === 'agent' || event.action === 'suggest' || event.action === 'draft') return { icon: Sparkle, tone: 'bg-violet-100 text-violet-700' }
+  if (event.via === 'agent' || event.action === 'suggest' || event.action === 'draft' || event.action === 'ask') return { icon: Sparkle, tone: 'bg-violet-100 text-violet-700' }
   if (event.action === 'create') return { icon: Plus, tone: 'bg-sky-100 text-sky-700' }
   if (event.action === 'edit') return { icon: PencilSimple, tone: 'bg-neutral-100 text-neutral-600' }
   if (event.action === 'confirm') return { icon: Check, tone: 'bg-emerald-100 text-emerald-700' }
@@ -894,7 +898,7 @@ function FieldRow(props: {
 }
 
 /** What waits on the Space's managers: a Box definition Ebox drafted and knowledge notes to approve. */
-export function ManagerQueue(props: { spaceId: string; state: BoxState; onChanged: () => void }) {
+export function ManagerQueue(props: { spaceId: string; state: BoxState & { reviewDefinition?: BoxDefinition }; onChanged: () => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const { draft, knowledge } = props.state
@@ -913,27 +917,24 @@ export function ManagerQueue(props: { spaceId: string; state: BoxState; onChange
   return (
     <div className='grid grid-cols-[minmax(0,1fr)] gap-2 px-3'>
       {draft && (
-        <div className='rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px]'>
-          <p className='font-medium text-amber-900'>
-            {t('New Box version {{version}} by {{name}}', { version: draft.version, name: draft.author_name })}
-            {draft.via === 'agent' && ` (${t('via Ebox')})`}
-          </p>
-          {draft.note && (
-            <p className='mt-1 text-amber-800'>
-              <TranslatedText text={draft.note} />
-            </p>
-          )}
-          <p className='mt-1 text-amber-800'>
-            {t('Stages')}: <TranslatedText text={draft.definition.stages.map((stage) => stage.label).join(' → ')} />
-          </p>
-          <p className='text-amber-800'>
-            {t('Actions')}: <TranslatedText text={draft.definition.actions.map((action) => action.label).join(', ')} />
-          </p>
-          <div className='mt-2 flex gap-2'>
-            <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, true))}>
+        <div className='min-w-0 overflow-hidden rounded-2xl border border-ink/[0.1] bg-surface text-[13px] [overflow-wrap:anywhere]'>
+          <header className='flex items-start gap-2.5 px-3 py-3'>
+            <span className='rounded-lg bg-violet-50 p-1.5 text-violet-700'><Swap size={18} weight='bold' /></span>
+            <div>
+              <h4 className='font-semibold text-neutral-900'>
+                {t('New Box version {{version}} by {{name}}', { version: draft.version, name: draft.author_name })}
+                {draft.via === 'agent' && ` (${t('via Ebox')})`}
+              </h4>
+              {draft.note && <p className='mt-0.5 text-neutral-600'><TranslatedText text={draft.note} /></p>}
+            </div>
+          </header>
+          <WorkflowDiff state={props.state} before={props.state.reviewDefinition ?? props.state.definition} draft={draft} />
+          <div className='flex flex-wrap items-center gap-2 border-t border-ink/[0.06] p-3'>
+            <p className='mr-auto text-[12px] text-neutral-600'>{t('Nothing changes until a manager publishes.')}</p>
+            <Button className='motion-reduce:transition-none motion-reduce:active:scale-100' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, true))}>
               {t('Publish')}
             </Button>
-            <Button size='sm' disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, false))}>
+            <Button className='motion-reduce:transition-none motion-reduce:active:scale-100' disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, false))}>
               {t('Discard')}
             </Button>
           </div>

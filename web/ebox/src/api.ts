@@ -91,6 +91,7 @@ export type BoxView = {
   by?: 'stage' | 'month' | 'assignee'
 }
 export type BoxDefinition = {
+  self_approve?: boolean
   title: string
   privacy: 'space' | 'own'
   stages: { id: string; label: string; final?: boolean; sla_days?: number }[]
@@ -157,6 +158,12 @@ export type BoxTask = {
   can_accept?: boolean
   /** Accepting applies the field changes only; the action waits for someone who may take it. */
   accepts_changes_only?: boolean
+  /** The fields every way forward needs, whoever is reading, and whether each is there or marked not applicable. */
+  evidence: { label: string; filled: boolean; na?: boolean }[]
+  /** Who can supply what is missing. */
+  asks: { id: number; name: string }
+  /** When Ebox was sent to ask them, while it still waits for their reply. */
+  asked_at: number | null
 }
 export type BoxEvent = { id: number; actor_name: string; via: 'user' | 'agent' | 'system'; action: string; detail: string; created_at: number }
 export type BoxVersionInfo = { version: number; state: 'draft' | 'published' | 'discarded'; author_name: string; via: 'user' | 'agent'; note: string; created_at: number; decided_by: string | null }
@@ -254,7 +261,9 @@ export type ChatMessage = {
   created_at: number
 }
 export type InboxTask = BoxTask & { space_name: string }
-export type FileKind = 'contract' | 'quote' | 'invoice' | 'policy' | 'form' | 'report' | 'other'
+export type FileKind = 'contract' | 'quote' | 'invoice' | 'policy' | 'form' | 'report' | 'cv' | 'employee' | 'supplier' | 'other'
+export type FileEvidence = { field: string; quote: string; line: number; offset: number }
+export type SourceContext = { path: string; version: number; line: number; quote: string; before: string; after: string }
 export type SpaceFile = {
   id: string
   path: string
@@ -282,6 +291,20 @@ export type SpaceFile = {
     parties?: string[]
     /** Problems Ebox saw in the document, such as two clauses that disagree. */
     issues?: string[]
+    coverage?: { read: number; total: number }
+    evidence?: FileEvidence[]
+    checks?: {
+      kind: 'policy' | 'version' | 'amount' | 'supplier' | 'duplicate' | 'record' | 'task'
+      status: 'match' | 'review' | 'proposed'
+      /** Ebox's words on a difference from a policy or the previous version. */
+      message?: string
+      /** The number of the task or record the check is about. */
+      number?: number
+      evidence?: FileEvidence
+      reference?: FileEvidence & { file_id: string; path: string; version: number }
+      record_id?: string
+      thread_id?: string
+    }[]
   } | null
   /** What changed from the previous version. */
   changes: string | null
@@ -362,6 +385,8 @@ export type ArtifactKind = 'report' | 'decision' | 'plan'
 export type ArtifactState = 'open' | 'answered' | 'closed'
 export type ArtifactComment = { anchor: string; quote: string; text: string }
 export type ArtifactResponse = {
+  boxAction?: string
+  boxNote?: string
   version: number
   values: Record<string, string | string[] | number>
   comments: ArtifactComment[]
@@ -370,6 +395,16 @@ export type ArtifactResponse = {
   by?: { id: number; name: string }
 }
 export type ArtifactRecord = {
+  thread_id: string
+  decision?: {
+    spaceId: string
+    number: number
+    title: string
+    taskVersion: number
+    boxVersion: number
+    stale?: boolean
+    actions: { id: string; label: string; to: string; note: boolean; missing: string[]; then?: { id: string; name: string } | null; handover?: string; allowed?: boolean; for?: string }[]
+  }
   name: string
   version: number
   kind: ArtifactKind
@@ -386,6 +421,8 @@ export type ArtifactDocument = ArtifactRecord & {
 /** What a publish_artifact or ask_user result's details hold. */
 export type ArtifactDetails = Pick<ArtifactRecord, 'name' | 'version' | 'title' | 'kind' | 'wait'>
 export type ArtifactAnswer = {
+  boxAction?: string
+  boxNote?: string
   version: number
   values: Record<string, string | string[] | number>
   comments: ArtifactComment[]
@@ -468,9 +505,9 @@ export const api = {
     request<Prefs>('/me/prefs', { method: 'PUT', body: JSON.stringify(prefs) }),
   /** One push to the caller's own devices; how many got it. */
   testPush: (body: string) => request<{ devices: number }>(`/push/test?body=${encodeURIComponent(body)}`, { method: 'POST' }),
-  /** Each text in `lang`; null where it already is, or where it failed (listed in `failed`). */
+  /** Each text in `lang`; null where it already is, or where it failed (listed in `failed`). `check` lists translations whose figures differ from the original. */
   translate: (texts: string[], lang: Language) =>
-    request<{ texts: (string | null)[]; failed: number[] }>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
+    request<{ texts: (string | null)[]; failed: number[]; check: number[] }>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
   threads: () => request<Thread[]>('/threads'),
   thread: (id: string) => request<ThreadInfo>(`/threads/${id}`),
   createThread: (content: string, attachments: string[], model: string) =>
@@ -532,6 +569,8 @@ export const spaceApi = {
     }),
   artifacts: (id: string) => request<(ArtifactRecord & { thread_id: string; thread_title: string })[]>(`/spaces/${id}/artifacts`),
   files: (id: string) => request<SpaceFile[]>(`/spaces/${id}/files`),
+  source: (id: string, fileId: string, target: string | number) =>
+    request<SourceContext>(`/spaces/${id}/files/${encodeURIComponent(fileId)}/source?${typeof target === 'string' ? 'field' : 'offset'}=${encodeURIComponent(target)}`),
   upload: (id: string, file: File, folder: string) => {
     const form = new FormData()
     form.set('file', file)
@@ -568,13 +607,16 @@ export const teamRolesApi = {
 
 export const boxApi = {
   get: (spaceId: string) => request<BoxState>(`/spaces/${spaceId}/box`),
+  /** Sends Ebox to ask the task's `asks` person for the fields it waits on; `content` calls @Ebox. */
+  ask: (spaceId: string, threadId: string, content: string, model: string) =>
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/ask`, { method: 'POST', body: JSON.stringify({ content, attachments: [], model, requestId: requestId() }) }),
   task: (spaceId: string, threadId: string) => request<BoxTask & { events: BoxEvent[] }>(`/spaces/${spaceId}/tasks/${threadId}`),
   act: (spaceId: string, threadId: string, action: string, version: number, note: string) =>
     request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/actions`, { method: 'POST', body: JSON.stringify({ action, version, note }) }),
   edit: (spaceId: string, threadId: string, change: { assignee_id?: number | null; due_date?: string | null; fields?: Record<string, unknown> }, version: number) =>
     request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}`, { method: 'PATCH', body: JSON.stringify({ ...change, version }) }),
-  suggestion: (spaceId: string, threadId: string, accept: boolean, version: number) =>
-    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/suggestion`, { method: 'POST', body: JSON.stringify({ accept, version }) }),
+  suggestion: (spaceId: string, threadId: string, accept: boolean, version: number, note?: string) =>
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/suggestion`, { method: 'POST', body: JSON.stringify({ accept, version, note }) }),
   draft: (spaceId: string, threadId: string, keep: boolean) =>
     request<BoxTask | null>(`/spaces/${spaceId}/tasks/${threadId}/draft`, { method: 'POST', body: JSON.stringify({ keep }) }),
   decide: (spaceId: string, version: number, publish: boolean) =>

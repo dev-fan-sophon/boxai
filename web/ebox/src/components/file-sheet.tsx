@@ -1,4 +1,4 @@
-import { CheckCircle, ArrowRight, Buildings, LockSimple, SealCheck, Translate, UsersThree, CalendarPlus, Coins, DownloadSimple, ListChecks, Trash, WarningCircle } from '@phosphor-icons/react'
+import { CheckCircle, ArrowRight, Buildings, LockSimple, SealCheck, Translate, UsersThree, CalendarPlus, Coins, DownloadSimple, ListChecks, Trash } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +9,7 @@ import { formatDay, formatTime } from '../format'
 import { Avatar } from './avatar'
 import { message, SPACE_CHANGED } from './box'
 import { Button } from './button'
+import { FileEvidencePanel } from './file-evidence'
 import { DateField, Picker } from './controls'
 import { Countdown, daysUntil, KINDS, KindTile, leaf, size } from './file-kinds'
 import { Sheet } from './sheet'
@@ -179,31 +180,14 @@ export function FileSheet(props: {
           </div>
         )}
 
-        {(facts?.issues?.length ?? 0) > 0 && (
-          <div className='rounded-2xl bg-rose-50 p-3.5'>
-            <p className='flex items-center gap-1.5 text-[13px] font-semibold text-rose-700'>
-              <WarningCircle size={16} weight='fill' />
-              {t('Ebox found {{count}} things to check', { count: facts!.issues!.length })}
-            </p>
-            <ul className='mt-2 grid gap-1.5'>
-              {facts!.issues!.map((issue, index) => (
-                <li key={index} className='flex gap-2 text-[13px] leading-relaxed text-rose-900'>
-                  <span className='mt-[7px] size-1.5 shrink-0 rounded-full bg-rose-400' />
-                  <span className='min-w-0'>
-                    <TranslatedText text={issue} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <FileEvidencePanel key={file.id} spaceId={props.space.id} file={file} />
 
         {file.summary ? (
           <div>
             <Translatable text={file.summary}>{(shown) => <p className='text-[14px] leading-relaxed text-neutral-800'>{shown}</p>}</Translatable>
           </div>
         ) : (
-          file.status === 'ready' && (
+          file.status === 'ready' && !file.mime.startsWith('image/') && Date.now() - file.created_at < 20 * 60_000 && (
             <div className='grid gap-2'>
               <span className='flex items-center gap-1.5 text-[12px] text-violet-600'>
                 <span className='box-live size-1.5 rounded-full bg-violet-500' />

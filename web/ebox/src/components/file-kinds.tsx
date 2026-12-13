@@ -1,4 +1,4 @@
-import { ChartBar, ClipboardText, FileText, Handshake, Receipt, Scroll, Tag } from '@phosphor-icons/react'
+import { Buildings, ChartBar, ClipboardText, FileText, Handshake, IdentificationCard, Receipt, Scroll, Tag, UserList } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useTranslation } from 'react-i18next'
 
@@ -6,6 +6,9 @@ import type { FileKind } from '../api'
 
 /** How each kind of document looks: the same tile in the folder, the detail, and anywhere it is cited. */
 export const KINDS: Record<FileKind, { label: string; icon: Icon; tone: string }> = {
+  cv: { label: 'CV', icon: UserList, tone: 'bg-violet-100 text-violet-700' },
+  employee: { label: 'Employee', icon: IdentificationCard, tone: 'bg-sky-100 text-sky-700' },
+  supplier: { label: 'Supplier', icon: Buildings, tone: 'bg-amber-100 text-amber-700' },
   contract: { label: 'Contract', icon: Handshake, tone: 'bg-violet-100 text-violet-700' },
   quote: { label: 'Quote', icon: Tag, tone: 'bg-amber-100 text-amber-700' },
   invoice: { label: 'Invoice', icon: Receipt, tone: 'bg-sky-100 text-sky-700' },

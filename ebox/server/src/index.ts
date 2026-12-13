@@ -8,6 +8,7 @@ import { streamSSE } from 'hono/streaming'
 
 import { sessionAuth } from './auth.ts'
 import { agentModels } from './catalog.ts'
+import { followUps } from './brief.ts'
 import type { AuthEnv } from './auth.ts'
 import { assertConfig, config } from './config.ts'
 import { closeAll, closeThread, entriesBefore, recover, stop, submit, watch } from './runtime.ts'
@@ -115,7 +116,7 @@ import { CalendarProblem, setWorkCalendar, workCalendar } from './workdays.ts'
 import { hiddenPaths, markReviewed, readable, REVIEWER_ROLE, setAudience } from './space-files.ts'
 import type { Reader } from './space-files.ts'
 import type { BoxDefinition } from './box.ts'
-import { followUpSpace, missingFor, settleDuplicate, slaDue, slaNotices } from './box.ts'
+import { askedAt, askTarget, blockedBy, evidenceFor, filled, followUpSpace, missingFor, noteAnswer, noteAsk, settleDuplicate, slaDue, slaNotices } from './box.ts'
 import { waitingArtifacts } from './artifacts.ts'
 import {
   acceptSuggestion,
@@ -350,6 +351,11 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
   const mayChange = !changes || (canEditTask(user, space, task) && (!suggestion.fields || !lockedFields(definition, task).some((id) => id in suggestion.fields!)))
   // Someone who may make the changes but not the action, such as a requester, accepts the changes alone.
   const canAccept = !!suggestion && mayChange && (mayAct || !!changes)
+  const evidence = evidenceFor(definition, task).map((id) => {
+    const value = task.fields[id]
+    const na = typeof value === 'object' && 'missing' in value && value.missing === 'na'
+    return { label: definition.fields.find((field) => field.id === id)?.label ?? id, filled: filled(value), ...(na ? { na } : {}) }
+  })
   return {
     ...task,
     due_date: dueDate(task.due_at),
@@ -377,6 +383,11 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
     can_accept: canAccept,
     accepts_changes_only: canAccept && !mayAct,
     locked_fields: lockedFields(definition, task),
+    /** The fields every way forward needs, whoever is reading, and whether each is there or marked not applicable. */
+    evidence,
+    /** Who can supply what is missing, and when Ebox was sent to ask them and still waits for the reply. */
+    asks: askTarget(task),
+    asked_at: askedAt(task.thread_id),
   }
 }
 
@@ -598,13 +609,17 @@ api.post('/threads/:id/messages', async (c) => {
   const input = await readInput(c)
   if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
   // In a Space, only a message that calls @ebox reaches the agent; the rest is chat between people.
-  if (thread.space_id && !callsAgent(input.text)) {
+  // The one exception: the first reply from the person Ebox was sent to ask is their answer to it.
+  const task = thread.space_id ? findTask(thread.id) : undefined
+  const answers = !!task && askedAt(task.thread_id) !== null && askTarget(task).id === c.get('user').id
+  if (thread.space_id && !callsAgent(input.text) && !answers) {
     const chat = await postChat(c, { ...thread, space_id: thread.space_id }, input)
     return c.json({ success: true, data: { chat } })
   }
   const refused = await checkImages(input, input.model ?? thread.model)
   if (refused) return c.json({ success: false, message: refused }, 400)
   await submitAs(c.get('user'), thread, input)
+  if (answers) noteAnswer(task, { id: c.get('user').id, name: c.get('user').username })
   if (thread.space_id) await mention(c, thread, getSpace(c.get('user'), thread.space_id), input, Array.from(input.text).slice(0, 140).join(''))
   return c.json({ success: true })
 })
@@ -714,7 +729,7 @@ api.get('/threads/:id/artifacts/:name', (c) => {
   const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   const version = Number(c.req.query('version')) || undefined
-  const found = readArtifact(thread.id, c.req.param('name'), version)
+  const found = readArtifact(thread.id, c.req.param('name'), version, c.get('user'))
   if (!found) return c.json({ success: false, message: 'artifact not found' }, 404)
   const versions = artifactVersions(thread.id, found.record.name).map((record) => ({
     version: record.version,
@@ -738,13 +753,16 @@ api.post('/threads/:id/artifacts/:name/responses', async (c) => {
       values: (body.values && typeof body.values === 'object' ? body.values : {}) as Record<string, unknown>,
       comments: body.comments,
       action: body.action,
+      boxAction: body.boxAction,
+      boxNote: body.boxNote,
       by: { id: c.get('user').id, name: c.get('user').username },
-    })
+    }, c.get('user'))
   } catch (error) {
     if (error instanceof ArtifactProblem) return c.json({ success: false, message: error.message }, 409)
-    throw error
+    return boxError(c, error)
   }
   const { record, summary, message } = answered
+  if (answered.applied) announce(answered.applied.task, c.get('user'), answered.applied.label)
   if (thread.space_id) addParticipant(thread.id, c.get('user').id, c.get('user').username)
   await submit(
     thread,
@@ -1111,6 +1129,26 @@ api.post('/spaces/:id/supersessions/:proposalId', async (c) => {
   }
 })
 
+api.get('/spaces/:id/files/:fileId/source', (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    const file = visibleFile(user, space, c.req.param('fileId'))
+    const text = file && spaceFileAttachment(space.id, file.id)?.text
+    if (!file || !text) return c.json({ success: false, message: 'Source unavailable' }, 404)
+    const field = c.req.query('field')
+    const offset = Number(c.req.query('offset'))
+    const match = file.facts?.evidence?.find((item) => field ? item.field === field : item.offset === offset)
+      ?? (field === 'name' && boxOf(space.id).definition.template === 'purchasing' ? file.facts?.evidence?.find((item) => item.field === 'supplier') : undefined)
+    if (!match || !text.startsWith(match.quote, match.offset)) return c.json({ success: false, message: 'Source unavailable' }, 404)
+    const end = match.offset + match.quote.length
+    return c.json({ success: true, data: { path: file.path, version: file.version, line: match.line, quote: match.quote,
+      before: text.slice(Math.max(0, match.offset - 200), match.offset), after: text.slice(end, end + 200) } })
+  } catch (error) {
+    return spaceError(c, error)
+  }
+})
+
 api.get('/spaces/:id/files/:fileId/content', async (c) => {
   let attachment: Attachment | undefined
   try {
@@ -1153,10 +1191,10 @@ api.get('/spaces/:id/box', (c) => {
     const { version, definition } = boxOf(space.id)
     const manager = canManage(user, space)
     const draft = manager ? boxDraft(space.id) : undefined
-    const tasks = spaceTasks(space.id)
+    const visible = spaceTasks(space.id)
       .filter((task) => canSeeTask(user, space, task, definition))
       .filter((task) => task.stage !== DRAFT || task.requester_id === user.id || manager)
-      .map((task) => taskView(user, space, task))
+    const tasks = visible.map((task) => taskView(user, space, task))
     return c.json({
       success: true,
       data: {
@@ -1296,6 +1334,35 @@ api.patch('/spaces/:id/tasks/:threadId', async (c) => {
     )
     if (assignee && assignee.id !== user.id) announce(next, user, `assigned it to ${assignee.name}`)
     return c.json({ success: true, data: taskView(user, space, next) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/**
+ * Sends Ebox to ask for the fields the task's next step waits on. The caller's message, which calls
+ * @ebox, starts the agent in the task and mentions the person to ask; that person's next reply in
+ * the task reaches Ebox without calling it.
+ */
+api.post('/spaces/:id/tasks/:threadId/ask', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
+    const thread = visibleThread(user, task.thread_id)
+    if (!thread || !canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+    const definition = boxOf(space.id).definition
+    const missing = blockedBy(definition, task)
+    if (missing.length === 0) return c.json({ success: false, message: 'nothing is missing' }, 409)
+    const target = askTarget(task)
+    if (target.id === user.id) return c.json({ success: false, message: 'this is yours to fill in' }, 409)
+    const input = await readInput(c)
+    if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
+    if (!callsAgent(input.text)) return c.json({ success: false, message: 'the message must call @ebox' }, 400)
+    input.mentions = [target.id]
+    await submitAs(user, thread, input)
+    await mention(c, thread, space, input, Array.from(input.text).slice(0, 140).join(''))
+    noteAsk(task, { id: user.id, name: user.username }, missing.map((id) => definition.fields.find((field) => field.id === id)?.label ?? id).join(', '))
+    return c.json({ success: true, data: taskView(user, space, findTask(task.thread_id) ?? task) })
   } catch (error) {
     return boxError(c, error)
   }
@@ -1684,6 +1751,7 @@ const managersOf = (spaceId: string) => {
 }
 const remind = () => {
   try {
+    for (const { userId, ...message } of followUps(Date.now())) void notifyUser(userId, message, 'due')
     for (const notice of slaNotices(Date.now(), managersOf)) {
       const { task } = notice
       for (const userId of notice.userIds) {

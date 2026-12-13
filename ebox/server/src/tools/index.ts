@@ -7,6 +7,7 @@ import { artifactTools } from './artifacts.ts'
 import { boxTools } from './box.ts'
 import { fetchUrlTool } from './fetch-url.ts'
 import { spaceFileTools } from './files.ts'
+import { mcpTools } from './mcp.ts'
 import { recordTools } from './records.ts'
 import { threadHidden } from '../space-files.ts'
 import type { Space } from '../spaces.ts'
@@ -40,6 +41,7 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
     tools.push(
       ...spaceFileTools(spaceId, () => threadHidden(space(), thread.id, thread.user_id), space, author),
       ...boxTools({ ...thread, space_id: spaceId }),
+      ...mcpTools({ ...thread, space_id: spaceId }),
       ...recordTools({ ...thread, space_id: spaceId })
     )
   }

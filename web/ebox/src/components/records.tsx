@@ -10,6 +10,7 @@ import { Avatar } from './avatar'
 import { Button } from './button'
 import { FieldEditor, valueWords, ValueChip } from './field-value'
 import { daysUntil } from './file-kinds'
+import { SourceLink } from './file-evidence'
 import { Sheet } from './sheet'
 import { TrackerRow } from './tracker-row'
 import { TranslatedText } from './translatable'
@@ -252,6 +253,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
 
 /** One field of a record: its value with where it came from, and Ebox's readings that differ, side by side for a person to choose. */
 function RecordField(props: {
+  spaceId: string
   field: BoxField
   value: FieldValue | undefined
   history: RecordValue[]
@@ -285,6 +287,7 @@ function RecordField(props: {
           <span className='truncate'>{confirmed.source_name || confirmed.decided_by || confirmed.by_name}</span>
         </p>
       )}
+      {confirmed?.source && <SourceLink key={confirmed.id} spaceId={props.spaceId} fileId={confirmed.source} target={props.field.id} />}
       {proposals.map((proposal) => (
         <div key={proposal.id} className='box-reveal mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl bg-surface p-2 ring-1 ring-amber-200'>
           <span className='min-w-0 text-[12px] text-neutral-400 line-through decoration-neutral-300'>{valueWords(props.field, props.value, t) ?? '—'}</span>
@@ -294,6 +297,7 @@ function RecordField(props: {
             <Sparkle size={12} weight='fill' />
             <span className='truncate'>{proposal.source_name || t('Ebox')}</span>
           </span>
+          {proposal.source && <SourceLink spaceId={props.spaceId} fileId={proposal.source} target={props.field.id} />}
           {props.editable && (
             <span className='col-span-3 flex gap-1.5'>
               <Button size='sm' variant='primary' disabled={props.busy} onClick={() => props.onDecide(proposal.id, true)}>
@@ -428,6 +432,7 @@ export function RecordSheet(props: { spaceId: string; state: BoxState; recordId:
               {visibleFields.map((field) => (
                 <RecordField
                   key={field.id}
+                  spaceId={props.spaceId}
                   field={field}
                   value={record.values[field.id]}
                   history={record.history.filter((item) => item.field === field.id)}

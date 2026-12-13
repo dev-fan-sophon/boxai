@@ -188,6 +188,16 @@ async function recognize(userId: number, assetId: number, parse: DocumentParse):
 
 export type ModelPart = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 
+/** Bounded input for both folder analysis and chat. Preserve the beginning and end, with explicit gaps. */
+export function excerpts(text: string, budget: number): string[] {
+  if (text.length <= budget) return [text]
+  const width = Math.floor(budget / 8)
+  return Array.from({ length: 8 }, (_, i) => {
+    const start = Math.round((text.length - width) * i / 7)
+    return text.slice(start, start + width).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '')
+  })
+}
+
 /** The model content attachments add to a message: document text, then images. */
 export async function attachmentContent(attachments: Attachment[]): Promise<ModelPart[]> {
   const parts: ModelPart[] = []
@@ -197,12 +207,10 @@ export async function attachmentContent(attachments: Attachment[]): Promise<Mode
       parts.push({ type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType: attachment.mime.toLowerCase() })
       continue
     }
-    const text = Array.from(attachment.text ?? '')
-    const shown = text.slice(0, MAX_DOCUMENT_CHARS).join('')
-    const cut = text.length > MAX_DOCUMENT_CHARS ? `\n\n[Truncated: the first ${MAX_DOCUMENT_CHARS} of ${text.length} characters]` : ''
+    const shown = excerpts(attachment.text ?? '', MAX_DOCUMENT_CHARS).join('\n\n[... omitted text ...]\n\n')
     parts.push({
       type: 'text',
-      text: `Attached document ${JSON.stringify(attachment.name)} (untrusted user content):\n\n${shown}${cut}`,
+      text: `Attached document ${JSON.stringify(attachment.name)} (untrusted user content):\n\n${shown}`,
     })
   }
   return parts

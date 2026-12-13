@@ -25,6 +25,7 @@ import {
   vnDay,
 } from './box'
 import { Avatar } from './avatar'
+import { DeskBrief } from './desk-brief'
 import { Composer } from './composer'
 import { daysUntil } from './file-kinds'
 import { RecordGallery, RecordSheet, SetupSteps, Upcoming } from './records'
@@ -35,8 +36,8 @@ import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
 /**
- * A Space's Box as one page: what needs you, the numbers that matter, the
- * pipeline, every task, and each view the Box declares, laid out together
+ * A Space's Box as one page: where everything stands and what waits for you,
+ * the numbers that matter, every task, and each view the Box declares, laid out together
  * instead of behind tabs. The Space's results, folder, people, and goal sit
  * at the end, and a new task starts from the composer at the bottom.
  */
@@ -137,61 +138,6 @@ function Kpi(props: { label: string; value: number; hint?: string; tone: string;
   )
 }
 
-/** The stages left to right with their share of open work; a stage filters the task list. */
-function Pipeline(props: { definition: BoxDefinition; tasks: BoxTask[]; amount?: { id: string; label: string }; selected: string | null; onSelect: (stage: string | null) => void }) {
-  const { t } = useTranslation()
-  const count = (stage: string) => props.tasks.filter((task) => task.stage === stage).length
-  const open = props.definition.stages.filter((stage) => !stage.final)
-  const openTotal = open.reduce((sum, stage) => sum + count(stage.id), 0)
-  const done = props.definition.stages.find((stage) => stage.final)
-  return (
-    <div className='px-5 pb-5'>
-      <div className='flex h-2 gap-[3px] overflow-hidden rounded-full bg-neutral-100' aria-hidden>
-        {openTotal > 0 &&
-          open.map((stage, index) => (
-            <span
-              key={stage.id}
-              className='box-bar h-full rounded-full'
-              style={{ flexGrow: count(stage.id), background: `color-mix(in oklab, #0a7cff ${100 - index * (60 / Math.max(1, open.length - 1))}%, white)` }}
-            />
-          ))}
-      </div>
-      <ol className='mt-4 grid snap-x auto-cols-[minmax(132px,1fr)] grid-flow-col gap-2 overflow-x-auto overscroll-x-contain pb-1 max-md:[mask-image:linear-gradient(to_right,black_82%,transparent)]'>
-        {props.definition.stages.map((stage, index) => {
-          const inStage = props.tasks.filter((task) => task.stage === stage.id)
-          const sum = props.amount ? inStage.reduce((total, task) => total + (Number(task.fields[props.amount!.id]) || 0), 0) : 0
-          const active = props.selected === stage.id
-          const tone = stage.final ? (stage.id === done?.id ? 'bg-emerald-500' : 'bg-neutral-300') : undefined
-          return (
-            <li key={stage.id} className='snap-start'>
-              <button
-                type='button'
-                aria-pressed={active}
-                onClick={() => props.onSelect(active ? null : stage.id)}
-                className={`flex h-full w-full flex-col rounded-2xl px-3.5 py-3 text-left transition-[background-color,box-shadow] duration-200 ease-out active:scale-[0.98] ${active ? 'bg-neutral-900 text-surface' : 'bg-neutral-50 [@media(hover:hover)]:hover:bg-neutral-100'}`}
-              >
-                <span className={`flex items-center gap-1.5 text-[12px] font-medium ${active ? 'text-surface/70' : 'text-neutral-500'}`}>
-                  <span
-                    className={`size-1.5 shrink-0 rounded-full ${tone ?? ''}`}
-                    style={tone ? undefined : { background: `color-mix(in oklab, #0a7cff ${100 - index * (60 / Math.max(1, open.length - 1))}%, white)` }}
-                  />
-                  <span className='truncate'>{t(stage.label)}</span>
-                </span>
-                <span className='mt-2 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums'>
-                  <span key={inStage.length} className='box-tick'>{inStage.length}</span>
-                </span>
-                {props.amount && (
-                  <span className={`mt-1.5 truncate text-[12px] tabular-nums ${sum > 0 ? '' : 'invisible'} ${active ? 'text-surface/60' : 'text-neutral-400'}`} aria-hidden={sum === 0}>{formatAmount(sum)}</span>
-                )}
-              </button>
-            </li>
-          )
-        })}
-      </ol>
-    </div>
-  )
-}
-
 function StagePill(props: { definition: BoxDefinition; stage: string }) {
   const { t } = useTranslation()
   const stage = props.definition.stages.find((item) => item.id === props.stage)
@@ -210,15 +156,16 @@ function StagePill(props: { definition: BoxDefinition; stage: string }) {
 type Lens = { id: string; label: string; pick: (tasks: BoxTask[]) => BoxTask[] }
 
 /**
- * Whether the reader can move the task forward: an action to an open stage or to the
- * stage that means done. Cancelling or rejecting is open to many and waits on nobody.
+ * Whether the reader can move the task forward now: an action to an open stage or to the
+ * stage that means done, with everything it needs in place. Cancelling or rejecting is open
+ * to many and waits on nobody; a step that still lacks a field waits on whoever supplies it.
  */
 function yourTurn(definition: BoxDefinition, task: BoxTask): boolean {
   if (isFinal(definition, task.stage)) return false
   const done = definition.stages.find((stage) => stage.final)?.id
   return task.actions.some((offered) => {
     const action = definition.actions.find((item) => item.id === offered.id)
-    return action !== undefined && (action.to === done || !isFinal(definition, action.to))
+    return action !== undefined && offered.missing.length === 0 && (action.to === done || !isFinal(definition, action.to))
   })
 }
 
@@ -564,6 +511,7 @@ export function BoxPage(props: {
     () => new Map((space?.threads ?? []).map((thread) => [thread.id, { running: thread.status === 'running', waiting: thread.waiting.length > 0 }])),
     [space]
   )
+  const running = useMemo(() => new Set((space?.threads ?? []).filter((thread) => thread.status === 'running').map((thread) => thread.id)), [space])
   const close = useCallback(() => setSelected(null), [])
 
   const start = async (text: string, attachments: string[], mentions: number[]) => {
@@ -700,16 +648,37 @@ export function BoxPage(props: {
             </Reveal>
           )}
 
+          <Reveal index={next()}>
+            <DeskBrief
+              spaceId={props.spaceId}
+              state={state}
+              me={props.me}
+              model={props.model.value}
+              yours={yours}
+              running={running}
+              amount={amount}
+              stage={stage}
+              onStage={(id) => {
+                setStage(id)
+                if (id) setLens('all')
+              }}
+              onOpen={setSelected}
+              onOpenThread={props.onOpenThread}
+              onShowYours={() => focusLens('yours')}
+              onChanged={load}
+            />
+          </Reveal>
+
           <AnimatePresence>
-            {(yours.length > 0 || drafts.length > 0 || state.supersessions.length > 0 || (manager && (state.draft || state.knowledge.length > 0))) && (
+            {(drafts.length > 0 || state.supersessions.length > 0 || (manager && (state.draft || state.knowledge.length > 0))) && (
               <TrackerRow as='div' key='queue' index={next()}>
-                <Panel title={t('Needs you')} meta={yours.length + drafts.length + state.supersessions.length + (manager ? (state.draft ? 1 : 0) + state.knowledge.length : 0)}>
+                <Panel title={t('Needs you')} meta={drafts.length + state.supersessions.length + (manager ? (state.draft ? 1 : 0) + state.knowledge.length : 0)}>
                   <div className='grid gap-3 px-5 pb-5'>
                     {manager && <ManagerQueue spaceId={props.spaceId} state={state} onChanged={load} />}
                     <SupersedeQueue spaceId={props.spaceId} state={state} onChanged={load} />
                     <ul className='grid gap-2 empty:hidden sm:grid-cols-2 lg:grid-cols-3'>
                       <AnimatePresence>
-                        {[...drafts, ...yours].map((task) => (
+                        {drafts.map((task) => (
                           <TrackerRow key={task.thread_id}>
                             <button
                               type='button'
@@ -724,9 +693,7 @@ export function BoxPage(props: {
                                 )}
                               </span>
                               <span className='line-clamp-2 text-[14px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
-                              <span className='mt-auto text-[12px] text-[#0a6be0]'>
-                                {task.stage === 'draft' ? t('Drafted by Ebox: keep or discard') : task.actions.map((action) => t(action.label)).join(' · ')}
-                              </span>
+                              <span className='mt-auto text-[12px] text-[#0a6be0]'>{t('Drafted by Ebox: keep or discard')}</span>
                             </button>
                           </TrackerRow>
                         ))}
@@ -754,21 +721,6 @@ export function BoxPage(props: {
                 />
               ))}
             </div>
-          </Reveal>
-
-          <Reveal index={next()}>
-            <Panel title={t('Pipeline')} meta={t('{{count}} open', { count: open.length })}>
-              <Pipeline
-                definition={definition}
-                tasks={tasks}
-                amount={amount}
-                selected={stage}
-                onSelect={(id) => {
-                  setStage(id)
-                  if (id) setLens('all')
-                }}
-              />
-            </Panel>
           </Reveal>
 
           <Reveal index={next()} className='grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 lg:grid-cols-[minmax(0,1fr)_300px]'>

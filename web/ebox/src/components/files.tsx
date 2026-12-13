@@ -17,6 +17,10 @@ import { TrackerRow } from './tracker-row'
 import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
+function reviewCount({ facts }: SpaceFile) {
+  return (facts?.issues?.length ?? 0) + (facts?.checks?.filter((check) => check.status === 'review').length ?? 0)
+}
+
 function folderTree(files: SpaceFile[]): string[] {
   const folders = new Set<string>()
   for (const file of files) {
@@ -41,8 +45,8 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
   const facts = file.facts
   const old = file.state === 'superseded'
   const next = facts?.due_dates.map((item) => item.date).filter((day) => daysUntil(day) >= 0).sort()[0]
-  const issues = facts?.issues?.length ?? 0
-  const reading = file.status === 'processing' || (file.status === 'ready' && !file.summary)
+  const issues = reviewCount(file)
+  const reading = file.status === 'processing' || (file.status === 'ready' && !file.summary && !file.mime.startsWith('image/') && Date.now() - file.created_at < 20 * 60_000)
   const folder = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : ''
   return (
     <TrackerRow index={props.index}>
@@ -182,7 +186,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
   }, [load])
   // Documents are read and summarized in the background; refresh until they are.
   useEffect(() => {
-    if (!files?.some((file) => file.status === 'processing' || (file.status === 'ready' && !file.summary && Date.now() - file.created_at < 20 * 60_000))) return
+    if (!files?.some((file) => file.status === 'processing' || (file.status === 'ready' && !file.summary && !file.mime.startsWith('image/') && Date.now() - file.created_at < 20 * 60_000))) return
     const timer = setTimeout(load, 4000)
     return () => clearTimeout(timer)
   }, [files, load])
@@ -250,7 +254,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
   const replaced = files?.filter((file) => file.state === 'superseded').length ?? 0
   const shown = (files ?? []).filter((file) => (showOld || file.state === 'active') && (!current || file.path.startsWith(`${current}/`)))
   const opened = files?.find((file) => file.id === openId)
-  const flagged = (files ?? []).filter((file) => file.state === 'active' && (file.facts?.issues?.length ?? 0) > 0).length
+  const flagged = (files ?? []).filter((file) => file.state === 'active' && reviewCount(file) > 0).length
   const coming = (files ?? []).filter((file) => file.state === 'active' && file.facts?.due_dates.some((item) => { const days = daysUntil(item.date); return days >= 0 && days <= 30 })).length
   return (
     <section

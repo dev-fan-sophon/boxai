@@ -1,4 +1,9 @@
+import { ArtifactProblem, bindDecision, decisionFor, takeDecision } from './artifact-decisions.ts'
+import type { Decision } from './artifact-decisions.ts'
+import type { GatewayUser } from './gateway.ts'
 import { db } from './store.ts'
+
+export { ArtifactProblem }
 
 /**
  * Artifacts: versioned, restricted-HTML documents an agent publishes into a
@@ -20,6 +25,8 @@ export type ArtifactResponse = {
   values: Record<string, string | string[] | number>
   comments: ArtifactComment[]
   action?: string
+  boxAction?: string
+  boxNote?: string
   summary: string
   /** Who answered: in a Space anyone in the task may, so readers need the name. */
   by?: { id: number; name: string }
@@ -34,6 +41,7 @@ export type ArtifactRecord = {
   title: string
   wait: boolean
   state: ArtifactState
+  decision?: Decision
   response: ArtifactResponse | null
   created_at: number
   updated_at: number
@@ -48,9 +56,18 @@ const MAX_EDITS = 64
 /** Earlier versions kept besides the newest. */
 const KEPT_VERSIONS = 20
 
-type Row = Omit<ArtifactRecord, 'wait' | 'response'> & { wait: number; response: string | null; html: string }
+type Row = Omit<ArtifactRecord, 'wait' | 'response' | 'decision'> & { wait: number; response: string | null; decision: string | null; html: string }
 
-const table = db
+let ready = false
+function table() {
+  const database = db()
+  if (!ready) {
+    const columns = database.prepare('PRAGMA table_info(artifacts)').all() as { name: string }[]
+    if (!columns.some((column) => column.name === 'decision')) database.exec('ALTER TABLE artifacts ADD COLUMN decision TEXT')
+    ready = true
+  }
+  return database
+}
 
 function toRecord(row: Row): ArtifactRecord {
   return {
@@ -61,13 +78,14 @@ function toRecord(row: Row): ArtifactRecord {
     title: row.title,
     wait: row.wait === 1,
     state: row.state,
+    decision: row.decision ? JSON.parse(row.decision) as Decision : undefined,
     response: row.response ? (JSON.parse(row.response) as ArtifactResponse) : null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   }
 }
 
-const COLUMNS = 'thread_id, name, version, kind, title, html, wait, state, response, created_at, updated_at'
+const COLUMNS = 'thread_id, name, version, kind, title, html, wait, state, response, created_at, updated_at, decision'
 
 /** The newest version of every artifact in the thread, waiting ones first, then newest. */
 export function listArtifacts(threadId: string): ArtifactRecord[] {
@@ -90,7 +108,8 @@ export function artifactVersions(threadId: string, name: string): ArtifactRecord
 export function readArtifact(
   threadId: string,
   name: string,
-  version?: number
+  version?: number,
+  viewer?: GatewayUser
 ): { record: ArtifactRecord; html: string } | undefined {
   const row = (
     version
@@ -99,14 +118,15 @@ export function readArtifact(
           .prepare(`SELECT ${COLUMNS} FROM artifacts WHERE thread_id = ? AND name = ? ORDER BY version DESC LIMIT 1`)
           .get(threadId, name)
   ) as Row | undefined
-  return row ? { record: toRecord(row), html: row.html } : undefined
+  if (!row) return undefined
+  const record = toRecord(row)
+  if (viewer && record.decision && record.state === 'open') record.decision = decisionFor(threadId, record.decision, viewer)
+  return { record, html: row.html }
 }
 
 export function waitingArtifacts(threadId: string): ArtifactRecord[] {
   return listArtifacts(threadId).filter((record) => record.wait && record.state === 'open')
 }
-
-export class ArtifactProblem extends Error {}
 
 export type PublishInput = {
   name: string
@@ -116,6 +136,7 @@ export type PublishInput = {
   edits?: { old: string; new: string }[]
   baseVersion?: number
   wait?: boolean
+  boxActions?: string[]
 }
 
 /** Applies edits to the newest HTML: each `old` must occur exactly once; all or none apply. */
@@ -181,13 +202,17 @@ export function publishArtifact(threadId: string, input: PublishInput): Artifact
   }
   const version = (current?.record.version ?? 0) + 1
   const now = Date.now()
-  const wait = input.wait === true && (controlsOf(html).length > 0 || actionsOf(html).length > 0)
+  if (input.boxActions !== undefined && (kind !== 'decision' || /^ask-\d+$/.test(input.name))) {
+    throw new ArtifactProblem('boxActions requires a decision, not a report, plan or ask_user question')
+  }
+  const decision = input.boxActions === undefined ? undefined : bindDecision(threadId, input.boxActions)
+  const wait = input.wait === true && (!!decision || controlsOf(html).length > 0 || actionsOf(html).length > 0)
   table()
     .prepare(`UPDATE artifacts SET state = 'closed', updated_at = ? WHERE thread_id = ? AND name = ? AND state = 'open'`)
     .run(now, threadId, input.name)
   table()
-    .prepare(`INSERT INTO artifacts (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?)`)
-    .run(threadId, input.name, version, kind, title, html, wait ? 1 : 0, now, now)
+    .prepare(`INSERT INTO artifacts (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', NULL, ?, ?, ?)`)
+    .run(threadId, input.name, version, kind, title, html, wait ? 1 : 0, now, now, decision ? JSON.stringify(decision) : null)
   table()
     .prepare('DELETE FROM artifacts WHERE thread_id = ? AND name = ? AND version <= ?')
     .run(threadId, input.name, version - KEPT_VERSIONS - 1)
@@ -247,6 +272,8 @@ export type ResponseInput = {
   values: Record<string, unknown>
   comments: unknown
   action?: unknown
+  boxAction?: unknown
+  boxNote?: unknown
   by?: { id: number; name: string }
 }
 
@@ -257,14 +284,31 @@ export type ResponseInput = {
 export function respondToArtifact(
   threadId: string,
   name: string,
-  input: ResponseInput
-): { record: ArtifactRecord; summary: string; message: string } {
+  input: ResponseInput,
+  user?: GatewayUser
+): { record: ArtifactRecord; summary: string; message: string; applied?: ReturnType<typeof takeDecision> } {
   if (JSON.stringify(input).length > MAX_RESPONSE_BYTES) throw new ArtifactProblem('response is too large')
-  const current = readArtifact(threadId, name)
+  // Load the viewer's decision before BEGIN: the role and delegation stores lazily migrate
+  // on first read, and their schema must survive a rejected action. act rechecks inside.
+  const current = readArtifact(threadId, name, undefined, input.boxAction === undefined ? undefined : user)
   if (!current) throw new ArtifactProblem('artifact not found')
   if (current.record.version !== input.version || current.record.state !== 'open') {
     throw new ArtifactProblem('this version is no longer open')
   }
+  const database = table()
+  database.exec('BEGIN IMMEDIATE')
+  try {
+    const result = recordAnswer(current, input, user)
+    database.exec('COMMIT')
+    return result
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+function recordAnswer(current: { record: ArtifactRecord; html: string }, input: ResponseInput, user?: GatewayUser) {
+  const { thread_id: threadId, name } = current.record
   const controls = controlsOf(current.html)
   const values: ArtifactResponse['values'] = {}
   const said: string[] = []
@@ -304,7 +348,18 @@ export function respondToArtifact(
     : []
   const actions = actionsOf(current.html)
   const action = typeof input.action === 'string' && actions.includes(input.action) ? input.action : undefined
-  if (said.length === 0 && comments.length === 0 && !action) {
+  let applied: ReturnType<typeof takeDecision> | undefined
+  let boxAction: string | undefined
+  let boxNote: string | undefined
+  if (input.boxAction !== undefined) {
+    if (!user || !current.record.decision || typeof input.boxAction !== 'string' || input.action !== undefined) {
+      throw new ArtifactProblem('choose one Box action offered by this decision')
+    }
+    boxAction = input.boxAction
+    boxNote = typeof input.boxNote === 'string' ? input.boxNote.trim().slice(0, 4000) : undefined
+    applied = takeDecision(threadId, current.record.decision, user, boxAction, boxNote)
+  }
+  if (said.length === 0 && comments.length === 0 && !action && !applied) {
     throw new ArtifactProblem('the response is empty')
   }
   const isAsk = /^ask-\d+$/.test(name)
@@ -316,18 +371,24 @@ export function respondToArtifact(
     const note = typeof values.note === 'string' ? values.note : ''
     summary = [picked ?? text, note].filter(Boolean).join(' — ')
   } else {
-    summary = [action, ...said, ...comments.map((comment) => `“${comment.quote}”: ${comment.text}`)]
+    summary = [applied?.summary, boxNote, action, ...said, ...comments.map((comment) => `“${comment.quote}”: ${comment.text}`)]
       .filter(Boolean)
       .join('; ')
   }
   summary = Array.from(summary).slice(0, 300).join('')
-  const response: ArtifactResponse = { version: input.version, values, comments, action, summary, by: input.by, at: Date.now() }
-  table()
-    .prepare(`UPDATE artifacts SET state = 'answered', response = ?, updated_at = ? WHERE thread_id = ? AND name = ? AND version = ?`)
+  const by = user ? { id: user.id, name: user.username } : input.by
+  const response: ArtifactResponse = { version: input.version, values, comments, action, boxAction, boxNote, summary, by, at: Date.now() }
+  const result = table()
+    .prepare(`UPDATE artifacts SET state = 'answered', response = ?, updated_at = ? WHERE thread_id = ? AND name = ? AND version = ? AND state = 'open'`)
     .run(JSON.stringify(response), Date.now(), threadId, name, input.version)
+  if (result.changes !== 1) throw new ArtifactProblem('this version is no longer open')
   const record = readArtifact(threadId, name, input.version)!.record
   const waited = current.record.wait ? ' Your last run ended waiting on it.' : ''
-  const who = input.by ? input.by.name : 'The user'
+  const who = by ? by.name : 'The user'
+  if (applied) {
+    const message = `${who} already took this Box action: ${applied.summary}. Do not repeat it.\n${JSON.stringify({ boxAction, boxNote, values, comments })}`
+    return { record, summary, message, applied }
+  }
   const message = isAsk
     ? `${who} answered your question "${record.title}": ${summary}`
     : `${who} responded to your artifact "${record.title}" (name ${name}, version ${input.version}).${waited} Act on it.\n\n${JSON.stringify({ values, comments, action })}`

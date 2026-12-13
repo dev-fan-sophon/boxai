@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api } from '../api'
 import type { ArtifactComment, ArtifactDetails, ArtifactDocument, ArtifactKind } from '../api'
+import { SPACE_CHANGED } from './box'
 import { Button } from './button'
 import { Translatable, TranslatedText } from './translatable'
 import { useTranslated } from '../translation'
@@ -191,6 +192,59 @@ function SendLabel() {
   return <>{t('Send answer')}</>
 }
 
+/** Render Box controls outside the agent's HTML. Ordinary og-action buttons never invoke these. */
+function DecisionActions({ decision, sending, take }: {
+  decision: NonNullable<ArtifactDocument['decision']>
+  sending: boolean
+  take: (id: string, note?: string) => void
+}) {
+  const { t, i18n } = useTranslation()
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const label = (text: string) => i18n.exists(text) ? t(text) : text
+  return (
+    <section className='mt-3 grid gap-2 rounded-xl border border-ink/[0.08] bg-surface p-3 text-[13px]'>
+      <p className='font-semibold break-words text-neutral-900'>
+        {t('Box')} · #{decision.number} <bdi>{decision.title}</bdi> · v{decision.taskVersion}
+      </p>
+      {decision.stale ? (
+        <p className='text-neutral-500'>{t('This decision is out of date. Check the task in Box.')}</p>
+      ) : decision.actions.map((action) => {
+        const note = notes[action.id] ?? ''
+        const blocked = !action.allowed || action.missing.length > 0
+        const prompt = t('Note, needed to: {{actions}}', { actions: label(action.label) })
+        return (
+          <div key={action.id} className='grid gap-1.5 text-neutral-600'>
+            {action.note && !blocked && (
+              <textarea
+                aria-label={prompt}
+                placeholder={prompt}
+                value={note}
+                disabled={sending}
+                maxLength={4000}
+                onChange={(event) => setNotes({ ...notes, [action.id]: event.target.value })}
+                className='rounded-xl border border-ink/[0.1] px-3 py-2'
+              />
+            )}
+            <Button
+              disabled={sending || blocked || (action.note && !note.trim())}
+              onClick={() => take(action.id, action.note ? note : undefined)}
+            >
+              <span><bdi>{label(action.label)}</bdi> · #{decision.number} → <bdi>{label(action.to)}</bdi></span>
+            </Button>
+            {!action.allowed && <span>{t('This action is not available to you right now.')}</span>}
+            {action.missing.length > 0 && <span>{t('Needs')}: {action.missing.map(label).join(' · ')}</span>}
+            {action.for && <span>{t('For {{name}}', { name: action.for })}</span>}
+            {action.then !== undefined && (
+              <span>{action.then ? t('Then drafts it in {{space}}', { space: action.then.name }) : t('No Space to hand it on to yet')}</span>
+            )}
+            {action.handover && <span>{t('Handover')}: {action.handover}</span>}
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
 /** The section a selection sits in, so a comment can point at it. */
 function anchorOf(node: Node | null, root: HTMLElement): string {
   let current: Node | null = node
@@ -258,19 +312,26 @@ export function ArtifactCard({
   const KindIcon = KIND_ICON[details.kind] ?? ClipboardText
   const newest = document ? Math.max(...document.versions.map((item) => item.version)) : details.version
   const state = document?.state ?? 'open'
-  const editable = state === 'open' && newest === details.version
+  const editable = state === 'open' && newest === details.version && (!document || (
+    document.thread_id === threadId && document.name === details.name && document.version === details.version
+  ))
   // Answered and replaced cards fold to their title and answer; open ones show in full.
   const open = expanded ?? editable
 
-  const respond = async (action?: string) => {
-    if (!document) return
+  const respond = async (action?: string, boxAction?: string, boxNote?: string) => {
+    if (!document || !editable || sending) return
     setSending(true)
     try {
-      const answered = await api.answer(threadId, document.name, { version: document.version, values, comments, action })
+      const answered = await api.answer(threadId, document.name, { version: document.version, values, comments, action, boxAction, boxNote })
       setDocument({ ...document, ...answered })
       setComments([])
+      if (answered.response?.boxAction) window.dispatchEvent(new Event(SPACE_CHANGED))
     } catch (error) {
       toast.error(t('Could not send your answer'), { description: error instanceof Error ? error.message : '' })
+      if (boxAction) {
+        const latest = await api.artifact(threadId, document.name, document.version).catch(() => null)
+        if (latest) setDocument(latest)
+      }
     } finally {
       setSending(false)
     }
@@ -333,7 +394,7 @@ export function ArtifactCard({
           {document.response.by && document.response.by.id !== meId
             ? t('{{name}} answered', { name: document.response.by.name })
             : t('Your answer')}
-          : <TranslatedText text={document.response.summary} />
+          : {document.response.boxAction ? document.response.summary : <TranslatedText text={document.response.summary} />}
         </p>
       )}
       {open && (
@@ -357,6 +418,14 @@ export function ArtifactCard({
             <div ref={body} onMouseUp={pickQuote} onTouchEnd={pickQuote} className='artifact-body text-[14px] leading-relaxed text-neutral-800'>
               {[...tree.childNodes].map((child, index) => render(child, controls, String(index)))}
             </div>
+          )}
+          {editable && document?.decision && (
+            <DecisionActions
+              key={`${threadId}:${document.name}:${document.version}`}
+              decision={document.decision}
+              sending={sending}
+              take={(id, note) => void respond(undefined, id, note)}
+            />
           )}
           {editable && document && (
             <div className='mt-3'>

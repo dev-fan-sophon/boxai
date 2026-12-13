@@ -16,7 +16,7 @@ import { useTranslatedMap } from '../translation'
 import { Avatar } from './avatar'
 import { Files } from './files'
 import { nameColor } from './name-color'
-import { TranslatedText } from './translatable'
+import { Translatable, TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
 const field =
@@ -56,7 +56,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function Card(props: { title: string; description?: string; action?: ReactNode; children: ReactNode }) {
+function Card(props: { title: ReactNode; description?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className='rounded-2xl border border-ink/[0.07] bg-surface/80 p-4 md:p-5'>
       <div className='flex items-start gap-3'>
@@ -256,8 +256,8 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
 
 function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
   const { t } = useTranslation()
-  const tr = useTranslatedMap(props.task.stage_label ? [props.task.stage_label] : [])
   const { task } = props
+  const tr = useTranslatedMap([task.waiting[0] ?? task.stage_label ?? ''])
   return (
     <li>
       <button
@@ -283,7 +283,7 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
           </span>
           <span className='line-clamp-2 block text-[12px] text-neutral-500'>
             {task.waiting.length > 0
-              ? t('Waiting: {{title}}', { title: task.waiting[0] })
+              ? t('Waiting: {{title}}', { title: tr(task.waiting[0]) })
               : [task.stage_label && (i18n.exists(task.stage_label) ? t(task.stage_label) : tr(task.stage_label)), task.assignee_name, task.due_date && t('Due {{date}}', { date: formatDay(task.due_date) }), task.people.join(', '), formatTime(task.updated_at)]
                   .filter(Boolean)
                   .join(' · ')}
@@ -510,8 +510,12 @@ export function SpaceSection(props: {
         onCancel={() => setEditing(false)}
       />
     ) : (
-      <Card title={space.name}>
-        {space.goal && <p className='text-[14px] whitespace-pre-wrap text-neutral-700'>{space.goal}</p>}
+      <Card title={<TranslatedText text={space.name} />}>
+        {space.goal && (
+          <Translatable text={space.goal}>
+            {(shown) => <p className='text-[14px] whitespace-pre-wrap text-neutral-700'>{shown}</p>}
+          </Translatable>
+        )}
         <p className='mt-2 text-[12px] text-neutral-500'>{space.visibility === 'workspace' ? t('Everyone in the team') : t('Only chosen members')}</p>
         {space.can_manage && (
           <div className='mt-3 flex gap-2'>
