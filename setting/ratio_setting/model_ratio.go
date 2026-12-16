@@ -737,8 +737,14 @@ func GetModelRatioCopy() map[string]float64 {
 	return modelRatioMap.ReadAll()
 }
 
-func GetModelPriceCopy() map[string]float64 {
-	return modelPriceMap.ReadAll()
+// GetConfiguredModelRatio excludes the self-use fallback for unpriced models.
+func GetConfiguredModelRatio(name string) (float64, bool) {
+	return modelRatioMap.Get(FormatMatchingModelName(name))
+}
+
+// GetConfiguredModelPrice excludes compiled defaults and aliases.
+func GetConfiguredModelPrice(name string) (float64, bool) {
+	return modelPriceMap.Get(FormatMatchingModelName(name))
 }
 
 func GetCompletionRatioCopy() map[string]float64 {

@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/dev-fan-sophon/boxai/common"
+	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 	"gorm.io/gorm"
 )
@@ -130,19 +131,21 @@ func migrateModelPricesFromOptions() error {
 	return nil
 }
 
-// legacyModelPrice resolves a model's price the way billing resolved it from
-// the pricing options: an expression first, then a per-call price, then ratios.
+// legacyModelPrice preserves the pricing precedence used before migration.
 func legacyModelPrice(name string, modes, exprs map[string]string) (ModelPrice, bool) {
 	if modes[name] == "tiered_expr" && exprs[name] != "" {
 		return ModelPrice{BillingMode: BillingModeTiered, BillingExpr: exprs[name]}, true
 	}
-	if price, ok := ratio_setting.GetModelPrice(name, false); ok {
-		return ModelPrice{BillingMode: BillingModePerRequest, RequestPrice: &price}, true
-	}
-	matchName := ratio_setting.FormatMatchingModelName(name)
-	ratio, ok := ratio_setting.GetModelRatioCopy()[matchName]
-	if !ok {
-		return ModelPrice{}, false
+	ratio, native := relaycommon.NativeSeedanceTokenRatio(name)
+	if !native {
+		if price, ok := ratio_setting.GetModelPrice(name, false); ok {
+			return ModelPrice{BillingMode: BillingModePerRequest, RequestPrice: &price}, true
+		}
+		var ok bool
+		ratio, ok = ratio_setting.GetConfiguredModelRatio(name)
+		if !ok {
+			return ModelPrice{}, false
+		}
 	}
 	input := ratio * 2
 	price := ModelPrice{

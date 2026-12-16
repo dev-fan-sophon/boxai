@@ -110,17 +110,17 @@ func TestMigrationKeepsEveryModelBilledAtTodaysPrice(t *testing.T) {
 		}
 	})
 	for key, value := range map[string]string{
-		"ModelRatio":         `{"gpt-5.6-sol":0.31,"claude-sonnet-4-5":1.5,"eleven_v3":50}`,
+		"ModelRatio":         `{"gpt-5.6-sol":0.31,"claude-sonnet-4-5":1.5,"eleven_v3":50,"dreamina-seedance-2-5":4.9,"seedance-2-0-fast":2.3,"seedance-2-0-mini":0}`,
 		"CompletionRatio":    `{"gpt-5.6-sol":8.048387096774,"claude-sonnet-4-5":3}`,
 		"CacheRatio":         `{"gpt-5.6-sol":0.1}`,
 		"AudioRatio":         `{"eleven_v3":2}`,
-		"ModelPrice":         `{}`,
+		"ModelPrice":         `{"seedance-2-0-fast":0}`,
 		legacyBillingModeKey: `{"gemini-4-neon":"tiered_expr"}`,
 		legacyBillingExprKey: `{"gemini-4-neon":"tier(\"base\", p * 2 + c * 12)"}`,
 	} {
 		require.NoError(t, DB.Save(&Option{Key: key, Value: value}).Error)
 	}
-	for _, name := range []string{"gpt-5.6-sol", "claude-sonnet-4-5", "eleven_v3", "gemini-4-neon", "doubao-seedance-2-0-260128", "unpriced-model"} {
+	for _, name := range []string{"gpt-5.6-sol", "claude-sonnet-4-5", "eleven_v3", "gemini-4-neon", "doubao-seedance-2-0-260128", "dreamina-seedance-2-5", "seedance-2-0-fast", "seedance-2-0-mini", "unpriced-model"} {
 		require.NoError(t, DB.Create(&Ability{Group: "default", Model: name, ChannelId: 1, Enabled: true}).Error)
 	}
 
@@ -144,6 +144,11 @@ func TestMigrationKeepsEveryModelBilledAtTodaysPrice(t *testing.T) {
 	alias := byName["doubao-seedance-2-0-260128"]
 	require.Equal(t, BillingModePerRequest, alias.BillingMode)
 	assert.InDelta(t, 0.99/7.3, *alias.RequestPrice, 1e-12)
+	// Native Seedance token prices beat compiled USD/s defaults, but not an explicit free price.
+	assert.Equal(t, BillingModePerToken, byName["dreamina-seedance-2-5"].BillingMode)
+	assert.Equal(t, usd(9.8), byName["dreamina-seedance-2-5"].InputPrice)
+	assert.Equal(t, usd(0), byName["seedance-2-0-mini"].InputPrice)
+	assert.Equal(t, usd(0), byName["seedance-2-0-fast"].RequestPrice)
 	assert.Empty(t, byName["unpriced-model"].BillingMode)
 
 	// Billing reads exactly the ratios it read before the move.

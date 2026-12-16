@@ -71,6 +71,12 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) types.
 func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens int, meta *types.TokenCountMeta) (types.PriceData, error) {
 	modelPrice, usePrice := ratio_setting.GetModelPrice(info.OriginModelName, false)
 
+	// Search and Fetch return no token usage, so a fallback token rate
+	// would release the entire reservation even for billable results.
+	if info.RelayFormat == types.RelayFormatDeepSeekTools && !usePrice {
+		return types.PriceData{}, modelPriceNotConfiguredError(info.OriginModelName, info.UserId)
+	}
+
 	groupRatioInfo := HandleGroupRatio(c, info)
 
 	// Check if this model uses tiered_expr billing
@@ -231,11 +237,8 @@ func ModelPriceHelperPerCall(c *gin.Context, info *relaycommon.RelayInfo) (types
 	var modelRatio float64
 	nativeTokenPrice := false
 
-	// Native Seedance can report token usage. An explicit token price wins
-	// over compiled USD/s defaults, but never over an explicit ModelPrice.
-	_, configuredPrice := ratio_setting.GetModelPriceCopy()[ratio_setting.FormatMatchingModelName(info.OriginModelName)]
-	if !configuredPrice && info.ChannelMeta != nil && info.ChannelType == constant.ChannelTypeDoubaoVideo && relaycommon.IsSeedanceModel(info.OriginModelName) {
-		if ratio, ok := ratio_setting.GetModelRatioCopy()[ratio_setting.FormatMatchingModelName(info.OriginModelName)]; ok {
+	if info.ChannelMeta != nil && info.ChannelType == constant.ChannelTypeDoubaoVideo {
+		if ratio, ok := relaycommon.NativeSeedanceTokenRatio(info.OriginModelName); ok {
 			modelRatio, usePrice, nativeTokenPrice = ratio, false, true
 		}
 	}

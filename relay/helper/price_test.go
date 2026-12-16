@@ -16,6 +16,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDeepSeekToolsRequirePerRequestPricing(t *testing.T) {
+	saved := ratio_setting.ModelPrice2JSONString()
+	t.Cleanup(func() { require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(saved)) })
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &relaycommon.RelayInfo{OriginModelName: "deepseek-fetch", RelayFormat: types.RelayFormatDeepSeekTools, UsingGroup: "default"}
+	info.UserSetting.AcceptUnsetRatioModel = true
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{}`))
+	_, err := ModelPriceHelper(ctx, info, 0, &types.TokenCountMeta{})
+	require.ErrorContains(t, err, "deepseek-fetch")
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"deepseek-fetch":0.002}`))
+	price, err := ModelPriceHelper(ctx, info, 0, &types.TokenCountMeta{})
+	require.NoError(t, err)
+	require.True(t, price.UsePrice)
+	require.Equal(t, 1000, price.QuotaToPreConsume)
+}
+
 func TestModelPriceHelperTieredUsesPreloadedRequestInput(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

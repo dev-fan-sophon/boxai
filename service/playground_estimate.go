@@ -111,36 +111,33 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 	}
 
 	price, usePrice := ratio_setting.GetModelPrice(modelName, false)
-	_, configuredPrice := ratio_setting.GetModelPriceCopy()[ratio_setting.FormatMatchingModelName(modelName)]
-	if !configuredPrice && relaycommon.IsSeedanceModel(modelName) {
-		if ratio, ok := configuredModelRatio(modelName); ok {
-			// Native Seedance settles on actual video tokens. Quote the same
-			// usage estimate relay pre-consume reserves, so the studio price,
-			// the pre-charge and the final charge line up.
-			resolution := relaycommon.ResolveSeedanceResolution(req.Resolution, req.Size)
-			aspect := strings.TrimSpace(req.AspectRatio)
-			if aspect == "" {
-				_, aspect = relaycommon.SeedanceOutputFromSize(req.Size)
-			}
-			seconds := int(math.Ceil(duration))
-			if seconds <= 0 {
-				seconds = relaycommon.SeedanceOmittedDurationSeconds
-			}
-			tokens := relaycommon.EstimateSeedanceVideoTokens(resolution, aspect, seconds, req.HasVideoReference)
-			multiplier := 1.0
-			if tierRatio, ok := relaycommon.SeedanceVideoInputRatio(relaycommon.SeedancePriceModel(modelName), resolution, req.HasVideoReference); ok {
-				multiplier = tierRatio
-			}
-			quotaVal := common.QuotaFromFloat(float64(tokens) * ratio * groupRatio * multiplier * relaycommon.TaskUsagePreChargeMargin * float64(n))
-			amount := float64(quotaVal) / common.QuotaPerUnit
-			result.Kind = "token"
-			result.ModelRatio = &ratio
-			result.Quota = &quotaVal
-			result.Amount = &amount
-			result.AmountLabel = formatAmountLabel(amount)
-			result.Message = "estimated video tokens; final charge settles on actual usage"
-			return result
+	if ratio, ok := relaycommon.NativeSeedanceTokenRatio(modelName); ok {
+		// Native Seedance settles on actual video tokens. Quote the same
+		// usage estimate relay pre-consume reserves, so the studio price,
+		// the pre-charge and the final charge line up.
+		resolution := relaycommon.ResolveSeedanceResolution(req.Resolution, req.Size)
+		aspect := strings.TrimSpace(req.AspectRatio)
+		if aspect == "" {
+			_, aspect = relaycommon.SeedanceOutputFromSize(req.Size)
 		}
+		seconds := int(math.Ceil(duration))
+		if seconds <= 0 {
+			seconds = relaycommon.SeedanceOmittedDurationSeconds
+		}
+		tokens := relaycommon.EstimateSeedanceVideoTokens(resolution, aspect, seconds, req.HasVideoReference)
+		multiplier := 1.0
+		if tierRatio, ok := relaycommon.SeedanceVideoInputRatio(relaycommon.SeedancePriceModel(modelName), resolution, req.HasVideoReference); ok {
+			multiplier = tierRatio
+		}
+		quotaVal := common.QuotaFromFloat(float64(tokens) * ratio * groupRatio * multiplier * relaycommon.TaskUsagePreChargeMargin * float64(n))
+		amount := float64(quotaVal) / common.QuotaPerUnit
+		result.Kind = "token"
+		result.ModelRatio = &ratio
+		result.Quota = &quotaVal
+		result.Amount = &amount
+		result.AmountLabel = formatAmountLabel(amount)
+		result.Message = "estimated video tokens; final charge settles on actual usage"
+		return result
 	}
 	if usePrice && price >= 0 {
 		amount := price * float64(n) * groupRatio
@@ -194,7 +191,7 @@ func EstimatePlaygroundCost(req PlaygroundEstimateRequest) PlaygroundEstimateRes
 	}
 
 	// Token ratio: only when model is explicitly in the ratio map (no self-use default)
-	modelRatio, ok := configuredModelRatio(modelName)
+	modelRatio, ok := ratio_setting.GetConfiguredModelRatio(modelName)
 	if !ok {
 		result.Message = "model price/ratio not configured"
 		return result
@@ -402,17 +399,6 @@ func estimateAudioModelCost(req PlaygroundEstimateRequest, modelName string, mod
 		result.Message = "estimated from character count"
 		return result
 	}
-}
-
-// configuredModelRatio returns the ratio only if the model is present in the
-// configured map. It never returns the self-use 37.5 default.
-func configuredModelRatio(name string) (float64, bool) {
-	name = ratio_setting.FormatMatchingModelName(name)
-	copyMap := ratio_setting.GetModelRatioCopy()
-	if r, ok := copyMap[name]; ok {
-		return r, true
-	}
-	return 0, false
 }
 
 func formatAmountLabel(amount float64) string {

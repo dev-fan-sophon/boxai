@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/dev-fan-sophon/boxai/setting/ratio_setting"
 )
 
 // cdance is the Volcengine edge-gateway prefix for the same Seedance family
@@ -31,6 +33,18 @@ const SeedanceDefaultDurationSeconds = 4
 // (doubao-seedance-2-0-260128), and edge-gateway ids (cdance2.0-0611).
 func IsSeedanceModel(name string) bool {
 	return seedanceModelPattern.MatchString(name)
+}
+
+// NativeSeedanceTokenRatio preserves explicit token pricing ahead of the
+// compiled USD/s default. An explicit per-second price, even zero, wins.
+func NativeSeedanceTokenRatio(name string) (float64, bool) {
+	if !IsSeedanceModel(name) {
+		return 0, false
+	}
+	if _, priced := ratio_setting.GetConfiguredModelPrice(name); priced {
+		return 0, false
+	}
+	return ratio_setting.GetConfiguredModelRatio(name)
 }
 
 // SeedanceResolutionRatio returns the OtherRatio for a resolution label.
