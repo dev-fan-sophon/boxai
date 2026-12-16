@@ -32,7 +32,7 @@ type TaskSubmitResult struct {
 	TaskData       []byte
 	Platform       constant.TaskPlatform
 	Quota          int
-	//PerCallPrice   types.PriceData
+	QuotaPerSecond int
 }
 
 // ResolveOriginTask 处理基于已有任务的提交（remix / continuation）：
@@ -237,7 +237,11 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	}
 
 	// 6. 将 OtherRatios 应用到基础额度（饱和转换，防止溢出成负数）
+	var quotaPerSecond int
 	if !common.StringsContains(constant.TaskPricePatches, modelName) {
+		if info.PriceData.UsePrice && relaycommon.IsSeedanceModel(info.UpstreamModelName) && info.PriceData.HasOtherRatio("seconds") {
+			quotaPerSecond = info.PriceData.Quota
+		}
 		quotaWithRatios := info.PriceData.ApplyOtherRatiosToFloat(float64(info.PriceData.Quota))
 		quota, clamp := common.QuotaFromFloatChecked(quotaWithRatios)
 		info.PriceData.Quota = quota
@@ -298,6 +302,7 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		TaskData:       taskData,
 		Platform:       platform,
 		Quota:          finalQuota,
+		QuotaPerSecond: quotaPerSecond,
 	}, nil
 }
 

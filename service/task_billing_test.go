@@ -1141,6 +1141,56 @@ func (m *mockAdaptor) AdjustBillingOnComplete(_ *model.Task, _ *relaycommon.Task
 // PerCallBilling tests — settleTaskBillingOnComplete
 // ===========================================================================
 
+func TestSeedanceDurationSettlement(t *testing.T) {
+	const precharge = 5000 // 5 seconds at 720p, $0.004/s with a 0.5 group ratio
+	for _, tc := range []struct {
+		name, result  string
+		want, seconds int
+	}{
+		{"shorter", `{"duration":3,"resolution":"720p"}`, 3000, 3},
+		{"longer", `{"duration":8}`, 8000, 8},
+		{"changed resolution", `{"seconds":"4","size":"1920x1080"}`, 10000, 4},
+		{"unchanged", `{"duration":5}`, precharge, 5},
+		{"missing duration", `{"resolution":"1080p"}`, precharge, 0},
+		{"invalid duration", `{"duration":-1}`, precharge, 0},
+		{"oversized duration", `{"duration":3601}`, precharge, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			truncate(t)
+			seedUser(t, 901, 10000)
+			seedToken(t, 901, 901, "seedance-settle", 8000)
+			seedChannel(t, 901)
+			task := makeTask(901, 901, precharge, 901, BillingSourceWallet, 0)
+			task.PreConsumedQuota = precharge
+			task.Status = model.TaskStatusSuccess
+			task.Data = []byte(tc.result)
+			task.PrivateData.BillingContext = &model.TaskBillingContext{
+				OriginModelName: "dreamina-seedance-2-5", PerCallBilling: true,
+				ModelPrice: 0.004, GroupRatio: 0.5, QuotaPerSecond: 1000, OtherRatios: map[string]float64{"seconds": 5},
+			}
+			task.PrivateData.CompletionBilling = &model.TaskCompletionBilling{TotalTokens: 108900}
+			require.NoError(t, model.DB.Create(task).Error)
+			ReconcileTaskRefunds(context.Background())
+			ReconcileTaskRefunds(context.Background())
+			var row model.Task
+			require.NoError(t, model.DB.First(&row, task.ID).Error)
+			assert.True(t, row.BillingSettled)
+			assert.Equal(t, precharge, row.PreConsumedQuota)
+			assert.Equal(t, tc.want, row.Quota)
+			assert.Equal(t, 10000+precharge-tc.want, getUserQuota(t, 901))
+			assert.Equal(t, 8000+precharge-tc.want, getTokenRemainQuota(t, 901))
+			if tc.want == precharge {
+				assert.Zero(t, countLogs(t))
+				return
+			}
+			require.Equal(t, int64(1), countLogs(t))
+			other, err := common.StrToMap(getLastLog(t).Other)
+			require.NoError(t, err)
+			assert.Equal(t, float64(tc.seconds), other["seconds"])
+		})
+	}
+}
+
 func TestSettle_PerCallBilling_SkipsAdaptorAdjust(t *testing.T) {
 	truncate(t)
 	ctx := context.Background()

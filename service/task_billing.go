@@ -9,6 +9,7 @@ import (
 
 	"github.com/dev-fan-sophon/boxai/common"
 	"github.com/dev-fan-sophon/boxai/constant"
+	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/logger"
 	"github.com/dev-fan-sophon/boxai/model"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
@@ -375,9 +376,11 @@ const (
 // TaskSettlement explains why a task's final charge differs from its
 // pre-charge. Detail carries the pricing formula and is admin-only.
 type TaskSettlement struct {
-	Reason      string
-	UsageTokens int
-	Detail      string
+	Reason          string
+	UsageTokens     int
+	Detail          string
+	Seconds         int
+	ResolutionRatio float64
 }
 
 // taskSettlementOther builds the log Other of a settlement or refund: the
@@ -385,6 +388,10 @@ type TaskSettlement struct {
 // while the pricing formula stays under admin_info.
 func taskSettlementOther(task *model.Task, settlement TaskSettlement, preConsumedQuota, actualQuota int) map[string]interface{} {
 	other := taskBillingOther(task)
+	if settlement.Seconds > 0 {
+		other["seconds"] = settlement.Seconds
+		other["resolution"] = settlement.ResolutionRatio
+	}
 	other["task_id"] = task.TaskID
 	summary := map[string]interface{}{
 		"reason":             settlement.Reason,
@@ -469,6 +476,47 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 		Other:     other,
 		NodeName:  task.PrivateData.NodeName,
 	})
+}
+
+// The authenticated terminal response is persisted alongside the success state.
+// Reading it here gives inline settlement and crash recovery the same inputs.
+func settleSeedanceDuration(ctx context.Context, task *model.Task, bc *model.TaskBillingContext) bool {
+	var output struct {
+		Duration   *dto.IntValue `json:"duration"`
+		Seconds    dto.IntValue  `json:"seconds"`
+		Resolution string        `json:"resolution"`
+		Size       string        `json:"size"`
+	}
+	if err := common.Unmarshal(task.Data, &output); err != nil {
+		return false
+	}
+	seconds := int(output.Seconds)
+	if output.Duration != nil {
+		seconds = int(*output.Duration)
+	}
+	if seconds < 1 || seconds > relaycommon.MaxTaskDurationSeconds {
+		return false
+	}
+	resolution := strings.ToLower(strings.TrimSpace(output.Resolution))
+	if resolution == "" {
+		resolution, _ = relaycommon.SeedanceOutputFromSize(output.Size)
+	}
+	ratio, ok := relaycommon.SeedanceResolutionRatios[resolution]
+	if !ok {
+		ratio = 1
+		if requested, exists := bc.OtherRatios["resolution"]; exists {
+			ratio = requested
+		}
+	}
+	actual, clamp := common.QuotaFromFloatChecked(float64(bc.QuotaPerSecond) * (float64(seconds) * ratio))
+	if actual <= 0 {
+		return false
+	}
+	RecalculateTaskQuota(ctx, task, actual, TaskSettlement{
+		Reason: TaskSettlementAdaptorAdjust, Seconds: seconds, ResolutionRatio: ratio,
+		Detail: fmt.Sprintf("seconds=%d, resolutionRatio=%g, quotaPerSecond=%d", seconds, ratio, bc.QuotaPerSecond),
+	}, clamp)
+	return true
 }
 
 // RecalculateTaskQuotaByTokens 根据实际 token 消耗重新计费（异步差额结算）。

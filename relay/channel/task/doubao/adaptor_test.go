@@ -469,6 +469,32 @@ func TestParseLastFrameIntoOpenAIVideo(t *testing.T) {
 	assert.Equal(t, "https://v/last.png", metadata["last_frame_url"])
 }
 
+func TestSeedancePerSecondBilling(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		req  relaycommon.TaskSubmitReq
+		want float64
+	}{
+		{"seconds", relaycommon.TaskSubmitReq{Seconds: "5"}, 5},
+		{"duration overrides metadata", relaycommon.TaskSubmitReq{Duration: 10, Metadata: map[string]any{"duration": 4}}, 10},
+		{"native default", relaycommon.TaskSubmitReq{}, 5},
+		{"frames include initial frame", relaycommon.TaskSubmitReq{Metadata: map[string]any{"frames": 193}}, 8},
+		{"resolution without token discount", relaycommon.TaskSubmitReq{Metadata: map[string]any{"duration": 7, "resolution": "1080p"}, ReferenceVideos: []string{"https://m/v.mp4"}}, 17.5},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			tt.req.Model, tt.req.Prompt = "dreamina-seedance-2-5", "dance"
+			c.Set("task_request", tt.req)
+			info := &relaycommon.RelayInfo{ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "doubao-seedance-2-5-260628"}}
+			info.PriceData.UsePrice = true
+			for k, v := range (&TaskAdaptor{}).EstimateBilling(c, info) {
+				info.PriceData.AddOtherRatio(k, v)
+			}
+			assert.Equal(t, tt.want, info.PriceData.ApplyOtherRatiosToFloat(1))
+		})
+	}
+}
+
 // Pre-consume reserves the tokens Ark will report. Expected values follow
 // Ark's w×h × (24×s+1) / 1024; the first two equal usage production billed
 // for the same shape (488025 for 1080p 9:16 10 s, 245025 for 1080p 5 s).

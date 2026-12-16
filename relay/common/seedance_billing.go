@@ -43,6 +43,14 @@ func SeedanceResolutionRatio(resolution string) float64 {
 	return ratio
 }
 
+func SeedancePerSecondRatios(seconds int, resolution string) map[string]float64 {
+	ratios := map[string]float64{"seconds": float64(seconds)}
+	if ratio := SeedanceResolutionRatio(resolution); ratio != 1 {
+		ratios["resolution"] = ratio
+	}
+	return ratios
+}
+
 // SeedanceOutputFromSize maps an OpenAI-style WxH size to the Volcengine
 // resolution tier and closest supported aspect ratio. Unknown sizes return
 // empty strings so callers can fall back to metadata or defaults.

@@ -152,7 +152,7 @@ func (a *TaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, _ *r
 	return nil
 }
 
-// EstimateBilling 根据请求 metadata 中的输出分辨率与是否包含视频输入，返回相对基准价的计费 OtherRatio。
+// EstimateBilling uses the effective Ark payload for both per-second and token pricing.
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
 	req, err := relaycommon.GetTaskRequest(c)
 	if err != nil {
@@ -162,6 +162,19 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 	payload, err := a.convertToRequestPayload(&req)
 	if err != nil {
 		return nil
+	}
+	if info.PriceData.UsePrice && relaycommon.IsSeedanceModel(payload.Model) {
+		seconds := relaycommon.SeedanceOmittedDurationSeconds
+		switch {
+		case payload.Duration != nil:
+			seconds = int(*payload.Duration)
+		case payload.Frames != nil:
+			// Ark includes the initial frame: 24 × seconds + 1.
+			const fps = relaycommon.SeedanceFramesPerSecond
+			intervals := int(*payload.Frames) - 1
+			seconds = max(1, (intervals+fps-1)/fps)
+		}
+		return relaycommon.SeedancePerSecondRatios(seconds, payload.Resolution)
 	}
 	hasVideo := false
 	for _, item := range payload.Content {

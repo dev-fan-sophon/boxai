@@ -784,6 +784,7 @@ func RelayTask(c *gin.Context) {
 			OtherRatios:     relayInfo.PriceData.OtherRatios(),
 			OriginModelName: relayInfo.OriginModelName,
 			PerCallBilling:  common.StringsContains(constant.TaskPricePatches, relayInfo.OriginModelName) || relayInfo.PriceData.UsePrice,
+			QuotaPerSecond:  result.QuotaPerSecond,
 		}
 		task.Quota = result.Quota
 		task.PreConsumedQuota = result.Quota

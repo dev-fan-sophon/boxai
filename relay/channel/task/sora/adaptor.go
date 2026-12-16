@@ -217,13 +217,7 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 		}
 		seconds := relaycommon.ResolveSeedanceDurationSeconds(req.Seconds, req.Duration)
 		resolution := relaycommon.ResolveSeedanceResolution(metadataResolution, req.Size)
-		ratios := map[string]float64{
-			"seconds": float64(seconds),
-		}
-		if ratio := relaycommon.SeedanceResolutionRatio(resolution); ratio != 1 {
-			ratios["resolution"] = ratio
-		}
-		return ratios
+		return relaycommon.SeedancePerSecondRatios(seconds, resolution)
 	}
 
 	seconds, _ := strconv.Atoi(req.Seconds)
