@@ -121,7 +121,7 @@ export function EboxAdmin() {
                     <span
                       className={cn(
                         'size-2 shrink-0 rounded-full',
-                        team.status === 1 ? 'bg-emerald-500' : 'bg-destructive'
+                        team.status === 1 ? 'bg-success' : 'bg-destructive'
                       )}
                     />
                     <span className='truncate font-medium'>{team.name}</span>
