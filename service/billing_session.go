@@ -367,9 +367,8 @@ func (s *BillingSession) reserveFunding(delta int) error {
 		}
 		return nil
 	case *WorkspaceFunding:
-		// Like the wallet, a retry's reservation may overdraw the team.
-		if err := model.AdjustWorkspaceQuota(funding.workspaceId, funding.userId, funding.modelName, delta); err != nil {
-			return types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
+		if err := model.IncreaseWorkspaceReservation(funding.workspaceId, funding.userId, funding.modelName, delta); err != nil {
+			return billingReservationError(err)
 		}
 		funding.consumed += delta
 		return nil

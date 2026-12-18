@@ -19,6 +19,12 @@ type AdminMCPGrant struct {
 	CreatedAt  int64  `json:"created_at"`
 	LastUsedAt int64  `json:"last_used_at"`
 	RevokedAt  int64  `json:"revoked_at" gorm:"index"`
+	Scope      string `json:"scope" gorm:"type:varchar(16);not null;default:all"`
+	ExpiresAt  int64  `json:"expires_at" gorm:"not null;default:0"`
+	MaxQuota   int64  `json:"max_quota" gorm:"not null;default:0"`
+	PerMinute  int    `json:"per_minute" gorm:"not null;default:0"`
+	RateWindow int64  `json:"-" gorm:"not null;default:0"`
+	RateUsed   int    `json:"-" gorm:"not null;default:0"`
 }
 
 // AdminMCPCall records every operation an admin MCP client ran.
@@ -39,20 +45,25 @@ type AdminMCPCall struct {
 	DurationMs int64  `json:"duration_ms"`
 	// ConfirmationHash makes each execute_confirmed code single-use.
 	ConfirmationHash *string `json:"-" gorm:"type:varchar(64);uniqueIndex"`
+	RequestHash      *string `json:"-" gorm:"type:varchar(64);uniqueIndex"`
 	CreatedAt        int64   `json:"created_at" gorm:"index"`
 }
 
 var ErrAdminMCPConfirmationUsed = errors.New("confirmation code was already used")
 
 // ListAdminMCPGrants returns active grants, all of them when userID is 0.
-func ListAdminMCPGrants(userID int) ([]AdminMCPGrant, error) {
+func ListAdminMCPGrants(userID, offset, limit int) ([]AdminMCPGrant, int64, error) {
 	var grants []AdminMCPGrant
-	query := DB.Where("revoked_at = ?", 0)
+	var total int64
+	query := DB.Model(&AdminMCPGrant{}).Where("revoked_at = 0 AND (expires_at = 0 OR expires_at > ?)", time.Now().Unix())
 	if userID > 0 {
 		query = query.Where("user_id = ?", userID)
 	}
-	err := query.Order("id desc").Limit(200).Find(&grants).Error
-	return grants, err
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	err := query.Order("id desc").Offset(offset).Limit(limit).Find(&grants).Error
+	return grants, total, err
 }
 
 // RevokeAdminMCPGrant revokes a grant; userID 0 may revoke any grant.
@@ -66,10 +77,19 @@ func RevokeAdminMCPGrant(id, userID int) (bool, error) {
 }
 
 // ListAdminMCPCalls pages the call log, every admin's calls when userID is 0.
-func ListAdminMCPCalls(userID, page, pageSize int) ([]AdminMCPCall, int64, error) {
+func ListAdminMCPCalls(userID, page, pageSize int, operation, client, username string) ([]AdminMCPCall, int64, error) {
 	var calls []AdminMCPCall
 	var total int64
 	query := DB.Model(&AdminMCPCall{})
+	if operation != "" {
+		query = query.Where("operation LIKE ?", "%"+operation+"%")
+	}
+	if client != "" {
+		query = query.Where("client_name LIKE ?", "%"+client+"%")
+	}
+	if username != "" {
+		query = query.Where("username LIKE ?", "%"+username+"%")
+	}
 	if userID > 0 {
 		query = query.Where("user_id = ?", userID)
 	}
@@ -83,20 +103,40 @@ func ListAdminMCPCalls(userID, page, pageSize int) ([]AdminMCPCall, int64, error
 // CreateAdminMCPCall stores a call. A reused confirmation code fails with
 // ErrAdminMCPConfirmationUsed on every supported database.
 func CreateAdminMCPCall(call *AdminMCPCall) error {
-	if call.ConfirmationHash != nil {
-		var count int64
-		if err := DB.Model(&AdminMCPCall{}).Where("confirmation_hash = ?", *call.ConfirmationHash).Count(&count).Error; err != nil {
+	if call.ConfirmationHash == nil {
+		return DB.Create(call).Error
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		now := time.Now().Unix()
+		var grant AdminMCPGrant
+		if err := lockForUpdate(tx).Where("id = ? AND user_id = ? AND revoked_at = 0 AND (expires_at = 0 OR expires_at > ?)", call.GrantID, call.UserID, now).First(&grant).Error; err != nil {
+			return ErrAdminMCPApprovalRequired
+		}
+		var approval AdminMCPApproval
+		if err := lockForUpdate(tx).Where("id = ? AND user_id = ? AND grant_id = ? AND operation = ? AND status = ? AND expires_at > ?", *call.ConfirmationHash, call.UserID, call.GrantID, call.Operation, "approved", now).First(&approval).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrAdminMCPApprovalRequired
+			}
 			return err
 		}
-		if count > 0 {
-			return ErrAdminMCPConfirmationUsed
+		if approval.RequestHash != nil {
+			var count int64
+			if err := tx.Model(&AdminMCPCall{}).Where("request_hash = ?", *approval.RequestHash).Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				return ErrAdminMCPConfirmationUsed
+			}
+			call.RequestHash = approval.RequestHash
 		}
-	}
-	err := DB.Create(call).Error
-	if err != nil && call.ConfirmationHash != nil && errors.Is(err, gorm.ErrDuplicatedKey) {
-		return ErrAdminMCPConfirmationUsed
-	}
-	return err
+		if err := tx.Create(call).Error; err != nil {
+			if errors.Is(err, gorm.ErrDuplicatedKey) {
+				return ErrAdminMCPConfirmationUsed
+			}
+			return err
+		}
+		return tx.Model(&approval).Updates(map[string]any{"status": "used", "call_id": call.ID}).Error
+	})
 }
 
 // FinishAdminMCPCall records the outcome of a call created before it ran.

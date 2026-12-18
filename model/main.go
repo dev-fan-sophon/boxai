@@ -246,6 +246,8 @@ func migrateDB() error {
 		&OAuthAuthorization{},
 		&AdminMCPGrant{},
 		&AdminMCPCall{},
+		&AdminMCPApproval{},
+		&AdminMCPResult{},
 		&AdminMCPSecret{},
 		&ConnectorCatalogState{},
 		&ConnectorMCPServer{},

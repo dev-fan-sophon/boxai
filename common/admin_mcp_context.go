@@ -23,6 +23,7 @@ func AdminMCPActor(ctx context.Context) (int, bool) {
 // AdminMCPRouteProbe is what a probe request learns about its route: the
 // handler chain, and the permission its RequirePermission demands, if any.
 type AdminMCPRouteProbe struct {
+	Path       string
 	Names      []string
 	Resource   string
 	Action     string

@@ -87,7 +87,7 @@ export const ADMIN_MCP_TOOLS = [
   { name: 'execute', descKey: 'Edit channels, routing and models' },
   {
     name: 'execute_confirmed',
-    descKey: 'Deletes, bulk, money and system changes, after your approval',
+    descKey: 'Sensitive changes require approval in the BoxAI console.',
   },
   {
     name: 'secret_input',

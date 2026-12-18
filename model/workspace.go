@@ -24,11 +24,16 @@ type Workspace struct {
 	Status    int    `json:"status" gorm:"type:int;not null"`
 	// Quota is the shared balance; UsedQuota what the team has spent. Both
 	// are 64-bit wallet amounts.
-	Quota     int64 `json:"quota" gorm:"not null;default:0"`
-	UsedQuota int64 `json:"used_quota" gorm:"not null;default:0"`
-	CreatedBy int   `json:"created_by" gorm:"index"`
-	CreatedAt int64 `json:"created_at" gorm:"bigint"`
-	UpdatedAt int64 `json:"updated_at" gorm:"bigint"`
+	Quota               int64    `json:"quota" gorm:"not null;default:0"`
+	UsedQuota           int64    `json:"used_quota" gorm:"not null;default:0"`
+	Plan                string   `json:"plan" gorm:"type:varchar(64);not null;default:''"`
+	ExpiresAt           int64    `json:"expires_at" gorm:"not null;default:0"`
+	MonthlyBudget       int64    `json:"monthly_budget" gorm:"not null;default:0"`
+	LowBalanceThreshold int64    `json:"low_balance_threshold" gorm:"not null;default:0"`
+	AllowedModels       []string `json:"allowed_models" gorm:"type:text;serializer:json"`
+	CreatedBy           int      `json:"created_by" gorm:"index"`
+	CreatedAt           int64    `json:"created_at" gorm:"bigint"`
+	UpdatedAt           int64    `json:"updated_at" gorm:"bigint"`
 }
 
 type WorkspaceMember struct {
@@ -155,22 +160,30 @@ func GetUserWorkspace(userId int) (*Workspace, *WorkspaceMember, error) {
 	if err := DB.First(&workspace, member.WorkspaceId).Error; err != nil {
 		return nil, nil, err
 	}
+	// Session validation consumes the effective status. The platform keeps
+	// the configured status so extending an expired plan restores access.
+	if workspace.Status == WorkspaceStatusActive && !workspace.activeAt(time.Now()) {
+		workspace.Status = WorkspaceStatusDisabled
+	}
 	return &workspace, &member, nil
 }
 
 // lockAdminWorkspace locks the actor's workspace row, so changes that must
 // keep one admin, or that count invite uses, run one at a time.
 func lockAdminWorkspace(tx *gorm.DB, actorId int, requireAdmin bool) (*Workspace, *WorkspaceMember, error) {
-	var member WorkspaceMember
-	if err := tx.Where("user_id = ?", actorId).Limit(1).Find(&member).Error; err != nil {
-		return nil, nil, err
-	}
-	if member.Id == 0 {
-		return nil, nil, ErrWorkspaceNotMember
-	}
 	var workspace Workspace
-	if err := lockForUpdate(tx).First(&workspace, member.WorkspaceId).Error; err != nil {
+	actorWorkspace := tx.Model(&WorkspaceMember{}).Select("workspace_id").Where("user_id = ?", actorId)
+	if err := lockForUpdate(tx).Where("id IN (?)", actorWorkspace).Limit(1).Find(&workspace).Error; err != nil {
 		return nil, nil, err
+	}
+	// Recheck membership after taking the team lock: a platform admin may
+	// have removed or demoted this actor while we waited.
+	var member WorkspaceMember
+	if err := lockForUpdate(tx).Where("workspace_id = ? AND user_id = ?", workspace.Id, actorId).Limit(1).Find(&member).Error; err != nil {
+		return nil, nil, err
+	}
+	if workspace.Id == 0 || member.Id == 0 {
+		return nil, nil, ErrWorkspaceNotMember
 	}
 	if requireAdmin && member.Role != WorkspaceRoleAdmin {
 		return nil, nil, ErrWorkspaceAdminRequired
@@ -179,6 +192,10 @@ func lockAdminWorkspace(tx *gorm.DB, actorId int, requireAdmin bool) (*Workspace
 }
 
 func CreateWorkspace(userId int, name string, shortName string, ip string) (*Workspace, error) {
+	return AdminCreateWorkspace(userId, userId, name, shortName, ip)
+}
+
+func AdminCreateWorkspace(actorID, userId int, name string, shortName string, ip string) (*Workspace, error) {
 	name, err := normalizeWorkspaceName(name)
 	if err != nil {
 		return nil, err
@@ -190,6 +207,9 @@ func CreateWorkspace(userId int, name string, shortName string, ip string) (*Wor
 	now := time.Now().Unix()
 	workspace := Workspace{Name: name, ShortName: shortName, Status: WorkspaceStatusActive, CreatedBy: userId, CreatedAt: now, UpdatedAt: now}
 	err = DB.Transaction(func(tx *gorm.DB) error {
+		if err := checkWorkspaceUser(tx, userId); err != nil {
+			return err
+		}
 		var count int64
 		if err := tx.Model(&WorkspaceMember{}).Where("user_id = ?", userId).Count(&count).Error; err != nil {
 			return err
@@ -211,7 +231,7 @@ func CreateWorkspace(userId int, name string, shortName string, ip string) (*Wor
 			return err
 		}
 		return addWorkspaceAudit(tx, WorkspaceAuditEvent{
-			WorkspaceId: workspace.Id, ActorUserId: userId, Action: "workspace.create",
+			WorkspaceId: workspace.Id, ActorUserId: actorID, Action: "workspace.create",
 			TargetType: "workspace", TargetId: workspace.Id, Detail: shortName, Ip: ip,
 		})
 	})
@@ -344,10 +364,19 @@ func listWorkspaceMembers(workspaceId int, includeServices bool) ([]WorkspaceMem
 	return members, err
 }
 
-func countWorkspaceAdmins(tx *gorm.DB, workspaceId int) (int64, error) {
+// A deleted or disabled account cannot take over administration.
+func requireOtherWorkspaceAdmin(tx *gorm.DB, workspaceId, targetUserId int) error {
 	var count int64
-	err := tx.Model(&WorkspaceMember{}).Where("workspace_id = ? AND role = ?", workspaceId, WorkspaceRoleAdmin).Count(&count).Error
-	return count, err
+	err := tx.Model(&WorkspaceMember{}).
+		Joins("JOIN users ON users.id = workspace_members.user_id AND users.deleted_at IS NULL AND users.status = ?", common.UserStatusEnabled).
+		Where("workspace_members.workspace_id = ? AND workspace_members.role = ? AND workspace_members.user_id <> ?", workspaceId, WorkspaceRoleAdmin, targetUserId).Count(&count).Error
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return ErrWorkspaceLastAdmin
+	}
+	return nil
 }
 
 func findWorkspaceMember(tx *gorm.DB, workspaceId int, userId int) (*WorkspaceMember, error) {
@@ -386,12 +415,8 @@ func setMemberRole(tx *gorm.DB, workspace *Workspace, actorId, targetUserId int,
 		return nil
 	}
 	if target.Role == WorkspaceRoleAdmin {
-		admins, err := countWorkspaceAdmins(tx, workspace.Id)
-		if err != nil {
+		if err := requireOtherWorkspaceAdmin(tx, workspace.Id, targetUserId); err != nil {
 			return err
-		}
-		if admins <= 1 {
-			return ErrWorkspaceLastAdmin
 		}
 	}
 	// Update writes the new role into target, so name the change first.
@@ -414,33 +439,33 @@ func RemoveWorkspaceMember(actorId int, targetUserId int, ip string) error {
 		if err != nil {
 			return err
 		}
-		target, err := findWorkspaceMember(tx, workspace.Id, targetUserId)
-		if err != nil {
+		return removeWorkspaceMember(tx, workspace, actorId, targetUserId, leaving, ip)
+	})
+}
+
+func removeWorkspaceMember(tx *gorm.DB, workspace *Workspace, actorId, targetUserId int, leaving bool, ip string) error {
+	target, err := findWorkspaceMember(tx, workspace.Id, targetUserId)
+	if err != nil {
+		return err
+	}
+	if target.Role == WorkspaceRoleService {
+		return ErrWorkspaceMemberNotFound
+	}
+	if target.Role == WorkspaceRoleAdmin {
+		if err := requireOtherWorkspaceAdmin(tx, workspace.Id, targetUserId); err != nil {
 			return err
 		}
-		if target.Role == WorkspaceRoleService {
-			return ErrWorkspaceMemberNotFound
-		}
-		if target.Role == WorkspaceRoleAdmin {
-			admins, err := countWorkspaceAdmins(tx, workspace.Id)
-			if err != nil {
-				return err
-			}
-			if admins <= 1 {
-				return ErrWorkspaceLastAdmin
-			}
-		}
-		if err := tx.Delete(target).Error; err != nil {
-			return err
-		}
-		action := "member.remove"
-		if leaving {
-			action = "member.leave"
-		}
-		return addWorkspaceAudit(tx, WorkspaceAuditEvent{
-			WorkspaceId: workspace.Id, ActorUserId: actorId, Action: action,
-			TargetType: "user", TargetId: targetUserId, Ip: ip,
-		})
+	}
+	if err := tx.Delete(target).Error; err != nil {
+		return err
+	}
+	action := "member.remove"
+	if leaving {
+		action = "member.leave"
+	}
+	return addWorkspaceAudit(tx, WorkspaceAuditEvent{
+		WorkspaceId: workspace.Id, ActorUserId: actorId, Action: action,
+		TargetType: "user", TargetId: targetUserId, Ip: ip,
 	})
 }
 
@@ -463,7 +488,7 @@ func CreateWorkspaceInvite(actorId int, role string, days int, maxUses int, ip s
 		if err != nil {
 			return err
 		}
-		if workspace.Status != WorkspaceStatusActive {
+		if !workspace.activeAt(time.Now()) {
 			return ErrWorkspaceDisabled
 		}
 		now := time.Now()
@@ -537,7 +562,7 @@ func findUsableInvite(tx *gorm.DB, code string, lock bool) (*WorkspaceInvite, *W
 	if workspace.Id == 0 {
 		return nil, nil, ErrWorkspaceInviteInvalid
 	}
-	if workspace.Status != WorkspaceStatusActive {
+	if !workspace.activeAt(time.Now()) {
 		return nil, nil, ErrWorkspaceDisabled
 	}
 	return &invite, &workspace, nil

@@ -371,6 +371,12 @@ OVH_S3_ACCESS_KEY_ID=<ebox-storage S3 access key>
 OVH_S3_SECRET_ACCESS_KEY=<ebox-storage S3 secret>
 ```
 
+**Gateway workspace monitoring.** Set `EBOX_WORKSPACE_ALERTS=true` on the gateway
+to send a daily count of workspaces with balance, budget or expiry alerts to
+the root account's notification destination. It defaults to off. No message
+is sent for zero alerts. `EBOX_PORT` on the gateway defaults to `3200` for
+loopback health checks. Both services need the same `INTERNAL_SERVICE_SECRET`.
+
 **The Ebox demo (`demo.you-box.com`).** The same Ebox release also runs as
 `boxai-ebox-demo.service` on port 3210 with its own data directory
 (`/opt/boxai/data/ebox-demo`). Nobody signs in: a visitor who has the access

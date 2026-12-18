@@ -96,10 +96,13 @@ func StoreAdminMCPSecret(id string, userID int, value string) error {
 }
 
 // ResolveAdminMCPSecret opens a ready secret for the user's own operation.
-func ResolveAdminMCPSecret(id string, userID int) (string, error) {
+func ResolveAdminMCPSecret(id string, userID, grantID int) (string, error) {
 	request, err := GetAdminMCPSecretRequest(id, userID)
 	if err != nil {
 		return "", err
+	}
+	if request.GrantID != grantID {
+		return "", ErrAdminMCPSecretNotFound
 	}
 	if request.Status != "ready" {
 		return "", ErrAdminMCPSecretPending

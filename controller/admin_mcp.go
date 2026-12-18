@@ -32,7 +32,7 @@ import (
 
 const (
 	adminMCPServerName    = "boxai-admin"
-	adminMCPServerVersion = "1.0.0"
+	adminMCPServerVersion = "2.0.0"
 	adminMCPMaxBodyBytes  = 1 << 20
 	adminMCPMaxBatch      = 16
 	adminMCPCallTimeout   = 120 * time.Second
@@ -138,13 +138,22 @@ func adminMCPOperations() ([]adminMCPOperation, map[string]adminMCPOperation) {
 			ops = append(ops, op)
 		}
 		byName := make(map[string]adminMCPOperation, len(ops))
-		for i := range ops {
-			if counts[ops[i].Name] > 1 {
-				ops[i].Name = adminMCPPathName(ops[i].Method, ops[i].Path)
+		unique := ops[:0]
+		for _, op := range ops {
+			if counts[op.Name] > 1 {
+				op.Name = adminMCPPathName(op.Method, op.Path)
 			}
-			byName[ops[i].Name] = ops[i]
+			if previous, ok := byName[op.Name]; ok {
+				if previous.Handler == op.Handler && strings.TrimSuffix(op.Path, "/") == previous.Path {
+					continue
+				}
+				common.SysError("admin MCP: skipped duplicate operation " + op.Name)
+				continue
+			}
+			byName[op.Name] = op
+			unique = append(unique, op)
 		}
-		adminMCPCatalog, adminMCPCatalogMap = ops, byName
+		adminMCPCatalog, adminMCPCatalogMap = unique, byName
 	})
 	return adminMCPCatalog, adminMCPCatalogMap
 }
@@ -163,28 +172,21 @@ func probeAdminMCPRoute(method, routePath string) *common.AdminMCPRouteProbe {
 	return probe
 }
 
-// adminMCPRisk sorts a route into the tool that may run it. Destructive,
-// bulk, money and system-wide writes need an explicit confirmation.
+// Only explicitly reviewed writes can run without a browser decision. New
+// mutation endpoints default to approval, including action-based controllers.
 func adminMCPRisk(method, routePath string) string {
-	lower := strings.ToLower(routePath)
+	switch method + " " + routePath {
+	case "POST /api/admin/users/query", "POST /api/admin/segments/preview", "POST /api/route_groups/preview", "POST /api/deployments/price-estimation":
+		return adminMCPRiskRead
+	case "GET /api/channel/test", "POST /api/admin/users/export":
+		return adminMCPRiskConfirm
+	case "GET /api/status/test", "GET /api/channel/test/:id", "POST /api/channel/test_draft", "POST /api/channel/:id/key_health/probe", "POST /api/channel/upstream_updates/detect", "POST /api/deployments/test-connection", "POST /api/admin/segments", "PUT /api/admin/segments/:id", "PUT /api/deployments/:id/name":
+		return adminMCPRiskWrite
+	}
 	if method == http.MethodGet {
-		// A few console GETs act: they test or refresh channels.
-		for _, word := range []string{"test", "refresh", "sync", "fix"} {
-			if strings.Contains(lower, word) {
-				return adminMCPRiskWrite
-			}
-		}
 		return adminMCPRiskRead
 	}
-	if method == http.MethodDelete {
-		return adminMCPRiskConfirm
-	}
-	for _, word := range []string{"bulk", "batch", "delete", "reset", "quota", "topup", "redemption", "option", "setting", "payment", "subscription", "campaign", "email", "migrate", "restore", "cleanup", "purge", "role", "permission", "multi_key"} {
-		if strings.Contains(lower, word) {
-			return adminMCPRiskConfirm
-		}
-	}
-	return adminMCPRiskWrite
+	return adminMCPRiskConfirm
 }
 
 // adminMCPHandlerName names an operation after its controller function, such
@@ -220,6 +222,23 @@ func adminMCPPathName(method, routePath string) string {
 // console: the route's role and, when it has one, the same RequirePermission
 // check (authz.Can) the REST route applies.
 func adminMCPCanUse(c *gin.Context, op adminMCPOperation) bool {
+	switch scope := c.GetString("admin_mcp_scope"); scope {
+	case "", "all":
+	case "readonly":
+		if op.Risk != adminMCPRiskRead {
+			return false
+		}
+	case "ebox":
+		if !strings.HasPrefix(op.Path, "/api/workspace-admin/") {
+			return false
+		}
+	case "channels":
+		if !strings.HasPrefix(op.Path, "/api/channel/") && !strings.HasPrefix(op.Path, "/api/route_groups") {
+			return false
+		}
+	default:
+		return false
+	}
 	if op.Role == "root" && c.GetInt("role") < common.RoleRootUser {
 		return false
 	}
@@ -300,8 +319,8 @@ func dispatchAdminMCP(c *gin.Context, method string, params map[string]any) (any
 			"instructions": "BoxAI Admin MCP runs the BoxAI admin console's operations as the signed-in administrator, with that account's permissions. " +
 				"Find operations with search (keywords such as channel, user, log, monitor, model, pricing), read docs for one, then run it with the tool docs names: " +
 				"execute_read for reads, execute for ordinary writes, execute_confirmed for deletes, bulk, money and system-wide changes. " +
-				"execute_confirmed first returns a preview and a confirmation_code; show the preview to the user and call again with the code only after they approve. " +
-				"Arguments are {path: {...}, query: {...}, body: {...}} with the same JSON the console sends. Secrets in results are redacted. Every call is logged. " +
+				"For execute_confirmed, send the approval_url to the administrator. Wait for their decision in BoxAI, then repeat the exact arguments with confirmation_code. Keep the same idempotency_key for the same business request. Never retry a write with an uncertain outcome; check its audit record first. " +
+				"Arguments are {path: {...}, query: {...}, body: {...}}. Use docs for field names and units. " +
 				"Never ask the user to paste an API key or password into the chat. Call secret_input instead: the user enters it in a BoxAI dialog and you pass {\"$secret\": secret_ref} wherever the value belongs in args. " +
 				"To let the user see a channel key, call secret_reveal and give them the link; the key is never shown to you.",
 		}, nil
@@ -336,19 +355,22 @@ func adminMCPTools() []map[string]any {
 	return []map[string]any{
 		mcpTool(adminMCPToolSearch, "Search admin operations", "Find admin console operations you may run, by keywords matched against names and API paths. An empty query lists the first operations.", true,
 			mcpObjectSchema(map[string]any{
-				"query": map[string]any{"type": "string"},
-				"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
+				"query":  map[string]any{"type": "string"},
+				"domain": map[string]any{"type": "string", "enum": []string{"ebox", "channels", "billing", "users", "models", "monitor", "system", "diagnostics"}},
+				"offset": map[string]any{"type": "integer", "minimum": 0},
+				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
 			})),
 		mcpTool(adminMCPToolDocs, "Describe an admin operation", "Show an operation's method, path, path parameters, risk and which execute tool runs it.", true,
 			mcpObjectSchema(map[string]any{"name": nameSchema}, "name")),
-		mcpTool(adminMCPToolRead, "Run a read operation", "Run a read-only admin operation (risk read).", true,
+		mcpTool(adminMCPToolRead, "Run a read operation", "Supply name and args. Use async for long reads. For saved results use job_id and action instead of name, with offset and limit for pages.", true,
+			mcpObjectSchema(map[string]any{"name": nameSchema, "args": argsSchema, "async": gin.H{"type": "boolean"}, "job_id": gin.H{"type": "string"}, "action": gin.H{"type": "string", "enum": []string{"status", "cancel", "retry"}}, "offset": gin.H{"type": "integer", "minimum": 0}, "limit": gin.H{"type": "integer", "minimum": 1}})),
+		mcpTool(adminMCPToolWrite, "Run a write operation", "Run an ordinary admin write (risk write), such as testing one channel.", false,
 			mcpObjectSchema(map[string]any{"name": nameSchema, "args": argsSchema}, "name")),
-		mcpTool(adminMCPToolWrite, "Run a write operation", "Run an ordinary admin write (risk write), such as editing a channel or testing a model.", false,
-			mcpObjectSchema(map[string]any{"name": nameSchema, "args": argsSchema}, "name")),
-		mcpTool(adminMCPToolConfirmed, "Run a high-risk operation", "Run a delete, bulk, money or system-wide change (risk confirm). Without confirmation_code it only returns a preview and a code; call again with the same name, args and the code after the user approves.", false,
+		mcpTool(adminMCPToolConfirmed, "Run a high-risk operation", "Request approval, then send the administrator the approval_url. Only after approval in BoxAI, repeat the same name, args and idempotency_key with confirmation_code. A code alone cannot approve a change.", false,
 			mcpObjectSchema(map[string]any{
 				"name":              nameSchema,
 				"args":              argsSchema,
+				"idempotency_key":   gin.H{"type": "string", "maxLength": 128, "description": "Unique business request ID. Required for balance changes; reuse across retries."},
 				"confirmation_code": map[string]any{"type": "string"},
 			}, "name")),
 		mcpTool(adminMCPToolSecretIn, "Ask the admin for a secret", "Get a link where the administrator types an API key, password or other secret into a BoxAI dialog. You receive only secret_ref; put {\"$secret\": secret_ref} where the value belongs in execute args and the server substitutes it. Call again with secret_ref to check whether it was entered. A secret lasts 30 minutes.", false,
@@ -384,36 +406,23 @@ func callAdminMCPTool(c *gin.Context, params map[string]any) map[string]any {
 		arguments = map[string]any{}
 	}
 	ops, byName := adminMCPOperations()
+	if c.GetInt("admin_mcp_per_minute") > 0 {
+		allowed, err := model.AllowAdminMCPTool(c.GetInt("admin_mcp_grant_id"))
+		if err != nil || !allowed {
+			return adminMCPToolResult("client rate limit reached or unavailable; wait until the next minute", true)
+		}
+	}
+	if tool == adminMCPToolRead && arguments["job_id"] != nil {
+		return adminMCPJobAction(c, arguments)
+	}
+	if tool == adminMCPToolSecretIn || tool == adminMCPToolReveal {
+		if scope := c.GetString("admin_mcp_scope"); scope != "all" && scope != "channels" {
+			return adminMCPToolResult("secret tools are not enabled for this scope", true)
+		}
+	}
 	switch tool {
 	case adminMCPToolSearch:
-		limit := 30
-		if n, ok := arguments["limit"].(float64); ok && n >= 1 {
-			limit = min(int(n), 100)
-		}
-		terms := strings.Fields(strings.ToLower(anyString(arguments["query"])))
-		matches := []adminMCPOperation{}
-		total := 0
-		for _, op := range ops {
-			if !adminMCPCanUse(c, op) {
-				continue
-			}
-			haystack := strings.ToLower(op.Name + " " + op.Method + " " + op.Path + " " + op.Risk)
-			matched := true
-			for _, term := range terms {
-				if !strings.Contains(haystack, term) {
-					matched = false
-					break
-				}
-			}
-			if !matched {
-				continue
-			}
-			total++
-			if len(matches) < limit {
-				matches = append(matches, op)
-			}
-		}
-		return adminMCPToolResult(map[string]any{"total": total, "operations": matches}, false)
+		return adminMCPSearch(c, ops, arguments)
 	case adminMCPToolSecretIn:
 		return adminMCPSecretInput(c, arguments)
 	case adminMCPToolReveal:
@@ -436,48 +445,31 @@ func callAdminMCPTool(c *gin.Context, params map[string]any) map[string]any {
 		return adminMCPToolResult("unknown operation; find one with search", true)
 	}
 	if tool == adminMCPToolDocs {
-		return adminMCPToolResult(map[string]any{
-			"operation": op,
-			"args": "Pass path parameters in args.path, query values in args.query and the request body in args.body, " +
-				"the same JSON the BoxAI admin console sends to " + op.Method + " " + op.Path + ". List endpoints page with query p and page_size.",
-		}, false)
+		return adminMCPToolResult(adminMCPDocs(op), false)
 	}
 	if op.Tool != tool {
 		return adminMCPToolResult(fmt.Sprintf("%s is a %s operation; run it with %s", op.Name, op.Risk, op.Tool), true)
 	}
 	args, _ := arguments["args"].(map[string]any)
+	if arguments["args"] != nil && args == nil {
+		return adminMCPToolResult("args must be an object", true)
+	}
 	if args == nil {
 		args = map[string]any{}
 	}
-	canonicalArgs, err := common.Marshal(args)
-	if err != nil {
-		return adminMCPToolResult("args could not be encoded", true)
+	if _, err := adminMCPRequestPath(op, args); err != nil {
+		return adminMCPToolResult(err.Error(), true)
 	}
-	grantID := c.GetInt("admin_mcp_grant_id")
-	confirmationHash := ""
+	if arguments["async"] == true {
+		if tool != adminMCPToolRead {
+			return adminMCPToolResult("only reads can run asynchronously", true)
+		}
+		return adminMCPStartJob(c, op, args)
+	}
 	if tool == adminMCPToolConfirmed {
-		code := anyString(arguments["confirmation_code"])
-		if code == "" {
-			expiresAt := time.Now().Add(adminMCPConfirmTTL).Unix()
-			code, err = service.AdminMCPConfirmationCode(grantID, op.Name, string(canonicalArgs), expiresAt)
-			if err != nil {
-				return adminMCPToolResult("confirmation is unavailable: "+err.Error(), true)
-			}
-			return adminMCPToolResult(map[string]any{
-				"requires_confirmation": true,
-				"operation":             op,
-				"args":                  args,
-				"confirmation_code":     code,
-				"expires_at":            expiresAt,
-				"next":                  "Show this change to the user. Only after they approve, call execute_confirmed again with the same name and args and this confirmation_code.",
-			}, false)
-		}
-		if !service.VerifyAdminMCPConfirmationCode(code, grantID, op.Name, string(canonicalArgs)) {
-			return adminMCPToolResult("confirmation_code is invalid, expired, or was made for different args; request a new preview", true)
-		}
-		confirmationHash = service.AdminMCPSecretHash(code)
+		return adminMCPConfirm(c, op, args, arguments)
 	}
-	return runAdminMCPOperation(c, tool, op, args, confirmationHash)
+	return runAdminMCPOperation(c, tool, op, args, "")
 }
 
 func runAdminMCPOperation(c *gin.Context, tool string, op adminMCPOperation, args map[string]any, confirmationHash string) map[string]any {
@@ -486,18 +478,20 @@ func runAdminMCPOperation(c *gin.Context, tool string, op adminMCPOperation, arg
 	if len(loggedArgs) > adminMCPMaxLoggedArgs {
 		loggedArgs = loggedArgs[:adminMCPMaxLoggedArgs]
 	}
-	resolved, err := resolveAdminMCPSecrets(c.GetInt("id"), args)
-	if err != nil {
-		return adminMCPToolResult(err.Error(), true)
-	}
-	args, _ = resolved.(map[string]any)
 	requestPath, err := adminMCPRequestPath(op, args)
 	if err != nil {
 		return adminMCPToolResult(err.Error(), true)
 	}
+	if len(op.PathParams) > 0 && probeAdminMCPRoute(op.Method, strings.SplitN(requestPath, "?", 2)[0]).Path != op.Path {
+		return adminMCPToolResult("path parameters do not match the requested operation", true)
+	}
 	var body io.Reader
 	if raw, ok := args["body"]; ok && raw != nil {
-		encoded, err := common.Marshal(raw)
+		resolved, err := resolveAdminMCPSecrets(c.GetInt("id"), c.GetInt("admin_mcp_grant_id"), raw)
+		if err != nil {
+			return adminMCPToolResult(err.Error(), true)
+		}
+		encoded, err := common.Marshal(resolved)
 		if err != nil {
 			return adminMCPToolResult("args.body could not be encoded", true)
 		}
@@ -506,20 +500,23 @@ func runAdminMCPOperation(c *gin.Context, tool string, op adminMCPOperation, arg
 	call := &model.AdminMCPCall{
 		UserID: c.GetInt("id"), Username: c.GetString("username"), GrantID: c.GetInt("admin_mcp_grant_id"),
 		ClientName: c.GetString("admin_mcp_client_name"), Tool: tool, Operation: op.Name, Method: op.Method,
-		Path: truncateAdminMCP(requestPath, 512), Args: string(loggedArgs), CreatedAt: time.Now().Unix(),
+		Path: truncateAdminMCP(strings.SplitN(requestPath, "?", 2)[0], 512), Args: string(loggedArgs), CreatedAt: time.Now().Unix(),
 	}
 	if confirmationHash != "" {
 		call.ConfirmationHash = &confirmationHash
 	}
 	if err := model.CreateAdminMCPCall(call); err != nil {
 		if errors.Is(err, model.ErrAdminMCPConfirmationUsed) {
-			return adminMCPToolResult("this confirmation_code was already used; request a new preview", true)
+			return adminMCPToolResult("request already recorded; check the audit log before taking any further action", true)
+		}
+		if errors.Is(err, model.ErrAdminMCPApprovalRequired) {
+			return adminMCPToolResult(err.Error(), true)
 		}
 		return adminMCPToolResult("the call could not be logged, so it did not run", true)
 	}
 
 	started := time.Now()
-	ctx, cancel := context.WithTimeout(common.WithAdminMCPActor(context.Background(), call.UserID), adminMCPCallTimeout)
+	ctx, cancel := context.WithTimeout(common.WithAdminMCPActor(c.Request.Context(), call.UserID), adminMCPCallTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, op.Method, requestPath, body)
 	if err != nil {
@@ -538,58 +535,66 @@ func runAdminMCPOperation(c *gin.Context, tool string, op adminMCPOperation, arg
 	recorder := httptest.NewRecorder()
 	adminMCPEngine.ServeHTTP(recorder, request)
 
-	var response any
-	if common.Unmarshal(recorder.Body.Bytes(), &response) != nil {
-		response = truncateAdminMCP(recorder.Body.String(), 2000)
-	}
-	call.Status = recorder.Code
-	call.Success = recorder.Code < http.StatusBadRequest
-	if envelope, ok := response.(map[string]any); ok {
-		if success, ok := envelope["success"].(bool); ok && !success {
-			call.Success = false
-		}
-		call.Message = truncateAdminMCP(anyString(envelope["message"]), 500)
-	}
 	call.DurationMs = time.Since(started).Milliseconds()
-	if err := model.FinishAdminMCPCall(call); err != nil {
-		common.SysError("admin mcp: record call result: " + err.Error())
+	return adminMCPResponse(c, op, recorder, call)
+}
+
+func adminMCPParameter(value any) (string, error) {
+	switch v := value.(type) {
+	case string:
+		return v, nil
+	case bool:
+		return strconv.FormatBool(v), nil
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64), nil
+	default:
+		return "", errors.New("path and query values must be scalar")
 	}
-	return adminMCPToolResult(map[string]any{
-		"status":   recorder.Code,
-		"success":  call.Success,
-		"response": redactAdminMCPValue("", response),
-	}, !call.Success)
 }
 
 func adminMCPRequestPath(op adminMCPOperation, args map[string]any) (string, error) {
 	pathArgs, _ := args["path"].(map[string]any)
+	queryArgs, _ := args["query"].(map[string]any)
+	if (args["path"] != nil && pathArgs == nil) || (args["query"] != nil && queryArgs == nil) {
+		return "", errors.New("path and query must be objects")
+	}
 	segments := strings.Split(op.Path, "/")
 	for i, segment := range segments {
 		catchAll := strings.HasPrefix(segment, "*")
 		if !catchAll && !strings.HasPrefix(segment, ":") {
 			continue
 		}
-		value := strings.TrimSpace(anyString(pathArgs[segment[1:]]))
-		if value == "" {
+		value, err := adminMCPParameter(pathArgs[segment[1:]])
+		value = strings.TrimSpace(value)
+		if err != nil || value == "" {
 			return "", fmt.Errorf("args.path.%s is required", segment[1:])
 		}
-		if catchAll {
-			segments[i] = strings.TrimPrefix(value, "/")
-			continue
+		parts := strings.Split(value, "/")
+		if !catchAll && len(parts) > 1 {
+			return "", errors.New("invalid path segment")
 		}
-		segments[i] = url.PathEscape(value)
+		for j, part := range parts {
+			if part == "" || part == "." || part == ".." || strings.Contains(part, `\`) {
+				return "", errors.New("invalid path segment")
+			}
+			parts[j] = url.PathEscape(part)
+		}
+		segments[i] = strings.Join(parts, "/")
 	}
 	requestPath := strings.Join(segments, "/")
 	query := url.Values{}
-	queryArgs, _ := args["query"].(map[string]any)
 	for key, value := range queryArgs {
-		if list, ok := value.([]any); ok {
-			for _, item := range list {
-				query.Add(key, anyString(item))
-			}
-			continue
+		list, ok := value.([]any)
+		if !ok {
+			list = []any{value}
 		}
-		query.Set(key, anyString(value))
+		for _, item := range list {
+			v, err := adminMCPParameter(item)
+			if err != nil {
+				return "", err
+			}
+			query.Add(key, v)
+		}
 	}
 	if encoded := query.Encode(); encoded != "" {
 		requestPath += "?" + encoded
@@ -676,12 +681,13 @@ func GetAdminMCPGrants(c *gin.Context) {
 	if c.GetInt("role") >= common.RoleRootUser {
 		userID = 0
 	}
-	grants, err := model.ListAdminMCPGrants(userID)
+	page := common.GetPageQuery(c)
+	grants, total, err := model.ListAdminMCPGrants(userID, page.GetStartIdx(), page.GetPageSize())
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	common.ApiSuccess(c, grants)
+	common.ApiSuccess(c, gin.H{"items": grants, "total": total})
 }
 
 // RevokeAdminMCPGrant revokes one grant; root may revoke any admin's.
@@ -717,7 +723,7 @@ func GetAdminMCPCalls(c *gin.Context) {
 	if c.GetInt("role") >= common.RoleRootUser {
 		userID = 0
 	}
-	calls, total, err := model.ListAdminMCPCalls(userID, page, pageSize)
+	calls, total, err := model.ListAdminMCPCalls(userID, page, pageSize, c.Query("operation"), c.Query("client_name"), c.Query("username"))
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -727,11 +733,11 @@ func GetAdminMCPCalls(c *gin.Context) {
 
 // resolveAdminMCPSecrets replaces every {"$secret": "sec_…"} in args with the
 // value the administrator entered for that request.
-func resolveAdminMCPSecrets(userID int, value any) (any, error) {
+func resolveAdminMCPSecrets(userID, grantID int, value any) (any, error) {
 	switch typed := value.(type) {
 	case map[string]any:
 		if ref, ok := typed["$secret"].(string); ok && len(typed) == 1 {
-			secret, err := service.ResolveAdminMCPSecret(ref, userID)
+			secret, err := service.ResolveAdminMCPSecret(ref, userID, grantID)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", ref, err)
 			}
@@ -739,7 +745,7 @@ func resolveAdminMCPSecrets(userID int, value any) (any, error) {
 		}
 		out := make(map[string]any, len(typed))
 		for key, item := range typed {
-			resolved, err := resolveAdminMCPSecrets(userID, item)
+			resolved, err := resolveAdminMCPSecrets(userID, grantID, item)
 			if err != nil {
 				return nil, err
 			}
@@ -749,7 +755,7 @@ func resolveAdminMCPSecrets(userID int, value any) (any, error) {
 	case []any:
 		out := make([]any, len(typed))
 		for i, item := range typed {
-			resolved, err := resolveAdminMCPSecrets(userID, item)
+			resolved, err := resolveAdminMCPSecrets(userID, grantID, item)
 			if err != nil {
 				return nil, err
 			}
@@ -765,8 +771,8 @@ func adminMCPSecretInput(c *gin.Context, arguments map[string]any) map[string]an
 	userID := c.GetInt("id")
 	if ref := anyString(arguments["secret_ref"]); ref != "" {
 		request, err := service.GetAdminMCPSecretRequest(ref, userID)
-		if err != nil {
-			return adminMCPToolResult(err.Error(), true)
+		if err != nil || request.GrantID != c.GetInt("admin_mcp_grant_id") {
+			return adminMCPToolResult(service.ErrAdminMCPSecretNotFound.Error(), true)
 		}
 		return adminMCPToolResult(map[string]any{"secret_ref": request.ID, "status": request.Status, "expires_at": request.ExpiresAt}, false)
 	}

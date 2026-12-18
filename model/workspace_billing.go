@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -64,16 +65,40 @@ func (m *WorkspaceMember) monthUsed(now time.Time) int64 {
 	return m.MonthUsed
 }
 
-// WorkspaceAvailableQuota is what userId may still spend from the team: the
-// team's balance, capped by the member's monthly limit when one is set. When
-// nothing is left the error says which of the two ran out.
+// Read the indexed daily ledger rather than summing current members: former
+// members and usage before a budget was first set still count.
+func (workspace *Workspace) availableBalance(tx *gorm.DB, now time.Time) (int64, error) {
+	if !workspace.activeAt(now) {
+		return 0, ErrWorkspaceDisabled
+	}
+	if workspace.Quota <= 0 {
+		return 0, ErrWorkspaceQuotaInsufficient
+	}
+	if workspace.MonthlyBudget == 0 {
+		return workspace.Quota, nil
+	}
+	// MySQL's repeatable-read journal transaction can have an older snapshot
+	// than the locked team. A locking read sees the latest committed spend.
+	if common.UsingMainDatabase(common.DatabaseTypeMySQL) && tx != DB {
+		tx = lockForUpdate(tx)
+	}
+	var used int64
+	err := tx.Model(&WorkspaceUsage{}).Select("COALESCE(SUM(quota), 0)").
+		Where("workspace_id = ? AND day BETWEEN ? AND ?", workspace.Id, currentMonthKey(now)+"-01", now.UTC().Format(time.DateOnly)).Scan(&used).Error
+	if err != nil {
+		return 0, err
+	}
+	if used >= workspace.MonthlyBudget {
+		return 0, fmt.Errorf("monthly budget exhausted: %w", ErrWorkspaceQuotaInsufficient)
+	}
+	return min(workspace.Quota, workspace.MonthlyBudget-max(used, 0)), nil
+}
+
+// WorkspaceAvailableQuota applies both team and individual monthly caps.
 func WorkspaceAvailableQuota(workspaceId int, userId int) (int64, error) {
 	var workspace Workspace
 	if err := DB.Where("id = ?", workspaceId).First(&workspace).Error; err != nil {
 		return 0, err
-	}
-	if workspace.Status != WorkspaceStatusActive {
-		return 0, ErrWorkspaceDisabled
 	}
 	var member WorkspaceMember
 	if err := DB.Where("workspace_id = ? AND user_id = ?", workspaceId, userId).Limit(1).Find(&member).Error; err != nil {
@@ -82,12 +107,13 @@ func WorkspaceAvailableQuota(workspaceId int, userId int) (int64, error) {
 	if member.Id == 0 {
 		return 0, ErrWorkspaceBillingMember
 	}
-	if workspace.Quota <= 0 {
-		return 0, ErrWorkspaceQuotaInsufficient
+	now := time.Now()
+	available, err := workspace.availableBalance(DB, now)
+	if err != nil {
+		return 0, err
 	}
-	available := workspace.Quota
 	if member.MonthlyLimit > 0 {
-		left := member.MonthlyLimit - member.monthUsed(time.Now())
+		left := member.MonthlyLimit - member.monthUsed(now)
 		if left <= 0 {
 			return 0, ErrWorkspaceMemberLimit
 		}
@@ -104,25 +130,42 @@ func ReserveWorkspaceQuota(workspaceId int, userId int, modelName string, amount
 		return errors.New("negative workspace reservation")
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
-		return reserveWorkspaceQuotaTx(tx, workspaceId, userId, modelName, int64(amount))
+		return reserveWorkspaceQuotaTx(tx, workspaceId, userId, modelName, int64(amount), true)
 	})
 }
 
-func reserveWorkspaceQuotaTx(tx *gorm.DB, workspaceId int, userId int, modelName string, amount int64) error {
+func IncreaseWorkspaceReservation(workspaceId, userId int, modelName string, delta int) error {
+	if delta <= 0 {
+		return errors.New("invalid workspace reservation increase")
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		return reserveWorkspaceQuotaTx(tx, workspaceId, userId, modelName, int64(delta), false)
+	})
+}
+
+func reserveWorkspaceQuotaTx(tx *gorm.DB, workspaceId int, userId int, modelName string, amount int64, initial bool) error {
 	workspace, member, err := lockWorkspaceBilling(tx, workspaceId, userId)
 	if err != nil {
 		return err
 	}
-	if workspace.Quota <= 0 || workspace.Quota < amount {
+	now := time.Now()
+	available, err := workspace.availableBalance(tx, now)
+	if err != nil {
+		return err
+	}
+	if len(workspace.AllowedModels) > 0 && !slices.Contains(workspace.AllowedModels, modelName) {
+		return fmt.Errorf("model not allowed by team policy: %w", ErrWorkspaceDisabled)
+	}
+	if available < amount {
 		return fmt.Errorf("%w, need=%d", ErrWorkspaceQuotaInsufficient, amount)
 	}
 	if member.MonthlyLimit > 0 {
-		left := member.MonthlyLimit - member.monthUsed(time.Now())
+		left := member.MonthlyLimit - member.monthUsed(now)
 		if left <= 0 || left < amount {
 			return ErrWorkspaceMemberLimit
 		}
 	}
-	return applyWorkspaceCharge(tx, workspace, member, modelName, amount, true)
+	return applyWorkspaceCharge(tx, workspace, member, modelName, amount, initial, now)
 }
 
 // AdjustWorkspaceQuota applies a settlement or refund. A positive delta may
@@ -133,19 +176,12 @@ func AdjustWorkspaceQuota(workspaceId int, userId int, modelName string, delta i
 		return nil
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
-		return adjustWorkspaceQuotaTx(tx, workspaceId, userId, modelName, int64(delta), false)
+		return adjustWorkspaceQuotaTx(tx, workspaceId, userId, modelName, int64(delta))
 	})
 }
 
-// adjustWorkspaceQuotaTx is the billing journal's workspace mutation. With
-// strict, a positive delta is a new reservation and passes the same checks as
-// ReserveWorkspaceQuota, like the journal's wallet branch. Refunds and
-// settlements of a member who has since left still return to (or charge) the
-// team.
-func adjustWorkspaceQuotaTx(tx *gorm.DB, workspaceId int, userId int, modelName string, delta int64, strict bool) error {
-	if strict && delta > 0 {
-		return reserveWorkspaceQuotaTx(tx, workspaceId, userId, modelName, delta)
-	}
+// Settlements and refunds belong to the original team even after a member leaves.
+func adjustWorkspaceQuotaTx(tx *gorm.DB, workspaceId int, userId int, modelName string, delta int64) error {
 	var workspace Workspace
 	if err := lockForUpdate(tx).Where("id = ?", workspaceId).First(&workspace).Error; err != nil {
 		return err
@@ -154,16 +190,13 @@ func adjustWorkspaceQuotaTx(tx *gorm.DB, workspaceId int, userId int, modelName 
 	if err := lockForUpdate(tx).Where("workspace_id = ? AND user_id = ?", workspaceId, userId).Limit(1).Find(&member).Error; err != nil {
 		return err
 	}
-	return applyWorkspaceCharge(tx, &workspace, &member, modelName, delta, false)
+	return applyWorkspaceCharge(tx, &workspace, &member, modelName, delta, false, time.Now())
 }
 
 func lockWorkspaceBilling(tx *gorm.DB, workspaceId int, userId int) (*Workspace, *WorkspaceMember, error) {
 	var workspace Workspace
 	if err := lockForUpdate(tx).Where("id = ?", workspaceId).First(&workspace).Error; err != nil {
 		return nil, nil, err
-	}
-	if workspace.Status != WorkspaceStatusActive {
-		return nil, nil, ErrWorkspaceDisabled
 	}
 	var member WorkspaceMember
 	if err := lockForUpdate(tx).Where("workspace_id = ? AND user_id = ?", workspaceId, userId).Limit(1).Find(&member).Error; err != nil {
@@ -177,8 +210,7 @@ func lockWorkspaceBilling(tx *gorm.DB, workspaceId int, userId int) (*Workspace,
 
 // applyWorkspaceCharge moves delta from the team's balance to its spend, the
 // member's month, and the usage table. member.Id is 0 for a member who left.
-func applyWorkspaceCharge(tx *gorm.DB, workspace *Workspace, member *WorkspaceMember, modelName string, delta int64, isRequest bool) error {
-	now := time.Now()
+func applyWorkspaceCharge(tx *gorm.DB, workspace *Workspace, member *WorkspaceMember, modelName string, delta int64, isRequest bool, now time.Time) error {
 	if err := tx.Model(&Workspace{}).Where("id = ?", workspace.Id).Updates(map[string]any{
 		"quota":      gorm.Expr("quota - ?", delta),
 		"used_quota": gorm.Expr("used_quota + ?", delta),

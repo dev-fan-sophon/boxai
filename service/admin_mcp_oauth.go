@@ -82,7 +82,7 @@ func AuthenticateAdminMCPToken(token string) (*model.AdminMCPGrant, *model.User,
 		return nil, nil, ErrAdminMCPInvalidGrant
 	}
 	var grant model.AdminMCPGrant
-	if err := model.DB.Where("token_hash = ? AND revoked_at = ?", secretHash(token), 0).First(&grant).Error; err != nil {
+	if err := model.DB.Where("token_hash = ? AND revoked_at = 0 AND (expires_at = 0 OR expires_at > ?)", secretHash(token), time.Now().Unix()).First(&grant).Error; err != nil {
 		return nil, nil, ErrAdminMCPInvalidGrant
 	}
 	// MySQL may compare varchar case-insensitively; recheck byte-for-byte.

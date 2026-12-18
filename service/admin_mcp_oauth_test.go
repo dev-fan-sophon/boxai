@@ -77,7 +77,7 @@ func TestAdminMCPSecretIsSealedAndBoundToItsAdmin(t *testing.T) {
 	request, err := CreateAdminMCPSecretRequest(admin.Id, 1, "Claude Code", "OpenAI key")
 	require.NoError(t, err)
 
-	_, err = ResolveAdminMCPSecret(request.ID, admin.Id)
+	_, err = ResolveAdminMCPSecret(request.ID, admin.Id, 1)
 	require.ErrorIs(t, err, ErrAdminMCPSecretPending)
 	require.Error(t, StoreAdminMCPSecret(request.ID, member.Id, "sk-other"), "another user cannot fill the request")
 
@@ -86,10 +86,12 @@ func TestAdminMCPSecretIsSealedAndBoundToItsAdmin(t *testing.T) {
 	require.NoError(t, model.DB.First(&stored, "id = ?", request.ID).Error)
 	assert.NotContains(t, stored.Sealed, "sk-live-123")
 
-	value, err := ResolveAdminMCPSecret(request.ID, admin.Id)
+	_, err = ResolveAdminMCPSecret(request.ID, admin.Id, 2)
+	require.ErrorIs(t, err, ErrAdminMCPSecretNotFound)
+	value, err := ResolveAdminMCPSecret(request.ID, admin.Id, 1)
 	require.NoError(t, err)
 	assert.Equal(t, "sk-live-123", value)
-	_, err = ResolveAdminMCPSecret(request.ID, member.Id)
+	_, err = ResolveAdminMCPSecret(request.ID, member.Id, 1)
 	require.ErrorIs(t, err, ErrAdminMCPSecretNotFound)
 }
 

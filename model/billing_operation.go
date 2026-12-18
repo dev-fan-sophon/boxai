@@ -226,12 +226,22 @@ func ApplyBillingOperation(in BillingOperationInput) (*BillingOperation, bool, e
 			}
 		}
 
+		workspaceID := ParseWorkspaceBillingSource(in.BillingSource)
+		reserve := in.Kind == BillingOperationInitial || in.Kind == BillingOperationReserve
+		if workspaceID > 0 && reserve {
+			if in.Delta < 0 {
+				return errors.New("negative workspace reservation")
+			}
+			if err := reserveWorkspaceQuotaTx(tx, workspaceID, in.UserID, in.ModelName, int64(in.Delta), in.Kind == BillingOperationInitial); err != nil {
+				return err
+			}
+		} else if workspaceID > 0 && in.Delta != 0 {
+			if err := adjustWorkspaceQuotaTx(tx, workspaceID, in.UserID, in.ModelName, int64(in.Delta)); err != nil {
+				return err
+			}
+		}
 		if in.Delta != 0 {
-			if workspaceID := ParseWorkspaceBillingSource(in.BillingSource); workspaceID > 0 {
-				if err := adjustWorkspaceQuotaTx(tx, workspaceID, in.UserID, in.ModelName, int64(in.Delta), true); err != nil {
-					return err
-				}
-			} else if in.BillingSource != "subscription" {
+			if workspaceID == 0 && in.BillingSource != "subscription" {
 				query := tx.Model(&User{}).Where("id = ?", in.UserID)
 				if in.Delta > 0 {
 					query = query.Where("quota >= ?", in.Delta)

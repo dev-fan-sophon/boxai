@@ -56,7 +56,7 @@ func CreateWorkspaceServiceAccount(actorId int, name string, ip string) (*Worksp
 		if err != nil {
 			return err
 		}
-		if workspace.Status != WorkspaceStatusActive {
+		if !workspace.activeAt(time.Now()) {
 			return ErrWorkspaceDisabled
 		}
 		var count int64

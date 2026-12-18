@@ -9,6 +9,7 @@ import { streamSSE } from 'hono/streaming'
 import { sessionAuth } from './auth.ts'
 import { agentModels } from './catalog.ts'
 import { followUps } from './brief.ts'
+import { workspaceHealth } from './workspace-health.ts'
 import type { AuthEnv } from './auth.ts'
 import { assertConfig, config } from './config.ts'
 import { demo, demoPeople } from './demo.ts'
@@ -1767,6 +1768,7 @@ const isUpload = (c: Context) =>
   c.req.path === '/ebox-api/uploads' || (c.req.method === 'POST' && /^\/ebox-api\/spaces\/[\w-]+\/files$/.test(c.req.path))
 app.use('*', (c, next) => (isUpload(c) ? uploadLimit(c, next) : messageLimit(c, next)))
 app.get('/healthz', (c) => c.json({ status: 'ok' }))
+app.route('/', workspaceHealth)
 // The demo's gate stands in front of everything below.
 if (config.demoCode) app.route('/', demo)
 app.route('/ebox-api', api)

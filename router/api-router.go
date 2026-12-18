@@ -137,11 +137,16 @@ func SetApiRouter(router *gin.Engine) {
 			adminMCPOAuthRoute.GET("/authorization-requests/:id", middleware.UserSessionAuth(), controller.GetAdminMCPOAuthAuthorization)
 			adminMCPOAuthRoute.POST("/authorization-requests/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideAdminMCPOAuthAuthorization)
 		}
+		registerAdminDiagnosticsRoutes(apiRouter)
+		apiRouter.GET("/admin-mcp/files/:id", middleware.UserSessionAuth(), controller.GetAdminMCPFile)
 		adminMCPConsoleRoute := apiRouter.Group("/admin-mcp")
 		adminMCPConsoleRoute.Use(middleware.AdminAuth())
 		{
 			adminMCPConsoleRoute.GET("/grants", controller.GetAdminMCPGrants)
+			adminMCPConsoleRoute.PUT("/grants/:id", middleware.UserSessionAuth(), controller.UpdateAdminMCPGrant)
 			adminMCPConsoleRoute.DELETE("/grants/:id", controller.RevokeAdminMCPGrant)
+			adminMCPConsoleRoute.GET("/approvals", middleware.UserSessionAuth(), controller.GetAdminMCPApprovals)
+			adminMCPConsoleRoute.POST("/approvals/:id/decision", middleware.UserSessionAuth(), middleware.CriticalRateLimit(), controller.DecideAdminMCPApproval)
 			adminMCPConsoleRoute.GET("/calls", controller.GetAdminMCPCalls)
 			adminMCPConsoleRoute.GET("/secrets/:id", controller.GetAdminMCPSecretRequest)
 			adminMCPConsoleRoute.POST("/secrets/:id", middleware.CriticalRateLimit(), controller.SubmitAdminMCPSecret)
@@ -323,6 +328,8 @@ func SetApiRouter(router *gin.Engine) {
 		workspaceAdminRoute := apiRouter.Group("/workspace-admin")
 		workspaceAdminRoute.Use(middleware.AdminAuth())
 		{
+			registerWorkspaceEnterpriseRoutes(workspaceAdminRoute)
+			workspaceAdminRoute.GET("/workspaces/:id/health", controller.GetEboxWorkspaceHealth)
 			workspaceAdminRoute.GET("/workspaces", controller.AdminListWorkspaces)
 			workspaceAdminRoute.GET("/workspaces/:id", controller.AdminWorkspaceDetail)
 			workspaceAdminRoute.PUT("/workspaces/:id/members/:user_id", controller.AdminUpdateWorkspaceMember)

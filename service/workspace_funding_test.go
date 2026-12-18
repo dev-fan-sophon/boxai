@@ -54,6 +54,11 @@ func TestEboxRequestsChargeTheTeamNotTheMember(t *testing.T) {
 	session, apiErr := NewBillingSession(ebox, info(), 300)
 	require.Nil(t, apiErr)
 	assert.Equal(t, int64(700), team().Quota)
+	require.NoError(t, model.DB.Model(&model.Workspace{}).Where("id = ?", workspaceID).Update("monthly_budget", 350).Error)
+	require.Error(t, session.Reserve(351))
+	require.NoError(t, session.Reserve(350))
+	assert.Equal(t, int64(650), team().Quota)
+	require.NoError(t, model.DB.Model(&model.Workspace{}).Where("id = ?", workspaceID).Update("monthly_budget", 0).Error)
 	require.NoError(t, session.Settle(120))
 	assert.Equal(t, int64(880), team().Quota)
 	assert.Equal(t, int64(120), team().UsedQuota)
@@ -128,6 +133,27 @@ func TestTeamAsyncTaskReservesInFullAndRefunds(t *testing.T) {
 	assert.Equal(t, int64(40), teamQuota())
 	session.Refund(ebox)
 	assert.Equal(t, int64(100), teamQuota())
+}
+
+func TestWorkspacePolicyAtJournalReservationAndSettlement(t *testing.T) {
+	truncate(t)
+	const userID = 7415
+	seedUser(t, userID, 0)
+	id := seedWorkspaceBilling(t, userID, 100)
+	require.NoError(t, model.DB.Model(&model.Workspace{}).Where("id = ?", id).Update("allowed_models", `["allowed"]`).Error)
+	in := model.BillingOperationInput{UserID: userID, BillingSource: model.WorkspaceBillingSource(id), ModelName: "other", IdempotencyKey: "initial-policy", Kind: model.BillingOperationInitial}
+	_, _, err := model.ApplyBillingOperation(in)
+	require.ErrorIs(t, err, model.ErrWorkspaceDisabled)
+	in.ModelName = "allowed"
+	_, _, err = model.ApplyBillingOperation(in)
+	require.NoError(t, err)
+	require.NoError(t, model.DB.Model(&model.Workspace{}).Where("id = ?", id).Update("expires_at", 1).Error)
+	in.Kind, in.IdempotencyKey, in.Delta = model.BillingOperationSettle, "settle-policy", 35
+	_, _, err = model.ApplyBillingOperation(in)
+	require.NoError(t, err)
+	var team model.Workspace
+	require.NoError(t, model.DB.First(&team, id).Error)
+	assert.Equal(t, int64(65), team.Quota)
 }
 
 func TestServiceAccountRequestsChargeItsTeamUntilDeleted(t *testing.T) {

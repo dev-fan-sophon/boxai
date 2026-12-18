@@ -23,6 +23,7 @@ func AdminMCPCatalogProbe() gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		probe.Path = c.FullPath()
 		probe.Names = c.HandlerNames()
 		for _, name := range probe.Names {
 			if strings.Contains(name, ".RequirePermission.") {
@@ -52,6 +53,9 @@ func AdminMCPAuth(resourceMetadataURL func(c *gin.Context) string) gin.HandlerFu
 		c.Set("username", user.Username)
 		c.Set("role", user.Role)
 		c.Set("admin_mcp_grant_id", grant.ID)
+		c.Set("admin_mcp_scope", grant.Scope)
+		c.Set("admin_mcp_max_quota", grant.MaxQuota)
+		c.Set("admin_mcp_per_minute", grant.PerMinute)
 		c.Set("admin_mcp_client_name", grant.ClientName)
 		c.Next()
 	}

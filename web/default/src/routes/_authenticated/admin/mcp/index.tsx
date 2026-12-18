@@ -1,10 +1,14 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 
 import { AdminMcpPage } from '@/features/admin-mcp'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated/admin/mcp/')({
+  validateSearch: z.object({
+    approval: z.string().optional().catch(undefined),
+  }),
   beforeLoad: () => {
     const { auth } = useAuthStore.getState()
     if (!auth.user || auth.user.role < ROLE.ADMIN) {
