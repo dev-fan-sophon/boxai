@@ -262,25 +262,29 @@ func abs64(v int64) int64 {
 
 // SetWorkspaceMemberLimit sets a member's monthly limit in quota; 0 is none.
 func SetWorkspaceMemberLimit(actorId int, targetUserId int, limit int64, ip string) error {
-	if limit < 0 || limit > common.MaxWalletQuota {
-		return errors.New("invalid monthly limit")
-	}
 	return DB.Transaction(func(tx *gorm.DB) error {
 		workspace, _, err := lockAdminWorkspace(tx, actorId, true)
 		if err != nil {
 			return err
 		}
-		target, err := findWorkspaceMember(tx, workspace.Id, targetUserId)
-		if err != nil {
-			return err
-		}
-		if err := tx.Model(target).Update("monthly_limit", limit).Error; err != nil {
-			return err
-		}
-		return addWorkspaceAudit(tx, WorkspaceAuditEvent{
-			WorkspaceId: workspace.Id, ActorUserId: actorId, Action: "member.limit",
-			TargetType: "user", TargetId: targetUserId, Detail: strconv.FormatInt(limit, 10), Ip: ip,
-		})
+		return setMemberLimit(tx, workspace, actorId, targetUserId, limit, ip)
+	})
+}
+
+func setMemberLimit(tx *gorm.DB, workspace *Workspace, actorId, targetUserId int, limit int64, ip string) error {
+	if limit < 0 || limit > common.MaxWalletQuota {
+		return errors.New("invalid monthly limit")
+	}
+	target, err := findWorkspaceMember(tx, workspace.Id, targetUserId)
+	if err != nil {
+		return err
+	}
+	if err := tx.Model(target).Update("monthly_limit", limit).Error; err != nil {
+		return err
+	}
+	return addWorkspaceAudit(tx, WorkspaceAuditEvent{
+		WorkspaceId: workspace.Id, ActorUserId: actorId, Action: "member.limit",
+		TargetType: "user", TargetId: targetUserId, Detail: strconv.FormatInt(limit, 10), Ip: ip,
 	})
 }
 

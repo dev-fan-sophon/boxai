@@ -4,6 +4,7 @@ import {
   Activity,
   Bot,
   Box,
+  Building2,
   FileText,
   HeartPulse,
   Key,
@@ -117,6 +118,12 @@ export function useSidebarData(): SidebarData {
             url: '/admin/monitor/overview',
             activeUrls: ['/admin/monitor'],
             icon: HeartPulse,
+            requiredRole: ROLE.ADMIN,
+          },
+          {
+            title: t('Ebox workspaces'),
+            url: '/admin/ebox',
+            icon: Building2,
             requiredRole: ROLE.ADMIN,
           },
           {

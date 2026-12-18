@@ -81,6 +81,7 @@ import { Route as PublicStudioLibraryRouteImport } from './routes/_public/studio
 import { Route as ShareCanvasTokenRouteImport } from './routes/share/canvas/$token'
 import { Route as AuthenticatedAdminAnalyticsIndexRouteImport } from './routes/_authenticated/admin/analytics/index'
 import { Route as AuthenticatedAdminAnalyticsSectionRouteImport } from './routes/_authenticated/admin/analytics/$section'
+import { Route as AuthenticatedAdminEboxIndexRouteImport } from './routes/_authenticated/admin/ebox/index'
 import { Route as AuthenticatedAdminMcpIndexRouteImport } from './routes/_authenticated/admin/mcp/index'
 import { Route as AuthenticatedAdminMcpAuthorizeRouteImport } from './routes/_authenticated/admin/mcp/authorize'
 import { Route as AuthenticatedAdminMcpSecretRouteImport } from './routes/_authenticated/admin/mcp/secret'
@@ -485,6 +486,12 @@ const AuthenticatedAdminAnalyticsSectionRoute =
     path: '/admin/analytics/$section',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAdminEboxIndexRoute =
+  AuthenticatedAdminEboxIndexRouteImport.update({
+    id: '/admin/ebox/',
+    path: '/admin/ebox/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminMcpIndexRoute =
   AuthenticatedAdminMcpIndexRouteImport.update({
     id: '/admin/mcp/',
@@ -711,6 +718,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/admin/analytics/': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/admin/ebox/': typeof AuthenticatedAdminEboxIndexRoute
   '/admin/mcp/': typeof AuthenticatedAdminMcpIndexRoute
   '/admin/monitor/': typeof AuthenticatedAdminMonitorIndexRoute
   '/admin/usage-logs/': typeof AuthenticatedAdminUsageLogsIndexRoute
@@ -804,6 +812,7 @@ export interface FileRoutesByTo {
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/admin/analytics': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/admin/ebox': typeof AuthenticatedAdminEboxIndexRoute
   '/admin/mcp': typeof AuthenticatedAdminMcpIndexRoute
   '/admin/monitor': typeof AuthenticatedAdminMonitorIndexRoute
   '/admin/usage-logs': typeof AuthenticatedAdminUsageLogsIndexRoute
@@ -903,6 +912,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/_public/studio/canvas/$projectId': typeof PublicStudioCanvasProjectIdRoute
   '/_authenticated/admin/analytics/': typeof AuthenticatedAdminAnalyticsIndexRoute
+  '/_authenticated/admin/ebox/': typeof AuthenticatedAdminEboxIndexRoute
   '/_authenticated/admin/mcp/': typeof AuthenticatedAdminMcpIndexRoute
   '/_authenticated/admin/monitor/': typeof AuthenticatedAdminMonitorIndexRoute
   '/_authenticated/admin/usage-logs/': typeof AuthenticatedAdminUsageLogsIndexRoute
@@ -1000,6 +1010,7 @@ export interface FileRouteTypes {
     | '/system-settings/site/$section'
     | '/studio/canvas/$projectId'
     | '/admin/analytics/'
+    | '/admin/ebox/'
     | '/admin/mcp/'
     | '/admin/monitor/'
     | '/admin/usage-logs/'
@@ -1093,6 +1104,7 @@ export interface FileRouteTypes {
     | '/system-settings/site/$section'
     | '/studio/canvas/$projectId'
     | '/admin/analytics'
+    | '/admin/ebox'
     | '/admin/mcp'
     | '/admin/monitor'
     | '/admin/usage-logs'
@@ -1191,6 +1203,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/site/$section'
     | '/_public/studio/canvas/$projectId'
     | '/_authenticated/admin/analytics/'
+    | '/_authenticated/admin/ebox/'
     | '/_authenticated/admin/mcp/'
     | '/_authenticated/admin/monitor/'
     | '/_authenticated/admin/usage-logs/'
@@ -1727,6 +1740,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminAnalyticsSectionRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin/ebox/': {
+      id: '/_authenticated/admin/ebox/'
+      path: '/admin/ebox'
+      fullPath: '/admin/ebox/'
+      preLoaderRoute: typeof AuthenticatedAdminEboxIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/mcp/': {
       id: '/_authenticated/admin/mcp/'
       path: '/admin/mcp'
@@ -2013,6 +2033,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminMonitorSectionRoute: typeof AuthenticatedAdminMonitorSectionRoute
   AuthenticatedAdminUsageLogsSectionRoute: typeof AuthenticatedAdminUsageLogsSectionRoute
   AuthenticatedAdminAnalyticsIndexRoute: typeof AuthenticatedAdminAnalyticsIndexRoute
+  AuthenticatedAdminEboxIndexRoute: typeof AuthenticatedAdminEboxIndexRoute
   AuthenticatedAdminMcpIndexRoute: typeof AuthenticatedAdminMcpIndexRoute
   AuthenticatedAdminMonitorIndexRoute: typeof AuthenticatedAdminMonitorIndexRoute
   AuthenticatedAdminUsageLogsIndexRoute: typeof AuthenticatedAdminUsageLogsIndexRoute
@@ -2056,6 +2077,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminUsageLogsSectionRoute:
     AuthenticatedAdminUsageLogsSectionRoute,
   AuthenticatedAdminAnalyticsIndexRoute: AuthenticatedAdminAnalyticsIndexRoute,
+  AuthenticatedAdminEboxIndexRoute: AuthenticatedAdminEboxIndexRoute,
   AuthenticatedAdminMcpIndexRoute: AuthenticatedAdminMcpIndexRoute,
   AuthenticatedAdminMonitorIndexRoute: AuthenticatedAdminMonitorIndexRoute,
   AuthenticatedAdminUsageLogsIndexRoute: AuthenticatedAdminUsageLogsIndexRoute,

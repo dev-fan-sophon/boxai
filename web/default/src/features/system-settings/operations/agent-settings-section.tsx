@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -15,7 +16,6 @@ import { Textarea } from '@/components/ui/textarea'
 
 import { useUpdateOption } from '../hooks/use-update-option'
 import type { OperationsSettings } from '../types'
-import { EboxWorkspacesCard } from './ebox-workspaces-card'
 
 /**
  * Who may open Ebox at /ebox/, and the Ebox workspaces. Administrators
@@ -80,7 +80,12 @@ export function AgentSettingsSection(props: {
           {t('Save')}
         </Button>
       </div>
-      <EboxWorkspacesCard />
+      <Link
+        to='/admin/ebox'
+        className='text-primary w-fit text-sm hover:underline'
+      >
+        {t('Ebox workspaces')} →
+      </Link>
     </div>
   )
 }

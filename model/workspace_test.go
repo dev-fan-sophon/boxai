@@ -27,6 +27,52 @@ func resetWorkspaceTables(t *testing.T) {
 	}
 }
 
+func TestWorkspacePlatformAdministration(t *testing.T) {
+	resetWorkspaceTables(t)
+	require.NoError(t, DB.AutoMigrate(&WorkspaceUsage{}))
+	team, err := CreateWorkspace(9101, "Acme", "acme", "")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, DB.Where("workspace_id = ?", team.Id).Delete(&WorkspaceUsage{}).Error) })
+	_, code, err := CreateWorkspaceInvite(9101, WorkspaceRoleMember, 7, 1, "")
+	require.NoError(t, err)
+	_, err = AcceptWorkspaceInvite(9102, code, "")
+	require.NoError(t, err)
+	require.NoError(t, DB.Model(&User{}).Where("id = ?", 9102).Update("email", "Lan@example.org").Error)
+	other, err := CreateWorkspace(9103, "Other", "other", "")
+	require.NoError(t, err)
+	for _, keyword := range []string{"lan@EXAMPLE.org", "9102", "wsb"} {
+		rows, total, err := ListWorkspacesForAdmin(keyword, 0, 10)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		assert.Equal(t, int64(1), total)
+		assert.Equal(t, team.Id, rows[0].Id)
+		assert.Equal(t, "wsa", rows[0].Creator)
+		assert.Equal(t, int64(2), rows[0].Members)
+	}
+	limit := int64(200)
+	require.NoError(t, AddWorkspaceQuota(9104, team.Id, 800, "trial", ""))
+	assert.ErrorIs(t, AdminUpdateWorkspaceMember(9104, other.Id, 9102, "", &limit, ""), ErrWorkspaceMemberNotFound)
+	assert.ErrorIs(t, AdminUpdateWorkspaceMember(9104, team.Id, 9101, WorkspaceRoleMember, nil, ""), ErrWorkspaceLastAdmin)
+	require.NoError(t, AdminUpdateWorkspaceMember(9104, team.Id, 9102, WorkspaceRoleAdmin, nil, ""))
+	require.NoError(t, AdminUpdateWorkspaceMember(9104, team.Id, 9102, "", &limit, ""))
+	require.NoError(t, ReserveWorkspaceQuota(team.Id, 9102, "test", 125))
+	assert.ErrorIs(t, ReserveWorkspaceQuota(team.Id, 9102, "test", 76), ErrWorkspaceMemberLimit)
+	detail, err := GetWorkspaceAdminDetail(team.Id)
+	require.NoError(t, err)
+	require.Len(t, detail.Usage, 1)
+	assert.Equal(t, int64(125), detail.Usage[0].Quota)
+	assert.Equal(t, int64(675), detail.Workspace.Quota)
+	require.Len(t, detail.Members, 2)
+	assert.Equal(t, WorkspaceRoleAdmin, detail.Members[1].Role)
+	events, _, err := ListWorkspaceAuditEvents(team.Id, 0, 2)
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+	assert.Equal(t, "member.limit", events[0].Action)
+	assert.Equal(t, 9104, events[0].ActorUserId)
+	assert.Equal(t, 9102, events[0].TargetId)
+	assert.Equal(t, "member.role", events[1].Action)
+}
+
 func TestWorkspaceShortNames(t *testing.T) {
 	resetWorkspaceTables(t)
 

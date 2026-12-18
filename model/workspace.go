@@ -321,11 +321,18 @@ type WorkspaceMemberView struct {
 }
 
 func ListWorkspaceMembers(workspaceId int) ([]WorkspaceMemberView, error) {
+	return listWorkspaceMembers(workspaceId, false)
+}
+
+func listWorkspaceMembers(workspaceId int, includeServices bool) ([]WorkspaceMemberView, error) {
 	var members []WorkspaceMemberView
-	err := DB.Table("workspace_members").
+	query := DB.Table("workspace_members").Where("workspace_members.workspace_id = ?", workspaceId)
+	if !includeServices {
+		query = query.Where("workspace_members.role <> ?", WorkspaceRoleService)
+	}
+	err := query.
 		Select("workspace_members.user_id, users.username, users.display_name, users.email, workspace_members.role, workspace_members.created_at, workspace_members.monthly_limit, workspace_members.month_used, workspace_members.month_key").
 		Joins("JOIN users ON users.id = workspace_members.user_id AND users.deleted_at IS NULL").
-		Where("workspace_members.workspace_id = ? AND workspace_members.role <> ?", workspaceId, WorkspaceRoleService).
 		Order("workspace_members.created_at, workspace_members.id").
 		Scan(&members).Error
 	month := currentMonthKey(time.Now())
@@ -355,42 +362,46 @@ func findWorkspaceMember(tx *gorm.DB, workspaceId int, userId int) (*WorkspaceMe
 }
 
 func SetWorkspaceMemberRole(actorId int, targetUserId int, role string, ip string) error {
-	if role != WorkspaceRoleAdmin && role != WorkspaceRoleMember {
-		return ErrWorkspaceRoleInvalid
-	}
 	return DB.Transaction(func(tx *gorm.DB) error {
 		workspace, _, err := lockAdminWorkspace(tx, actorId, true)
 		if err != nil {
 			return err
 		}
-		target, err := findWorkspaceMember(tx, workspace.Id, targetUserId)
+		return setMemberRole(tx, workspace, actorId, targetUserId, role, ip)
+	})
+}
+
+func setMemberRole(tx *gorm.DB, workspace *Workspace, actorId, targetUserId int, role, ip string) error {
+	if role != WorkspaceRoleAdmin && role != WorkspaceRoleMember {
+		return ErrWorkspaceRoleInvalid
+	}
+	target, err := findWorkspaceMember(tx, workspace.Id, targetUserId)
+	if err != nil {
+		return err
+	}
+	if target.Role == WorkspaceRoleService {
+		return ErrWorkspaceMemberNotFound
+	}
+	if target.Role == role {
+		return nil
+	}
+	if target.Role == WorkspaceRoleAdmin {
+		admins, err := countWorkspaceAdmins(tx, workspace.Id)
 		if err != nil {
 			return err
 		}
-		if target.Role == WorkspaceRoleService {
-			return ErrWorkspaceMemberNotFound
+		if admins <= 1 {
+			return ErrWorkspaceLastAdmin
 		}
-		if target.Role == role {
-			return nil
-		}
-		if target.Role == WorkspaceRoleAdmin {
-			admins, err := countWorkspaceAdmins(tx, workspace.Id)
-			if err != nil {
-				return err
-			}
-			if admins <= 1 {
-				return ErrWorkspaceLastAdmin
-			}
-		}
-		// Update writes the new role into target, so name the change first.
-		detail := target.Role + " → " + role
-		if err := tx.Model(target).Update("role", role).Error; err != nil {
-			return err
-		}
-		return addWorkspaceAudit(tx, WorkspaceAuditEvent{
-			WorkspaceId: workspace.Id, ActorUserId: actorId, Action: "member.role",
-			TargetType: "user", TargetId: targetUserId, Detail: detail, Ip: ip,
-		})
+	}
+	// Update writes the new role into target, so name the change first.
+	detail := target.Role + " → " + role
+	if err := tx.Model(target).Update("role", role).Error; err != nil {
+		return err
+	}
+	return addWorkspaceAudit(tx, WorkspaceAuditEvent{
+		WorkspaceId: workspace.Id, ActorUserId: actorId, Action: "member.role",
+		TargetType: "user", TargetId: targetUserId, Detail: detail, Ip: ip,
 	})
 }
 
@@ -599,33 +610,32 @@ func ListWorkspaceAuditEvents(workspaceId int, offset int, limit int) ([]Workspa
 
 type WorkspaceAdminView struct {
 	Workspace
-	Members int64 `json:"members"`
+	Members int64  `json:"members"`
+	Creator string `json:"creator"`
 }
 
 // ListWorkspacesForAdmin lists workspaces for the platform's admin console.
 func ListWorkspacesForAdmin(keyword string, offset int, limit int) ([]WorkspaceAdminView, int64, error) {
-	query := DB.Model(&Workspace{})
+	query := DB.Model(&Workspace{}).Where("workspaces.status <> ?", WorkspaceStatusDeleted)
 	if keyword = strings.TrimSpace(keyword); keyword != "" {
 		like := "%" + strings.ToLower(keyword) + "%"
-		query = query.Where("LOWER(name) LIKE ? OR short_name LIKE ?", like, like)
+		id, _ := strconv.Atoi(keyword)
+		users := DB.Table("workspace_members m").Select("m.workspace_id").
+			Joins("JOIN users u ON u.id = m.user_id AND u.deleted_at IS NULL").
+			Where("u.id = ? OR LOWER(u.username) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ?", id, like, like, like)
+		query = query.Where("(workspaces.id = ? OR LOWER(workspaces.name) LIKE ? OR workspaces.short_name LIKE ? OR workspaces.id IN (?))", id, like, like, users)
 	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	var workspaces []Workspace
-	if err := query.Order("id DESC").Offset(offset).Limit(limit).Find(&workspaces).Error; err != nil {
-		return nil, 0, err
-	}
-	views := make([]WorkspaceAdminView, 0, len(workspaces))
-	for _, workspace := range workspaces {
-		var members int64
-		if err := DB.Model(&WorkspaceMember{}).Where("workspace_id = ? AND role <> ?", workspace.Id, WorkspaceRoleService).Count(&members).Error; err != nil {
-			return nil, 0, err
-		}
-		views = append(views, WorkspaceAdminView{Workspace: workspace, Members: members})
-	}
-	return views, total, nil
+	var views []WorkspaceAdminView
+	err := query.Select(`workspaces.*, u.username AS creator,
+		(SELECT COUNT(*) FROM workspace_members m JOIN users member_user ON member_user.id = m.user_id
+		WHERE m.workspace_id = workspaces.id AND member_user.deleted_at IS NULL AND m.role <> ?) AS members`, WorkspaceRoleService).
+		Joins("LEFT JOIN users u ON u.id = workspaces.created_by AND u.deleted_at IS NULL").
+		Order("workspaces.id DESC").Offset(offset).Limit(limit).Scan(&views).Error
+	return views, total, err
 }
 
 // SetWorkspaceStatus lets a platform admin disable or re-enable a workspace.

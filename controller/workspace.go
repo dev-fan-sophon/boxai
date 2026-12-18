@@ -300,6 +300,69 @@ func AdminListWorkspaces(c *gin.Context) {
 	common.ApiSuccess(c, page)
 }
 
+func AdminWorkspaceDetail(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid workspace id")
+		return
+	}
+	detail, err := model.GetWorkspaceAdminDetail(id)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		common.ApiErrorMsg(c, "workspace not found")
+		return
+	}
+	if err != nil {
+		respondWorkspaceError(c, err)
+		return
+	}
+	page := common.GetPageQuery(c)
+	events, total, err := model.ListWorkspaceAuditEvents(id, page.GetStartIdx(), page.GetPageSize())
+	if err != nil {
+		respondWorkspaceError(c, err)
+		return
+	}
+	page.SetTotal(int(total))
+	page.SetItems(events)
+	common.ApiSuccess(c, gin.H{"detail": detail, "audit": page})
+}
+
+func AdminUpdateWorkspaceMember(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid workspace id")
+		return
+	}
+	userID, ok := workspaceUserIdParam(c)
+	if !ok {
+		return
+	}
+	var body struct {
+		Role  string `json:"role"`
+		Limit *int64 `json:"monthly_limit"`
+	}
+	if !bindWorkspaceBody(c, &body) {
+		return
+	}
+	if (body.Role != "") == (body.Limit != nil) {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	if body.Limit != nil && (*body.Limit < 0 || common.ValidateWalletQuota(int(*body.Limit)) != nil) {
+		common.ApiErrorMsg(c, "invalid monthly limit")
+		return
+	}
+	err = model.AdminUpdateWorkspaceMember(c.GetInt("id"), id, userID, body.Role, body.Limit, c.ClientIP())
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		common.ApiErrorMsg(c, "workspace not found")
+		return
+	}
+	if err != nil {
+		respondWorkspaceError(c, err)
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
 func AdminSetWorkspaceStatus(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {

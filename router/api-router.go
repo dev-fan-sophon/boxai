@@ -324,6 +324,8 @@ func SetApiRouter(router *gin.Engine) {
 		workspaceAdminRoute.Use(middleware.AdminAuth())
 		{
 			workspaceAdminRoute.GET("/workspaces", controller.AdminListWorkspaces)
+			workspaceAdminRoute.GET("/workspaces/:id", controller.AdminWorkspaceDetail)
+			workspaceAdminRoute.PUT("/workspaces/:id/members/:user_id", controller.AdminUpdateWorkspaceMember)
 			workspaceAdminRoute.PUT("/workspaces/:id/status", controller.AdminSetWorkspaceStatus)
 			workspaceAdminRoute.POST("/workspaces/:id/quota", controller.AdminAddWorkspaceQuota)
 		}
