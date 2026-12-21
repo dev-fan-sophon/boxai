@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+process.env.EBOX_DATA_DIR = mkdtempSync(join(tmpdir(), 'ebox-agents-'))
+process.env.EBOX_DEV_USER_ID = '1'
+process.env.EBOX_DEV_API_KEY = 'test'
+const spaces = await import('./spaces.ts')
+const box = await import('./box.ts')
+const agents = await import('./agents.ts')
+const { findTemplate } = await import('./templates.ts')
+
+type User = Parameters<typeof spaces.getSpace>[0]
+const person = (id: number, workspace: number, role: 'admin' | 'member' = 'member'): User => ({
+  id,
+  username: `u${id}`,
+  role: 1,
+  group: 'default',
+  workspace: { id: workspace, name: 'T', short_name: 't', status: 1, role },
+})
+
+test('a team is seeded with its agents once, and an archived agent never comes back by itself', () => {
+  const admin = person(1, 10, 'admin')
+  assert.deepEqual(agents.seedAgents(person(2, 10)), [], 'a member never seeds')
+  const made = agents.seedAgents(admin)
+  assert.equal(made.length, agents.AGENT_PRESETS.length)
+  const present = agents.teamAgents(10)
+  assert.deepEqual([...present.keys()].sort(), agents.AGENT_PRESETS.map((agent) => agent.id).sort())
+  const payroll = spaces.getSpace(admin, present.get('payroll')!)
+  assert.equal(payroll.name, findTemplate('payroll')!.name.vi, 'without a chosen language, agents are made in Vietnamese')
+  assert.equal(box.boxOf(payroll.id).definition.template, 'payroll', 'its tracker is published from the template')
+  assert.equal(agents.agentOf(payroll.id)?.team, 'payroll')
+
+  spaces.archiveSpace(admin, payroll.id)
+  assert.deepEqual(agents.seedAgents(admin), [], 'seeding runs once per team')
+  assert.equal(agents.teamAgents(10).has('payroll'), false, 'the archived agent stays gone')
+  assert.equal(spaces.listSpaces(admin).length, agents.AGENT_PRESETS.length - 1)
+
+  assert.throws(() => agents.addAgent(person(2, 10), 'payroll'), /admins/)
+  const back = agents.addAgent(admin, 'payroll')
+  assert.equal(agents.teamAgents(10).get('payroll'), back.id, 'an admin adds it back as a fresh desk')
+  assert.throws(() => agents.addAgent(admin, 'payroll'), (error: InstanceType<typeof agents.AgentProblem>) => error.status === 409)
+})
+
+test('seeding adopts a desk the team already made from the same template', () => {
+  const admin = person(1, 20, 'admin')
+  const existing = spaces.createSpace(admin, { name: 'Our hiring' })
+  const draft = box.draftBox(existing.id, findTemplate('recruiting')!.box('en'), { name: 'u1', via: 'user' })
+  box.decideBox(admin, existing, draft.version, true)
+  agents.seedAgents(admin)
+  assert.equal(agents.teamAgents(20).get('recruiting'), existing.id)
+  assert.equal(spaces.listSpaces(admin).length, agents.AGENT_PRESETS.length, 'no twin desk is made')
+})

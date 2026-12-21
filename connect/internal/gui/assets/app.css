@@ -4561,3 +4561,16 @@ body.boxai-locked > :not(#loginGate):not(script) { display: none !important; }
 #view-account .pref, #boxaiUsage .pref { gap: 24px; }
 #view-account h2, #boxaiUsage h2 { margin: 18px 0 12px; }
 .boxai-subscription { margin-bottom: 16px; }
+#computerUse .computer-pair { justify-content: flex-start; gap: 8px; margin: 12px 0; }
+#computerUse .computer-pair input { height: 28px; width: 18ch; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); font-family: var(--mono, monospace); letter-spacing: .12em; text-transform: uppercase; outline: none; }
+#computerUse .computer-pair input:focus { border-color: var(--accent); }
+#computerUse .computer-pair input::placeholder { text-transform: none; letter-spacing: normal; font-family: inherit; color: var(--faint); }
+#computerUse .computer-online { color: var(--green, var(--fg-2)); }
+#computerUse .computer-failed { color: var(--red); }
+dialog.computer-ask { margin: auto; max-width: min(640px, 92vw); border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); padding: 18px 20px; }
+dialog.computer-ask::backdrop { background: rgb(0 0 0 / .35); }
+dialog.computer-ask h3 { margin: 0 0 10px; font-size: 15px; }
+dialog.computer-ask .computer-step { margin: 0 0 8px; font-weight: 600; }
+dialog.computer-ask .computer-summary { display: block; padding: 8px 10px; border-radius: 8px; background: var(--card); overflow-wrap: anywhere; font-size: 12px; }
+dialog.computer-ask .computer-shot { display: block; width: 100%; max-height: 46vh; object-fit: contain; margin: 10px 0; border: 1px solid var(--line); border-radius: 8px; }
+dialog.computer-ask .boxai-actions { justify-content: flex-end; margin: 12px 0 0; }

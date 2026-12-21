@@ -7,11 +7,13 @@ import { useTranslation } from 'react-i18next'
 import { api, boxApi } from '../api'
 import type { BoxDefinition, BoxState, BoxTask, Me } from '../api'
 import { formatAmount, formatDay } from '../format'
+import { EASE, MOTION } from '../motion'
 import { useTranslated } from '../translation'
 import { DAY, isFinal, message, stageLabel } from './box'
 import { Button } from './button'
 import { isMissing, valueWords } from './field-value'
 import { toast } from './liquid-glass/glass-toast'
+import { SubtleNumber } from './subtle-number'
 import { reduced, TrackerRow } from './tracker-row'
 import { TranslatedText } from './translatable'
 
@@ -171,14 +173,18 @@ export function DeskBrief(props: {
                     aria-pressed={active}
                     title={t(stage.label)}
                     onClick={() => props.onStage(active ? null : stage.id)}
-                    className={`w-[7.5rem] shrink-0 rounded-lg px-1.5 py-1 text-left transition-colors duration-150 md:w-auto ${active ? 'bg-neutral-900 text-surface' : 'text-neutral-500 [@media(hover:hover)]:hover:bg-neutral-100'}`}
+                    className={`t-press w-[7.5rem] shrink-0 rounded-lg px-1.5 py-1 text-left md:w-auto ${active ? 'bg-neutral-900 text-surface' : 'text-neutral-500 [@media(hover:hover)]:hover:bg-neutral-100'}`}
                   >
                     <span className='flex items-baseline justify-between gap-1.5 text-[12px] font-medium md:justify-start'>
                       <span className='truncate'>{t(stage.label)}</span>
-                      <span key={here.length} className={`box-tick tabular-nums ${active ? '' : 'text-neutral-900'}`}>{here.length}</span>
+                      <SubtleNumber value={here.length} className={active ? '' : 'text-neutral-900'} />
                     </span>
                     {/* Every stage keeps the line, so the rows of dots start level. */}
-                    {props.amount && <span className={`hidden truncate text-[11px] tabular-nums opacity-70 md:block ${sum > 0 ? '' : 'invisible'}`} aria-hidden={sum === 0}>{formatAmount(sum)}</span>}
+                    {props.amount && (
+                      <span className={`hidden truncate text-[11px] tabular-nums opacity-70 md:block ${sum > 0 ? '' : 'invisible'}`} aria-hidden={sum === 0}>
+                        <SubtleNumber value={sum} format={formatAmount} />
+                      </span>
+                    )}
                   </button>
                   <div className='flex min-h-8 min-w-0 flex-1 flex-wrap content-start rounded-xl bg-neutral-50 p-1 md:min-h-11'>
                     {here.slice(0, DOTS).map((task) => {
@@ -189,7 +195,7 @@ export function DeskBrief(props: {
                           key={task.thread_id}
                           type='button'
                           layoutId={reduced() ? undefined : `dot-${task.thread_id}`}
-                          transition={{ type: 'spring', duration: 0.5, bounce: 0.15 }}
+                          transition={{ duration: MOTION.slide, ease: EASE.smooth }}
                           aria-pressed={picked === task.thread_id}
                           aria-label={`#${task.number} ${task.title}`}
                           title={`#${task.number} ${task.title}`}
@@ -243,9 +249,9 @@ export function DeskBrief(props: {
                 type='button'
                 aria-pressed={props.stage === stage.id}
                 onClick={() => props.onStage(props.stage === stage.id ? null : stage.id)}
-                className={`rounded-full px-2.5 py-0.5 text-[12px] font-medium tabular-nums transition-colors duration-150 ${props.stage === stage.id ? 'bg-neutral-900 text-surface' : 'bg-neutral-100 text-neutral-500 [@media(hover:hover)]:hover:bg-neutral-200'}`}
+                className={`t-press rounded-full px-2.5 py-0.5 text-[12px] font-medium tabular-nums ${props.stage === stage.id ? 'bg-neutral-900 text-surface' : 'bg-neutral-100 text-neutral-500 [@media(hover:hover)]:hover:bg-neutral-200'}`}
               >
-                {t(stage.label)} {count}
+                {t(stage.label)} <SubtleNumber value={count} />
               </button>
             )
           })}
@@ -315,7 +321,7 @@ function Lane(props: { title: string; count?: number; children: ReactNode }) {
     <section className='grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2'>
       <h3 className='flex items-baseline gap-2 px-1 text-[13px] font-semibold text-neutral-900'>
         {props.title}
-        {props.count !== undefined && <span className='text-[12px] font-normal text-neutral-400 tabular-nums'>{props.count}</span>}
+        {props.count !== undefined && <SubtleNumber value={props.count} className='text-[12px] font-normal text-neutral-400' />}
       </h3>
       {props.children}
     </section>
@@ -522,7 +528,7 @@ function Decision(props: { spaceId: string; task: BoxTask; definition: BoxDefini
             }}
             className='ml-auto flex items-center gap-1 text-[12px] font-medium text-violet-700 enabled:hover:underline disabled:text-neutral-500'
           >
-            {working ? <CircleNotch size={13} className='animate-spin' /> : <Sparkle size={13} weight='fill' />}
+            {working ? <CircleNotch size={13} className='t-spinner animate-spin' /> : <Sparkle size={13} weight='fill' />}
             {working ? t('Ebox is looking…') : t('What does Ebox think?')}
           </button>
         )}

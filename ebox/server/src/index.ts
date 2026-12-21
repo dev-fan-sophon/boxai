@@ -13,6 +13,14 @@ import { workspaceHealth } from './workspace-health.ts'
 import type { AuthEnv } from './auth.ts'
 import { assertConfig, config } from './config.ts'
 import { demo, demoPeople } from './demo.ts'
+import { seedAgents } from './agents.ts'
+import { agentsRoutes } from './routes-agents.ts'
+import { portalRoutes } from './routes-portal.ts'
+import { payrollRoutes } from './routes-payroll.ts'
+import { mailboxRoutes } from './routes-mailbox.ts'
+import { startMailboxPoller, stopMailboxPoller } from './mailbox.ts'
+import { deviceRoutes, deviceUserRoutes } from './routes-devices.ts'
+import { clearComputerStop, stopComputer } from './devices.ts'
 import { problemOf } from './problems.ts'
 import { closeAll, closeThread, entriesBefore, recover, retry, stop, submit, watch } from './runtime.ts'
 import type { SubmitInput } from './runtime.ts'
@@ -552,6 +560,12 @@ api.use('*', async (c, next) => {
   return c.json({ success: false, message: 'ebox pilot access required' }, 403)
 })
 
+api.route('/', agentsRoutes)
+api.route('/', portalRoutes)
+api.route('/', payrollRoutes)
+api.route('/', mailboxRoutes)
+api.route('/', deviceUserRoutes)
+
 api.get('/models', async (c) => {
   return c.json({ success: true, data: await agentModels(c.req.header('cookie') ?? '', c.get('user').id) })
 })
@@ -655,6 +669,7 @@ api.post('/threads/:id/messages', async (c) => {
   if (readOnly(c.get('user'), thread)) return c.json({ success: false, message: 'you can only view this space' }, 403)
   const input = await readInput(c)
   if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
+  clearComputerStop(thread.id)
   // In a Space, only a message that calls @ebox reaches the agent; the rest is chat between people.
   // The one exception: the first reply from the person Ebox was sent to ask is their answer to it.
   const task = thread.space_id ? findTask(thread.id) : undefined
@@ -847,6 +862,7 @@ api.post('/threads/:id/stop', async (c) => {
   const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
   if (readOnly(c.get('user'), thread)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+  stopComputer(thread.user_id, thread.id)
   await stop(thread)
   return c.json({ success: true })
 })
@@ -950,7 +966,11 @@ api.put('/team/roles/members/:userId', async (c) => {
 })
 
 // Each Space carries the template its tracker came from, so the sidebar shows that template's icon.
-api.get('/spaces', (c) => c.json({ success: true, data: listSpaces(c.get('user')).map((space) => ({ ...space, template: boxOf(space.id).definition.template })) }))
+api.get('/spaces', (c) => {
+  // An active team's admin opening Ebox the first time gets the prebuilt agents; a no-op afterwards.
+  seedAgents(c.get('user'))
+  return c.json({ success: true, data: listSpaces(c.get('user')).map((space) => ({ ...space, template: boxOf(space.id).definition.template })) })
+})
 
 api.get('/spaces-archived', (c) => c.json({ success: true, data: archivedSpaces(c.get('user')) }))
 
@@ -1770,6 +1790,8 @@ app.use('*', (c, next) => (isUpload(c) ? uploadLimit(c, next) : messageLimit(c, 
 app.get('/healthz', (c) => c.json({ status: 'ok' }))
 app.route('/', workspaceHealth)
 // The demo's gate stands in front of everything below.
+// A paired computer authenticates with its device token, never a session, so its routes sit before every gate.
+app.route('/ebox-api', deviceRoutes)
 if (config.demoCode) app.route('/', demo)
 app.route('/ebox-api', api)
 // Ebox was BoxAI Agent at /agent/; old links, bookmarks, and notifications land here.
@@ -1820,6 +1842,7 @@ migrateSpaceIndex()
 summarizeMissing()
 backfillTasks()
 await recover()
+startMailboxPoller()
 
 // Due-date reminders: the Box's remind_days for the assignee, and overdue to the Space's managers.
 const managersOf = (spaceId: string) => {
@@ -1863,6 +1886,7 @@ const reminders = setInterval(remind, 10 * 60_000)
 
 process.once('SIGTERM', () => {
   console.log('ebox stopping')
+  void stopMailboxPoller()
   clearInterval(reminders)
   server.close()
   void closeAll().finally(() => process.exit(0))

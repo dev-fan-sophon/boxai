@@ -48,6 +48,8 @@ const PARSE_POLL_MS = 3_000
 const PARSE_MAX_POLLS = 60
 
 export const isImage = (mime: string) => /^image\/(png|jpe?g|webp|gif)$/i.test(mime)
+/** Recordings, such as a meeting's, which transcribe_audio reads; there is no document text to parse. */
+export const isAudio = (mime: string) => /^(audio\/(mpeg|mp3|mp4|m4a|x-m4a|wav|x-wav|wave|webm|ogg)|video\/(mp4|webm))$/i.test(mime)
 
 const COLUMNS = 'id, user_id, asset_id, name, mime, size, status, text, error, created_at'
 
@@ -93,11 +95,11 @@ export async function addAttachment(
   } else {
     assetId = (await uploadAsset(user.id, file, name, AbortSignal.timeout(60_000))).id
   }
-  const image = isImage(mime)
+  const instant = isImage(mime) || isAudio(mime)
   db()
     .prepare(`INSERT INTO attachments (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`)
-    .run(id, user.id, assetId, name, mime, file.size, image ? 'ready' : 'processing', Date.now())
-  if (!image) {
+    .run(id, user.id, assetId, name, mime, file.size, instant ? 'ready' : 'processing', Date.now())
+  if (!instant) {
     void readDocument(user, id, assetId, mime)
       .then(
         (text) => finish(id, { status: 'ready', text }),
@@ -205,6 +207,10 @@ export async function attachmentContent(attachments: Attachment[]): Promise<Mode
     if (isImage(attachment.mime)) {
       const bytes = await attachmentBytes(attachment)
       parts.push({ type: 'image', data: Buffer.from(bytes).toString('base64'), mimeType: attachment.mime.toLowerCase() })
+      continue
+    }
+    if (isAudio(attachment.mime)) {
+      parts.push({ type: 'text', text: `Attached recording ${JSON.stringify(attachment.name)} (file id ${attachment.id}). Read it with transcribe_audio when the task needs what was said.` })
       continue
     }
     const shown = excerpts(attachment.text ?? '', MAX_DOCUMENT_CHARS).join('\n\n[... omitted text ...]\n\n')

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { Problem } from '../api'
 import { checkFunding, isFunding, useFunding } from '../funding'
+import { MOTION, ease, reduced } from '../motion'
 import { refreshTranslations } from '../translation'
 import { Button } from './button'
 import { toast } from './liquid-glass/glass-toast'
@@ -74,16 +75,17 @@ export function FundingNotice(props: { teamId: number | undefined; onTeam: () =>
   }, [restored, resumed, t])
 
   const copy = problem && problemCopy(t, problem, admin)
+  const quiet = reduced()
   return (
     <AnimatePresence initial={false}>
       {copy && (
         <motion.div
           key='funding'
           role='status'
-          initial={{ height: 0, opacity: 0 }}
+          initial={quiet ? { opacity: 0 } : { height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          exit={quiet ? { opacity: 0 } : { height: 0, opacity: 0 }}
+          transition={ease(MOTION.collapse, quiet)}
           className='shrink-0 overflow-hidden'
         >
           <div className='mx-3 mt-[max(env(safe-area-inset-top),0.75rem)] flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-amber-500/20 bg-amber-50 px-3.5 py-2.5 md:mx-6'>
@@ -108,7 +110,7 @@ export function FundingNotice(props: { teamId: number | undefined; onTeam: () =>
                   void checkFunding().finally(() => setLooking(false))
                 }}
               >
-                {looking ? <CircleNotch size={14} className='mr-1.5 animate-spin' /> : <ArrowClockwise size={14} className='mr-1.5' />}
+                {looking ? <CircleNotch size={14} className='t-spinner mr-1.5 animate-spin' /> : <ArrowClockwise size={14} className='mr-1.5' />}
                 {t('Check again')}
               </Button>
             </span>
@@ -154,7 +156,7 @@ export function ProblemNote(props: { what: string; problem: Problem | null | und
       </span>
       {props.onRetry && !waits && (
         <Button size='sm' disabled={props.busy} onClick={props.onRetry}>
-          {props.busy ? <CircleNotch size={14} className='mr-1.5 animate-spin' /> : <ArrowClockwise size={14} className='mr-1.5' />}
+          {props.busy ? <CircleNotch size={14} className='t-spinner mr-1.5 animate-spin' /> : <ArrowClockwise size={14} className='mr-1.5' />}
           {props.retry ?? t('Try again')}
         </Button>
       )}

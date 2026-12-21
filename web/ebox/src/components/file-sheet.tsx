@@ -97,7 +97,7 @@ export function FileSheet(props: {
         <div className='-mt-3 flex flex-wrap items-center gap-2'>
           <a
             href={spaceFileUrl(props.space.id, file.id)}
-            className='inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-ink/[0.1] px-3 text-[13px] font-medium text-neutral-800 transition-transform hover:bg-ink/[0.03] active:scale-[0.97]'
+            className='inline-flex min-h-8 items-center gap-1.5 rounded-xl border border-ink/[0.1] px-3 text-[13px] font-medium text-neutral-800 t-press hover:bg-ink/[0.03]'
           >
             <DownloadSimple size={14} />
             {t('Download')}
@@ -106,7 +106,7 @@ export function FileSheet(props: {
             <button
               type='button'
               onClick={props.onDelete}
-              className='inline-flex min-h-8 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium text-neutral-500 transition-[background-color,color,transform] hover:bg-rose-50 hover:text-rose-700 active:scale-[0.97]'
+              className='inline-flex min-h-8 items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium text-neutral-500 t-press hover:bg-rose-50 hover:text-rose-700'
             >
               <Trash size={14} />
               {t('Delete file')}
@@ -145,7 +145,7 @@ export function FileSheet(props: {
                 type='button'
                 disabled={!props.space.can_manage || busy}
                 onClick={() => void run(() => spaceApi.updateFile(props.space.id, file.id, { audience: [] }))}
-                className={`flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${!file.audience?.length ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.05] text-neutral-600 enabled:hover:bg-ink/[0.08]'}`}
+                className={`t-press flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium ${!file.audience?.length ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.05] text-neutral-600 enabled:hover:bg-ink/[0.08]'}`}
               >
                 <UsersThree size={14} />
                 {t('Everyone in the Space')}
@@ -162,7 +162,7 @@ export function FileSheet(props: {
                       const next = on ? (file.audience ?? []).filter((id) => id !== role.id) : [...(file.audience ?? []), role.id]
                       void run(() => spaceApi.updateFile(props.space.id, file.id, { audience: next }))
                     }}
-                    className={`flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium transition-colors ${on ? 'bg-violet-600 text-white' : 'bg-ink/[0.05] text-neutral-600 enabled:hover:bg-ink/[0.08]'}`}
+                    className={`t-press flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium ${on ? 'bg-violet-600 text-white' : 'bg-ink/[0.05] text-neutral-600 enabled:hover:bg-ink/[0.08]'}`}
                   >
                     {on && <LockSimple size={12} weight='bold' />}
                     {role.label}
@@ -285,7 +285,7 @@ export function FileSheet(props: {
                             (ok) => ok && setTracked((list) => [...list, key])
                           )
                         }
-                        className={`flex size-8 shrink-0 items-center justify-center self-start rounded-full transition-[background-color,color,transform] duration-150 active:scale-[0.92] ${tracked.includes(key) ? 'bg-emerald-50 text-emerald-600' : 'text-neutral-400 hover:bg-sky-50 hover:text-sky-700'}`}
+                        className={`flex size-8 shrink-0 items-center justify-center self-start rounded-full t-press t-press--icon ${tracked.includes(key) ? 'bg-emerald-50 text-emerald-600' : 'text-neutral-400 hover:bg-sky-50 hover:text-sky-700'}`}
                       >
                         {tracked.includes(key) ? <CheckCircle size={16} weight='fill' /> : <CalendarPlus size={16} />}
                       </button>

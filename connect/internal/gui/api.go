@@ -35,6 +35,7 @@ import (
 	"github.com/yetone/magpie/internal/autostart"
 	"github.com/yetone/magpie/internal/boxai"
 	"github.com/yetone/magpie/internal/catalog"
+	"github.com/yetone/magpie/internal/computeruse"
 	"github.com/yetone/magpie/internal/filememo"
 	"github.com/yetone/magpie/internal/fonts"
 	"github.com/yetone/magpie/internal/fx"
@@ -904,6 +905,12 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		mux.Handle("/api/boxai/", boxai.Handler(openURL, onAuthorized))
 		mux.HandleFunc("GET /api/boxai/account", boxai.AccountHandler)
+		// Computer use runs in the app, where the person can answer its
+		// prompts; a prompt brings the window forward, on the tab it was on.
+		mux.Handle("/api/computer/", computeruse.Handler(computeruse.Default()))
+		if w != nil && !ownWeb(w) {
+			computeruse.Start(func() { w.ShowMain("") })
+		}
 	}
 	mux.Handle("/", devPage(revalidated(http.FileServer(http.FS(staticFS())))))
 	devRoutes(mux)

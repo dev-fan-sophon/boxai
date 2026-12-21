@@ -68,7 +68,7 @@ function Choice({ element, controls }: { element: Element; controls: Controls })
             aria-checked={on}
             disabled={!controls.editable}
             onClick={() => toggle(option.value)}
-            className='flex items-center gap-2.5 rounded-xl border border-ink/[0.08] bg-surface/80 px-3 py-2.5 text-left text-[14px] text-neutral-800 transition-colors hover:border-[#0a7cff]/40 disabled:cursor-default disabled:hover:border-ink/[0.08] aria-checked:border-[#0a7cff] aria-checked:bg-[#0a7cff]/[0.06]'
+            className='flex items-center gap-2.5 rounded-xl border border-ink/[0.08] bg-surface/80 px-3 py-2.5 text-left text-[14px] text-neutral-800 t-hover hover:border-[#0a7cff]/40 disabled:cursor-default disabled:hover:border-ink/[0.08] aria-checked:border-[#0a7cff] aria-checked:bg-[#0a7cff]/[0.06]'
           >
             <span
               className={`flex size-4.5 shrink-0 items-center justify-center border-2 ${multiple ? 'rounded-md' : 'rounded-full'} ${on ? 'border-[#0a7cff] bg-[#0a7cff]' : 'border-neutral-300'}`}
@@ -387,7 +387,7 @@ export function ArtifactCard({
             {t('Waiting for an answer')}
           </span>
         )}
-        <CaretDown size={14} className={`shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <CaretDown size={14} className={`shrink-0 text-neutral-400 transition-transform duration-(--motion-collapse) ease-out ${open ? 'rotate-180' : ''}`} />
       </button>
       {document?.response && (
         <p className='border-t border-ink/[0.05] bg-emerald-50/60 px-4 py-2 text-[13px] text-emerald-800'>

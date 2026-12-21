@@ -11,6 +11,7 @@ import { Avatar } from './avatar'
 import { Button } from './button'
 import { DateField, Picker, Toggle } from './controls'
 import { daysUntil } from './file-kinds'
+import { SubtleNumber } from './subtle-number'
 import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
@@ -83,7 +84,7 @@ function HandoverCard(props: { handover: Handover; me: Me; admin: boolean; team:
             <circle cx={24} cy={24} r={r} className='box-ring fill-none stroke-emerald-500' strokeWidth={4} strokeLinecap='round' strokeDasharray={c} strokeDashoffset={c * (1 - accepted / Math.max(1, total))} />
           </svg>
           <span className='absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-neutral-800 tabular-nums'>
-            {accepted}/{total}
+            <SubtleNumber value={accepted} format={(value) => `${value}/${total}`} />
           </span>
         </div>
         <Avatar id={handover.from_id} name={handover.from_name} size='md' ring={false} />
@@ -120,7 +121,7 @@ function HandoverCard(props: { handover: Handover; me: Me; admin: boolean; team:
                   <Glyph size={12} weight='bold' />
                 </span>
                 {t(look.label)}
-                <span className='font-normal text-neutral-400 tabular-nums'>{group.items.length}</span>
+                <SubtleNumber value={group.items.length} className='font-normal text-neutral-400' />
               </p>
               <ul className='grid gap-1.5'>
                 {group.items.map((item) => {
@@ -129,7 +130,7 @@ function HandoverCard(props: { handover: Handover; me: Me; admin: boolean; team:
                   return (
                     <li key={item.id}>
                       <div
-                        className={`flex items-center gap-3 rounded-xl px-3 py-2 ring-1 transition-colors ${picked ? 'bg-[#0a7cff]/[0.05] ring-[#0a7cff]/40' : item.state === 'accepted' ? 'bg-emerald-50/50 ring-emerald-100' : 'ring-ink/[0.06]'}`}
+                        className={`t-hover flex items-center gap-3 rounded-xl px-3 py-2 ring-1 ${picked ? 'bg-[#0a7cff]/[0.05] ring-[#0a7cff]/40' : item.state === 'accepted' ? 'bg-emerald-50/50 ring-emerald-100' : 'ring-ink/[0.06]'}`}
                       >
                         {selectable ? (
                           <button

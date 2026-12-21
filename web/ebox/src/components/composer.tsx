@@ -1,11 +1,13 @@
 import { ArrowUp, CaretDown, CircleNotch, Paperclip, Stop, WarningCircle, X } from '@phosphor-icons/react'
 import { Select, SelectContent, SelectItem, SelectList, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent, DragEvent, KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, attachmentUrl } from '../api'
 import type { Attachment } from '../api'
+import { EASE, MOTION, ease, reduced } from '../motion'
 import { nameColor } from './name-color'
 import { GlassButton } from './liquid-glass/glass-button'
 import { GlassCard } from './liquid-glass/glass-card'
@@ -15,7 +17,7 @@ const coarsePointer = () => window.matchMedia('(pointer: coarse)').matches
 
 const MAX_ATTACHMENTS = 10
 const MAX_FILE_BYTES = 20 * 1024 * 1024
-const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json'
+const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.webm,.ogg,.mp4'
 
 /** An attachment in the box: uploading (no id yet) or uploaded and maybe still being read. */
 type Pending = { key: string; name: string; mime: string; attachment?: Attachment; error?: string }
@@ -62,6 +64,10 @@ export function Composer({
   const busy = files.some((file) => !file.error && file.attachment?.status !== 'ready')
   const ready = files.filter((file) => file.attachment?.status === 'ready')
   const canSend = (text.trim().length > 0 || ready.length > 0) && !busy && !sending && !disabled
+  const stoppable = running && !canSend
+  const quiet = reduced()
+  const swapShown = { opacity: 1, scale: 1, filter: 'blur(0px)' }
+  const swapHidden = quiet ? { opacity: 0, scale: 1, filter: 'blur(0px)' } : { opacity: 0, scale: 0.25, filter: 'blur(2px)' }
 
   // Documents are read in the background: check the ones still processing.
   const processing = files.filter((file) => file.attachment?.status === 'processing').map((file) => file.attachment!.id)
@@ -206,21 +212,31 @@ export function Composer({
       onDrop={onDrop}
     >
       <GlassCard className={`rounded-[26px] p-2 pl-2 ${dragging ? 'ring-2 ring-[#0a7cff]/50' : ''}`}>
-        {files.length > 0 && (
-          <ul className='flex flex-wrap gap-1.5 px-1 pt-1 pb-1.5' aria-label={t('Attachments')}>
+        {/* Chips (transitions.dev chip add and remove): a new one blurs in after its gap opens; a removed one fades, then its gap folds. The list hides once the last has left. */}
+        <ul className='flex flex-wrap gap-y-1.5 px-1 pt-1 pb-1.5 empty:hidden' aria-label={t('Attachments')}>
+          <AnimatePresence initial={false}>
             {files.map((file) => {
               const image = file.mime.startsWith('image/') && file.attachment
               const loading = !file.error && file.attachment?.status !== 'ready'
               return (
-                <li
+                <motion.li
                   key={file.key}
+                  className='overflow-hidden pr-1.5'
+                  initial={{ width: 0 }}
+                  animate={{ width: 'auto', transition: ease(MOTION.listEnter, quiet) }}
+                  exit={{ width: 0, paddingRight: 0, transition: { ...ease(MOTION.listCollapse, quiet), delay: MOTION.listExit } }}
+                >
+                <motion.div
                   className={`flex max-w-56 items-center gap-1.5 rounded-xl border bg-surface/80 py-1 pr-1 pl-1.5 text-[12px] ${file.error ? 'border-rose-200 text-rose-700' : 'border-ink/[0.07] text-neutral-700'}`}
                   title={file.error ?? file.name}
+                  initial={quiet ? { opacity: 0 } : { opacity: 0, scale: 0.9, filter: 'blur(3px)' }}
+                  animate={{ opacity: 1, scale: 1, filter: 'blur(0px)', transition: { ...ease(MOTION.listEnter, quiet), delay: quiet ? 0 : MOTION.stagger } }}
+                  exit={quiet ? { opacity: 0, transition: ease(MOTION.listExit, quiet) } : { opacity: 0, scale: 0.9, filter: 'blur(3px)', transition: ease(MOTION.listExit, quiet) }}
                 >
                   {image ? (
                     <img src={attachmentUrl(file.attachment!.id)} alt='' className='size-7 shrink-0 rounded-md object-cover' />
                   ) : loading ? (
-                    <CircleNotch size={14} className='shrink-0 animate-spin text-neutral-400' />
+                    <CircleNotch size={14} className='t-spinner shrink-0 animate-spin text-neutral-400' />
                   ) : file.error ? (
                     <WarningCircle size={14} weight='fill' className='shrink-0 text-rose-500' />
                   ) : (
@@ -232,15 +248,16 @@ export function Composer({
                     type='button'
                     aria-label={t('Remove {{name}}', { name: file.name })}
                     onClick={() => setFiles((list) => list.filter((item) => item.key !== file.key))}
-                    className='shrink-0 rounded-md p-0.5 text-neutral-400 hover:bg-ink/[0.05] hover:text-neutral-700'
+                    className='t-press t-press--icon shrink-0 rounded-md p-0.5 text-neutral-400 hover:bg-ink/[0.05] hover:text-neutral-700'
                   >
                     <X size={12} />
                   </button>
-                </li>
+                </motion.div>
+                </motion.li>
               )
             })}
-          </ul>
-        )}
+          </AnimatePresence>
+        </ul>
         {suggestions.length > 0 && (
           <ul role='listbox' aria-label={t('Mention')} className='mb-1 px-1 pt-1'>
             {suggestions.map((person, index) => (
@@ -295,7 +312,7 @@ export function Composer({
             aria-label={t('Attach files')}
             disabled={disabled}
             onClick={() => picker.current?.click()}
-            className='flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
+            className='t-press t-press--icon flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
           >
             <Paperclip size={20} />
           </button>
@@ -303,7 +320,7 @@ export function Composer({
             <Select value={model.value} onValueChange={(next: unknown) => typeof next === 'string' && next && model.onChange(next)}>
               <SelectTrigger
                 aria-label={t('Model')}
-                className='flex h-8 max-w-[min(14rem,55vw)] min-w-0 cursor-pointer items-center gap-1 rounded-lg border border-ink/[0.07] bg-surface/50 pr-2 pl-2.5 text-[13px] font-medium text-neutral-700 backdrop-blur-xl outline-none select-none hover:bg-surface/80 focus-visible:ring-2 focus-visible:ring-[#0a7cff] aria-expanded:bg-surface/80'
+                className='t-press flex h-8 max-w-[min(14rem,55vw)] min-w-0 cursor-pointer items-center gap-1 rounded-lg border border-ink/[0.07] bg-surface/50 pr-2 pl-2.5 text-[13px] font-medium text-neutral-700 backdrop-blur-xl outline-none select-none hover:bg-surface/80 focus-visible:ring-2 focus-visible:ring-[#0a7cff] aria-expanded:bg-surface/80'
               >
                 <span className='min-w-0 flex-1 truncate text-left'>
                   <SelectValue />
@@ -312,7 +329,7 @@ export function Composer({
               </SelectTrigger>
               <SelectContent
                 sideOffset={6}
-                className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-ink/[0.08] bg-surface/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,transform] duration-150 data-[ending-style]:translate-y-1 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0'
+                className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-ink/[0.08] bg-surface/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,translate] duration-(--motion-overlay-enter) ease-out data-[ending-style]:translate-y-1 data-[ending-style]:duration-(--motion-overlay-exit) data-[ending-style]:opacity-0 data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0'
               >
                 <SelectList className='max-h-72 overflow-y-auto outline-none'>
                   {model.options.map((option) => (
@@ -329,28 +346,34 @@ export function Composer({
             </Select>
           )}
           <span className='flex-1' />
-          {running && !canSend ? (
-            <GlassButton
-              size='md'
-              material='tinted'
-              aria-label={t('Stop')}
-              className='w-10 shrink-0 !px-0 bg-neutral-900 text-surface'
-              onClick={onStop}
-            >
-              <Stop size={16} weight='fill' />
-            </GlassButton>
-          ) : (
-            <GlassButton
-              size='md'
-              material='tinted'
-              aria-label={t('Send')}
-              disabled={!canSend}
-              className='w-10 shrink-0 !px-0 bg-[#0a7cff] text-white disabled:opacity-40'
-              onClick={() => void send()}
-            >
-              <ArrowUp size={16} weight='bold' />
-            </GlassButton>
-          )}
+          {/* One button whose icon swaps (transitions.dev icon swap): the icons cross-fade in place with a small scale and blur. */}
+          <GlassButton
+            size='md'
+            material='tinted'
+            aria-label={stoppable ? t('Stop') : t('Send')}
+            disabled={!stoppable && !canSend}
+            className={`w-10 shrink-0 !px-0 ${stoppable ? 'bg-neutral-900 text-surface' : 'bg-[#0a7cff] text-white disabled:opacity-40'}`}
+            onClick={stoppable ? onStop : () => void send()}
+          >
+            <span className='grid'>
+              <motion.span
+                className='col-start-1 row-start-1 flex'
+                initial={false}
+                animate={stoppable ? swapHidden : swapShown}
+                transition={ease(MOTION.swapIcon, quiet, EASE.swap)}
+              >
+                <ArrowUp size={16} weight='bold' />
+              </motion.span>
+              <motion.span
+                className='col-start-1 row-start-1 flex'
+                initial={false}
+                animate={stoppable ? swapShown : swapHidden}
+                transition={ease(MOTION.swapIcon, quiet, EASE.swap)}
+              >
+                <Stop size={16} weight='fill' />
+              </motion.span>
+            </span>
+          </GlassButton>
         </div>
       </GlassCard>
     </div>

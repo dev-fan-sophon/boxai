@@ -1,4 +1,4 @@
-import { CaretRight, CircleNotch, GearSix, Plus, NotePencil, SquaresFour, WarningCircle } from '@phosphor-icons/react'
+import { CaretRight, CircleNotch, GearSix, Plus, NotePencil, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -52,7 +52,7 @@ function StatusCard(props: { me: Me; threads: Thread[]; team: boolean; onTeam: (
                     key={person.id}
                     href={`/as/${person.id}`}
                     aria-current={current ? 'true' : undefined}
-                    className='flex min-w-0 flex-1 items-center justify-center gap-1 rounded-[10px] px-1 py-1 text-[12px] text-neutral-600 transition-[background-color,color,transform] duration-150 hover:text-neutral-900 active:scale-[0.97] aria-[current=true]:bg-surface aria-[current=true]:font-medium aria-[current=true]:text-neutral-900 aria-[current=true]:shadow-[0_1px_2px_rgba(0,0,0,0.08)]'
+                    className='t-hover flex min-w-0 flex-1 items-center justify-center gap-1 rounded-[10px] px-1 py-1 text-[12px] text-neutral-600 hover:text-neutral-900 aria-[current=true]:bg-surface aria-[current=true]:font-medium aria-[current=true]:text-neutral-900 aria-[current=true]:shadow-[0_1px_2px_rgba(0,0,0,0.08)] aria-[current=true]:transition-none!'
                   >
                     <span className='size-1.5 shrink-0 rounded-full' style={{ background: nameColor(person.id) }} />
                     <span className='truncate'>{person.username}</span>
@@ -67,7 +67,7 @@ function StatusCard(props: { me: Me; threads: Thread[]; team: boolean; onTeam: (
             type='button'
             onClick={props.onTeam}
             aria-current={props.team ? 'page' : undefined}
-            className='flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left transition-colors duration-150 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.05]'
+            className='t-hover flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-1.5 py-1.5 text-left hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.05] aria-[current=page]:transition-none!'
           >
             <span
               className='flex size-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold text-white'
@@ -87,7 +87,7 @@ function StatusCard(props: { me: Me; threads: Thread[]; team: boolean; onTeam: (
             type='button'
             aria-label={t('Settings')}
             onClick={props.onSettings}
-            className='group flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors duration-150 hover:bg-ink/[0.05] hover:text-neutral-900'
+            className='t-press t-press--icon group flex size-8 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-900'
           >
             <GearSix size={16} className='transition-transform duration-500 ease-out group-hover:rotate-90' />
           </button>
@@ -124,6 +124,8 @@ export function Sidebar({
   threads,
   current,
   team,
+  mine,
+  onMine,
   onOpen,
   onNew,
   onTeam,
@@ -139,6 +141,9 @@ export function Sidebar({
   me: Me
   current: string | null
   team: boolean
+  /** Whether My page is open. */
+  mine: boolean
+  onMine: () => void
   onOpen: (id: string) => void
   onNew: () => void
   onTeam: () => void
@@ -171,6 +176,19 @@ export function Sidebar({
       </div>
       <div className='min-h-0 flex-1 overflow-y-auto px-2 pb-4'>
         {teamName && (
+          <button
+            type='button'
+            onClick={onMine}
+            aria-current={mine ? 'page' : undefined}
+            className='t-hover mb-1 flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
+          >
+            <span className='flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#0a7cff]/10 text-[#0a7cff]'>
+              <UserCircle size={15} weight={mine ? 'fill' : 'regular'} />
+            </span>
+            <span className='min-w-0 flex-1 truncate'>{t('My page')}</span>
+          </button>
+        )}
+        {teamName && (
           <section className='mt-1'>
             <div className='flex items-center justify-between pr-1'>
               <h2 className='px-3 pb-1 text-[12px] font-medium text-neutral-500'>{t('Spaces')}</h2>
@@ -178,7 +196,7 @@ export function Sidebar({
                 type='button'
                 aria-label={t('New space')}
                 onClick={() => onSpace('new')}
-                className='rounded-full p-1 text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-900'
+                className='t-press t-press--icon rounded-full p-1 text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-900'
               >
                 <Plus size={14} />
               </button>
@@ -195,7 +213,7 @@ export function Sidebar({
                     type='button'
                     onClick={() => onSpace(space.id)}
                     aria-current={current ? 'page' : undefined}
-                    className='flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900'
+                    className='t-hover flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
                   >
                     <span className={`flex size-6 shrink-0 items-center justify-center rounded-lg ${look.tone}`}>
                       <look.icon size={14} weight={current ? 'fill' : 'regular'} />
@@ -221,7 +239,7 @@ export function Sidebar({
                     type='button'
                     onClick={() => onOpen(thread.id)}
                     aria-current={thread.id === current ? 'page' : undefined}
-                    className='flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900'
+                    className='t-hover flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
                   >
                     <span className='min-w-0 flex-1 truncate'>
                       <TranslatedText text={thread.title} />

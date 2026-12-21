@@ -55,7 +55,7 @@ function FileCard(props: { file: SpaceFile; index: number; showFolder: boolean; 
       <button
         type='button'
         onClick={props.onOpen}
-        className={`flex h-full w-full flex-col gap-3 rounded-2xl border p-4 text-left transition-[transform,box-shadow,border-color] duration-200 ease-out active:scale-[0.99] [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:border-ink/[0.12] [@media(hover:hover)]:hover:shadow-[0_10px_28px_-14px_rgba(0,0,0,0.25)] ${old ? 'border-dashed border-ink/[0.1] bg-neutral-50' : 'border-ink/[0.06] bg-surface'}`}
+        className={`flex h-full w-full flex-col gap-3 rounded-2xl border p-4 text-left transition-[translate,box-shadow,border-color] duration-(--motion-hover-out) ease-out [@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:duration-(--motion-hover-in) [@media(hover:hover)]:hover:border-ink/[0.12] [@media(hover:hover)]:hover:shadow-[0_10px_28px_-14px_rgba(0,0,0,0.25)] ${old ? 'border-dashed border-ink/[0.1] bg-neutral-50' : 'border-ink/[0.06] bg-surface'}`}
       >
         <span className={`flex items-start gap-3 ${old ? 'opacity-60' : ''}`}>
           <KindTile kind={facts?.kind} />
@@ -275,7 +275,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
   const coming = (files ?? []).filter((file) => file.state === 'active' && file.facts?.due_dates.some((item) => { const days = daysUntil(item.date); return days >= 0 && days <= 30 })).length
   return (
     <section
-      className={`relative rounded-[20px] border bg-surface p-4 transition-[border-color,box-shadow] duration-200 md:p-5 ${dragging ? 'border-[#0a7cff] shadow-[0_0_0_4px_rgba(10,124,255,0.12)]' : 'border-ink/[0.06]'}`}
+      className={`t-hover relative rounded-[20px] border bg-surface p-4 md:p-5 ${dragging ? 'border-[#0a7cff] shadow-[0_0_0_4px_rgba(10,124,255,0.12)]' : 'border-ink/[0.06]'}`}
       onDragOver={(event) => {
         if (!writer) return
         event.preventDefault()
@@ -308,7 +308,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
         <form className='relative flex-[1_1_16rem]' onSubmit={(event) => void search(event)}>
           <MagnifyingGlass size={14} className='pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400' />
           <input
-            className='h-9 w-full rounded-full bg-ink/[0.05] pr-3 pl-9 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 focus:bg-ink/[0.07]'
+            className='h-9 w-full rounded-full bg-ink/[0.05] pr-3 pl-9 text-[13px] text-neutral-900 outline-none placeholder:text-neutral-400 focus:bg-ink/[0.07]'
             value={query}
             placeholder={t('Search inside the files')}
             aria-label={t('Search inside the files')}
@@ -327,10 +327,10 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
             type='button'
             onClick={() => picker.current?.click()}
             disabled={uploading > 0}
-            className={`mt-4 flex w-full items-center gap-3 rounded-2xl border-[1.5px] border-dashed px-4 py-3.5 text-left transition-[background-color,border-color,transform] duration-200 active:scale-[0.995] ${dragging ? 'border-[#0a7cff] bg-sky-50' : 'border-ink/[0.12] bg-neutral-50/60 [@media(hover:hover)]:hover:border-ink/[0.2] [@media(hover:hover)]:hover:bg-neutral-50'}`}
+            className={`t-hover mt-4 flex w-full items-center gap-3 rounded-2xl border-[1.5px] border-dashed px-4 py-3.5 text-left ${dragging ? 'border-[#0a7cff] bg-sky-50' : 'border-ink/[0.12] bg-neutral-50/60 [@media(hover:hover)]:hover:border-ink/[0.2] [@media(hover:hover)]:hover:bg-neutral-50'}`}
           >
-            <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors ${dragging ? 'bg-[#0a7cff] text-white' : 'bg-surface text-neutral-600 shadow-sm'}`}>
-              {uploading > 0 ? <CircleNotch size={16} className='animate-spin' /> : <UploadSimple size={16} />}
+            <span className={`t-hover flex size-9 shrink-0 items-center justify-center rounded-xl ${dragging ? 'bg-[#0a7cff] text-white' : 'bg-surface text-neutral-600 shadow-sm'}`}>
+              {uploading > 0 ? <CircleNotch size={16} className='t-spinner animate-spin' /> : <UploadSimple size={16} />}
             </span>
             <span className='min-w-0 flex-1'>
               <span className='block text-[14px] font-medium text-neutral-900'>
@@ -394,7 +394,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
                 setNewFolder(null)
                 setFolder(path)
               }}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors ${newFolder === null && folder === path ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.04] text-neutral-700 hover:bg-ink/[0.07]'}`}
+              className={`t-press flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium ${newFolder === null && folder === path ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.04] text-neutral-700 hover:bg-ink/[0.07]'}`}
             >
               <Folder size={14} weight={newFolder === null && folder === path ? 'fill' : 'regular'} />
               {path ? path : t('All files')}
@@ -406,7 +406,7 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
               <button
                 type='button'
                 onClick={() => setNewFolder('')}
-                className='flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-[13px] text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
+                className='t-press flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-[13px] text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
               >
                 <FolderPlus size={14} />
                 {t('New folder')}
@@ -444,7 +444,8 @@ export function Files(props: { space: SpaceDetail; me: Me; model: string }) {
         <p className='mt-4 rounded-2xl bg-neutral-50 px-4 py-6 text-center text-[13px] text-neutral-500 [&:has(+ul:not(:empty))]:hidden'>{newFolder !== null ? t('Drop files to start this folder.') : t('No files here.')}</p>
       ) : null}
       <ul className='mt-3 grid gap-3 empty:hidden sm:grid-cols-2 xl:grid-cols-3'>
-        <AnimatePresence>
+        {/* Only live adds and removals animate: the first load and a change of folder or filter show the cards at rest (rule 9). */}
+        <AnimatePresence key={`${current}|${showOld}`} initial={false}>
           {shown.map((file, index) => (
             <FileCard
               key={file.id}

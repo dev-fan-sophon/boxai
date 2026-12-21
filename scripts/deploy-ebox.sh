@@ -51,6 +51,8 @@ cp -r web/ebox/dist "$STAGE/web"
 echo "==> stage ebox/server with production dependencies"
 mkdir -p "$STAGE/server"
 cp -r ebox/server/package.json ebox/server/package-lock.json ebox/server/src "$STAGE/server/"
+mkdir -p "$STAGE/server/data"
+cp -r ebox/server/data/law "$STAGE/server/data/"
 (cd "$STAGE/server" && npm ci --omit=dev --no-audit --no-fund >/dev/null)
 
 echo "==> upload release ${RELEASE_ID}"
@@ -102,6 +104,12 @@ if ! grep -q '^EBOX_VAPID_PRIVATE_KEY=' /opt/boxai/ebox.env; then
     console.log('EBOX_VAPID_PUBLIC_KEY=' + keys.publicKey)
     console.log('EBOX_VAPID_PRIVATE_KEY=' + keys.privateKey)
   ") >> /opt/boxai/ebox.env
+fi
+
+# The key that seals mailbox passwords is made once: replacing it locks every connected mailbox.
+if ! grep -q '^EBOX_SECRET_KEY=' /opt/boxai/ebox.env; then
+  echo "==> generate the Ebox secret key"
+  echo "EBOX_SECRET_KEY=$(openssl rand -base64 32)" >> /opt/boxai/ebox.env
 fi
 
 tmp="/opt/boxai/ebox.next.$$"

@@ -7,7 +7,9 @@ $("#bird").outerHTML = '<image id="bird" href="icons/magpie.svg" width="44" heig
 magpie.plugin("boxai-account", (ctx) => {
   ctx.slots.add("page", {
     key: "account", title: "Account",
-    open: () => boxai.loadAccount(), relang: () => boxai.loadAccount(),
+    // Computer control (plugins/computer) draws its section under it.
+    open: () => { window.boxaiComputer?.refresh(); return boxai.loadAccount(); },
+    relang: () => { window.boxaiComputer?.render(); return boxai.loadAccount(); },
   });
 });
 const accountNav = el("button");

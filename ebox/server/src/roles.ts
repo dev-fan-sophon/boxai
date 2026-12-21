@@ -61,6 +61,7 @@ export const PRESET_ROLES: { id: string; label: { vi: string; en: string; zh: st
   { id: 'director', label: { vi: 'Giám đốc', en: 'Director', zh: '总监' } },
   { id: 'accounting', label: { vi: 'Kế toán', en: 'Accounting', zh: '会计' } },
   { id: 'hr', label: { vi: 'Nhân sự', en: 'HR', zh: '人事' } },
+  { id: 'interviewer', label: { vi: 'Người phỏng vấn', en: 'Interviewer', zh: '面试官' } },
   { id: 'admin_office', label: { vi: 'Hành chính', en: 'Office admin', zh: '行政' } },
   { id: 'legal', label: { vi: 'Pháp chế', en: 'Legal', zh: '法务' } },
   { id: 'purchasing', label: { vi: 'Mua hàng', en: 'Purchasing', zh: '采购' } },

@@ -1,14 +1,17 @@
-import { ArrowLeft, Copy, Key, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Check, CheckCircle, Clock, Copy, Key, Sparkle, Trash } from '@phosphor-icons/react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { glossaryApi, inviteLink, spaceApi, teamRolesApi, workspaceApi } from '../api'
+import { boxApi, glossaryApi, inviteLink, spaceApi, teamRolesApi, workspaceApi } from '../api'
+import { portalApi } from '../api-portal'
+import type { AccessSuggestion, BindingHint, Grant, SpaceAccess, SpaceRoleChoice, WaitingGrant } from '../api-portal'
 import type {
   GlossaryTerm,
   Me,
   Space,
+  SpaceRecord,
   TeamRoles as TeamRolesData,
   Workspace,
   WorkspaceAuditEvent,
@@ -19,6 +22,7 @@ import type {
   WorkspaceUsageRow,
 } from '../api'
 import { Button } from './button'
+import { SubtleNumber } from './subtle-number'
 import { TeamWork } from './team-work'
 import { Picker, Segmented } from './controls'
 import { formatTime } from '../format'
@@ -146,6 +150,7 @@ function CreateWorkspace(props: { onCreated: () => void }) {
 function Members(props: { me: Me; admin: boolean; perUnit: number; onLeft: () => void }) {
   const { t } = useTranslation()
   const [members, setMembers] = useState<WorkspaceMember[]>([])
+  const [suggesting, setSuggesting] = useState<number | null>(null)
   const load = useCallback(() => {
     workspaceApi.members().then(setMembers, (error: unknown) => toast.error(t(message(error))))
   }, [t])
@@ -205,6 +210,12 @@ function Members(props: { me: Me; admin: boolean; perUnit: number; onLeft: () =>
               ) : (
                 <span className='text-[13px] text-neutral-600'>{member.role === 'admin' ? t('Admin') : t('Member')}</span>
               )}
+              {props.admin && !self && (
+                <Button size='sm' className='gap-1' onClick={() => setSuggesting(suggesting === member.user_id ? null : member.user_id)} aria-label={t('Suggest access')}>
+                  <Sparkle size={14} weight='fill' className='text-violet-600' />
+                  {t('Access')}
+                </Button>
+              )}
               {self ? (
                 <Button size='sm' onClick={() => void run(() => workspaceApi.removeMember(member.user_id), props.onLeft)}>
                   {t('Leave')}
@@ -216,6 +227,19 @@ function Members(props: { me: Me; admin: boolean; perUnit: number; onLeft: () =>
                   </Button>
                 )
               )}
+              {suggesting === member.user_id && (
+                <div className='w-full'>
+                  <AccessSuggest
+                    target={{ kind: 'member', userId: member.user_id, name: member.display_name || member.username, limit: member.monthly_limit }}
+                    perUnit={props.perUnit}
+                    onClose={() => setSuggesting(null)}
+                    onDone={() => {
+                      setSuggesting(null)
+                      load()
+                    }}
+                  />
+                </div>
+              )}
             </li>
           )
         })}
@@ -224,9 +248,11 @@ function Members(props: { me: Me; admin: boolean; perUnit: number; onLeft: () =>
   )
 }
 
-function Invites() {
+function Invites(props: { perUnit: number; grants: WaitingGrant[]; onGranted: () => void }) {
   const { t } = useTranslation()
   const [invites, setInvites] = useState<WorkspaceInvite[]>([])
+  const [created, setCreated] = useState<number | null>(null)
+  const [suggesting, setSuggesting] = useState<number | null>(null)
   const [role, setRole] = useState<WorkspaceRole>('member')
   const [days, setDays] = useState(7)
   const [maxUses, setMaxUses] = useState(10)
@@ -238,8 +264,9 @@ function Invites() {
 
   const create = async () => {
     try {
-      const created = await workspaceApi.createInvite(role, days, maxUses)
-      setLink(inviteLink(created.code))
+      const result = await workspaceApi.createInvite(role, days, maxUses)
+      setLink(inviteLink(result.code))
+      setCreated(result.invite.id)
       load()
     } catch (error) {
       toast.error(t(message(error)))
@@ -294,25 +321,62 @@ function Invites() {
           </div>
         </div>
       )}
+      {link && created !== null && !props.grants.some((grant) => grant.invite_id === created && grant.state === 'waiting') && (
+        <div className='mt-3'>
+          <p className='flex items-center gap-1.5 text-[13px] text-neutral-700'>
+            <Sparkle size={14} weight='fill' className='text-violet-600' />
+            {t('Who is this link for? Describe them and Ebox prepares their access.')}
+          </p>
+          <AccessSuggest target={{ kind: 'invite', inviteId: created }} perUnit={props.perUnit} onClose={() => setCreated(null)} onDone={props.onGranted} />
+        </div>
+      )}
 
       {invites.length > 0 && (
         <ul className='mt-4 divide-y divide-ink/[0.06]'>
           {invites.map((invite) => (
-            <li key={invite.id} className='flex items-center gap-3 py-2 text-[13px] text-neutral-700'>
+            <li key={invite.id} className='flex flex-wrap items-center gap-3 py-2 text-[13px] text-neutral-700'>
               <span className='flex-1'>
                 {invite.role === 'admin' ? t('Admin') : t('Member')} · {t('{{used}} of {{max}} used', { used: invite.uses, max: invite.max_uses })} ·{' '}
                 {t('expires {{date}}', { date: date(invite.expires_at) })}
               </span>
+              {props.grants.some((grant) => grant.invite_id === invite.id && grant.state === 'waiting') ? (
+                <span className='inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700'>
+                  <Check size={11} weight='bold' />
+                  {t('Access ready')}
+                </span>
+              ) : (
+                <button
+                  type='button'
+                  aria-label={t('Suggest access')}
+                  className='t-press t-press--icon rounded-full p-1.5 text-violet-600 hover:bg-violet-50'
+                  onClick={() => setSuggesting(suggesting === invite.id ? null : invite.id)}
+                >
+                  <Sparkle size={16} weight='fill' />
+                </button>
+              )}
               <button
                 type='button'
                 aria-label={t('Revoke link')}
-                className='rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05] hover:text-rose-600'
+                className='t-press t-press--icon rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05] hover:text-rose-600'
                 onClick={() =>
                   void workspaceApi.revokeInvite(invite.id).then(load, (error: unknown) => toast.error(t(message(error))))
                 }
               >
                 <Trash size={16} />
               </button>
+              {suggesting === invite.id && (
+                <div className='w-full'>
+                  <AccessSuggest
+                    target={{ kind: 'invite', inviteId: invite.id }}
+                    perUnit={props.perUnit}
+                    onClose={() => setSuggesting(null)}
+                    onDone={() => {
+                      setSuggesting(null)
+                      props.onGranted()
+                    }}
+                  />
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -361,7 +425,9 @@ function Usage(props: { perUnit: number }) {
         <p className='text-[13px] text-neutral-500'>{t('No usage yet.')}</p>
       ) : (
         <>
-          <p className='text-[22px] font-semibold text-neutral-900 tabular-nums'>{usd(spent, props.perUnit)}</p>
+          <p className='text-[22px] font-semibold text-neutral-900 tabular-nums'>
+            <SubtleNumber value={spent} format={(quota) => usd(quota, props.perUnit)} />
+          </p>
           <div className='mt-3 grid gap-4 md:grid-cols-2'>
             {table(t('By person'), total((row) => row.username || `#${row.user_id}`))}
             {table(t('By model'), total((row) => row.model_name))}
@@ -464,7 +530,7 @@ function ServiceAccounts(props: { perUnit: number }) {
               <button
                 type='button'
                 aria-label={t('Delete key')}
-                className='ml-auto rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05] hover:text-rose-600'
+                className='t-press t-press--icon ml-auto rounded-full p-1.5 text-neutral-500 hover:bg-ink/[0.05] hover:text-rose-600'
                 onClick={() => void remove(account)}
               >
                 <Trash size={16} />
@@ -555,7 +621,7 @@ function TeamRoles(props: { admin: boolean }) {
               <button
                 type='button'
                 aria-label={t('Remove {{name}}', { name: role.label })}
-                className='rounded-full p-0.5 text-neutral-400 hover:bg-ink/[0.06] hover:text-neutral-700'
+                className='t-press t-press--icon rounded-full p-0.5 text-neutral-400 hover:bg-ink/[0.06] hover:text-neutral-700'
                 onClick={() => void run(() => teamRolesApi.set(data.roles.filter((item) => item.id !== role.id)))}
               >
                 <Trash size={12} />
@@ -574,7 +640,7 @@ function TeamRoles(props: { admin: boolean }) {
                   key={role.id}
                   type='button'
                   onClick={() => void run(() => teamRolesApi.set([...data.roles, role]))}
-                  className='rounded-full border border-dashed border-ink/[0.15] px-3 py-1 text-[13px] text-neutral-600 hover:border-[#0a7cff] hover:text-[#0a7cff]'
+                  className='t-press rounded-full border border-dashed border-ink/[0.15] px-3 py-1 text-[13px] text-neutral-600 hover:border-[#0a7cff] hover:text-[#0a7cff]'
                 >
                   + {role.label}
                 </button>
@@ -619,7 +685,7 @@ function TeamRoles(props: { admin: boolean }) {
                         onClick={() =>
                           void run(() => teamRolesApi.setMember(member.user_id, on ? mine.filter((id) => id !== role.id) : [...mine, role.id]))
                         }
-                        className={`rounded-full px-2.5 py-0.5 text-[12px] ${on ? 'bg-[#0a7cff] text-white' : 'border border-ink/[0.1] text-neutral-500 hover:text-neutral-800'}`}
+                        className={`t-press rounded-full px-2.5 py-0.5 text-[12px] ${on ? 'bg-[#0a7cff] text-white' : 'border border-ink/[0.1] text-neutral-500 hover:text-neutral-800'}`}
                       >
                         {role.label}
                       </button>
@@ -731,7 +797,7 @@ function Glossary(props: { admin: boolean }) {
                         type='button'
                         aria-label={t('Remove {{name}}', { name: Object.values(term.forms).find(Boolean) ?? '' })}
                         onClick={() => setTerms((list) => list!.filter((_, at) => at !== index))}
-                        className='rounded-full p-1.5 text-neutral-400 hover:bg-ink/[0.05] hover:text-rose-600'
+                        className='t-press t-press--icon rounded-full p-1.5 text-neutral-400 hover:bg-ink/[0.05] hover:text-rose-600'
                       >
                         <Trash size={14} />
                       </button>
@@ -791,6 +857,294 @@ function ArchivedSpaces(props: { onChanged: () => void }) {
   )
 }
 
+type AccessTarget = { kind: 'member'; userId: number; name: string; limit: number } | { kind: 'invite'; inviteId: number }
+
+const SPACE_ROLE_CHOICES: SpaceRoleChoice[] = ['none', 'viewer', 'member', 'manager']
+
+/**
+ * An admin describes a person in a sentence; Ebox suggests their team roles, their access to
+ * each Space, and a monthly limit, as a card the admin can adjust and confirm with one tap.
+ * For an invite link the confirmed grant waits until someone joins through it.
+ */
+function AccessSuggest(props: { target: AccessTarget; perUnit: number; onDone: () => void; onClose: () => void }) {
+  const { t, i18n } = useTranslation()
+  const [text, setText] = useState('')
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [card, setCard] = useState<AccessSuggestion | null>(null)
+  const [current, setCurrent] = useState<{ team_roles: string[]; spaces: SpaceAccess[] } | null>(null)
+  const [roles, setRoles] = useState<{ id: string; label: string }[]>([])
+  const [spaces, setSpaces] = useState<Space[]>([])
+  const [limit, setLimit] = useState('')
+  useEffect(() => {
+    teamRolesApi.get(i18n.language.slice(0, 2)).then((data) => setRoles(data.roles), () => setRoles([]))
+    spaceApi.list().then(setSpaces, () => setSpaces([]))
+  }, [i18n.language])
+
+  const suggest = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      const result = await portalApi.suggestAccess(text, props.target.kind === 'member' ? props.target.userId : undefined)
+      setCard(result.suggestion)
+      setCurrent(result.current)
+      if (result.suggestion.email) setEmail(result.suggestion.email)
+      // A member keeps their limit unless the sentence names one.
+      const dollars = result.suggestion.monthly_limit_usd || (props.target.kind === 'member' ? props.target.limit / props.perUnit : 0)
+      setLimit(dollars > 0 ? String(dollars) : '')
+    } catch (error) {
+      toast.error(t('Ebox could not suggest access'), { description: t(message(error)) })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const confirm = async () => {
+    if (!card) return
+    const dollars = limit.trim() === '' ? 0 : Number(limit)
+    if (!Number.isFinite(dollars) || dollars < 0) return toast.error(t('Invalid monthly limit'))
+    const grant: Grant = { team_roles: card.team_roles, new_roles: card.new_roles.filter((role) => card.team_roles.includes(role.id)), spaces: card.spaces, monthly_limit_usd: dollars }
+    setBusy(true)
+    try {
+      if (props.target.kind === 'member') {
+        await portalApi.grant(grant, { user_id: props.target.userId })
+        if (Math.round(dollars * props.perUnit) !== props.target.limit) await workspaceApi.setLimit(props.target.userId, Math.round(dollars * props.perUnit))
+        toast.success(t('Access given to {{name}}', { name: props.target.name }))
+      } else {
+        await portalApi.grant(grant, { invite_id: props.target.inviteId, email: email.trim() || undefined, label: card.name })
+        toast.success(t('Access is ready; it applies when they join'))
+      }
+      props.onDone()
+    } catch (error) {
+      toast.error(t(message(error)))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const roleLabel = (id: string) => roles.find((role) => role.id === id)?.label ?? card?.new_roles.find((role) => role.id === id)?.label ?? id
+  const allRoles = [...roles, ...(card?.new_roles ?? []).filter((role) => !roles.some((known) => known.id === role.id))]
+  const roleOf = (spaceId: string) => card?.spaces.find((item) => item.space_id === spaceId)?.role ?? current?.spaces.find((item) => item.space_id === spaceId)?.role ?? null
+  const setSpaceRole = (spaceId: string, role: SpaceRoleChoice) =>
+    setCard((value) => (value ? { ...value, spaces: [...value.spaces.filter((item) => item.space_id !== spaceId), { space_id: spaceId, role }] } : value))
+  const toggleRole = (id: string) =>
+    setCard((value) => (value ? { ...value, team_roles: value.team_roles.includes(id) ? value.team_roles.filter((role) => role !== id) : [...value.team_roles, id] } : value))
+  const roleWords: Record<SpaceRoleChoice, string> = { none: t('No access'), viewer: t('Read only'), member: t('Works here'), manager: t('Runs it') }
+
+  return (
+    <div className='mt-2 grid gap-3 rounded-2xl border border-violet-200 bg-violet-50/60 p-3'>
+      <form className='flex flex-wrap items-start gap-2' onSubmit={(event) => void suggest(event)}>
+        <textarea
+          className='min-h-16 min-w-0 flex-1 rounded-xl border border-ink/[0.1] bg-surface px-3 py-2 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
+          placeholder={t('e.g. Lan, recruiting specialist for local hiring, should not see payroll')}
+          value={text}
+          maxLength={1000}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <div className='flex gap-1.5'>
+          <Button type='submit' variant='primary' disabled={busy || !text.trim()} className='gap-1.5'>
+            <Sparkle size={15} weight='fill' />
+            {t('Suggest')}
+          </Button>
+          <Button onClick={props.onClose}>{t('Cancel')}</Button>
+        </div>
+      </form>
+      {card && (
+        <div className='grid gap-3 rounded-xl bg-surface p-3'>
+          {card.reason && <p className='text-[13px] text-neutral-600'>{card.reason}</p>}
+          <div>
+            <p className='mb-1.5 text-[12px] font-medium text-neutral-500'>{t('Team roles')}</p>
+            <div className='flex flex-wrap gap-1.5'>
+              {allRoles.map((role) => {
+                const on = card.team_roles.includes(role.id)
+                const fresh = card.new_roles.some((item) => item.id === role.id) && !roles.some((item) => item.id === role.id)
+                return (
+                  <button
+                    key={role.id}
+                    type='button'
+                    onClick={() => toggleRole(role.id)}
+                    className={`t-press rounded-full px-3 py-1 text-[13px] ${on ? 'bg-[#0a7cff] text-white' : 'bg-ink/[0.05] text-neutral-600 hover:bg-ink/[0.09]'}`}
+                  >
+                    {roleLabel(role.id)}
+                    {fresh && <span className='ml-1 text-[10px] opacity-80'>{t('new')}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div>
+            <p className='mb-1.5 text-[12px] font-medium text-neutral-500'>{t('Spaces')}</p>
+            <ul className='grid gap-1.5'>
+              {spaces.map((space) => {
+                const role = roleOf(space.id)
+                const before = current?.spaces.find((item) => item.space_id === space.id)?.role
+                return (
+                  <li key={space.id} className='flex flex-wrap items-center gap-2'>
+                    <span className='min-w-0 flex-1 truncate text-[13px] text-neutral-800'>{space.name}</span>
+                    {before && role && before !== role && <span className='text-[11px] text-neutral-400 line-through'>{roleWords[before]}</span>}
+                    <Segmented
+                      label={space.name}
+                      value={role ?? 'none'}
+                      onChange={(next) => setSpaceRole(space.id, next)}
+                      options={SPACE_ROLE_CHOICES.map((choice) => ({ value: choice, label: roleWords[choice] }))}
+                    />
+                    {card.open_spaces.includes(space.id) && role === 'none' && (
+                      <p className='w-full text-[11px] text-amber-700'>{t('Everyone in the team sees this Space. Make it members-only to keep them out.')}</p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+          <div className='flex flex-wrap items-end gap-3'>
+            <label className='grid gap-1 text-[12px] text-neutral-500'>
+              {t('Monthly limit')} ($)
+              <input className={`${field} w-28`} inputMode='decimal' placeholder={t('None')} value={limit} onChange={(event) => setLimit(event.target.value)} />
+            </label>
+            {props.target.kind === 'invite' && (
+              <label className='grid flex-1 gap-1 text-[12px] text-neutral-500'>
+                {t('Their email (optional)')}
+                <input className={field} type='email' value={email} onChange={(event) => setEmail(event.target.value)} />
+              </label>
+            )}
+          </div>
+          <div>
+            <Button variant='primary' disabled={busy} onClick={() => void confirm()} className='gap-1.5'>
+              <Check size={15} weight='bold' />
+              {props.target.kind === 'member' ? t('Give this access') : t('Keep for this link')}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Access confirmed for people who have not joined yet. Opening the page applies grants whose
+ * person has joined, then sets their monthly limit on the gateway.
+ */
+function WaitingGrants(props: { grants: WaitingGrant[]; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const waiting = props.grants.filter((grant) => grant.state === 'waiting')
+  const applied = props.grants.filter((grant) => grant.state === 'applied').slice(0, 5)
+  if (waiting.length === 0 && applied.length === 0) return null
+  return (
+    <Section title={t('Access for new people')} description={t('Applied the first time they appear in the team.')}>
+      <ul className='divide-y divide-ink/[0.06]'>
+        {[...waiting, ...applied].map((grant) => (
+          <li key={grant.id} className='flex flex-wrap items-center gap-2 py-2 text-[13px]'>
+            {grant.state === 'applied' ? <CheckCircle size={16} weight='fill' className='text-emerald-500' /> : <Clock size={16} className='text-amber-600' />}
+            <span className='min-w-0 flex-1 truncate text-neutral-800'>
+              {grant.label || grant.email || t('Invite link')} · {grant.invite_id ? t('invite #{{id}}', { id: grant.invite_id }) : grant.email}
+            </span>
+            <span className='text-[12px] text-neutral-500'>
+              {grant.state === 'applied' ? t('Applied {{date}}', { date: formatTime(grant.applied_at ?? 0) }) : t('Waiting for them to join')}
+            </span>
+            {grant.state === 'waiting' && (
+              <button
+                type='button'
+                aria-label={t('Cancel')}
+                className='t-press t-press--icon rounded-full p-1 text-neutral-400 hover:bg-ink/[0.05] hover:text-rose-600'
+                onClick={() => void portalApi.cancelGrant(grant.id).then(props.onChanged, (error: unknown) => toast.error(t(message(error))))}
+              >
+                <Trash size={14} />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
+/** Links Space records, such as employee files, to the team member they are about, so each person sees their own. */
+function RecordAccounts() {
+  const { t } = useTranslation()
+  const [spaces, setSpaces] = useState<Space[]>([])
+  const [members, setMembers] = useState<WorkspaceMember[]>([])
+  const [hints, setHints] = useState<(BindingHint & { space_id: string; space_name: string })[]>([])
+  const [space, setSpace] = useState<string | null>(null)
+  const [records, setRecords] = useState<SpaceRecord[]>([])
+  const [record, setRecord] = useState<string | null>(null)
+  const [person, setPerson] = useState<string | null>(null)
+  const load = useCallback(() => {
+    workspaceApi.members().then(setMembers, () => setMembers([]))
+    spaceApi.list().then(async (list) => {
+      const managed = list.filter((item) => item.can_manage !== false)
+      const found = await Promise.all(
+        managed.map((item) => portalApi.bindingHints(item.id).then((rows) => rows.map((row) => ({ ...row, space_id: item.id, space_name: item.name })), () => []))
+      )
+      setSpaces(managed)
+      setHints(found.flat())
+    }, () => setSpaces([]))
+  }, [])
+  useEffect(load, [load])
+  useEffect(() => {
+    setRecord(null)
+    if (!space) return setRecords([])
+    boxApi.get(space).then((state) => setRecords(state.records ?? []), () => setRecords([]))
+  }, [space])
+  const bind = async (spaceId: string, recordId: string, userId: number) => {
+    try {
+      await portalApi.bind(spaceId, recordId, userId)
+      toast.success(t('Linked'))
+      load()
+      setRecord(null)
+      setPerson(null)
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+  const nameOf = (userId: number) => {
+    const member = members.find((item) => item.user_id === userId)
+    return member ? member.display_name || member.username : `#${userId}`
+  }
+  if (spaces.length === 0) return null
+  const byWords: Record<BindingHint['by'], string> = { email: t('same email'), phone: t('same phone'), name: t('same name') }
+  return (
+    <Section title={t('Employee accounts')} description={t('Link each employee file to the person’s account, so they see their own details and pay.')}>
+      {hints.length > 0 && (
+        <ul className='mb-3 grid gap-1.5'>
+          {hints.map((hint) => (
+            <li key={`${hint.space_id}-${hint.record_id}`} className='flex flex-wrap items-center gap-2 rounded-xl bg-violet-50/70 px-3 py-2 text-[13px]'>
+              <Sparkle size={14} weight='fill' className='text-violet-600' />
+              <span className='min-w-0 flex-1 truncate text-neutral-800'>
+                #{hint.number} {hint.title} → {nameOf(hint.user_id)}
+                <span className='ml-1 text-[11px] text-neutral-500'>({byWords[hint.by]} · {hint.space_name})</span>
+              </span>
+              <Button size='sm' variant='primary' onClick={() => void bind(hint.space_id, hint.record_id, hint.user_id)}>
+                {t('Link')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className='flex flex-wrap items-center gap-2'>
+        <Picker label={t('Space')} className='w-40' placeholder={t('Space')} value={space} onChange={setSpace} options={spaces.map((item) => ({ value: item.id, label: item.name }))} />
+        <Picker
+          label={t('Record')}
+          className='w-44'
+          placeholder={t('Record')}
+          value={record}
+          onChange={setRecord}
+          disabled={records.length === 0}
+          options={records.map((item) => ({ value: item.id, label: `#${item.number} ${item.title}` }))}
+        />
+        <Picker
+          label={t('Account')}
+          className='w-40'
+          placeholder={t('Account')}
+          value={person}
+          onChange={setPerson}
+          options={members.map((member) => ({ value: String(member.user_id), label: member.display_name || member.username }))}
+        />
+        <Button size='sm' disabled={!space || !record || !person} onClick={() => space && record && person && void bind(space, record, Number(person))}>
+          {t('Link')}
+        </Button>
+      </div>
+    </Section>
+  )
+}
+
 export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => void }) {
   const { t } = useTranslation()
   const [workspace, setWorkspace] = useState<Workspace | null | undefined>(undefined)
@@ -798,6 +1152,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
   const [name, setName] = useState('')
   const [perUnit, setPerUnit] = useState(500000)
   const [mine, setMine] = useState({ limit: 0, used: 0 })
+  const [grants, setGrants] = useState<WaitingGrant[]>([])
 
   const load = useCallback(() => {
     workspaceApi.self().then(
@@ -819,6 +1174,24 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
   }
   const admin = role === 'admin'
 
+  // Grants whose person has joined are applied as the page opens; their monthly limit is the gateway's to set.
+  const loadGrants = useCallback(() => {
+    portalApi.grants().then(async (result) => {
+      setGrants(result.grants)
+      for (const grant of result.grants.filter((item) => item.state === 'applied' && item.limit_pending && item.user_id !== null)) {
+        try {
+          await workspaceApi.setLimit(grant.user_id!, Math.round(grant.grant.monthly_limit_usd * perUnit))
+          await portalApi.limitDone(grant.id)
+        } catch (error) {
+          toast.error(t(message(error)))
+        }
+      }
+    }, () => setGrants([]))
+  }, [perUnit, t])
+  useEffect(() => {
+    if (admin && workspace?.status === 1) loadGrants()
+  }, [admin, workspace?.status, loadGrants])
+
   const rename = async () => {
     try {
       await workspaceApi.rename(name)
@@ -832,7 +1205,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
   return (
     <div className='min-h-0 flex-1 overflow-y-auto'>
       <div className='mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-2 pb-[max(env(safe-area-inset-bottom),2rem)] md:px-6'>
-        <button type='button' onClick={props.onBack} className='flex items-center gap-1 text-[13px] text-neutral-500 hover:text-neutral-900'>
+        <button type='button' onClick={props.onBack} className='t-press flex items-center gap-1 text-[13px] text-neutral-500 hover:text-neutral-900'>
           <ArrowLeft size={14} />
           {t('Back to tasks')}
         </button>
@@ -857,13 +1230,13 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
                 <div className='rounded-xl bg-neutral-50 px-3 py-2'>
                   <p className='text-[12px] text-neutral-500'>{t('Team balance')}</p>
                   <p className={`text-[20px] font-semibold tabular-nums ${workspace.quota > 0 ? 'text-neutral-900' : 'text-rose-600'}`}>
-                    {usd(workspace.quota, perUnit)}
+                    <SubtleNumber value={workspace.quota} format={(quota) => usd(quota, perUnit)} />
                   </p>
                 </div>
                 <div className='rounded-xl bg-neutral-50 px-3 py-2'>
                   <p className='text-[12px] text-neutral-500'>{t('You this month')}</p>
                   <p className='text-[20px] font-semibold text-neutral-900 tabular-nums'>
-                    {usd(mine.used, perUnit)}
+                    <SubtleNumber value={mine.used} format={(quota) => usd(quota, perUnit)} />
                     {mine.limit > 0 && <span className='text-[13px] font-normal text-neutral-500'> / {usd(mine.limit, perUnit)}</span>}
                   </p>
                 </div>
@@ -887,7 +1260,9 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
             <Glossary admin={admin} />
             <TeamWork me={props.me} admin={admin} />
             <ArchivedSpaces onChanged={props.onChanged} />
-            {admin && <Invites />}
+            {admin && <Invites perUnit={perUnit} grants={grants} onGranted={loadGrants} />}
+            {admin && <WaitingGrants grants={grants} onChanged={loadGrants} />}
+            {admin && <RecordAccounts />}
             {admin && <Usage perUnit={perUnit} />}
             {admin && <ServiceAccounts perUnit={perUnit} />}
             {admin && <Audit perUnit={perUnit} />}

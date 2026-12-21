@@ -1,0 +1,254 @@
+/*
+ * Motion for Ebox, on the transitions.dev design-system scale
+ * (https://transitions.dev, free for use in products; see its terms).
+ *
+ * Components name motion by what it does, never by a number: an overlay
+ * opening reads --motion-overlay-enter, a row leaving --motion-list-exit.
+ * motion.ts mirrors these values for the motion library; change both
+ * together.
+ *
+ * Tailwind owns --ease-out and --ease-in-out (its ease-out utility points
+ * at the default curve below, set in styles.css), so this scale leaves
+ * those two names out.
+ */
+:root {
+  /* Durations */
+  --duration-stagger: 40ms; /* per-item stagger offset */
+  --duration-micro: 80ms; /* tooltip delay, press down, large stagger */
+  --duration-quick: 150ms; /* overlay close, text swap, release */
+  --duration-fast: 250ms; /* overlay open, icon swap, tabs, page slide */
+  --duration-medium: 350ms; /* toast in, panel close */
+  --duration-slow: 400ms; /* sheet open, content reveal, chart morph */
+  --duration-very-slow: 500ms; /* emphasis: success check, badge appear */
+  /* Easings */
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-linear: linear;
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+  /* Distances */
+  --distance-micro: 4px;
+  --distance-small: 6px;
+  --distance-base: 8px;
+  --distance-medium: 12px;
+  /* Scales: surfaces start from these and settle at 1 */
+  --scale-large: 0.96; /* dialog */
+  --scale-medium: 0.97; /* dropdown open */
+  --scale-small: 0.98; /* tooltip */
+  --scale-tiny: 0.99; /* dropdown close */
+  /* Blur */
+  --blur-small: 2px;
+  --blur-medium: 3px;
+
+  /* Pointer */
+  --motion-hover-in: 120ms;
+  --motion-hover-out: 200ms;
+  --motion-press: var(--duration-micro);
+  --motion-release: var(--duration-quick);
+  --motion-press-scale: 0.97;
+  --motion-press-scale-icon: 0.95;
+
+  /* Surfaces */
+  --motion-overlay-enter: var(--duration-fast);
+  --motion-overlay-exit: var(--duration-quick);
+  --motion-sheet-enter: var(--duration-slow);
+  --motion-sheet-exit: var(--duration-fast);
+  --motion-toast-enter: var(--duration-medium);
+  --motion-toast-exit: var(--duration-fast);
+
+  /* In-place changes */
+  --motion-swap: var(--duration-quick);
+  --motion-swap-icon: var(--duration-fast);
+  --motion-slide: var(--duration-fast);
+  --motion-collapse: var(--duration-fast);
+  /* A chart's ring, bar, or line easing to its value. */
+  --motion-chart: var(--duration-slow);
+  /* A block of the page arriving: skeleton to content, a desk's blocks in order. */
+  --motion-reveal: var(--duration-slow);
+
+  /* Collections */
+  --motion-list-enter: var(--duration-fast);
+  --motion-list-exit: var(--duration-quick);
+  --motion-list-collapse: 200ms;
+  --motion-stagger: var(--duration-stagger);
+
+  /* Feedback */
+  --motion-indicator-in: var(--duration-quick);
+  --motion-indicator-out: 100ms;
+  --motion-feedback-delay: 300ms;
+  --motion-feedback-min: 500ms;
+
+  /* Easing, distance, blur */
+  --motion-ease: var(--ease-smooth-out);
+  --motion-ease-exit: var(--motion-ease);
+  --motion-ease-swap: ease-in-out;
+  --motion-ease-pop: var(--ease-bounce);
+  --motion-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-distance-enter: var(--distance-micro);
+  --motion-blur-swap: var(--blur-small);
+}
+
+/* Less motion, from the system or Ebox's own setting: nothing travels, scales, or blurs; fades stay so state still reads. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-press-scale: 1;
+    --motion-press-scale-icon: 1;
+    --motion-distance-enter: 0px;
+    --motion-blur-swap: 0px;
+    --motion-ease-pop: var(--motion-ease);
+  }
+}
+[data-motion='reduce'] {
+  --motion-press-scale: 1;
+  --motion-press-scale-icon: 1;
+  --motion-distance-enter: 0px;
+  --motion-blur-swap: 0px;
+  --motion-ease-pop: var(--motion-ease);
+}
+
+@layer components {
+  /*
+   * Pressables (transitions.dev button press). Hover in is quick and out is
+   * softer; press dips, release springs back. Cards and rows take t-hover
+   * instead: large surfaces darken, they never scale.
+   */
+  .t-press {
+    transition:
+      scale var(--motion-release) var(--motion-ease),
+      background-color var(--motion-hover-out) ease,
+      border-color var(--motion-hover-out) ease,
+      color var(--motion-hover-out) ease,
+      box-shadow var(--motion-hover-out) ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .t-press:hover {
+      transition-duration: var(--motion-release), var(--motion-hover-in), var(--motion-hover-in), var(--motion-hover-in), var(--motion-hover-in);
+    }
+  }
+  .t-press:active {
+    scale: var(--motion-press-scale);
+    transition-duration: var(--motion-press), var(--motion-hover-in), var(--motion-hover-in), var(--motion-hover-in), var(--motion-hover-in);
+  }
+  .t-press.t-press--icon:active {
+    scale: var(--motion-press-scale-icon);
+  }
+  .t-press:disabled,
+  .t-press[aria-disabled='true'],
+  .t-press[data-disabled] {
+    scale: none;
+  }
+
+  /* Dense rows, list items, and cards: background and color only, in quick, out softer. */
+  .t-hover {
+    transition:
+      background-color var(--motion-hover-out) ease,
+      border-color var(--motion-hover-out) ease,
+      color var(--motion-hover-out) ease,
+      box-shadow var(--motion-hover-out) ease;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .t-hover:hover {
+      transition-duration: var(--motion-hover-in);
+    }
+  }
+
+  /* Number subtle change: only the digits that changed cross-fade, rising with the value or falling with it. */
+  .t-subtle-number {
+    display: inline-flex;
+    align-items: baseline;
+    font-variant-numeric: tabular-nums;
+  }
+  .t-subtle-slot {
+    position: relative;
+    display: inline-block;
+  }
+  .t-subtle-new {
+    display: inline-block;
+  }
+  .t-subtle-old {
+    position: absolute;
+    inset: 0;
+    text-align: center;
+    pointer-events: none;
+  }
+  .t-subtle-number.is-animating .t-subtle-new {
+    animation: t-subtle-in var(--motion-swap-icon) var(--motion-ease-swap) both;
+  }
+  .t-subtle-number.is-animating .t-subtle-old {
+    animation: t-subtle-out var(--motion-swap-icon) var(--motion-ease-swap) both;
+  }
+  @keyframes t-subtle-in {
+    from {
+      transform: translateY(calc(0.35em * var(--subtle-dir, 1)));
+      opacity: 0;
+      filter: blur(var(--motion-blur-swap));
+    }
+  }
+  @keyframes t-subtle-out {
+    to {
+      transform: translateY(calc(0.35em * var(--subtle-dir, 1) * -1));
+      opacity: 0;
+      filter: blur(var(--motion-blur-swap));
+    }
+  }
+
+  /* Text swap soft: a value that follows a filter cross-fades in place, no travel. */
+  .t-text-soft {
+    animation: t-text-soft var(--motion-swap) var(--motion-ease-swap);
+  }
+  @keyframes t-text-soft {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Spinner: fast work shows none; once shown it fades in quickly. */
+  .t-spinner {
+    animation: t-spinner-in var(--motion-indicator-in) var(--ease-linear) var(--motion-feedback-delay) both;
+  }
+  @keyframes t-spinner-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Thinking: a highlight band sweeps across a muted label while Ebox works. */
+  .t-shimmer {
+    background: linear-gradient(90deg, currentColor 0%, currentColor 40%, color-mix(in oklab, currentColor 25%, transparent) 50%, currentColor 60%, currentColor 100%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: t-shimmer 2s var(--ease-linear) infinite;
+  }
+  @keyframes t-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -150% 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .t-press:active,
+    .t-press.t-press--icon:active {
+      scale: none;
+    }
+    .t-subtle-number .t-subtle-new {
+      animation: none !important;
+    }
+    .t-subtle-number .t-subtle-old {
+      display: none;
+    }
+    .t-shimmer {
+      animation: none;
+      -webkit-text-fill-color: currentColor;
+    }
+  }
+  [data-motion='reduce'] .t-subtle-number .t-subtle-old {
+    display: none;
+  }
+  [data-motion='reduce'] .t-shimmer {
+    animation: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}

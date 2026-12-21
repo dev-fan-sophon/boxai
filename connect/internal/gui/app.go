@@ -23,6 +23,7 @@ import (
 	"github.com/yetone/magpie/internal/appdir"
 	"github.com/yetone/magpie/internal/autostart"
 	"github.com/yetone/magpie/internal/boxai"
+	"github.com/yetone/magpie/internal/computeruse"
 	"github.com/yetone/magpie/internal/gateway"
 	"github.com/yetone/magpie/internal/library"
 	"github.com/yetone/magpie/internal/omarchy"
@@ -142,6 +143,14 @@ func (h *host) MainShown() bool { return application.InvokeSyncWithResult(h.main
 
 // Import opens the window on an import link, for the user to confirm.
 func (h *host) Import(link string) {
+	// An Ebox pairing link opens the Account tab with its code filled in;
+	// the person still presses Pair.
+	if code := computeruse.PairCode(link); code != "" {
+		h.whenReady(func() {
+			application.InvokeSync(func() { h.openMain("/?view=account&pair=" + code + h.query) })
+		})
+		return
+	}
 	id := stash(link)
 	h.whenReady(func() {
 		application.InvokeSync(func() { h.openMain("/?view=providers&import=" + id + h.query) })

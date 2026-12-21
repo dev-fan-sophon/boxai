@@ -15,6 +15,11 @@ import { db, participants } from '../store.ts'
 import { generateDocumentTool } from './document.ts'
 import { generateImageTool, generateVideoTool } from './media.ts'
 import { webSearchTool } from './web-search.ts'
+import { computerTools } from './computer.ts'
+import { laborLawTools } from './labor-law.ts'
+import { payrollTools } from './payroll.ts'
+import { transcribeTool } from './transcribe.ts'
+import { boxOf } from '../box.ts'
 
 /**
  * Chat mode's tools: platform capabilities only, no shell and no files on a
@@ -34,6 +39,8 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
         generateDocumentTool(userId),
         ...artifactTools(thread),
       ]
+  // Public Vietnamese labor law and the user's own paired computers help in any conversation.
+  tools.push(...laborLawTools(), ...computerTools(thread))
   if (thread.space_id) {
     const spaceId = thread.space_id
     const space = () => db().prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ?').get(spaceId) as Space
@@ -42,8 +49,13 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
       ...spaceFileTools(spaceId, () => threadHidden(space(), thread.id, thread.user_id), space, author),
       ...boxTools({ ...thread, space_id: spaceId }),
       ...mcpTools({ ...thread, space_id: spaceId }),
-      ...recordTools({ ...thread, space_id: spaceId })
+      ...recordTools({ ...thread, space_id: spaceId }),
+      transcribeTool(thread.user_id, { threadId: thread.id, spaceId, hidden: () => threadHidden(space(), thread.id, thread.user_id) })
     )
+    // Payslips are private: only the payroll desk's conversations import and check them.
+    if (boxOf(spaceId).definition.template === 'payroll') tools.push(...payrollTools({ ...thread, space_id: spaceId }))
+  } else {
+    tools.push(transcribeTool(thread.user_id, { threadId: thread.id }))
   }
   registry.install(defineExtension({ name: 'boxai', tools }))
   return registry
@@ -61,8 +73,8 @@ export const INSTRUCTIONS = `You are Ebox, a capable assistant that finishes tas
 - Keep answers direct. Use Markdown for structure when it helps. When the user asks for a length or form, such as one sentence, follow it.
 - Say only what your tools did: report a suggestion, draft, or file as its tool result describes it. When a tool did less than you meant, say so.`
 
-/** A Space thread's instructions add the Space's goal, its folder, and its people. */
-export function instructionsFor(space: { name: string; goal: string; glossary?: Term[] } | undefined): string {
+/** A Space thread's instructions add the Space's goal, its folder, and its people; `project` is what the task's project adds (projects.ts). */
+export function instructionsFor(space: { name: string; goal: string; glossary?: Term[]; project?: string } | undefined): string {
   if (!space) return INSTRUCTIONS
   return `${INSTRUCTIONS}
 
@@ -84,5 +96,5 @@ This task is in the team Space ${JSON.stringify(space.name)}.${space.goal ? ` Th
     space.glossary && space.glossary.length > 0
       ? `\n\nThe team's glossary: its own words, with the form to use in each language. Write a term's form for the language you reply in, and read any of its forms as the same thing. A term's note explains what the word means; it is not a rule or a policy.\n${glossaryLines(space.glossary.slice(0, 150))}`
       : ''
-  }`
+  }${space.project ? `\n\n${space.project}` : ''}`
 }

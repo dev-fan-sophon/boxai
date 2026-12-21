@@ -83,7 +83,7 @@ export function FileEvidencePanel({ spaceId, file }: { spaceId: string; file: Sp
                     <details className='group min-w-0 flex-1'>
                       <summary className='flex cursor-pointer list-none items-start gap-1 wrap-anywhere [&::-webkit-details-marker]:hidden'>
                         <span className='min-w-0 flex-1'>{wording(check)}</span>
-                        <CaretRight size={12} className='mt-1 shrink-0 text-rose-400 transition-transform duration-200 group-open:rotate-90' />
+                        <CaretRight size={12} className='mt-1 shrink-0 text-rose-400 transition-transform duration-(--motion-collapse) ease-out group-open:rotate-90' />
                       </summary>
                       <div className='mt-1.5 grid gap-1.5 text-[12px] text-neutral-600'>
                         {check.evidence && <blockquote className='border-l-2 border-rose-300 pl-2 wrap-anywhere'>{t('Line {{line}}', { line: check.evidence.line })} · {check.evidence.quote}</blockquote>}
@@ -107,7 +107,7 @@ export function FileEvidencePanel({ spaceId, file }: { spaceId: string; file: Sp
           {suggestion ? (
             <a
               href={`/ebox/t/${suggestion.thread_id}`}
-              className='inline-flex w-fit items-center gap-1.5 rounded-full bg-[#0a7cff] px-3.5 py-1.5 text-[13px] font-medium text-white transition-[background-color,transform] duration-200 ease-out active:scale-[0.97] [@media(hover:hover)]:hover:bg-[#0a6be0]'
+              className='inline-flex w-fit items-center gap-1.5 rounded-full bg-[#0a7cff] px-3.5 py-1.5 text-[13px] font-medium text-white t-press [@media(hover:hover)]:hover:bg-[#0a6be0]'
             >
               {t('Review Ebox’s suggestion on #{{number}}', { number: suggestion.number })}
               <ArrowRight size={14} weight='bold' />

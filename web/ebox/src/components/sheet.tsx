@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom'
 import type { PointerEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { MOTION } from '../motion'
+
 /**
  * A panel over the page: from the right on a desk, from the bottom on a phone,
  * where it fills most of the screen. Escape, the scrim, or the close button
@@ -23,8 +25,8 @@ export function Sheet(props: { label: string; onClose: () => void; children: Rea
     setClosing(true)
     const node = panel.current
     if (node) node.style.transform = ''
-    // The exit lasts 240ms; a missed transitionend (reduced motion, hidden tab) still closes.
-    window.setTimeout(onClose, document.documentElement.dataset.motion === 'reduce' ? 0 : 240)
+    // The exit lasts MOTION.sheetExit; a missed transitionend (reduced motion, hidden tab) still closes.
+    window.setTimeout(onClose, document.documentElement.dataset.motion === 'reduce' ? 0 : MOTION.sheetExit * 1000)
   }, [closing, onClose])
 
   useEffect(() => {

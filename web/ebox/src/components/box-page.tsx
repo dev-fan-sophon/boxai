@@ -1,6 +1,6 @@
 import { CircleNotch, Copy, MagnifyingGlass, Question, Sparkle, Timer, X } from '@phosphor-icons/react'
 import { AnimatePresence } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -26,10 +26,14 @@ import {
 } from './box'
 import { Avatar } from './avatar'
 import { DeskBrief } from './desk-brief'
+import { MailboxCard } from './mailbox'
+import { PayrollBatch } from './payslip'
 import { Composer } from './composer'
+import { ProjectStrip } from './projects'
 import { daysUntil } from './file-kinds'
 import { RecordGallery, RecordSheet, SetupSteps, Upcoming } from './records'
 import { Sheet } from './sheet'
+import { SubtleNumber } from './subtle-number'
 import { reduced, TrackerRow } from './tracker-row'
 import type { SpaceSectionId } from './space'
 import { TranslatedText } from './translatable'
@@ -41,29 +45,6 @@ import { toast } from './liquid-glass/glass-toast'
  * instead of behind tabs. The Space's results, folder, people, and goal sit
  * at the end, and a new task starts from the composer at the bottom.
  */
-
-/** A number that counts to its value, so a change reads as a change. */
-function useCountUp(value: number): number {
-  const [shown, setShown] = useState(() => (reduced() ? value : 0))
-  const from = useRef(shown)
-  useEffect(() => {
-    if (reduced()) return setShown(value)
-    const start = performance.now()
-    const begin = from.current
-    let frame = 0
-    const step = (now: number) => {
-      const progress = Math.min(1, (now - start) / 700)
-      const eased = 1 - Math.pow(1 - progress, 3)
-      const next = begin + (value - begin) * eased
-      from.current = next
-      setShown(next)
-      if (progress < 1) frame = requestAnimationFrame(step)
-    }
-    frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
-  }, [value])
-  return Math.round(shown)
-}
 
 /** Eight weeks as a line, newest on the right. */
 function Spark(props: { values: number[]; tone: string }) {
@@ -107,7 +88,7 @@ function Panel(props: { title: string; meta?: ReactNode; action?: ReactNode; cla
     <section className={`rounded-[20px] border border-ink/[0.06] bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_-12px_rgba(0,0,0,0.08)] ${props.className ?? ''}`}>
       <header className='flex items-baseline gap-3 px-5 pt-4 pb-3'>
         <h2 className='text-[13px] font-semibold tracking-[-0.005em] text-neutral-900'>{props.title}</h2>
-        {props.meta && <span className='text-[12px] text-neutral-400 tabular-nums'>{props.meta}</span>}
+        {props.meta && <span className='text-[12px] text-neutral-400 tabular-nums'>{typeof props.meta === 'number' ? <SubtleNumber value={props.meta} /> : props.meta}</span>}
         <span className='flex-1' />
         {props.action}
       </header>
@@ -117,20 +98,19 @@ function Panel(props: { title: string; meta?: ReactNode; action?: ReactNode; cla
 }
 
 function Kpi(props: { label: string; value: number; hint?: string; tone: string; dot: string; spark?: number[]; active: boolean; onClick: () => void }) {
-  const shown = useCountUp(props.value)
   return (
     <button
       type='button'
       aria-pressed={props.active}
       onClick={props.onClick}
-      className={`group relative flex min-h-[124px] flex-col rounded-[20px] border bg-surface p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-[border-color,box-shadow,transform] duration-200 ease-out active:scale-[0.985] ${props.active ? 'border-neutral-900 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]' : 'border-ink/[0.06] [@media(hover:hover)]:hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,0.18)]'}`}
+      className={`group relative flex min-h-[124px] flex-col rounded-[20px] border bg-surface p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] t-hover ${props.active ? 'border-neutral-900 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]' : 'border-ink/[0.06] [@media(hover:hover)]:hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,0.18)]'}`}
     >
       <span className='flex items-center gap-2 text-[12px] font-medium text-neutral-500'>
         <span className={`size-1.5 rounded-full ${props.dot}`} />
         {props.label}
       </span>
       <span className='mt-auto flex items-end justify-between gap-3 pt-4'>
-        <span className={`text-[34px] leading-none font-semibold tracking-[-0.03em] tabular-nums ${props.value > 0 ? 'text-neutral-950' : 'text-neutral-300'}`}>{shown}</span>
+        <SubtleNumber value={props.value} className={`text-[34px] leading-none font-semibold tracking-[-0.03em] ${props.value > 0 ? 'text-neutral-950' : 'text-neutral-300'}`} />
         {props.spark && <Spark values={props.spark} tone={props.tone} />}
       </span>
       <span className='mt-2 truncate text-[12px] text-neutral-400'>{props.hint || '\u00a0'}</span>
@@ -232,7 +212,7 @@ function TaskTable(props: {
             type='button'
             aria-pressed={props.lens === lens.id}
             onClick={() => props.onLens(lens.id)}
-            className={`shrink-0 rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150 ${props.lens === lens.id ? 'bg-neutral-900 text-surface' : 'bg-neutral-100 text-neutral-600 [@media(hover:hover)]:hover:bg-neutral-200'}`}
+            className={`t-press shrink-0 rounded-full px-3 py-1 text-[12px] font-medium ${props.lens === lens.id ? 'bg-neutral-900 text-surface' : 'bg-neutral-100 text-neutral-600 [@media(hover:hover)]:hover:bg-neutral-200'}`}
           >
             {t(lens.label)}
           </button>
@@ -265,7 +245,7 @@ function TaskTable(props: {
                 <button
                   type='button'
                   onClick={() => props.onOpen(task.thread_id)}
-                  className='grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 text-left transition-colors duration-150 md:grid-cols-[minmax(0,1fr)_104px_104px_112px_80px] [@media(hover:hover)]:hover:bg-neutral-50'
+                  className='t-hover grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 text-left md:grid-cols-[minmax(0,1fr)_104px_104px_112px_80px] [@media(hover:hover)]:hover:bg-neutral-50'
                 >
                   <span className='flex min-w-0 items-center gap-2.5'>
                     <span className='w-8 shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
@@ -274,7 +254,7 @@ function TaskTable(props: {
                         <span className={`truncate text-[14px] ${isFinal(definition, task.stage) ? 'text-neutral-500' : 'font-medium text-neutral-900'}`}>
                           {task.title || t('Untitled task')}
                         </span>
-                        {status?.running && <CircleNotch size={14} className='shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />}
+                        {status?.running && <CircleNotch size={14} className='t-spinner shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />}
                         {status?.waiting && <Question size={14} weight='fill' className='shrink-0 text-amber-500' aria-label={t('Needs an answer')} />}
                         {task.suggestion && <Sparkle size={14} weight='fill' className='shrink-0 text-violet-500' aria-label={t('Ebox suggests a change')} />}
                         {task.duplicate && !task.duplicate.merged && <Copy size={14} className='shrink-0 text-amber-500' aria-label={t('Possible duplicate')} />}
@@ -357,7 +337,7 @@ function Deadlines(props: { state: BoxState; days: number; title: string; onOpen
                         <button
                           type='button'
                           onClick={() => props.onOpen(task.thread_id)}
-                          className='block w-full truncate rounded-lg px-1.5 py-1 text-left text-[13px] text-neutral-800 transition-colors duration-150 [@media(hover:hover)]:hover:bg-neutral-50'
+                          className='block w-full truncate rounded-lg px-1.5 py-1 text-left text-[13px] text-neutral-800 t-hover [@media(hover:hover)]:hover:bg-neutral-50'
                         >
                           <span className='mr-1.5 text-neutral-400 tabular-nums'>#{task.number}</span>
                           {task.title}
@@ -393,7 +373,7 @@ function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: str
             <section key={stage.id} className='flex min-h-32 min-w-0 snap-start flex-col rounded-2xl bg-neutral-50 p-2'>
               <h3 className='flex items-center gap-2 px-1.5 pt-1 pb-2 text-[12px] font-medium text-neutral-500'>
                 <span className='truncate'>{t(stage.label)}</span>
-                <span className='text-neutral-400 tabular-nums'>{inStage.length}</span>
+                <SubtleNumber value={inStage.length} className='text-neutral-400' />
               </h3>
               <ul className='grid gap-1.5'>
                 <AnimatePresence>
@@ -404,7 +384,7 @@ function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: str
                         <button
                           type='button'
                           onClick={() => props.onOpen(task.thread_id)}
-                          className='w-full rounded-xl border border-ink/[0.05] bg-surface p-3 text-left shadow-[0_1px_1px_rgba(0,0,0,0.03)] transition-[box-shadow,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:shadow-[0_6px_16px_-10px_rgba(0,0,0,0.25)]'
+                          className='w-full rounded-xl border border-ink/[0.05] bg-surface p-3 text-left shadow-[0_1px_1px_rgba(0,0,0,0.03)] t-hover [@media(hover:hover)]:hover:shadow-[0_6px_16px_-10px_rgba(0,0,0,0.25)]'
                         >
                           <span className='line-clamp-2 text-[13px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
                           <span className='mt-2 flex items-center gap-2 text-[12px] text-neutral-500'>
@@ -621,7 +601,9 @@ export function BoxPage(props: {
                 {amount && openAmount > 0 && (
                   <div className='md:text-right'>
                     <p className='text-[12px] text-neutral-500'>{t('{{field}} in progress', { field: amount.label })}</p>
-                    <p className='text-[20px] font-semibold tracking-[-0.02em] text-neutral-950 tabular-nums'>{formatAmount(openAmount)}</p>
+                    <p className='text-[20px] font-semibold tracking-[-0.02em] text-neutral-950 tabular-nums'>
+                      <SubtleNumber value={openAmount} format={formatAmount} />
+                    </p>
                   </div>
                 )}
                 <div className='flex -space-x-1.5'>
@@ -669,6 +651,17 @@ export function BoxPage(props: {
             />
           </Reveal>
 
+          {['recruiting', 'recruiting_foreign'].includes(state.definition.template ?? '') && (
+            <Reveal index={next()}>
+              <MailboxCard spaceId={props.spaceId} canManage={manager} />
+            </Reveal>
+          )}
+          {state.definition.template === 'payroll' && (
+            <Reveal index={next()}>
+              <PayrollBatch spaceId={props.spaceId} />
+            </Reveal>
+          )}
+
           <AnimatePresence>
             {(drafts.length > 0 || state.supersessions.length > 0 || (manager && (state.draft || state.knowledge.length > 0))) && (
               <TrackerRow as='div' key='queue' index={next()}>
@@ -683,7 +676,7 @@ export function BoxPage(props: {
                             <button
                               type='button'
                               onClick={() => setSelected(task.thread_id)}
-                              className='flex h-full w-full flex-col gap-2 rounded-2xl border border-ink/[0.06] bg-neutral-50/60 p-3.5 text-left transition-[background-color,transform] duration-200 ease-out active:scale-[0.98] [@media(hover:hover)]:hover:bg-neutral-50'
+                              className='flex h-full w-full flex-col gap-2 rounded-2xl border border-ink/[0.06] bg-neutral-50/60 p-3.5 text-left t-hover [@media(hover:hover)]:hover:bg-neutral-50'
                             >
                               <span className='flex items-center gap-2'>
                                 <StagePill definition={definition} stage={task.stage} />
@@ -721,6 +714,18 @@ export function BoxPage(props: {
                 />
               ))}
             </div>
+          </Reveal>
+
+          <Reveal index={next()}>
+            <ProjectStrip
+              spaceId={props.spaceId}
+              me={props.me}
+              onOpenThread={props.onOpenThread}
+              model={props.model.value}
+              roles={definition.roles}
+              people={people}
+              canWrite={state.role === 'manager' || state.role === 'member'}
+            />
           </Reveal>
 
           <Reveal index={next()} className='grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 lg:grid-cols-[minmax(0,1fr)_300px]'>

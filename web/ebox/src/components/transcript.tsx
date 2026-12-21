@@ -21,10 +21,13 @@ import {
   Wrench,
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
-import { createContext, Fragment, useContext, useState } from 'react'
+import { motion } from 'motion/react'
+import { createContext, Fragment, useContext, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, assetUrl, attachmentUrl } from '../api'
+import { DISTANCE, MOTION, ease, reduced } from '../motion'
 import { ProblemNote } from './problem'
 import { toast } from './liquid-glass/glass-toast'
 import { nameColor } from './name-color'
@@ -154,14 +157,14 @@ function ToolCard({
     <div className='my-2 rounded-2xl border border-ink/[0.06] bg-surface/70 px-3.5 py-2.5'>
       <div className='flex items-center gap-2 text-[13px] text-neutral-600'>
         <ToolIcon size={16} className='shrink-0' />
-        <span className='shrink-0 font-medium whitespace-nowrap text-neutral-800'>{title}</span>
+        <span className={`shrink-0 font-medium whitespace-nowrap text-neutral-800 ${running ? 't-shimmer' : ''}`}>{title}</span>
         {typeof argument === 'string' && (
           <span className='min-w-0 truncate text-neutral-500'>
             · {tool && ['message', 'title', 'prompt', 'reason', 'note'].includes(tool.arg) ? <TranslatedText text={argument} /> : argument}
           </span>
         )}
         <span className='ml-auto shrink-0'>
-          {running && <CircleNotch size={14} className='animate-spin text-neutral-400' />}
+          {running && <CircleNotch size={14} className='t-spinner animate-spin text-neutral-400' />}
           {result && !failed && <CheckCircle size={14} weight='fill' className='text-emerald-500' />}
           {failed && <WarningCircle size={14} weight='fill' className='text-rose-500' />}
         </span>
@@ -224,8 +227,8 @@ function Thinking({ text, active }: { text: string; active: boolean }) {
   return (
     <details className='group my-1.5 text-[13px] text-neutral-500'>
       <summary className='flex cursor-pointer list-none items-center gap-1 select-none'>
-        <CaretRight size={12} className='transition-transform duration-150 group-open:rotate-90' />
-        {active ? t('Thinking…') : t('Thought process')}
+        <CaretRight size={12} className='transition-transform duration-(--motion-collapse) ease-out group-open:rotate-90' />
+        {active ? <span className='t-shimmer'>{t('Thinking…')}</span> : t('Thought process')}
       </summary>
       <p className='mt-1.5 border-l-2 border-ink/[0.08] pl-3 whitespace-pre-wrap'>{text}</p>
     </details>
@@ -414,15 +417,37 @@ export function Transcript({
   const revision = (entries.at(-1)?.id ?? 0) * 2 + (running ? 1 : 0)
   let next = 0
 
-  const chatBubble = (message: ChatMessage) => (
-    <UserBubble
-      key={`chat-${message.id}`}
-      chat
-      text={message.text}
-      attachments={message.attachments}
-      from={message.user_id === me?.id ? undefined : { id: message.user_id, name: message.author, badge: message.badge }}
-    />
+  // History on screen when the thread opened, and chat in the first batch to arrive, stays still;
+  // only what is said afterwards enters like a list row (rule 9).
+  const [opened] = useState(() => entries.at(-1)?.id ?? 0)
+  const [chatOpened, setChatOpened] = useState<number | null>(() => (chat.length > 0 ? chat[chat.length - 1].id : null))
+  useEffect(() => {
+    if (chatOpened === null && chat.length > 0) setChatOpened(chat[chat.length - 1].id)
+  }, [chat, chatOpened])
+  const quiet = reduced()
+  const enter = (key: string, node: ReactNode) => (
+    <motion.div
+      key={key}
+      initial={quiet ? { opacity: 0 } : { opacity: 0, y: DISTANCE.enter }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={ease(MOTION.listEnter, quiet)}
+    >
+      {node}
+    </motion.div>
   )
+
+  const chatBubble = (message: ChatMessage) => {
+    const bubble = (
+      <UserBubble
+        key={`chat-${message.id}`}
+        chat
+        text={message.text}
+        attachments={message.attachments}
+        from={message.user_id === me?.id ? undefined : { id: message.user_id, name: message.author, badge: message.badge }}
+      />
+    )
+    return chatOpened !== null && message.id > chatOpened ? enter(`chat-${message.id}`, bubble) : bubble
+  }
 
   // A failed turn that was run again is told by what came of the retry, not kept as a second notice.
   const retried = new Set(
@@ -485,21 +510,23 @@ export function Transcript({
         // Chat sent after the previous entry goes before this one.
         const before: ChatMessage[] = []
         while (next < chat.length && chat[next].after_entry < entry.id) before.push(chat[next++])
+        const node = entryNode(entry)
+        // An answer already entered while it streamed in (below), so it does not enter again once saved.
+        const enters = node !== null && entry.id > opened && entry.model?.[0]?.role !== 'assistant'
         return (
           <Fragment key={entry.id}>
             {before.map(chatBubble)}
-            {entryNode(entry)}
+            {enters ? enter(`entry-${entry.id}`, node) : node}
           </Fragment>
         )
       })}
       {chat.slice(next).map(chatBubble)}
-      {partial && partial.content.length > 0 && (
-        <Assistant message={partial} results={results} live={liveTools} streaming />
-      )}
+      {/* Mounted once per answer, so the streamed tokens that follow never animate it again. */}
+      {partial && partial.content.length > 0 && enter('partial', <Assistant message={partial} results={results} live={liveTools} streaming />)}
       {running && !(partial && partial.content.length > 0) && liveTools.size === 0 && (
         <div className='flex items-center gap-2 text-[13px] text-neutral-500'>
-          <CircleNotch size={14} className='animate-spin' />
-          {t('Working…')}
+          <CircleNotch size={14} className='t-spinner animate-spin' />
+          <span className='t-shimmer'>{t('Working…')}</span>
         </div>
       )}
       {/* A run stopped before the model replied leaves no message of its own to mark it. */}

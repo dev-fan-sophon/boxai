@@ -9,6 +9,7 @@ import i18n from '../i18n'
 import { ApiError, boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxField, BoxState, BoxTask, BoxView, FieldValue, Me, SpaceFile, WorkspaceMember } from '../api'
 import { FieldEditor, valueWords, ValueChip } from './field-value'
+import { SubtleNumber } from './subtle-number'
 import { TrackerRow } from './tracker-row'
 import { WorkflowDiff } from './workflow-diff'
 import { daysUntil } from './file-kinds'
@@ -17,6 +18,7 @@ import { Button } from './button'
 import { DateField, Picker } from './controls'
 import { TranslatedText } from './translatable'
 import { formatAmount, formatDay, formatTime } from '../format'
+import { stagger } from '../motion'
 import { useTranslatedMap } from '../translation'
 import { toast } from './liquid-glass/glass-toast'
 
@@ -141,7 +143,9 @@ export function Bars(props: {
                 style={{ transform: `scaleX(${row.value === 0 ? 0 : Math.max(0.04, row.value / max)})` }}
               />
             </span>
-            <span className='w-16 shrink-0 text-right text-[12px] text-neutral-800 tabular-nums'>{props.format ? props.format(row.value) : row.value}</span>
+            <span className='w-16 shrink-0 text-right text-[12px] text-neutral-800 tabular-nums'>
+              <SubtleNumber value={row.value} format={props.format ?? String} />
+            </span>
           </>
         )
         return (
@@ -606,11 +610,11 @@ export function TaskDetail(props: {
             {task.can_accept === false ? (
               <span className='text-[12px] text-violet-700'>{t('Someone who can make this change accepts it.')}</span>
             ) : (
-              <Button size='sm' variant='primary' className='active:scale-[0.97]' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, true, task.version))}>
+              <Button size='sm' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, true, task.version))}>
                 {task.accepts_changes_only ? t('Accept the details') : t('Accept')}
               </Button>
             )}
-            <Button size='sm' className='active:scale-[0.97]' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, false, task.version))}>
+            <Button size='sm' disabled={busy} onClick={() => void run(() => boxApi.suggestion(props.spaceId, task.thread_id, false, task.version))}>
               {t('Dismiss')}
             </Button>
             <span className='ml-auto text-[11px] text-violet-500'>{t('Nothing changes until a person accepts.')}</span>
@@ -746,7 +750,7 @@ function StageTrack(props: { definition: BoxDefinition; stage: string }) {
               <span className='block h-1.5 overflow-hidden rounded-full bg-ink/[0.07]'>
                 <span
                   className={`box-bar block h-full rounded-full ${reached ? (index === path.length - 1 ? 'bg-emerald-500' : 'bg-[#0a7cff]') : ''} ${current && index < path.length - 1 ? 'box-live' : ''}`}
-                  style={{ width: reached ? '100%' : '0%', transitionDelay: `${index * 70}ms` }}
+                  style={{ width: reached ? '100%' : '0%', transitionDelay: `${stagger(index) * 1000}ms` }}
                 />
               </span>
               <span className={`mt-1.5 block truncate text-[11px] ${current ? 'font-semibold text-neutral-900' : reached ? 'text-neutral-600' : 'text-neutral-400'}`}>
@@ -931,10 +935,10 @@ export function ManagerQueue(props: { spaceId: string; state: BoxState & { revie
           <WorkflowDiff state={props.state} before={props.state.reviewDefinition ?? props.state.definition} draft={draft} />
           <div className='flex flex-wrap items-center gap-2 border-t border-ink/[0.06] p-3'>
             <p className='mr-auto text-[12px] text-neutral-600'>{t('Nothing changes until a manager publishes.')}</p>
-            <Button className='motion-reduce:transition-none motion-reduce:active:scale-100' variant='primary' disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, true))}>
+            <Button variant='primary' disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, true))}>
               {t('Publish')}
             </Button>
-            <Button className='motion-reduce:transition-none motion-reduce:active:scale-100' disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, false))}>
+            <Button disabled={busy} onClick={() => void run(() => boxApi.decide(props.spaceId, draft.version, false))}>
               {t('Discard')}
             </Button>
           </div>
@@ -999,7 +1003,7 @@ export function TaskPanel(props: { spaceId: string; me: Me; focus: string; onOpe
         <button
           type='button'
           onClick={props.onOpenBox}
-          className='flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-medium text-[#0a7cff] transition-colors duration-150 hover:bg-[#0a7cff]/[0.08]'
+          className='flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] font-medium text-[#0a7cff] t-press hover:bg-[#0a7cff]/[0.08]'
         >
           {t('Open Box')}
           <ArrowsOutSimple size={14} />

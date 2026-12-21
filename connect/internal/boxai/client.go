@@ -198,6 +198,9 @@ func (c *Client) cancelLocked() {
 	}
 }
 func (c *Client) Logout(ctx context.Context) error {
+	if BeforeLogout != nil && c == defaultClient {
+		BeforeLogout(ctx)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cancelLocked()
@@ -206,6 +209,9 @@ func (c *Client) Logout(ctx context.Context) error {
 		return ErrVaultUnavailable
 	}
 	if e := c.vault.Delete(ctx, "signout"); e != nil && !errors.Is(e, errMissing) {
+		return ErrVaultUnavailable
+	}
+	if e := c.vault.Delete(ctx, deviceKey); e != nil && !errors.Is(e, errMissing) {
 		return ErrVaultUnavailable
 	}
 	c.token = ""

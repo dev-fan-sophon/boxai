@@ -18,12 +18,14 @@ import { Files } from './files'
 import { nameColor } from './name-color'
 import { Translatable, TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
+import { AGENT_LOOKS } from './agents'
 
 const field =
   'h-10 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
 
 /** Each template's tile; a template the page does not know yet gets the blank one. */
 export const TEMPLATE_LOOKS: Record<string, { icon: Icon; tone: string }> = {
+  ...AGENT_LOOKS,
   blank: { icon: Plus, tone: 'bg-neutral-100 text-neutral-600' },
   admin: { icon: Buildings, tone: 'bg-sky-100 text-sky-700' },
   recruiting: { icon: UserPlus, tone: 'bg-violet-100 text-violet-700' },
@@ -139,7 +141,7 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                     aria-pressed={selected}
                     onClick={() => choose(item)}
                     style={{ '--i': index } as CSSProperties}
-                    className={`box-reveal relative flex gap-3 rounded-2xl border p-3.5 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 active:scale-[0.99] ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.04] shadow-[0_0_0_3px_rgba(10,124,255,0.12)]' : 'border-ink/[0.08] bg-surface [@media(hover:hover)]:hover:border-ink/[0.16]'}`}
+                    className={`t-hover box-reveal relative flex gap-3 rounded-2xl border p-3.5 text-left ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.04] shadow-[0_0_0_3px_rgba(10,124,255,0.12)]' : 'border-ink/[0.08] bg-surface [@media(hover:hover)]:hover:border-ink/[0.16]'}`}
                   >
                     <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${look.tone}`}>
                       <Glyph size={20} weight='duotone' />
@@ -189,7 +191,7 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
                       )}
                     </span>
                     <span
-                      className={`absolute top-3 right-3 flex size-5 items-center justify-center rounded-full transition-[background-color,opacity,transform] duration-200 ${selected ? 'scale-100 bg-[#0a7cff] text-white opacity-100' : 'scale-75 opacity-0'}`}
+                      className={`absolute top-3 right-3 flex size-5 items-center justify-center rounded-full transition-[background-color,opacity,scale] motion-reduce:scale-100 ${selected ? 'scale-100 bg-[#0a7cff] text-white opacity-100 duration-(--motion-swap-icon) ease-spring' : 'scale-75 opacity-0 duration-(--motion-swap) ease-out'}`}
                       aria-hidden
                     >
                       <Check size={12} weight='bold' />
@@ -263,7 +265,7 @@ function TaskRow(props: { task: TaskCard; onOpen: (id: string) => void }) {
       <button
         type='button'
         onClick={() => props.onOpen(task.id)}
-        className='flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-ink/[0.03]'
+        className='t-hover flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-ink/[0.03]'
       >
         <span className='mt-0.5 shrink-0'>
           {task.waiting.length > 0 ? (
@@ -361,7 +363,7 @@ function People(props: { space: SpaceDetail; boxRoles: { id: string; label: stri
                       onClick={() =>
                         void change(person.user_id, { box_roles: on ? person.box_roles.filter((id) => id !== role.id) : [...person.box_roles, role.id] })
                       }
-                      className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.96] disabled:active:scale-100 ${on ? 'bg-violet-100 text-violet-800' : editable ? 'border border-dashed border-ink/[0.15] text-neutral-400 hover:border-ink/[0.3] hover:text-neutral-700' : 'hidden'}`}
+                      className={`t-press flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium ${on ? 'bg-violet-100 text-violet-800' : editable ? 'border border-dashed border-ink/[0.15] text-neutral-400 hover:border-ink/[0.3] hover:text-neutral-700' : 'hidden'}`}
                     >
                       {on ? <Check size={12} weight='bold' /> : <Plus size={12} weight='bold' />}
                       <TranslatedText text={role.label} />
@@ -457,7 +459,7 @@ export function SpaceSection(props: {
                   <button
                     type='button'
                     onClick={() => props.onOpenThread(record.thread_id)}
-                    className='flex w-full items-center gap-3 rounded-2xl border border-ink/[0.06] p-3 text-left transition-[transform,border-color] duration-200 active:scale-[0.99] [@media(hover:hover)]:hover:border-ink/[0.12]'
+                    className='t-hover flex w-full items-center gap-3 rounded-2xl border border-ink/[0.06] p-3 text-left [@media(hover:hover)]:hover:border-ink/[0.12]'
                   >
                     <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${look.tone}`}>
                       <Glyph size={16} weight='duotone' />

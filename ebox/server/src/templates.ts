@@ -255,7 +255,7 @@ const SPECS: TemplateSpec[] = [
   {
     id: 'recruiting',
     icon: 'recruiting',
-    name: t('Tuyển dụng', 'Recruiting', '招聘'),
+    name: t('Tuyển dụng nhân viên Việt Nam', 'Local hiring (Vietnam)', '越南招聘本地籍员工'),
     summary: t(
       'Ứng viên từ hồ sơ đến ngày nhận việc: đánh giá có dẫn chứng, không trùng ứng viên, nhận việc chuyển sang nhập môn.',
       'Candidates from CV to first day: evidence-based reviews, no duplicate candidates, and hires handed to onboarding.',
@@ -301,10 +301,13 @@ const SPECS: TemplateSpec[] = [
         },
         { id: 'start', label: t('Ngày nhận việc', 'Start date', '入职日期'), type: 'date' },
       ],
-      roles: [{ id: 'hr', label: t('Nhân sự', 'HR', '人事') }],
+      roles: [
+        { id: 'hr', label: t('Nhân sự', 'HR', '人事') },
+        { id: 'interviewer', label: t('Người phỏng vấn', 'Interviewer', '面试官') },
+      ],
       actions: [
         { id: 'invite', label: t('Mời phỏng vấn', 'Invite to interview', '邀请面试'), from: ['applied'], to: 'interview', by: ['assignee', 'manager', 'role:hr'], requires: ['position', 'cv'] },
-        { id: 'review', label: t('Gửi đánh giá', 'Submit review', '提交评价'), from: ['interview'], to: 'decision', by: ['assignee', 'manager', 'role:hr'], requires: ['score'], note: true },
+        { id: 'review', label: t('Gửi đánh giá', 'Submit review', '提交评价'), from: ['interview'], to: 'decision', by: ['assignee', 'manager', 'role:hr', 'role:interviewer'], requires: ['score'], note: true },
         {
           id: 'hire',
           label: t('Nhận việc', 'Hire', '录用'),
@@ -578,6 +581,556 @@ const SPECS: TemplateSpec[] = [
       ],
       views: [{ id: 'open', title: t('Đang xử lý', 'Open cases', '处理中'), type: 'list', stages: ['intake', 'facts', 'legal', 'decided'] }],
       remind_days: [3, 0],
+    },
+  },
+  {
+    id: 'payroll',
+    icon: 'payroll',
+    name: t('Lương & bảo hiểm Việt Nam', 'Vietnam payroll & contributions', '越南薪酬与法定缴费'),
+    summary: t(
+      'Mỗi kỳ lương nhập từ hệ thống hoặc Excel sẵn có, được đối soát thuế TNCN và BHXH bằng công cụ, duyệt rồi mới chi.',
+      'Each payroll batch is imported from your payroll system or Excel, checked for PIT and social insurance with tools, approved, then paid.',
+      '每期工资从现有薪酬系统或 Excel 导入，用工具核对个税和社保，审批后才发放。'
+    ),
+    goal: {
+      vi: `Mỗi kỳ lương đúng, đủ, đúng hạn và giải thích được từng con số.
+- Mỗi kỳ lương (theo tháng, theo pháp nhân) là một công việc. Bảng lương được NHẬP từ hệ thống tính lương hoặc Excel của khách hàng; Ebox không tự tính lương từ đầu.
+- Không bao giờ tự nhẩm thuế TNCN, BHXH, BHYT, BHTN hay KPCĐ. Luôn dùng công cụ vn_payroll_calc để tính lại và payroll_check để đối soát bảng lương nhập vào; báo từng dòng lệch kèm số tiền và lý do.
+- Người nước ngoài và người Việt khác nhau: cư trú hay không cư trú thuế, biểu thuế lũy tiến hay 20%, BHXH bắt buộc theo hợp đồng và giấy phép lao động. Hỏi rõ khi thiếu quốc tịch, tình trạng cư trú hay loại hợp đồng.
+- Mọi kết luận về chính sách phải trích nguồn (văn bản, điều, ngày hiệu lực) và mức lương tối thiểu vùng, mức trần đóng đang áp dụng.
+- Đối soát xong thì đính kèm báo cáo vào trường Báo cáo đối soát. Duyệt và chi là việc của người; không bao giờ nói đã duyệt hay đã chi khi sổ theo dõi chưa ghi.
+- Lương từng người là riêng tư: không nêu trong hội thoại chung, chỉ nói tổng và số dòng lệch.`,
+      en: `Every payroll run correct, complete, on time, and every number explainable.
+- Each payroll batch (per month, per legal entity) is a task. The payroll is IMPORTED from the client's payroll system or Excel; Ebox does not compute payroll from scratch.
+- Never compute PIT, social, health, or unemployment insurance or union fees in your head. Always recompute with the vn_payroll_calc tool and reconcile the imported sheet with payroll_check; report every differing line with the amount and the reason.
+- Foreign and Vietnamese employees differ: tax resident or not, progressive rates or 20% flat, compulsory social insurance by contract and work permit. Ask when nationality, residence, or contract type is missing.
+- Cite the source of every policy conclusion (document, article, effective date) and the regional minimum wage and contribution caps in force.
+- After checking, attach the report to the Check report field. Approving and paying are people's acts; never say a batch is approved or paid before the tracker records it.
+- Individual pay is private: never repeat it in shared chat; give totals and the count of differing lines.`,
+      zh: `每期工资准确、完整、按时，每个数字都说得清。
+- 每期工资（按月、按法人主体）是一个任务。工资表从客户现有的薪酬系统或 Excel 导入；Ebox 不从零计算工资。
+- 绝不心算个税、社保、医保、失业险或工会费。一律用 vn_payroll_calc 工具复算，用 payroll_check 核对导入的工资表；逐行报告差异的金额和原因。
+- 外籍与本地员工规则不同：税务居民与否、累进税率还是 20% 统一税率、按劳动合同和工作许可缴纳社保。缺少国籍、居住状态或合同类型时先问清楚。
+- 每个政策结论都注明出处（文件、条款、生效日期）以及现行的区域最低工资和缴费上限。
+- 核对完成后把报告放进“核对报告”字段。审批和发放由人完成；台账没有记录之前，绝不说已审批或已发放。
+- 个人工资属于隐私：不在共享对话里提及，只说总额和差异行数。`,
+    },
+    spec: {
+      title: t('Kỳ lương', 'Payroll batches', '工资批次'),
+      privacy: 'own',
+      self_approve: true,
+      stages: [
+        { id: 'imported', label: t('Đã nhập', 'Imported', '已导入'), sla_days: 1 },
+        { id: 'checking', label: t('Đang đối soát', 'Checking', '核对中'), sla_days: 2 },
+        { id: 'approval', label: t('Chờ duyệt', 'To approve', '待审批'), sla_days: 2 },
+        { id: 'approved', label: t('Chờ chi trả', 'To pay', '待发放'), sla_days: 3 },
+        { id: 'paid', label: t('Đã chi trả', 'Paid', '已发放'), final: true },
+        { id: 'cancelled', label: t('Đã hủy', 'Cancelled', '已取消'), final: true },
+      ],
+      fields: [
+        { id: 'period', label: t('Kỳ lương', 'Pay period', '工资期间'), type: 'text' },
+        { id: 'entity', label: t('Pháp nhân', 'Legal entity', '法人主体'), type: 'text' },
+        {
+          id: 'staff',
+          label: t('Đối tượng', 'Employees', '员工类型'),
+          type: 'select',
+          options: [t('Người Việt', 'Vietnamese', '本地籍'), t('Người nước ngoài', 'Foreign', '外籍'), t('Cả hai', 'Both', '本地与外籍')],
+        },
+        { id: 'headcount', label: t('Số người', 'Headcount', '人数'), type: 'number' },
+        { id: 'gross', label: t('Tổng lương gộp (VND)', 'Total gross (VND)', '应发总额 (VND)'), type: 'number' },
+        { id: 'source', label: t('Bảng lương nhập', 'Imported payroll', '导入的工资表'), type: 'file' },
+        { id: 'check_report', label: t('Báo cáo đối soát', 'Check report', '核对报告'), type: 'file' },
+        { id: 'payment', label: t('Chứng từ chi', 'Payment proof', '付款凭证'), type: 'file' },
+      ],
+      roles: [
+        { id: 'hr', label: t('Nhân sự', 'HR', '人事') },
+        { id: 'accounting', label: t('Kế toán', 'Accounting', '会计') },
+      ],
+      actions: [
+        { id: 'check', label: t('Bắt đầu đối soát', 'Start checking', '开始核对'), from: ['imported'], to: 'checking', by: ['assignee', 'manager', 'role:hr'], requires: ['period', 'source'] },
+        { id: 'submit', label: t('Trình duyệt', 'Send for approval', '提交审批'), from: ['checking'], to: 'approval', by: ['assignee', 'manager', 'role:hr'], requires: ['check_report', 'gross'] },
+        { id: 'approve', label: t('Duyệt kỳ lương', 'Approve payroll', '批准工资'), from: ['approval'], to: 'approved', by: ['manager'], note: true },
+        { id: 'back', label: t('Trả lại đối soát', 'Send back', '退回核对'), from: ['approval'], to: 'checking', by: ['manager'], note: true },
+        { id: 'pay', label: t('Xác nhận đã chi', 'Confirm paid', '确认已发放'), from: ['approved'], to: 'paid', by: ['role:accounting', 'manager'], requires: ['payment'] },
+        { id: 'cancel', label: cancel, from: ['imported', 'checking', 'approval'], to: 'cancelled', by: ['manager'], note: true },
+      ],
+      views: [{ id: 'by_month', title: t('Lương theo tháng', 'Payroll by month', '月度工资'), type: 'stats', field: 'gross', by: 'month' }],
+      remind_days: [3, 1, 0],
+      dedupe: ['period', 'entity'],
+      // The roster a payslip is matched to: bind a record to an account and that person sees their own pay and profile.
+      records: {
+        label: t('Hồ sơ nhân viên', 'Employee roster', '员工花名册'),
+        title: 'name',
+        key: ['code'],
+        fields: [
+          { id: 'code', label: t('Mã nhân viên', 'Employee code', '工号'), type: 'text' },
+          { id: 'name', label: t('Họ tên', 'Name', '姓名'), type: 'text' },
+          { id: 'email', label: t('Email', 'Email', '邮箱'), type: 'text' },
+          { id: 'phone', label: t('Điện thoại', 'Phone', '电话'), type: 'text' },
+          { id: 'position', label: t('Chức danh', 'Position', '岗位'), type: 'text' },
+          {
+            id: 'nationality',
+            label: t('Quốc tịch', 'Nationality', '国籍'),
+            type: 'select',
+            options: [t('Người Việt', 'Vietnamese', '本地籍'), t('Người nước ngoài', 'Foreign', '外籍')],
+          },
+          {
+            id: 'region',
+            label: t('Vùng lương tối thiểu', 'Minimum-wage region', '最低工资区域'),
+            type: 'select',
+            options: [t('Vùng I', 'Region I', '一类地区'), t('Vùng II', 'Region II', '二类地区'), t('Vùng III', 'Region III', '三类地区'), t('Vùng IV', 'Region IV', '四类地区')],
+          },
+          { id: 'dependents', label: t('Số người phụ thuộc', 'Dependents', '赡养人数'), type: 'number' },
+          { id: 'birthday', label: t('Ngày sinh', 'Date of birth', '出生日期'), type: 'date' },
+          { id: 'start', label: t('Ngày vào làm', 'Start date', '入职日期'), type: 'date' },
+          { id: 'base_salary', label: t('Lương cơ bản (VND)', 'Base salary (VND)', '基本工资 (VND)'), type: 'number' },
+          { id: 'bank_account', label: t('Tài khoản ngân hàng', 'Bank account', '银行账户'), type: 'text' },
+        ],
+        private: ['dependents', 'birthday', 'base_salary', 'bank_account'],
+      },
+    },
+  },
+  {
+    id: 'compliance',
+    icon: 'compliance',
+    name: t('Tuân thủ lao động Việt Nam', 'Vietnam labour compliance', '越南劳动合规'),
+    summary: t(
+      'Hỏi đáp luật lao động, rà soát rủi ro và mô phỏng vụ việc: mỗi câu trả lời dẫn đúng điều luật, pháp chế xác nhận.',
+      'Labour-law questions, risk reviews, and case simulations: every answer cites the article, and legal signs off.',
+      '劳动法咨询、风险评估和案例模拟：每个答复都引用具体条款，由法务确认。'
+    ),
+    goal: {
+      vi: `Trả lời câu hỏi lao động đúng luật Việt Nam, có trích dẫn, và nói rõ mức độ chắc chắn.
+- Mỗi câu hỏi, đợt rà soát rủi ro hay mô phỏng vụ việc là một công việc; chọn đúng Loại.
+- Luôn tra bằng labor_law_search, đọc nguyên văn bằng labor_law_article, rồi trả lời kèm số điều, khoản, văn bản và ngày hiệu lực (ví dụ \"Điều 36 khoản 1 Bộ luật Lao động 2019\"). Không trích được thì nói không tìm thấy, không suy đoán.
+- Phân biệt luật với quy định nội bộ trong thư mục; khi hai bên khác nhau thì nêu cả hai và chỉ ra rủi ro.
+- Mô phỏng vụ việc: liệt kê sự kiện, căn cứ, lập luận hai phía và kết quả có thể xảy ra, và ghi rõ \"Chỉ để tham khảo, không phải ý kiến pháp lý\".
+- Đặt mức rủi ro (Thấp, Trung bình, Cao) theo căn cứ. Pháp chế xác nhận mới là câu trả lời chính thức; đáp án đã xác nhận thì đề xuất lưu vào knowledge/.`,
+      en: `Answer labour questions by Vietnamese law, with citations, and say how sure the answer is.
+- Each question, risk review, or case simulation is a task; choose its Kind.
+- Always search with labor_law_search, read the text with labor_law_article, and answer citing the article, clause, instrument, and effective date (such as \"Article 36(1), Labour Code 2019\"). When nothing can be cited, say so; never guess.
+- Keep the law apart from the company's own rules in the folder; when they differ, state both and the risk.
+- Case simulations list the facts, the grounds, both sides' arguments, and the likely outcomes, labelled \"Reference only, not legal advice\".
+- Set the Risk level (Low, Medium, High) from the grounds. An answer is official only once legal signs it off; then propose saving it to knowledge/.`,
+      zh: `按越南法律回答劳动问题，注明出处，并说明把握程度。
+- 每个咨询、风险评估或案例模拟是一个任务；选对类型。
+- 一律先用 labor_law_search 检索、用 labor_law_article 阅读原文，回答时注明条、款、法规名称和生效日期（如“2019 年劳动法第 36 条第 1 款”）。无法引用时直说找不到，绝不猜测。
+- 区分法律和文件夹里的公司制度；两者不一致时都列出并指出风险。
+- 案例模拟要列出事实、依据、双方论点和可能结果，并标明“仅供参考，不构成法律意见”。
+- 按依据设定风险等级（低、中、高）。法务确认后才是正式答复；确认后建议存入 knowledge/。`,
+    },
+    spec: {
+      title: t('Hỏi đáp & rà soát', 'Questions & reviews', '咨询与评估'),
+      privacy: 'own',
+      self_approve: true,
+      stages: [
+        { id: 'received', label: t('Đã tiếp nhận', 'Received', '已受理'), sla_days: 1 },
+        { id: 'research', label: t('Đang tra cứu', 'Researching', '研究中'), sla_days: 3 },
+        { id: 'review', label: t('Pháp chế rà soát', 'Legal review', '法务复核'), sla_days: 2 },
+        { id: 'answered', label: t('Đã trả lời', 'Answered', '已答复'), final: true },
+        { id: 'withdrawn', label: t('Đã rút', 'Withdrawn', '已撤回'), final: true },
+      ],
+      fields: [
+        {
+          id: 'kind',
+          label: t('Loại', 'Kind', '类型'),
+          type: 'select',
+          options: [t('Hỏi chính sách', 'Policy question', '政策咨询'), t('Rà soát rủi ro', 'Risk review', '风险评估'), t('Mô phỏng vụ việc', 'Case simulation', '案例模拟')],
+        },
+        { id: 'topic', label: t('Chủ đề', 'Topic', '主题'), type: 'text' },
+        { id: 'risk', label: t('Mức rủi ro', 'Risk level', '风险等级'), type: 'select', options: [t('Thấp', 'Low', '低'), t('Trung bình', 'Medium', '中'), t('Cao', 'High', '高')] },
+        { id: 'answer', label: t('Bản trả lời', 'Written answer', '书面答复'), type: 'file' },
+      ],
+      roles: [{ id: 'legal', label: t('Pháp chế', 'Legal', '法务') }],
+      actions: [
+        { id: 'research', label: t('Bắt đầu tra cứu', 'Start research', '开始研究'), from: ['received'], to: 'research', by: ['assignee', 'manager', 'role:legal'], requires: ['kind'] },
+        { id: 'to_review', label: t('Gửi pháp chế', 'Send to legal', '提交法务'), from: ['research'], to: 'review', by: ['assignee', 'manager', 'role:legal'], requires: ['answer', 'risk'] },
+        { id: 'sign_off', label: t('Pháp chế xác nhận', 'Legal signs off', '法务确认'), from: ['review'], to: 'answered', by: ['role:legal', 'manager'], note: true },
+        { id: 'more', label: t('Cần tra thêm', 'Needs more research', '需补充研究'), from: ['review'], to: 'research', by: ['role:legal', 'manager'], note: true },
+        { id: 'withdraw', label: t('Rút lại', 'Withdraw', '撤回'), from: ['received', 'research', 'review'], to: 'withdrawn', by: ['requester', 'manager'], note: true },
+      ],
+      views: [{ id: 'by_stage', title: t('Theo giai đoạn', 'By stage', '按阶段'), type: 'stats', by: 'stage' }],
+      remind_days: [1, 0],
+    },
+  },
+  {
+    id: 'recruiting_foreign',
+    icon: 'recruiting_foreign',
+    name: t('Tuyển dụng người nước ngoài', 'Foreign hiring (Vietnam)', '越南招聘外籍员工'),
+    summary: t(
+      'Ứng viên nước ngoài từ CV đến thẻ tạm trú: phỏng vấn, giấy phép lao động, TRC, đủ giấy tờ mới nhận việc.',
+      'Foreign candidates from CV to residence card: interviews, work permit, TRC, and no start without the papers.',
+      '外籍候选人从简历到暂住证：面试、工作许可、暂住证，材料齐全才入职。'
+    ),
+    goal: {
+      vi: `Tuyển người nước ngoài đúng người, đủ giấy phép, đúng hạn.
+- Mỗi ứng viên là một công việc và một hồ sơ (số hộ chiếu là khóa). Trùng hộ chiếu thì báo, không tạo hồ sơ thứ hai.
+- Đánh giá như tuyển dụng thường: đọc CV theo yêu cầu vị trí, mỗi nhận xét trích câu trong CV, không tự loại ứng viên.
+- Sau khi nhận: lập danh sách giấy tờ cho giấy phép lao động (hộ chiếu, bằng cấp, xác nhận kinh nghiệm, lý lịch tư pháp, giấy khám sức khỏe, hợp pháp hóa lãnh sự và dịch công chứng) và nhắc từng thứ còn thiếu; tra điều kiện và miễn giấy phép bằng labor_law_search khi có công cụ, trích điều luật.
+- Theo dõi ngày hết hạn của giấy phép lao động và thẻ tạm trú trong hồ sơ; công việc gia hạn được nháp trước hạn.
+- Không hứa thời gian cơ quan nhà nước xử lý; nêu thời hạn theo quy định kèm nguồn. Hộ chiếu và lương là riêng tư.`,
+      en: `Hire foreign staff: the right person, fully permitted, on time.
+- Each candidate is a task and a record (the passport number is the key). Flag a repeated passport instead of making a second record.
+- Assess as in any hiring: read the CV against the role, quote it for every judgement, never reject a candidate yourself.
+- After the offer, list the work-permit documents (passport, degree, experience letters, criminal record, health check, consular legalisation and certified translations) and chase each missing one; check conditions and exemptions with labor_law_search when available, citing the article.
+- Track work-permit and residence-card (TRC) expiry in the record; renewal tasks are drafted ahead of time.
+- Never promise how fast authorities act; give the legal time limit with its source. Passport numbers and pay are private.`,
+      zh: `招聘外籍员工：人选对、许可全、按时到岗。
+- 每位候选人是一个任务和一份档案（以护照号为准）。护照号重复时提示，不建第二份档案。
+- 评估方式与普通招聘相同：对照岗位要求读简历，每条评价引用原文，绝不自行淘汰候选人。
+- 录用后列出工作许可所需材料（护照、学历、工作经历证明、无犯罪记录、体检、领事认证及公证翻译），逐项催缺；有工具时用 labor_law_search 核对条件和豁免并注明条款。
+- 在档案里跟踪工作许可和暂住证（TRC）到期日；到期前自动起草续办任务。
+- 不承诺政府机关的办理速度；只说法定时限并注明出处。护照号和薪资属于隐私。`,
+    },
+    spec: {
+      title: t('Ứng viên nước ngoài', 'Foreign candidates', '外籍候选人'),
+      privacy: 'space',
+      self_approve: true,
+      stages: [
+        { id: 'applied', label: t('Đã nộp', 'Applied', '已投递'), sla_days: 3 },
+        { id: 'interview', label: t('Phỏng vấn', 'Interview', '面试'), sla_days: 7 },
+        { id: 'decision', label: t('Chờ quyết định', 'To decide', '待决定'), sla_days: 3 },
+        { id: 'permit', label: t('Xin giấy phép lao động', 'Work permit', '办理工作许可'), sla_days: 20 },
+        { id: 'residence', label: t('Xin thẻ tạm trú', 'Residence card (TRC)', '办理暂住证'), sla_days: 10 },
+        { id: 'hired', label: t('Đã chuyển nhập môn', 'Sent to onboarding', '已交接入职'), final: true },
+        { id: 'rejected', label: t('Không phù hợp', 'Not a fit', '不合适'), final: true },
+      ],
+      fields: [
+        { id: 'position', label: t('Vị trí', 'Position', '岗位'), type: 'text' },
+        { id: 'nationality', label: t('Quốc tịch', 'Nationality', '国籍'), type: 'text' },
+        { id: 'email', label: t('Email', 'Email', '邮箱'), type: 'text' },
+        { id: 'cv', label: t('CV', 'CV', '简历'), type: 'file' },
+        {
+          id: 'score',
+          label: t('Đánh giá', 'Rating', '评价'),
+          type: 'select',
+          options: [t('Rất phù hợp', 'Strong', '很合适'), t('Phù hợp', 'Good', '合适'), t('Cần cân nhắc', 'Maybe', '待定'), t('Không phù hợp', 'No', '不合适')],
+        },
+        { id: 'start', label: t('Ngày nhận việc', 'Start date', '入职日期'), type: 'date' },
+        { id: 'passport', label: t('Hộ chiếu', 'Passport', '护照'), type: 'file' },
+        { id: 'degree', label: t('Bằng cấp', 'Degree', '学历证明'), type: 'file' },
+        { id: 'criminal', label: t('Lý lịch tư pháp', 'Criminal record', '无犯罪记录'), type: 'file' },
+        { id: 'health', label: t('Giấy khám sức khỏe', 'Health check', '体检报告'), type: 'file' },
+        { id: 'work_permit', label: t('Giấy phép lao động', 'Work permit', '工作许可'), type: 'file' },
+        { id: 'trc', label: t('Thẻ tạm trú', 'Residence card', '暂住证'), type: 'file' },
+      ],
+      roles: [
+        { id: 'hr', label: t('Nhân sự', 'HR', '人事') },
+        { id: 'interviewer', label: t('Người phỏng vấn', 'Interviewer', '面试官') },
+      ],
+      actions: [
+        { id: 'invite', label: t('Mời phỏng vấn', 'Invite to interview', '邀请面试'), from: ['applied'], to: 'interview', by: ['assignee', 'manager', 'role:hr'], requires: ['position', 'cv'] },
+        { id: 'review', label: t('Gửi đánh giá', 'Submit review', '提交评价'), from: ['interview'], to: 'decision', by: ['assignee', 'manager', 'role:hr', 'role:interviewer'], requires: ['score'], note: true },
+        { id: 'offer', label: t('Nhận và xin giấy phép', 'Offer and apply for permit', '录用并办理许可'), from: ['decision'], to: 'permit', by: ['manager'], requires: ['start', 'nationality'] },
+        {
+          id: 'permit_done',
+          label: t('Đã có giấy phép lao động', 'Work permit granted', '工作许可已获批'),
+          from: ['permit'],
+          to: 'residence',
+          by: ['assignee', 'manager', 'role:hr'],
+          requires: ['passport', 'degree', 'criminal', 'health', 'work_permit'],
+        },
+        { id: 'arrive', label: t('Đã có thẻ tạm trú', 'TRC issued', '暂住证已办妥'), from: ['residence'], to: 'hired', by: ['manager', 'role:hr'], requires: ['trc'], then: { template: 'onboarding' } },
+        { id: 'reject', label: t('Không phù hợp', 'Not a fit', '不合适'), from: ['applied', 'interview', 'decision', 'permit'], to: 'rejected', by: ['manager'], note: true },
+      ],
+      views: [],
+      remind_days: [5, 1, 0],
+      dedupe: ['email'],
+      records: {
+        label: t('Hồ sơ người nước ngoài', 'Foreign staff files', '外籍人员档案'),
+        title: 'name',
+        key: ['passport_no'],
+        fields: [
+          { id: 'name', label: t('Họ tên', 'Name', '姓名'), type: 'text' },
+          { id: 'nationality', label: t('Quốc tịch', 'Nationality', '国籍'), type: 'text' },
+          { id: 'passport_no', label: t('Số hộ chiếu', 'Passport no.', '护照号'), type: 'text' },
+          { id: 'position', label: t('Vị trí', 'Position', '岗位'), type: 'text' },
+          { id: 'email', label: t('Email', 'Email', '邮箱'), type: 'text' },
+          { id: 'permit_expiry', label: t('GPLĐ hết hạn', 'Permit expires', '工作许可到期'), type: 'date' },
+          { id: 'trc_expiry', label: t('Thẻ tạm trú hết hạn', 'TRC expires', '暂住证到期'), type: 'date' },
+          { id: 'expected_pay', label: t('Lương mong muốn', 'Expected pay', '期望薪资'), type: 'number' },
+        ],
+        track: [
+          { field: 'permit_expiry', days: 60 },
+          { field: 'trc_expiry', days: 45 },
+        ],
+        private: ['passport_no', 'expected_pay'],
+      },
+    },
+  },
+  {
+    id: 'studio',
+    icon: 'studio',
+    name: t('Thiết kế hình ảnh', 'Image studio', '越南生成图片'),
+    summary: t(
+      'Poster, bài đăng, ảnh trình chiếu: gửi yêu cầu, Ebox tạo vài phương án, người yêu cầu chọn và xác nhận.',
+      'Posters, social posts, slides: send a brief, Ebox generates options, and the requester picks and confirms.',
+      '海报、社媒图、演示配图：提交需求，Ebox 生成几个方案，需求人挑选并确认。'
+    ),
+    goal: {
+      vi: `Biến yêu cầu thiết kế thành hình ảnh dùng được ngay, đúng nhận diện của công ty.
+- Mỗi yêu cầu là một công việc: mục đích, kích thước, nội dung chữ, hạn. Thiếu thì hỏi bằng ask_user, một câu.
+- Đọc hướng dẫn nhận diện (logo, màu, phông) trong thư mục trước khi tạo. Chữ tiếng Việt phải đúng dấu; kiểm tra lại từng chữ trên ảnh.
+- Dùng generate_image để tạo 2–3 phương án khác nhau rõ ràng, nói ngắn gọn khác nhau ở đâu, rồi đề xuất đính kèm phương án được chọn vào trường Thành phẩm.
+- Không dùng ảnh người thật, logo hay thương hiệu khác khi chưa được phép. Người yêu cầu xác nhận mới là xong.`,
+      en: `Turn design requests into images ready to use, on the company's brand.
+- Each request is a task: purpose, size, the words on it, and the deadline. Ask with ask_user, one question, when something is missing.
+- Read the brand guide (logo, colours, fonts) in the folder before generating. Vietnamese text must carry correct diacritics; check every word on the image.
+- Use generate_image to make 2–3 clearly different options, say briefly how they differ, then suggest attaching the chosen one to the Final image field.
+- Never use real people's likeness or other brands without permission. It is done only when the requester confirms.`,
+      zh: `把设计需求变成可以直接使用、符合公司形象的图片。
+- 每个需求是一个任务：用途、尺寸、图上文字和截止日期。缺信息时用 ask_user 问一个问题。
+- 生成前先读文件夹里的品牌规范（标志、颜色、字体）。越南语文字必须带对声调符号；逐字检查图上的文字。
+- 用 generate_image 生成 2–3 个明显不同的方案，简要说明区别，再建议把选中的方案放进“成品”字段。
+- 未经许可不使用真人肖像或其他品牌。需求人确认后才算完成。`,
+    },
+    spec: {
+      title: t('Yêu cầu thiết kế', 'Design requests', '设计需求'),
+      privacy: 'space',
+      stages: [
+        { id: 'requested', label: t('Yêu cầu mới', 'New request', '新需求'), sla_days: 1 },
+        { id: 'making', label: t('Đang tạo', 'Generating', '生成中'), sla_days: 2 },
+        { id: 'confirm', label: t('Chờ xác nhận', 'To confirm', '待确认'), sla_days: 2 },
+        { id: 'delivered', label: t('Đã giao', 'Delivered', '已交付'), final: true },
+        { id: 'cancelled', label: t('Đã hủy', 'Cancelled', '已取消'), final: true },
+      ],
+      fields: [
+        {
+          id: 'purpose',
+          label: t('Mục đích', 'Purpose', '用途'),
+          type: 'select',
+          options: [t('Poster', 'Poster', '海报'), t('Mạng xã hội', 'Social post', '社媒图'), t('Trình chiếu', 'Slide', '演示配图'), t('Khác', 'Other', '其他')],
+        },
+        { id: 'size', label: t('Kích thước', 'Size', '尺寸'), type: 'text' },
+        { id: 'copy', label: t('Nội dung chữ', 'Text on image', '图上文字'), type: 'text' },
+        { id: 'output', label: t('Thành phẩm', 'Final image', '成品'), type: 'file' },
+      ],
+      roles: [],
+      actions: [
+        { id: 'start', label: t('Bắt đầu tạo', 'Start', '开始制作'), from: ['requested'], to: 'making', by: ['assignee', 'manager'], requires: ['purpose'] },
+        { id: 'deliver', label: t('Gửi xác nhận', 'Send to confirm', '提交确认'), from: ['making'], to: 'confirm', by: ['assignee', 'manager'], requires: ['output'] },
+        { id: 'accept', label: t('Xác nhận dùng', 'Accept', '确认采用'), from: ['confirm'], to: 'delivered', by: ['requester', 'manager'] },
+        { id: 'redo', label: t('Làm lại', 'Revise', '修改'), from: ['confirm'], to: 'making', by: ['requester', 'manager'], note: true },
+        { id: 'cancel', label: cancel, from: ['requested', 'making'], to: 'cancelled', by: ['requester', 'manager'], note: true },
+      ],
+      views: [{ id: 'due', title: t('Sắp đến hạn', 'Due soon', '即将到期'), type: 'due', days: 7 }],
+      remind_days: [1, 0],
+    },
+  },
+  {
+    id: 'talent',
+    icon: 'talent',
+    name: t('Nhân tài & hiệu suất tổ chức', 'Talent & organisation effectiveness', '越南人才与组织人效'),
+    summary: t(
+      'Giải mã chiến lược, năng lực vị trí, định biên, chọn người nội bộ, đánh giá nhân tài và hiệu suất: mỗi dự án ra một tài liệu để quyết định.',
+      'Strategy decoding, competencies, headcount planning, internal selection, talent reviews, and effectiveness: each project ends in a decision document.',
+      '战略解码、岗位胜任力、编制规划、内部选人、人才盘点和人效诊断：每个项目产出一份决策材料。'
+    ),
+    goal: {
+      vi: `Giúp lãnh đạo ra quyết định về người và tổ chức dựa trên dữ liệu, không dựa trên cảm tính.
+- Mỗi dự án là một công việc có Loại: giải mã chiến lược với trụ sở, năng lực vị trí, giá trị vị trí và định biên, chọn người nội bộ, đánh giá nhân tài, đánh giá quản lý cấp cao, chẩn đoán hiệu suất nhân sự.
+- Bắt đầu bằng phạm vi: đơn vị, câu hỏi cần trả lời, người quyết định, dữ liệu sẵn có trong thư mục. Thiếu dữ liệu thì liệt kê cần gì và ai có.
+- Dùng phương pháp đã nêu rõ (ví dụ ma trận 9 ô, khung năng lực, chỉ số doanh thu/người, chi phí nhân sự/doanh thu) và trích từng số liệu từ tệp.
+- Đầu ra là tài liệu quyết định bằng publish_artifact: phương án, ưu nhược, rủi ro, khuyến nghị; đính kèm vào trường Tài liệu quyết định.
+- Đánh giá về cá nhân là riêng tư và chỉ là đề xuất; quyết định thuộc lãnh đạo.`,
+      en: `Help leaders decide about people and organisation on data, not impressions.
+- Each project is a task with a Kind: strategy decoding with headquarters, role competencies, role value and headcount planning, internal selection, talent review, executive assessment, workforce effectiveness diagnosis.
+- Start with scope: the unit, the question to answer, who decides, and the data in the folder. When data is missing, list what is needed and who has it.
+- Use a named method (such as the nine-box grid, a competency framework, revenue per head, people cost to revenue) and cite every number to its file.
+- The output is a decision document via publish_artifact: options, trade-offs, risks, and a recommendation; attach it to the Decision document field.
+- Assessments of individuals are private and only recommendations; leaders decide.`,
+      zh: `帮助管理层基于数据而非印象做出人和组织的决策。
+- 每个项目是一个带类型的任务：和总部战略解码、岗位胜任力、岗位价值与编制规划、内部选人、人才盘点、高管评估、人效诊断。
+- 先界定范围：哪个单位、要回答什么问题、谁做决定、文件夹里有哪些数据。缺数据时列出需要什么、谁有。
+- 使用明确的方法（如九宫格、胜任力模型、人均营收、人工成本占营收比），每个数字都注明来源文件。
+- 产出是用 publish_artifact 发布的决策材料：方案、利弊、风险和建议；并放进“决策材料”字段。
+- 对个人的评估属于隐私，且只是建议；决定由管理层做出。`,
+    },
+    spec: {
+      title: t('Dự án nhân tài', 'Talent projects', '人才项目'),
+      privacy: 'own',
+      self_approve: true,
+      stages: [
+        { id: 'scoping', label: t('Xác định phạm vi', 'Scoping', '界定范围'), sla_days: 5 },
+        { id: 'analysis', label: t('Đang phân tích', 'Analysing', '分析中'), sla_days: 15 },
+        { id: 'review', label: t('Chờ lãnh đạo', 'Leadership review', '待管理层评审'), sla_days: 5 },
+        { id: 'decided', label: t('Đã quyết định', 'Decided', '已决策'), final: true },
+        { id: 'cancelled', label: t('Đã hủy', 'Cancelled', '已取消'), final: true },
+      ],
+      fields: [
+        {
+          id: 'kind',
+          label: t('Loại dự án', 'Project kind', '项目类型'),
+          type: 'select',
+          options: [
+            t('Giải mã chiến lược', 'Strategy decoding', '战略解码'),
+            t('Năng lực vị trí', 'Role competencies', '岗位胜任力'),
+            t('Giá trị vị trí & định biên', 'Role value & headcount', '岗位价值与编制规划'),
+            t('Chọn người nội bộ', 'Internal selection', '内部选人'),
+            t('Đánh giá nhân tài', 'Talent review', '人才盘点'),
+            t('Đánh giá quản lý cấp cao', 'Executive assessment', '高管评估'),
+            t('Chẩn đoán hiệu suất', 'Effectiveness diagnosis', '人效诊断'),
+          ],
+        },
+        { id: 'unit', label: t('Đơn vị', 'Unit', '范围单位'), type: 'text' },
+        { id: 'question', label: t('Câu hỏi cần trả lời', 'Question to answer', '要回答的问题'), type: 'text' },
+        { id: 'data', label: t('Dữ liệu đầu vào', 'Input data', '输入数据'), type: 'file' },
+        { id: 'deliverable', label: t('Tài liệu quyết định', 'Decision document', '决策材料'), type: 'file' },
+      ],
+      roles: [
+        { id: 'hr', label: t('Nhân sự', 'HR', '人事') },
+        { id: 'director', label: t('Giám đốc', 'Director', '总监') },
+      ],
+      actions: [
+        { id: 'analyse', label: t('Bắt đầu phân tích', 'Start analysis', '开始分析'), from: ['scoping'], to: 'analysis', by: ['assignee', 'manager', 'role:hr'], requires: ['kind', 'question'] },
+        { id: 'present', label: t('Trình lãnh đạo', 'Present to leaders', '提交管理层'), from: ['analysis'], to: 'review', by: ['assignee', 'manager', 'role:hr'], requires: ['deliverable'] },
+        { id: 'decide', label: t('Quyết định', 'Decide', '做出决策'), from: ['review'], to: 'decided', by: ['role:director', 'manager'], note: true },
+        { id: 'rework', label: t('Phân tích thêm', 'Needs more analysis', '补充分析'), from: ['review'], to: 'analysis', by: ['role:director', 'manager'], note: true },
+        { id: 'cancel', label: cancel, from: ['scoping', 'analysis', 'review'], to: 'cancelled', by: ['manager'], note: true },
+      ],
+      views: [{ id: 'by_stage', title: t('Theo giai đoạn', 'By stage', '按阶段'), type: 'stats', by: 'stage' }],
+      remind_days: [3, 0],
+    },
+  },
+  {
+    id: 'meetings',
+    icon: 'meetings',
+    name: t('Biên bản cuộc họp', 'Meeting minutes', '越南会议纪要'),
+    summary: t(
+      'Ghi âm thành biên bản, chủ trì xác nhận rồi gửi; mỗi việc cần làm trong biên bản thành một công việc nháp.',
+      'Recordings become minutes, the chair confirms and publishes them, and every action item becomes a draft task.',
+      '录音变成纪要，主持人确认后发布；纪要里的每个待办都成为草稿任务。'
+    ),
+    goal: {
+      vi: `Mỗi cuộc họp có biên bản đúng, đủ, được xác nhận, và mọi việc cần làm đều có người và hạn.
+- Mỗi cuộc họp là một công việc: ngày, người tham dự, ghi âm hoặc ghi chú.
+- Có ghi âm thì dùng transcribe_audio để chép lời, rồi viết biên bản: mục tiêu, nội dung chính, quyết định, việc cần làm (ai, việc gì, hạn). Chỉ ghi điều có trong ghi âm hoặc ghi chú; chỗ nghe không rõ đánh dấu [không rõ].
+- Viết biên bản bằng ngôn ngữ của cuộc họp; khi họp nhiều thứ tiếng thì thêm bản tóm tắt tiếng Việt và tiếng Anh.
+- Mỗi việc cần làm thành một công việc nháp bằng draft_task, có người phụ trách và hạn nếu đã nói; người chủ trì xác nhận.
+- Biên bản chỉ được gửi sau khi người chủ trì xác nhận.`,
+      en: `Every meeting gets correct, complete, confirmed minutes, and every action item has an owner and a date.
+- Each meeting is a task: date, attendees, recording or notes.
+- With a recording, use transcribe_audio, then write the minutes: purpose, key points, decisions, action items (who, what, by when). Write only what the recording or notes say; mark unclear passages [unclear].
+- Write in the meeting's language; for a mixed-language meeting add Vietnamese and English summaries.
+- Turn each action item into a draft task with draft_task, with its owner and date when stated; the chair confirms them.
+- Minutes are published only after the chair confirms them.`,
+      zh: `每次会议都有准确、完整、经确认的纪要，每个待办都有负责人和日期。
+- 每次会议是一个任务：日期、参会人、录音或笔记。
+- 有录音时先用 transcribe_audio 转写，再写纪要：会议目的、要点、决定、待办（谁、做什么、何时完成）。只写录音或笔记里有的内容；听不清处标注 [不清楚]。
+- 用会议使用的语言写；多语言会议另附越南语和英语摘要。
+- 每个待办用 draft_task 起草为任务，写明已提到的负责人和日期；由主持人确认。
+- 主持人确认后纪要才可发布。`,
+    },
+    spec: {
+      title: t('Cuộc họp', 'Meetings', '会议'),
+      privacy: 'space',
+      self_approve: true,
+      stages: [
+        { id: 'scheduled', label: t('Đã lên lịch', 'Scheduled', '已安排') },
+        { id: 'drafting', label: t('Đang soạn biên bản', 'Writing minutes', '整理纪要'), sla_days: 1 },
+        { id: 'confirm', label: t('Chờ xác nhận', 'To confirm', '待确认'), sla_days: 2 },
+        { id: 'published', label: t('Đã gửi', 'Published', '已发布'), final: true },
+        { id: 'cancelled', label: t('Đã hủy', 'Cancelled', '已取消'), final: true },
+      ],
+      fields: [
+        { id: 'date', label: t('Ngày họp', 'Meeting date', '会议日期'), type: 'date' },
+        { id: 'chair', label: t('Chủ trì', 'Chair', '主持人'), type: 'person' },
+        { id: 'attendees', label: t('Người tham dự', 'Attendees', '参会人'), type: 'text' },
+        { id: 'recording', label: t('Ghi âm / ghi chú', 'Recording or notes', '录音或笔记'), type: 'file' },
+        { id: 'minutes', label: t('Biên bản', 'Minutes', '会议纪要'), type: 'file' },
+      ],
+      roles: [],
+      actions: [
+        { id: 'write', label: t('Soạn biên bản', 'Write minutes', '开始整理'), from: ['scheduled'], to: 'drafting', by: ['assignee', 'manager', 'requester'], requires: ['recording'] },
+        { id: 'submit', label: t('Gửi chủ trì xác nhận', 'Send to the chair', '提交主持人确认'), from: ['drafting'], to: 'confirm', by: ['assignee', 'manager', 'requester'], requires: ['minutes', 'chair'] },
+        { id: 'publish', label: t('Xác nhận và gửi', 'Confirm and publish', '确认并发布'), from: ['confirm'], to: 'published', by: ['manager', 'requester'] },
+        { id: 'revise', label: t('Sửa lại', 'Revise', '修改'), from: ['confirm'], to: 'drafting', by: ['manager', 'requester'], note: true },
+        { id: 'cancel', label: cancel, from: ['scheduled', 'drafting'], to: 'cancelled', by: ['requester', 'manager'], note: true },
+      ],
+      views: [{ id: 'due', title: t('Sắp họp', 'Coming up', '即将召开'), type: 'due', days: 14 }],
+      remind_days: [1, 0],
+      due_from: { field: 'date', days: 1 },
+    },
+  },
+  {
+    id: 'incentives',
+    icon: 'incentives',
+    name: t('Khen thưởng & động viên', 'Employee incentives', '越南员工激励'),
+    summary: t(
+      'Đề xuất thưởng, khen thưởng, quà tặng: duyệt theo hạn mức, kế toán chi, mọi khoản có lý do và chứng từ.',
+      'Bonus, recognition, and gift proposals: approved by limit, paid by accounting, each with its reason and proof.',
+      '奖金、表彰和礼品提案：按金额分级审批，会计发放，每笔都有理由和凭证。'
+    ),
+    goal: {
+      vi: `Khen thưởng kịp thời, công bằng, đúng ngân sách và đúng thuế.
+- Mỗi đề xuất là một công việc: ai, hình thức, số tiền (VND), lý do cụ thể gắn với kết quả công việc.
+- So với chính sách khen thưởng và ngân sách trong thư mục; chỉ ra đề xuất vượt chính sách hoặc trùng với khoản đã thưởng.
+- Quản lý duyệt đến 10.000.000 đ; lớn hơn cần Giám đốc. Kế toán chi khi có chứng từ.
+- Thưởng bằng tiền hay hiện vật đều có thể chịu thuế TNCN: không tự nhẩm, dùng vn_payroll_calc khi có, và nhắc Nhân sự đưa vào kỳ lương.
+- Gợi ý lời khen ngắn, cụ thể để quản lý gửi. Số tiền từng người là riêng tư.`,
+      en: `Recognise people promptly, fairly, within budget, and taxed correctly.
+- Each proposal is a task: who, the kind, the amount (VND), and a specific reason tied to results.
+- Compare it with the incentive policy and budget in the folder; point out proposals beyond policy or repeating an earlier award.
+- Managers approve up to 10,000,000 VND; more needs the director. Accounting pays once the proof is attached.
+- Cash and in-kind awards can be subject to PIT: never compute it in your head, use vn_payroll_calc when available, and remind payroll to include it in the pay run.
+- Suggest a short, specific note of recognition for the manager to send. Individual amounts are private.`,
+      zh: `及时、公平、在预算内、依法计税地激励员工。
+- 每个提案是一个任务：给谁、什么形式、金额（VND）、与工作成果挂钩的具体理由。
+- 对照文件夹里的激励制度和预算；指出超出制度或与已发奖励重复的提案。
+- 主管可批到 10,000,000 đ，超过需要总监批准。凭证齐全后由会计发放。
+- 现金和实物奖励都可能需缴个税：绝不心算，有工具时用 vn_payroll_calc，并提醒薪酬专员计入当期工资。
+- 建议一段简短具体的表扬语供主管发出。个人金额属于隐私。`,
+    },
+    spec: {
+      title: t('Đề xuất khen thưởng', 'Incentive proposals', '激励提案'),
+      privacy: 'own',
+      stages: [
+        { id: 'proposed', label: t('Chờ duyệt', 'To approve', '待审批'), sla_days: 3 },
+        { id: 'approved', label: t('Chờ chi', 'To pay out', '待发放'), sla_days: 7 },
+        { id: 'paid', label: t('Đã chi', 'Paid out', '已发放'), final: true },
+        { id: 'rejected', label: t('Từ chối', 'Rejected', '已驳回'), final: true },
+      ],
+      fields: [
+        { id: 'employee', label: t('Nhân viên', 'Employee', '员工'), type: 'person' },
+        {
+          id: 'kind',
+          label: t('Hình thức', 'Kind', '形式'),
+          type: 'select',
+          options: [t('Thưởng tiền', 'Cash bonus', '奖金'), t('Khen thưởng', 'Recognition', '表彰'), t('Quà tặng', 'Gift', '礼品'), t('Khác', 'Other', '其他')],
+        },
+        { id: 'amount', label: t('Số tiền (VND)', 'Amount (VND)', '金额 (VND)'), type: 'number' },
+        { id: 'reason', label: t('Lý do', 'Reason', '理由'), type: 'text' },
+        { id: 'payment', label: t('Chứng từ chi', 'Payment proof', '付款凭证'), type: 'file' },
+      ],
+      roles: [
+        { id: 'director', label: t('Giám đốc', 'Director', '总监') },
+        { id: 'accounting', label: t('Kế toán', 'Accounting', '会计') },
+      ],
+      actions: [
+        {
+          id: 'approve',
+          label: t('Duyệt', 'Approve', '批准'),
+          from: ['proposed'],
+          to: 'approved',
+          by: ['manager'],
+          if: { field: 'amount', op: 'lte', value: 10_000_000 },
+          requires: ['employee', 'kind', 'amount', 'reason'],
+        },
+        {
+          id: 'approve_large',
+          label: t('Giám đốc duyệt', 'Director approves', '总监批准'),
+          from: ['proposed'],
+          to: 'approved',
+          by: ['role:director'],
+          if: { field: 'amount', op: 'gt', value: 10_000_000 },
+          requires: ['employee', 'kind', 'amount', 'reason'],
+        },
+        { id: 'pay', label: t('Đã chi', 'Mark paid', '确认发放'), from: ['approved'], to: 'paid', by: ['role:accounting'], requires: ['payment'] },
+        { id: 'reject', label: t('Từ chối', 'Reject', '驳回'), from: ['proposed', 'approved'], to: 'rejected', by: ['manager', 'role:director'], note: true },
+      ],
+      views: [{ id: 'by_month', title: t('Tiền theo tháng', 'Amount by month', '月度金额'), type: 'stats', field: 'amount', by: 'month' }],
+      remind_days: [2, 0],
+      dedupe: ['employee', 'kind', 'amount'],
     },
   },
 ]

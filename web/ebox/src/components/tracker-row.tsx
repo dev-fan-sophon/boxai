@@ -1,8 +1,9 @@
 import { motion, useIsPresent } from 'motion/react'
 import type { ReactNode } from 'react'
 
-export const reduced = () =>
-  typeof window !== 'undefined' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduce')
+import { DISTANCE, EASE, MOTION, reduced, stagger } from '../motion'
+
+export { reduced }
 
 /** Keep a departing row visible but never let it open a deleted task or file. */
 export function TrackerRow({ children, className, index = 0, as = 'li' }: { children: ReactNode; className?: string; index?: number; as?: 'li' | 'div' }) {
@@ -14,10 +15,11 @@ export function TrackerRow({ children, className, index = 0, as = 'li' }: { chil
       className={className}
       inert={!present}
       layout={quiet ? false : 'position'}
-      initial={quiet ? false : { opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0, transition: { delay: quiet ? 0 : Math.min(index, 8) * 0.03, duration: quiet ? 0 : 0.2 } }}
-      exit={{ opacity: 0, y: quiet ? 0 : -6 }}
-      transition={{ duration: quiet ? 0 : 0.16, ease: [0.23, 1, 0.32, 1] }}
+      // A row enters from its insertion point and leaves faster than it came (transitions.dev list rows).
+      initial={quiet ? { opacity: 0 } : { opacity: 0, y: -DISTANCE.enter }}
+      animate={{ opacity: 1, y: 0, transition: { delay: quiet ? 0 : stagger(index), duration: quiet ? MOTION.swap : MOTION.listEnter, ease: EASE.smooth } }}
+      exit={{ opacity: 0, y: quiet ? 0 : -DISTANCE.enter, transition: { duration: MOTION.listExit, ease: EASE.smooth } }}
+      transition={{ duration: quiet ? 0 : MOTION.listCollapse, ease: EASE.smooth }}
     >
       {children}
     </Row>

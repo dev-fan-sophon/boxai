@@ -1,2 +1,5 @@
 node_modules/
-data/
+# Runtime data stays out of git; the public law texts in data/law/ ship with the code.
+!/data/
+/data/*
+!/data/law/

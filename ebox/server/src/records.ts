@@ -42,6 +42,8 @@ export type SpaceRecord = {
   created_by_name: string
   created_at: number
   updated_at: number
+  /** The team member this record is about, such as an employee's own account; null until a manager binds it. */
+  user_id: number | null
 }
 
 const DAY = 24 * 60 * 60 * 1000
@@ -89,6 +91,11 @@ function store() {
       PRIMARY KEY (record_id, field, date)
     );
   `)
+  const recordColumns = database.prepare('PRAGMA table_info(records)').all() as { name: string }[]
+  if (!recordColumns.some((column) => column.name === 'user_id')) database.exec('ALTER TABLE records ADD COLUMN user_id INTEGER')
+  const valueColumns = database.prepare('PRAGMA table_info(record_values)').all() as { name: string }[]
+  if (!valueColumns.some((column) => column.name === 'requested_by')) database.exec('ALTER TABLE record_values ADD COLUMN requested_by INTEGER')
+  database.exec('CREATE INDEX IF NOT EXISTS records_user ON records (workspace_id, user_id)')
   ready = true
   return database
 }
@@ -103,15 +110,19 @@ function toRecord(row: Record<string, unknown>): SpaceRecord {
   return { ...(row as unknown as SpaceRecord), values: JSON.parse(String(row.values || '{}')) as SpaceRecord['values'] }
 }
 
-const COLUMNS = `id, space_id, number, title, "values", state, version, created_by, created_by_name, created_at, updated_at`
+const COLUMNS = `id, space_id, number, title, "values", state, version, created_by, created_by_name, created_at, updated_at, user_id`
 
-/** Whether `user` sees a record's private fields, such as salary or ID numbers: the Space's managers do. */
-export const seesPrivate = (user: GatewayUser, space: Space) => spaceRole(user, space) === 'manager'
+/**
+ * Whether `user` sees a record's private fields, such as salary or ID numbers: the Space's
+ * managers do, and so does the person a record is bound to, for their own record.
+ */
+export const seesPrivate = (user: GatewayUser, space: Space, record?: Pick<SpaceRecord, 'user_id'>) =>
+  (record !== undefined && record.user_id !== null && record.user_id === user.id) || spaceRole(user, space) === 'manager'
 
-/** A record as `user` may see it: private fields removed for everyone but managers. */
+/** A record as `user` may see it: private fields removed for everyone but managers and the person it is about. */
 export function recordView(user: GatewayUser, space: Space, record: SpaceRecord) {
   const kind = kindOf(space.id)
-  const hidden = seesPrivate(user, space) ? [] : (kind.private ?? [])
+  const hidden = seesPrivate(user, space, record) ? [] : (kind.private ?? [])
   const values = Object.fromEntries(Object.entries(record.values).filter(([key]) => !hidden.includes(key)))
   // Ebox's readings that wait for a person, so a draft card is not blank.
   const proposed = Object.fromEntries(Object.entries(proposedValues(record)).filter(([key]) => !hidden.includes(key)))
@@ -145,7 +156,7 @@ export function spaceRecords(spaceId: string, includeArchived = false): SpaceRec
 
 /** Each field's value history and open proposals, newest last. Private fields only for those who see them. */
 export function recordValues(user: GatewayUser, space: Space, record: SpaceRecord): RecordValue[] {
-  const hidden = seesPrivate(user, space) ? [] : (kindOf(space.id).private ?? [])
+  const hidden = seesPrivate(user, space, record) ? [] : (kindOf(space.id).private ?? [])
   return (store().prepare('SELECT * FROM record_values WHERE record_id = ? ORDER BY id').all(record.id) as Record<string, unknown>[])
     .map((row) => ({ ...(row as unknown as RecordValue), value: JSON.parse(String(row.value)) as FieldValue }))
     .filter((value) => !hidden.includes(value.field))
@@ -405,4 +416,102 @@ export function upcomingDates(spaceId: string, days = 120): { record_id: string;
     )
     .filter((item) => item.date >= new Date(Date.parse(today) - 30 * DAY).toISOString().slice(0, 10))
     .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Active records bound to one team member across the team's Spaces, such as their employee file. */
+export function recordsOfUser(workspaceId: number, userId: number): SpaceRecord[] {
+  return (
+    store()
+      .prepare(`SELECT ${COLUMNS} FROM records WHERE workspace_id = ? AND user_id = ? AND state = 'active' ORDER BY updated_at DESC LIMIT 50`)
+      .all(workspaceId, userId) as Record<string, unknown>[]
+  ).map(toRecord)
+}
+
+/**
+ * A Space manager says whose record this is ("this is account X"), or unbinds it with null.
+ * A person has at most one record in a Space, so binding moves them off any other.
+ */
+export function bindRecord(user: GatewayUser, space: Space, record: SpaceRecord, userId: number | null, teamIds: number[]): SpaceRecord {
+  if (spaceRole(user, space) !== 'manager') throw new BoxProblem('only the Space’s managers say whose record this is', 403)
+  if (userId !== null && !teamIds.includes(userId)) throw new BoxProblem('that person is not in your team')
+  const database = store()
+  if (userId !== null) database.prepare('UPDATE records SET user_id = NULL WHERE space_id = ? AND user_id = ? AND id != ?').run(space.id, userId, record.id)
+  database.prepare('UPDATE records SET user_id = ?, updated_at = ? WHERE id = ?').run(userId, Date.now(), record.id)
+  return findRecord(space.id, record.id)!
+}
+
+export type BindingHint = { record_id: string; number: number; title: string; user_id: number; by: 'email' | 'phone' | 'name' }
+
+const EMAIL_FIELD = /e-?mail|thư điện tử|邮箱/i
+const PHONE_FIELD = /phone|điện thoại|sđt|sdt|mobile|电话|手机/i
+const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
+
+/**
+ * Which unbound records look like which team members: the same email or phone in a record's
+ * fields, or else the same full name. Managers confirm each with one tap; nothing binds itself.
+ */
+export function bindingHints(spaceId: string, members: { user_id: number; email?: string; phone?: string; name?: string }[]): BindingHint[] {
+  const kind = boxOf(spaceId).definition.records
+  if (!kind) return []
+  const emailFields = kind.fields.filter((field) => EMAIL_FIELD.test(field.id) || EMAIL_FIELD.test(field.label)).map((field) => field.id)
+  const phoneFields = kind.fields.filter((field) => PHONE_FIELD.test(field.id) || PHONE_FIELD.test(field.label)).map((field) => field.id)
+  const records = spaceRecords(spaceId)
+  const bound = new Set(records.flatMap((record) => (record.user_id === null ? [] : [record.user_id])))
+  const hints: BindingHint[] = []
+  for (const record of records) {
+    if (record.user_id !== null || record.state !== 'active') continue
+    const match = (by: BindingHint['by'], test: (member: (typeof members)[number]) => boolean) => {
+      const found = members.filter((member) => !bound.has(member.user_id) && test(member))
+      // Two people with the same name are no hint.
+      if (found.length !== 1) return false
+      hints.push({ record_id: record.id, number: record.number, title: record.title, user_id: found[0]!.user_id, by })
+      return true
+    }
+    const emails = emailFields.map((id) => normalized(record.values[id])).filter(Boolean)
+    const phones = phoneFields.map((id) => phoneKey(record.values[id])).filter(Boolean)
+    if (emails.length && match('email', (member) => !!member.email && emails.includes(normalized(member.email)))) continue
+    if (phones.length && match('phone', (member) => !!member.phone && phones.includes(phoneKey(member.phone)))) continue
+    if (record.title) match('name', (member) => !!member.name && plain(member.name) === plain(record.title))
+  }
+  return hints
+}
+
+export type ChangeRequest = { id: number; record_id: string; field: string; value: FieldValue; state: RecordValue['state']; created_at: number; decided_by: string | null }
+
+/**
+ * The person a record is bound to asks for one of its values to change. The new value waits
+ * beside the current one as a proposal by them, which a manager takes or rejects with
+ * `decideValue`; an earlier open request for the same field is withdrawn.
+ */
+export function requestChange(user: GatewayUser, space: Space, record: SpaceRecord, fieldId: string, raw: unknown): ChangeRequest {
+  if (record.user_id !== user.id) throw new BoxProblem('you can only ask to change your own record', 403)
+  const kind = kindOf(space.id)
+  const field = kind.fields.find((item) => item.id === fieldId)
+  if (!field) throw new BoxProblem(`unknown record field ${fieldId}`)
+  if (raw === null || raw === undefined || raw === '') throw new BoxProblem('give the new value')
+  const value = readValue(field, raw)
+  if (normalized(value) === normalized(record.values[field.id])) throw new BoxProblem('that is already the value')
+  const database = store()
+  database
+    .prepare(`UPDATE record_values SET state = 'rejected', decided_by = ? WHERE record_id = ? AND field = ? AND state = 'proposed' AND requested_by = ?`)
+    .run(user.username, record.id, field.id, user.id)
+  const result = database
+    .prepare(
+      'INSERT INTO record_values (record_id, field, value, source, source_name, state, by_name, via, created_at, requested_by) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(record.id, field.id, JSON.stringify(value), 'self-service', 'proposed', user.username, 'user', Date.now(), user.id)
+  database.prepare('UPDATE records SET updated_at = ? WHERE id = ?').run(Date.now(), record.id)
+  return changeRequests(user.id, [record.id]).find((request) => request.id === Number(result.lastInsertRowid))!
+}
+
+/** The changes a person asked for on their records, newest first, with how each was decided. */
+export function changeRequests(userId: number, recordIds: string[]): ChangeRequest[] {
+  if (recordIds.length === 0) return []
+  const rows = store()
+    .prepare(
+      `SELECT id, record_id, field, value, state, created_at, decided_by FROM record_values
+       WHERE requested_by = ? AND record_id IN (${recordIds.map(() => '?').join(', ')}) ORDER BY id DESC LIMIT 100`
+    )
+    .all(userId, ...recordIds) as Record<string, unknown>[]
+  return rows.map((row) => ({ ...(row as unknown as ChangeRequest), value: JSON.parse(String(row.value)) as FieldValue }))
 }

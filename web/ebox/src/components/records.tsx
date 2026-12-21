@@ -12,6 +12,7 @@ import { FieldEditor, valueWords, ValueChip } from './field-value'
 import { daysUntil } from './file-kinds'
 import { SourceLink } from './file-evidence'
 import { Sheet } from './sheet'
+import { SubtleNumber } from './subtle-number'
 import { TrackerRow } from './tracker-row'
 import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
@@ -67,7 +68,7 @@ export function SetupSteps(props: { state: BoxState; onAddFiles: () => void; onP
             />
           </svg>
           <span className='absolute inset-0 flex items-center justify-center text-[12px] font-semibold text-neutral-800 tabular-nums'>
-            {done}/{steps.length}
+            <SubtleNumber value={done} format={(value) => `${value}/${steps.length}`} />
           </span>
         </div>
         <div className='min-w-0'>
@@ -82,7 +83,7 @@ export function SetupSteps(props: { state: BoxState; onAddFiles: () => void; onP
               type='button'
               disabled={step.done}
               onClick={() => go(step)}
-              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-[13px] transition-[background-color,transform] duration-200 active:scale-[0.98] ${step.done ? 'bg-emerald-50/70 text-emerald-800' : 'bg-surface ring-1 ring-ink/[0.06] hover:bg-neutral-50'}`}
+              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 t-hover text-left text-[13px] ${step.done ? 'bg-emerald-50/70 text-emerald-800' : 'bg-surface ring-1 ring-ink/[0.06] hover:bg-neutral-50'}`}
             >
               <span
                 className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${step.done ? 'bg-emerald-500 text-white' : 'bg-ink/[0.06] text-neutral-500'}`}
@@ -163,7 +164,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
     <section className='rounded-[20px] border border-ink/[0.06] bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_-12px_rgba(0,0,0,0.08)]'>
       <header className='flex flex-wrap items-center gap-3 px-5 pt-4 pb-3'>
         <h2 className='text-[13px] font-semibold text-neutral-900'>{kind.label}</h2>
-        <span className='text-[12px] text-neutral-400 tabular-nums'>{props.state.records.length}</span>
+        <SubtleNumber value={props.state.records.length} className='text-[12px] text-neutral-400' />
         <span className='flex-1' />
         {props.state.records.length > 6 && (
           <input
@@ -207,7 +208,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
                 <button
                   type='button'
                   onClick={() => props.onOpen(record.id)}
-                  className='flex h-full w-full flex-col gap-2.5 rounded-2xl border border-ink/[0.06] bg-neutral-50/50 p-3.5 text-left transition-[background-color,transform,box-shadow] duration-200 active:scale-[0.98] [@media(hover:hover)]:hover:bg-surface [@media(hover:hover)]:hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,0.18)]'
+                  className='flex h-full w-full flex-col gap-2.5 rounded-2xl border border-ink/[0.06] bg-neutral-50/50 p-3.5 text-left t-hover [@media(hover:hover)]:hover:bg-surface [@media(hover:hover)]:hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,0.18)]'
                 >
                   <span className='flex items-center gap-2.5'>
                     <Avatar id={record.number * 7919} name={record.title || '?'} size='md' ring={false} />

@@ -7,6 +7,7 @@ import { DEFAULT_MODEL } from './catalog.ts'
 import { createThread, db, findThread, participants } from './store.ts'
 import { addWorkdays, workCalendar, workdaysBetween } from './workdays.ts'
 import { createRecord, findRecord, proposedValues } from './records.ts'
+import { findProject, OWNER, projectRoles } from './projects.ts'
 import type { Thread } from './store.ts'
 
 /**
@@ -189,6 +190,8 @@ export type Task = {
   record_id: string | null
   /** An open task this one may repeat, flagged when it was made; people decide. */
   duplicate_of: string | null
+  /** The project under the desk's agent this task belongs to, whose people play their roles on it. */
+  project_id: string | null
   created_at: number
   updated_at: number
 }
@@ -290,6 +293,7 @@ function store() {
     ['sla_level', 'sla_level INTEGER'],
     ['record_id', 'record_id TEXT'],
     ['duplicate_of', 'duplicate_of TEXT'],
+    ['project_id', 'project_id TEXT'],
   ] as const) {
     if (!columns.has(name)) database.exec(`ALTER TABLE tasks ADD COLUMN ${ddl}`)
   }
@@ -623,7 +627,7 @@ export function setBoxRoles(spaceId: string, userId: number, roles: string[]): v
 // Tasks
 
 const COLUMNS = `t.thread_id, t.space_id, t.number, th.title, t.stage, t.requester_id, t.requester_name, t.assignee_id,
-  t.assignee_name, t.due_at, t.fields, t.suggestion, t.version, t.stage_at, t.record_id, t.duplicate_of, t.created_at, t.updated_at`
+  t.assignee_name, t.due_at, t.fields, t.suggestion, t.version, t.stage_at, t.record_id, t.duplicate_of, t.project_id, t.created_at, t.updated_at`
 
 function toTask(row: Record<string, unknown>): Task {
   return {
@@ -745,10 +749,17 @@ export function unseenEvents(threadId: string): TaskEvent[] {
 
 const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
 
-/** Everyone a task's change concerns: requester, assignee, and whoever wrote in it. */
+/**
+ * Everyone a task's change concerns: requester, assignee, and whoever wrote in it; in a project,
+ * also its people who may take a next step now (owners, and those whose project role an action names).
+ */
 export function taskAudience(task: Task): number[] {
+  const next = boxOf(task.space_id).definition.actions.filter((action) => action.from.includes(task.stage))
+  const project = (task.project_id ? (findProject(task.project_id)?.people ?? []) : [])
+    .map((person) => person.user_id)
+    .filter((userId) => projectParts(task, userId).some((part) => next.some((action) => action.by.includes(part as Principal))))
   return [
-    ...new Set([task.requester_id, ...(task.assignee_id ? [task.assignee_id] : []), ...participants(task.thread_id).map((person) => person.user_id)]),
+    ...new Set([task.requester_id, ...(task.assignee_id ? [task.assignee_id] : []), ...participants(task.thread_id).map((person) => person.user_id), ...project]),
   ]
 }
 
@@ -756,6 +767,7 @@ export function taskAudience(task: Task): number[] {
 export function canSeeTask(user: GatewayUser, space: Space, task: Task, definition = boxOf(space.id).definition): boolean {
   if (!canSee(user, space)) return false
   if (definition.privacy === 'space' || spaceRole(user, space) === 'manager') return true
+  if (task.project_id && projectRoles(task.project_id, user.id).length > 0) return true
   return task.requester_id === user.id || task.assignee_id === user.id || participants(task.thread_id).some((person) => person.user_id === user.id)
 }
 
@@ -768,7 +780,19 @@ function principals(user: GatewayUser, space: Space, task: Task): Set<string> {
   if (task.assignee_id === user.id) result.add('assignee')
   if (role === 'manager') result.add('manager')
   for (const id of rolesIn(space, user.id)) result.add(`role:${id}`)
+  for (const part of projectParts(task, user.id)) result.add(part)
   return result
+}
+
+/**
+ * The roles a person plays on a task through its project: the Box roles the project gave them,
+ * and for its owners every role the Box's actions name. Nothing outside the project.
+ */
+function projectParts(task: Task, userId: number): string[] {
+  if (!task.project_id) return []
+  const roles = projectRoles(task.project_id, userId)
+  if (!roles.includes(OWNER)) return roles.map((role) => `role:${role}`)
+  return [...new Set(boxOf(task.space_id).definition.actions.flatMap((action) => action.by.filter((who) => who.startsWith('role:'))))]
 }
 
 function meets(task: Task, condition: Condition | undefined): boolean {
@@ -798,6 +822,7 @@ function delegated(user: GatewayUser, space: Space, task: Task): Map<string, str
       ...(task.assignee_id === away.id ? ['assignee'] : []),
       ...(spaceManagers(space).includes(away.id) ? ['manager'] : []),
       ...rolesIn(space, away.id).map((id) => `role:${id}`),
+      ...projectParts(task, away.id),
     ]
     for (const part of parts) if (!result.has(part)) result.set(part, away.name)
   }
@@ -1051,8 +1076,13 @@ export function readValue(field: BoxField, raw: unknown): FieldValue {
     return number
   }
   if (field.type === 'date') {
-    parseDue(raw)
-    return String(raw)
+    // A field date can be long past, such as a date of birth; only a due date must be recent.
+    if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw new BoxProblem('a date is YYYY-MM-DD')
+    const year = Number(raw.slice(0, 4))
+    if (year < 1900 || year > 2100 || Number.isNaN(Date.parse(`${raw}T00:00:00Z`)) || new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) !== raw) {
+      throw new BoxProblem('a date must be a real day between 1900 and 2100')
+    }
+    return raw
   }
   if (field.type === 'select') {
     const text = String(raw).trim()

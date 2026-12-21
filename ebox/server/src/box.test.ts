@@ -233,6 +233,10 @@ test('amounts read as people type them, so a typed amount cannot slip under an a
   for (const [raw, expected] of cases) assert.equal(box.parseAmount(raw), expected, String(raw))
   for (const typing of ['0002-12-20', '0020-12-20', '2026-13-01']) assert.throws(() => box.parseDue(typing), box.BoxProblem, typing)
   assert.equal(box.dueDate(box.parseDue('2026-12-20')), '2026-12-20')
+  // A date field may hold a date of birth; a typed-in partial year or an impossible day is still refused.
+  const born = { id: 'birthday', label: 'Date of birth', type: 'date' as const }
+  assert.equal(box.readValue(born, '1988-12-28'), '1988-12-28')
+  for (const typing of ['0198-12-28', '1988-02-30', '28/12/1988']) assert.throws(() => box.readValue(born, typing), box.BoxProblem, typing)
   const manager = person(1, 80, 'admin')
   const space = spaces.createSpace(manager, { name: 'Expenses' })
   const definition = box.validateBox({

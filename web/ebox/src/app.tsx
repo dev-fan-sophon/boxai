@@ -29,6 +29,10 @@ import type { SpaceSectionId } from './components/space'
 import { NameTeam } from './components/name-team'
 import { FundingNotice } from './components/problem'
 import { TeamPage } from './components/team'
+import { MePage } from './components/me-page'
+import { UploadInbox } from './components/intake'
+import { AgentGallery } from './components/agents'
+import { ComputerTrail } from './components/devices'
 import { Transcript } from './components/transcript'
 import { TranslatedText } from './components/translatable'
 import i18n from './i18n'
@@ -55,6 +59,7 @@ function joinCodeFromPath(): string | null {
 
 const onTeamPath = () => /^\/ebox\/team\/?$/.test(window.location.pathname)
 const onSettingsPath = () => /^\/ebox\/settings\/?$/.test(window.location.pathname)
+const onMePath = () => /^\/ebox\/me\/?$/.test(window.location.pathname)
 
 /** The Space in the path: its ID, 'new' for the create form, or null. */
 function spaceIdFromPath(): string | null {
@@ -78,6 +83,7 @@ export function App() {
   const [me, setMe] = useState<Me | null>(null)
   const [team, setTeam] = useState(onTeamPath)
   const [settings, setSettings] = useState(onSettingsPath)
+  const [mine, setMine] = useState(onMePath)
   const [spaceId, setSpaceId] = useState(spaceIdFromPath)
   const [spaces, setSpaces] = useState<Space[]>([])
   const [threadInfo, setThreadInfo] = useState<ThreadInfo | null>(null)
@@ -90,6 +96,8 @@ export function App() {
   const [drawer, setDrawer] = useState(false)
   // Someone without a team is asked to name one first; they may put it off for this visit.
   const [teamLater, setTeamLater] = useState(false)
+  // An employee's home is My page until they choose to ask Ebox something.
+  const [homeAsked, setHomeAsked] = useState(false)
   // The Box sits beside a Space and its tasks; on narrow screens it is a full-screen tab.
   const [boxOpen, setBoxOpen] = useState(() => localStorage.getItem('ebox-box') !== 'closed')
   const [mobileBox, setMobileBox] = useState(false)
@@ -170,6 +178,7 @@ export function App() {
       setThreadId(threadIdFromPath())
       setTeam(onTeamPath())
       setSettings(onSettingsPath())
+      setMine(onMePath())
       setSpaceId(spaceIdFromPath())
     }
     window.addEventListener('popstate', onPop)
@@ -181,6 +190,7 @@ export function App() {
       setThreadId(threadIdFromPath())
       setTeam(false)
       setSettings(onSettingsPath())
+      setMine(onMePath())
       setSpaceId(null)
     }
     navigator.serviceWorker?.addEventListener('message', onWorker)
@@ -196,6 +206,7 @@ export function App() {
     setTeam(false)
     setSettings(false)
     setSpaceId(null)
+    setMine(false)
     setDrawer(false)
   }, [])
 
@@ -205,6 +216,7 @@ export function App() {
     setTeam(false)
     setSettings(false)
     setSpaceId(id)
+    setMine(false)
     setDrawer(false)
   }, [])
 
@@ -214,6 +226,17 @@ export function App() {
     setSpaceId(null)
     setSettings(false)
     setTeam(true)
+    setMine(false)
+    setDrawer(false)
+  }, [])
+
+  const openMine = useCallback(() => {
+    window.history.pushState(null, '', '/ebox/me')
+    setThreadId(null)
+    setSpaceId(null)
+    setTeam(false)
+    setSettings(false)
+    setMine(true)
     setDrawer(false)
   }, [])
 
@@ -223,6 +246,7 @@ export function App() {
     setSpaceId(null)
     setTeam(false)
     setSettings(true)
+    setMine(false)
     setDrawer(false)
   }, [])
 
@@ -426,6 +450,7 @@ export function App() {
     setSpaceId(null)
     setSettings(false)
     setThreadId(id)
+    setMine(false)
     setMobileBox(false)
   }
   const hasEarlier = view?.before !== null && view?.before !== undefined && !noMoreEarlier
@@ -439,6 +464,8 @@ export function App() {
           threads={threads}
           current={threadId}
           team={team}
+          mine={mine}
+          onMine={openMine}
           me={me}
           onOpen={open}
           onNew={() => open(null)}
@@ -462,6 +489,8 @@ export function App() {
           threads={threads}
           current={threadId}
           team={team}
+          mine={mine}
+          onMine={openMine}
           me={me}
           onOpen={open}
           onNew={() => open(null)}
@@ -481,7 +510,7 @@ export function App() {
           <button
             type='button'
             aria-label={t('Open menu')}
-            className='rounded-full p-2 text-neutral-700 md:hidden [@media(max-height:500px)]:block'
+            className='t-press t-press--icon rounded-full p-2 text-neutral-700 md:hidden [@media(max-height:500px)]:block'
             onClick={() => setDrawer(true)}
           >
             <List size={20} />
@@ -496,14 +525,14 @@ export function App() {
                 <TranslatedText text={threadInfo.space.name} />
               </button>
             )}
-            {settings ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
+            {settings || mine ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
           </h1>
           {taskSpace && (
             <button
               type='button'
               aria-label={t('Box')}
               aria-pressed={boxOpen}
-              className={`hidden rounded-full p-2 lg:block ${boxOpen ? 'bg-ink/[0.06] text-neutral-900' : 'text-neutral-500 hover:bg-ink/[0.05]'}`}
+              className={`t-press t-press--icon hidden rounded-full p-2 lg:block ${boxOpen ? 'bg-ink/[0.06] text-neutral-900' : 'text-neutral-500 hover:bg-ink/[0.05]'}`}
               onClick={() => toggleBox(!boxOpen)}
             >
               <Kanban size={16} />
@@ -513,7 +542,7 @@ export function App() {
             <button
               type='button'
               aria-label={t('Delete task')}
-              className='rounded-full p-2 text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
+              className='t-press t-press--icon rounded-full p-2 text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
               onClick={() => void remove()}
             >
               <Trash size={16} />
@@ -529,7 +558,7 @@ export function App() {
                 role='tab'
                 aria-selected={mobileBox === box}
                 onClick={() => setMobileBox(box)}
-                className={`flex-1 rounded-full py-1.5 text-[13px] font-medium ${mobileBox === box ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.04] text-neutral-700'}`}
+                className={`t-press flex-1 rounded-full py-1.5 text-[13px] font-medium ${mobileBox === box ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.04] text-neutral-700'}`}
               >
                 {box ? t('Box') : t('Conversation')}
               </button>
@@ -553,6 +582,8 @@ export function App() {
               if (prefs.model && models.includes(prefs.model)) chooseModel(prefs.model)
             }}
           />
+        ) : mine ? (
+          <MePage me={me} onOpenSpace={openSpace} />
         ) : team ? (
           <TeamPage me={me} onBack={() => open(null)} onChanged={reload} />
         ) : spaceId === 'new' ? (
@@ -595,7 +626,10 @@ export function App() {
                   </div>
                 )}
                 {view ? (
-                  <Transcript threadId={threadId} entries={entries} live={view.live} chat={chat} me={me ?? undefined} />
+                  <>
+                    <Transcript threadId={threadId} entries={entries} live={view.live} chat={chat} me={me ?? undefined} />
+                    <ComputerTrail threadId={threadId} />
+                  </>
                 ) : (
                   <p className='text-[13px] text-neutral-400'>{t('Loading…')}</p>
                 )}
@@ -622,9 +656,23 @@ export function App() {
           </>
         ) : !me.workspace && !teamLater ? (
           <NameTeam onLater={() => setTeamLater(true)} />
+        ) : me.workspace?.status === 1 && me.workspace.role !== 'admin' && !homeAsked ? (
+          // An employee lands on what is about them; asking Ebox is one tap away.
+          <div className='flex min-h-0 flex-1 flex-col'>
+            <div className='mx-auto w-full max-w-3xl px-4 pb-2 md:px-6'>
+              <button
+                type='button'
+                onClick={() => setHomeAsked(true)}
+                className='w-full rounded-2xl border border-ink/[0.07] bg-surface/80 px-4 py-3 text-left text-[14px] text-neutral-500 shadow-[0_1px_2px_rgba(0,0,0,0.03)] t-hover hover:bg-surface'
+              >
+                {t('Ask Ebox anything, or drop a file…')}
+              </button>
+            </div>
+            <MePage me={me} onOpenSpace={openSpace} />
+          </div>
         ) : (
-          <div className='flex min-h-0 flex-1 flex-col items-center justify-center px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]'>
-            <div className='w-full max-w-2xl'>
+          <div className='min-h-0 flex-1 overflow-y-auto px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]'>
+            <div className='mx-auto w-full max-w-2xl pt-[12vh]'>
               <h2 className='mb-6 text-center text-[26px] font-semibold tracking-tight text-neutral-900'>
                 {t('What should I work on?')}
               </h2>
@@ -635,12 +683,24 @@ export function App() {
                     key={suggestion}
                     type='button'
                     onClick={() => void send(t(suggestion))}
-                    className='rounded-full border border-ink/[0.07] bg-surface/70 px-3.5 py-1.5 text-[13px] text-neutral-600 hover:bg-surface hover:text-neutral-900'
+                    className='t-press rounded-full border border-ink/[0.07] bg-surface/70 px-3.5 py-1.5 text-[13px] text-neutral-600 hover:bg-surface hover:text-neutral-900'
                   >
                     {t(suggestion)}
                   </button>
                 ))}
               </div>
+              <div className='mt-8'>
+                <UploadInbox me={me} onOpenSpace={openSpace} />
+              </div>
+            </div>
+            <div className='mx-auto mt-10 w-full max-w-5xl'>
+              <AgentGallery
+                me={me}
+                onOpenSpace={(id) => {
+                  refreshSpaces()
+                  openSpace(id)
+                }}
+              />
             </div>
           </div>
         )}

@@ -23,6 +23,7 @@ import {
   Sun,
   Translate,
   User,
+  Desktop,
 } from '@phosphor-icons/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -37,7 +38,9 @@ import type { PushState } from '../push'
 import { chooseLanguage } from '../translation'
 import { Group, Picker, Row, Segmented, Toggle } from './controls'
 import { toast } from './liquid-glass/glass-toast'
+import { DevicesCard } from './devices'
 import { nameColor } from './name-color'
+import { SubtleNumber } from './subtle-number'
 
 const NATIVE: Record<Language, string> = { en: 'English', vi: 'Tiếng Việt', zh: '中文', fr: 'Français', ru: 'Русский', ja: '日本語' }
 const ZONES = ['Asia/Ho_Chi_Minh', 'Asia/Shanghai', 'Asia/Tokyo', 'Asia/Singapore', 'Europe/Paris', 'Europe/Moscow', 'America/New_York', 'UTC']
@@ -54,6 +57,7 @@ const SECTIONS = [
   { id: 'appearance', label: 'Appearance', icon: PaintBrush },
   { id: 'model', label: 'Default model', icon: Cpu },
   { id: 'usage', label: 'Usage', icon: ChartDonut },
+  { id: 'computers', label: 'Computers', icon: Desktop },
   { id: 'security', label: 'Account and security', icon: ShieldCheck },
   { id: 'about', label: 'About', icon: Info },
 ] as const
@@ -244,7 +248,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
     <div ref={scroller} className='min-h-0 flex-1 overflow-y-auto'>
       <div className='mx-auto flex w-full max-w-5xl gap-10 px-4 pt-2 pb-[max(env(safe-area-inset-bottom),3rem)] md:px-8'>
         <nav aria-label={t('Settings')} className='sticky top-2 hidden h-fit w-48 shrink-0 md:block'>
-          <button type='button' onClick={props.onBack} className='mb-4 flex items-center gap-1.5 px-2 text-[13px] text-neutral-500 transition-colors hover:text-neutral-900'>
+          <button type='button' onClick={props.onBack} className='t-press mb-4 flex items-center gap-1.5 px-2 text-[13px] text-neutral-500 hover:text-neutral-900'>
             <ArrowLeft size={14} />
             {t('Back')}
           </button>
@@ -257,7 +261,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                     type='button'
                     aria-current={active === section.id ? 'true' : undefined}
                     onClick={() => document.getElementById(`settings-${section.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                    className='flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-neutral-600 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-neutral-900 aria-[current=true]:bg-ink/[0.06] aria-[current=true]:font-medium aria-[current=true]:text-neutral-900'
+                    className='t-hover flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] text-neutral-600 hover:bg-ink/[0.04] hover:text-neutral-900 aria-[current=true]:bg-ink/[0.06] aria-[current=true]:font-medium aria-[current=true]:text-neutral-900'
                   >
                     <Icon size={16} weight={active === section.id ? 'fill' : 'regular'} className='shrink-0' />
                     {t(section.label)}
@@ -293,7 +297,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                   onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
                   placeholder={props.me.username}
                   aria-label={t('Display name')}
-                  className='h-9 w-44 rounded-full bg-ink/[0.05] px-3.5 text-[14px] text-neutral-900 outline-none transition-shadow focus:ring-2 focus:ring-[#0a7cff]/40'
+                  className='h-9 w-44 rounded-full bg-ink/[0.05] px-3.5 text-[14px] text-neutral-900 outline-none focus:ring-2 focus:ring-[#0a7cff]/40'
                 />
               </Row>
               <Row icon={<Clock size={16} />} label={t('Time zone')} hint={t('Due dates, the calendar, and quiet hours follow it.')}>
@@ -348,7 +352,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                 >
                   <div className='flex items-center gap-2'>
                     {pushOn && (
-                      <button type='button' onClick={() => void testPush()} className='rounded-full bg-ink/[0.05] px-3 py-1.5 text-[12px] font-medium text-neutral-700 transition-colors hover:bg-ink/[0.09]'>
+                      <button type='button' onClick={() => void testPush()} className='t-press rounded-full bg-ink/[0.05] px-3 py-1.5 text-[12px] font-medium text-neutral-700 hover:bg-ink/[0.09]'>
                         {t('Send a test')}
                       </button>
                     )}
@@ -388,7 +392,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                         type='button'
                         aria-pressed={chosen}
                         onClick={() => void save({ theme })}
-                        className={`group rounded-2xl border-2 p-1.5 text-left transition-[border-color,transform] duration-200 ease-out active:scale-[0.97] ${chosen ? 'border-[#0a7cff]' : 'border-transparent hover:border-ink/[0.1]'}`}
+                        className={`t-hover group rounded-2xl border-2 p-1.5 text-left ${chosen ? 'border-[#0a7cff]' : 'border-transparent hover:border-ink/[0.1]'}`}
                       >
                         <span data-theme={theme === 'system' ? undefined : theme} className={`block h-16 overflow-hidden rounded-xl border border-black/[0.08] ${theme === 'system' ? 'bg-[linear-gradient(105deg,#f4f4f6_50%,#0e0e10_50%)]' : 'bg-canvas'}`}>
                           {theme !== 'system' && (
@@ -446,7 +450,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
               {usage ? (
                 <div className='flex flex-wrap items-center gap-6 px-4 py-4'>
                   <Ring share={limit > 0 ? Math.min(1, used / limit) : 0}>
-                    <span className='text-[15px] leading-none font-semibold tabular-nums text-neutral-950'>{dollars(used)}</span>
+                    <SubtleNumber value={used} format={dollars} className='text-[15px] leading-none font-semibold text-neutral-950' />
                     <span className='mt-1 text-[10px] text-neutral-500'>{limit > 0 ? t('of {{limit}}', { limit: dollars(limit) }) : t('no limit')}</span>
                   </Ring>
                   <div className='min-w-0 flex-1'>
@@ -468,7 +472,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                     )}
                     {usage.team !== null && (
                       <p className='mt-3 text-[12px] text-neutral-500'>
-                        {t('Team balance')} <span className='font-semibold text-neutral-900 tabular-nums'>{dollars(usage.team / usage.perUnit)}</span>
+                        {t('Team balance')} <SubtleNumber value={usage.team / usage.perUnit} format={dollars} className='font-semibold text-neutral-900' />
                       </p>
                     )}
                   </div>
@@ -482,28 +486,32 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
             </Group>
           </div>
 
+          <div id='settings-computers' className='scroll-mt-4'>
+            <DevicesCard />
+          </div>
+
           <div id='settings-security' className='scroll-mt-4'>
             <Group title={t('Account and security')} description={demo ? t('The demo has no accounts: you are one of its three people.') : t('Your BoxAI account signs you in to Ebox.')}>
               {!demo && <Row icon={<Fingerprint size={16} />} label='Passkey' hint={passkey ? t('Sign in with Face ID, Touch ID, or your device PIN.') : t('Sign in without a password on this device.')}>
                 {passkey === null ? (
                   <span className='skeleton h-8 w-20 rounded-full' />
                 ) : passkey ? (
-                  <button type='button' onClick={() => void removePasskey()} className='rounded-full bg-ink/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-rose-600 transition-colors hover:bg-ink/[0.09]'>
+                  <button type='button' onClick={() => void removePasskey()} className='t-press rounded-full bg-ink/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-rose-600 hover:bg-ink/[0.09]'>
                     {t('Remove')}
                   </button>
                 ) : (
-                  <button type='button' onClick={() => void addPasskey()} className='rounded-full bg-[#0a7cff] px-3.5 py-1.5 text-[13px] font-medium text-white transition-[filter,transform] hover:brightness-110 active:scale-[0.97]'>
+                  <button type='button' onClick={() => void addPasskey()} className='t-press rounded-full bg-[#0a7cff] px-3.5 py-1.5 text-[13px] font-medium text-white hover:brightness-110'>
                     {t('Add')}
                   </button>
                 )}
               </Row>}
               {!demo && <Row icon={<ShieldCheck size={16} />} label={t('Two-step verification')} hint={twoFactor ? t('On: sign-in asks for a code from your app.') : t('Off. Turn it on in your BoxAI account.')}>
-                <a href='/profile?tab=security' className='rounded-full bg-ink/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-neutral-700 transition-colors hover:bg-ink/[0.09]'>
+                <a href='/profile?tab=security' className='t-press rounded-full bg-ink/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-neutral-700 hover:bg-ink/[0.09]'>
                   {twoFactor ? t('Manage') : t('Turn on')}
                 </a>
               </Row>}
               <Row icon={<SignOut size={16} />} label={demo ? t('Leave the demo') : t('Sign out')} hint={demo ? t('This browser will need the access code again.') : t('Signs you out of BoxAI on this browser.')}>
-                <button type='button' onClick={() => void signOut()} className='rounded-full bg-ink/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-neutral-700 transition-colors hover:bg-ink/[0.09]'>
+                <button type='button' onClick={() => void signOut()} className='t-press rounded-full bg-ink/[0.05] px-3.5 py-1.5 text-[13px] font-medium text-neutral-700 hover:bg-ink/[0.09]'>
                   {demo ? t('Leave the demo') : t('Sign out')}
                 </button>
               </Row>

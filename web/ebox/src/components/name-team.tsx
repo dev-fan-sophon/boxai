@@ -79,7 +79,7 @@ export function NameTeam(props: { onLater: () => void }) {
               disabled={!ready}
               className='w-10 shrink-0 !px-0 bg-[#0a7cff] text-white disabled:opacity-40'
             >
-              {busy ? <CircleNotch size={16} className='animate-spin' /> : <ArrowRight size={16} weight='bold' />}
+              {busy ? <CircleNotch size={16} className='t-spinner animate-spin' /> : <ArrowRight size={16} weight='bold' />}
             </GlassButton>
           </GlassCard>
         </form>
@@ -90,7 +90,7 @@ export function NameTeam(props: { onLater: () => void }) {
           <button
             type='button'
             onClick={props.onLater}
-            className='rounded-full px-3 py-1.5 text-[13px] text-neutral-500 transition-colors duration-150 hover:bg-ink/[0.05] hover:text-neutral-900'
+            className='t-press rounded-full px-3 py-1.5 text-[13px] text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-900'
           >
             {t('Not now')}
           </button>

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './motion.css';
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
@@ -11,10 +12,10 @@
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  /* Three curves for all motion: things arriving, sheets moving, and small things settling with a bounce. */
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Tailwind's ease utilities on the motion scale (motion.css): anything that moves, sheets, and entrances that land. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
 }
 
 :root {
@@ -251,7 +252,7 @@ input {
 @keyframes box-rise {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(var(--distance-base));
   }
 }
 @keyframes box-fade {
@@ -260,14 +261,15 @@ input {
   }
 }
 .box-reveal {
-  animation: box-rise 520ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 55ms);
+  animation: box-rise var(--motion-reveal) var(--motion-ease) both;
+  /* At most seven steps, so the last block is never later than about 300ms. */
+  animation-delay: calc(min(var(--i, 0), 7) * var(--motion-stagger));
 }
 .box-bar {
   transform-origin: left center;
   transition:
-    transform 700ms var(--ease-out),
-    flex-grow 700ms var(--ease-out);
+    transform var(--motion-chart) var(--motion-ease),
+    flex-grow var(--motion-chart) var(--motion-ease);
   @starting-style {
     transform: scaleX(0);
   }
@@ -280,13 +282,13 @@ input {
   stroke-linejoin: round;
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
-  transition: stroke-dashoffset 900ms var(--ease-out) 200ms;
+  transition: stroke-dashoffset var(--motion-chart) var(--motion-ease);
   @starting-style {
     stroke-dashoffset: 1;
   }
 }
 .box-ring {
-  transition: stroke-dashoffset 900ms var(--ease-out) 150ms;
+  transition: stroke-dashoffset var(--motion-chart) var(--motion-ease);
   @starting-style {
     stroke-dashoffset: 999;
   }
@@ -311,7 +313,7 @@ input {
   animation: box-live 2.4s ease-in-out infinite;
 }
 .box-scrim {
-  transition: opacity 240ms ease;
+  transition: opacity var(--motion-sheet-enter) var(--motion-ease);
   @starting-style {
     opacity: 0;
   }
@@ -319,19 +321,20 @@ input {
 /* Sheets leave faster than they come, the way they came; a finger dragging one moves it without delay. */
 .box-scrim[data-closing] {
   opacity: 0;
-  transition-duration: 200ms;
+  transition-duration: var(--motion-sheet-exit);
 }
 .box-sheet {
   transition:
-    transform 380ms var(--ease-drawer),
-    opacity 240ms ease;
+    transform var(--motion-sheet-enter) var(--motion-ease-drawer),
+    opacity var(--motion-sheet-enter) var(--motion-ease);
   @starting-style {
     transform: translateY(100%);
   }
 }
 .box-sheet[data-closing] {
   transform: translateY(100%);
-  transition-duration: 240ms;
+  transition-duration: var(--motion-sheet-exit);
+  transition-timing-function: var(--motion-ease-exit);
 }
 .box-sheet[data-dragging] {
   transition: none;
@@ -348,39 +351,34 @@ input {
     opacity: 0;
   }
 }
-/* A count that changes rolls the new number in. */
-@keyframes box-tick {
-  from {
-    opacity: 0;
-    transform: translateY(40%);
-  }
-}
+/* A count that changes cross-fades in, rising (transitions.dev number subtle change). */
 .box-tick {
   display: inline-block;
-  animation: box-tick 320ms var(--ease-out);
+  animation: t-subtle-in var(--motion-swap-icon) var(--motion-ease-swap);
 }
 /* Settings: the usage ring fills and the day bars grow, once. */
 .settings-ring {
-  transition: stroke-dashoffset 900ms var(--ease-out) 150ms;
+  transition: stroke-dashoffset var(--motion-chart) var(--motion-ease);
   @starting-style {
     stroke-dashoffset: 214;
   }
 }
 .settings-bar {
   transform-origin: bottom;
-  transition: transform 600ms var(--ease-out);
-  transition-delay: calc(var(--i, 0) * 14ms);
+  transition: transform var(--motion-chart) var(--motion-ease);
+  /* A month of bars: 7ms apart, capped so the last starts within about 200ms. */
+  transition-delay: calc(min(var(--i, 0), 30) * 7ms);
   @starting-style {
     transform: scaleY(0);
   }
 }
 .settings-expand {
   transition:
-    opacity 220ms ease,
-    transform 260ms var(--ease-out);
+    opacity var(--motion-collapse) var(--motion-ease),
+    transform var(--motion-collapse) var(--motion-ease);
   @starting-style {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(calc(var(--motion-distance-enter) * -1));
   }
 }
 
@@ -397,7 +395,7 @@ input {
   display: block;
   background: linear-gradient(90deg, color-mix(in oklab, var(--ink) 5%, transparent) 30%, color-mix(in oklab, var(--ink) 10%, transparent) 50%, color-mix(in oklab, var(--ink) 5%, transparent) 70%);
   background-size: 200% 100%;
-  animation: skeleton 1.4s ease-in-out infinite;
+  animation: skeleton 1.4s var(--ease-linear) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

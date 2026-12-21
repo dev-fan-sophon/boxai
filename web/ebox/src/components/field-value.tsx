@@ -257,7 +257,7 @@ function MissingToggle(props: { value: FieldValue | undefined; busy: boolean; on
       title={next === 'unknown' ? t('Mark unknown') : next === 'na' ? t('Mark not applicable') : t('Clear')}
       aria-label={next === 'unknown' ? t('Mark unknown') : next === 'na' ? t('Mark not applicable') : t('Clear')}
       onClick={() => props.onSave(next ? { missing: next } : null)}
-      className='flex size-6 shrink-0 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-ink/[0.06] hover:text-neutral-700'
+      className='flex size-6 shrink-0 items-center justify-center rounded-full text-neutral-400 t-press t-press--icon hover:bg-ink/[0.06] hover:text-neutral-700'
     >
       {next === 'na' ? <Prohibit size={14} /> : next === null ? <X size={13} /> : <Question size={14} />}
     </button>

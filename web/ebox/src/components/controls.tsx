@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
  * kept for the few surfaces that float). UI SDK owns their behaviour and ARIA.
  */
 
-/** An on/off switch. The thumb slides on a spring-like curve; the track fills blue. */
+/** An on/off switch (transitions.dev switch): the thumb overshoots on the way in and returns flat; the track colour cross-fades. */
 export function Toggle(props: { checked: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <Switch
@@ -21,9 +21,9 @@ export function Toggle(props: { checked: boolean; onChange: (on: boolean) => voi
       onCheckedChange={(on: boolean) => props.onChange(on)}
       disabled={props.disabled}
       aria-label={props.label}
-      className='group relative inline-flex h-[26px] w-[44px] shrink-0 cursor-pointer items-center rounded-full bg-neutral-200 p-[3px] outline-none transition-colors duration-200 ease-out focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-40 data-[checked]:bg-[#0a7cff]'
+      className='group relative inline-flex h-[26px] w-[44px] shrink-0 cursor-pointer items-center rounded-full bg-neutral-200 p-[3px] outline-none transition-[background-color] duration-(--motion-swap) ease-(--motion-ease-swap) focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-40 data-[checked]:bg-[#0a7cff]'
     >
-      <SwitchThumb className='block size-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-[260ms] ease-spring group-active:scale-x-110 data-[checked]:translate-x-[18px]' />
+      <SwitchThumb className='block size-5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-[translate] duration-(--duration-fast) ease-out data-[checked]:translate-x-[18px] data-[checked]:duration-(--duration-medium) data-[checked]:ease-(--motion-ease-pop)' />
     </Switch>
   )
 }
@@ -43,12 +43,12 @@ export function Segmented<T extends string>(props: {
       aria-label={props.label}
       className={`relative inline-flex rounded-full bg-ink/[0.06] p-[3px] ${props.className ?? ''}`}
     >
-      <SegmentedControlIndicator className='absolute top-[var(--segmented-control-indicator-top)] left-[var(--segmented-control-indicator-left)] h-[var(--segmented-control-indicator-height)] w-[var(--segmented-control-indicator-width)] rounded-full bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.12)] transition-[left,width] duration-300 ease-drawer dark:bg-neutral-200' />
+      <SegmentedControlIndicator className='absolute top-[var(--segmented-control-indicator-top)] left-[var(--segmented-control-indicator-left)] h-[var(--segmented-control-indicator-height)] w-[var(--segmented-control-indicator-width)] rounded-full bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.12)] transition-[left,width] duration-(--motion-slide) ease-out motion-reduce:transition-none dark:bg-neutral-200' />
       {props.options.map((option) => (
         <SegmentedControlItem
           key={option.value}
           value={option.value}
-          className='relative z-[1] flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-neutral-500 outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 data-[checked]:text-neutral-900'
+          className='relative z-[1] flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-neutral-500 outline-none transition-[color] duration-(--motion-slide) ease-out focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 data-[checked]:text-neutral-900'
         >
           {option.icon}
           {option.label}
@@ -72,7 +72,7 @@ export function Picker(props: {
     <Select value={props.value} onValueChange={(next: unknown) => props.onChange((next as string | null) ?? null)} placeholder={props.placeholder} disabled={props.disabled}>
       <SelectTrigger
         aria-label={props.label}
-        className={`inline-flex h-9 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-full bg-ink/[0.05] pr-2.5 pl-3.5 text-[13px] font-medium text-neutral-800 outline-none transition-colors duration-150 hover:bg-ink/[0.08] focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 disabled:cursor-not-allowed disabled:opacity-40 data-[placeholder]:text-neutral-400 ${props.className ?? ''}`}
+        className={`inline-flex h-9 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-full bg-ink/[0.05] pr-2.5 pl-3.5 text-[13px] font-medium text-neutral-800 outline-none transition-[background-color] duration-(--motion-hover-out) ease-[ease] hover:bg-ink/[0.08] hover:duration-(--motion-hover-in) focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 disabled:cursor-not-allowed disabled:opacity-40 data-[placeholder]:text-neutral-400 ${props.className ?? ''}`}
       >
         <span className='min-w-0 truncate'>
           {/* The label comes from the options, since the list mounts only when it opens. */}
@@ -82,7 +82,7 @@ export function Picker(props: {
       </SelectTrigger>
       <SelectContent
         sideOffset={6}
-        className='z-50 origin-[var(--transform-origin)] transition-[opacity,scale] duration-150 ease-out data-[starting-style]:scale-95 data-[starting-style]:opacity-0 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 min-w-[var(--anchor-width,10rem)] rounded-2xl border border-ink/[0.08] bg-surface p-1 text-[13px] text-neutral-800 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.25)] outline-none'
+        className='z-50 origin-[var(--transform-origin)] transition-[opacity,scale] duration-(--motion-overlay-enter) ease-out data-[starting-style]:scale-(--scale-medium) data-[starting-style]:opacity-0 data-[ending-style]:scale-(--scale-tiny) data-[ending-style]:opacity-0 data-[ending-style]:duration-(--motion-overlay-exit) motion-reduce:transition-[opacity] min-w-[var(--anchor-width,10rem)] rounded-2xl border border-ink/[0.08] bg-surface p-1 text-[13px] text-neutral-800 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.25)] outline-none'
       >
         <SelectList className='max-h-72 overflow-y-auto outline-none'>
           {props.options.map((option) => (
@@ -144,22 +144,22 @@ export function DateField(props: { value: string; onChange: (value: string) => v
       weekdayFormat='narrow'
       disabled={props.disabled}
     >
-      <div className={`inline-flex h-9 items-center rounded-full bg-ink/[0.05] pr-1 pl-3.5 transition-colors focus-within:ring-2 focus-within:ring-[#0a7cff]/40 hover:bg-ink/[0.08] ${props.className ?? ''}`}>
+      <div className={`inline-flex h-9 items-center rounded-full bg-ink/[0.05] pr-1 pl-3.5 transition-[background-color] duration-(--motion-hover-out) ease-[ease] hover:duration-(--motion-hover-in) focus-within:ring-2 focus-within:ring-[#0a7cff]/40 hover:bg-ink/[0.08] ${props.className ?? ''}`}>
         <DatePickerInput aria-label={props.label} className='w-full min-w-0 bg-transparent text-[13px] text-neutral-900 tabular-nums outline-none placeholder:text-neutral-400 disabled:opacity-40' />
-        <DatePickerTrigger aria-label={t('Choose date')} className='flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-ink/[0.06] hover:text-neutral-900 disabled:opacity-40'>
+        <DatePickerTrigger aria-label={t('Choose date')} className='t-press t-press--icon flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.06] hover:text-neutral-900 disabled:opacity-40'>
           <CalendarBlank size={14} />
         </DatePickerTrigger>
       </div>
       <DatePickerContent
         sideOffset={6}
-        className='z-50 origin-[var(--transform-origin)] rounded-2xl border border-ink/[0.08] bg-surface p-3 text-[13px] text-neutral-800 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.3)] outline-none transition-[opacity,scale] duration-150 ease-out data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0'
+        className='z-50 origin-[var(--transform-origin)] rounded-2xl border border-ink/[0.08] bg-surface p-3 text-[13px] text-neutral-800 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.3)] outline-none transition-[opacity,scale] duration-(--motion-overlay-enter) ease-out data-[ending-style]:scale-(--scale-tiny) data-[ending-style]:opacity-0 data-[ending-style]:duration-(--motion-overlay-exit) data-[starting-style]:scale-(--scale-medium) data-[starting-style]:opacity-0 motion-reduce:transition-[opacity]'
       >
         <div className='mb-2 flex items-center justify-between gap-2'>
-          <CalendarPrevious aria-label={t('Previous month')} className='flex size-8 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.06] hover:text-neutral-900'>
+          <CalendarPrevious aria-label={t('Previous month')} className='t-press t-press--icon flex size-8 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.06] hover:text-neutral-900'>
             <CaretLeft size={14} />
           </CalendarPrevious>
           <CalendarHeading className='text-[13px] font-semibold text-neutral-900' />
-          <CalendarNext aria-label={t('Next month')} className='flex size-8 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.06] hover:text-neutral-900'>
+          <CalendarNext aria-label={t('Next month')} className='t-press t-press--icon flex size-8 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.06] hover:text-neutral-900'>
             <CaretRight size={14} />
           </CalendarNext>
         </div>
@@ -170,7 +170,7 @@ export function DateField(props: { value: string; onChange: (value: string) => v
               <CalendarDay
                 value={cell.date}
                 children={Number(cell.date.slice(8, 10))}
-                className='size-9 cursor-pointer rounded-full text-center text-[13px] text-neutral-800 tabular-nums outline-none transition-colors hover:bg-ink/[0.06] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-30 data-[outside]:text-neutral-300 data-[selected]:bg-[#0a7cff] data-[selected]:font-semibold data-[selected]:text-white data-[today]:font-semibold data-[today]:text-[#0a7cff] data-[selected]:data-[today]:text-white focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50'
+                className='size-9 cursor-pointer rounded-full text-center text-[13px] text-neutral-800 tabular-nums outline-none transition-[background-color,color] duration-(--motion-hover-out) ease-[ease] hover:bg-ink/[0.06] hover:duration-(--motion-hover-in) data-[disabled]:cursor-not-allowed data-[disabled]:opacity-30 data-[outside]:text-neutral-300 data-[selected]:bg-[#0a7cff] data-[selected]:font-semibold data-[selected]:text-white data-[today]:font-semibold data-[today]:text-[#0a7cff] data-[selected]:data-[today]:text-white focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50'
               />
             )}
           </CalendarWeeks>
@@ -185,7 +185,7 @@ export function Check(props: { checked: boolean; onChange: (on: boolean) => void
   return (
     <label title={props.title} className={`inline-flex items-center gap-2 text-[13px] text-neutral-700 select-none ${props.disabled ? 'opacity-50' : 'cursor-pointer'}`}>
       <input type='checkbox' checked={props.checked} disabled={props.disabled} onChange={(event) => props.onChange(event.target.checked)} className='peer sr-only' />
-      <span className='flex size-[18px] shrink-0 items-center justify-center rounded-[6px] border border-ink/[0.18] bg-surface text-white transition-[background-color,border-color,transform] duration-150 peer-checked:border-[#0a7cff] peer-checked:bg-[#0a7cff] peer-focus-visible:ring-2 peer-focus-visible:ring-[#0a7cff]/40 peer-active:scale-90 [&>svg]:scale-50 [&>svg]:opacity-0 [&>svg]:transition-[opacity,transform] [&>svg]:duration-150 peer-checked:[&>svg]:scale-100 peer-checked:[&>svg]:opacity-100'>
+      <span className='flex size-[18px] shrink-0 items-center justify-center rounded-[6px] border border-ink/[0.18] bg-surface text-white transition-[background-color,border-color] duration-(--duration-quick) ease-out peer-checked:border-[#0a7cff] peer-checked:bg-[#0a7cff] peer-focus-visible:ring-2 peer-focus-visible:ring-[#0a7cff]/40 [&>svg]:scale-50 [&>svg]:opacity-0 [&>svg]:transition-[opacity,scale] [&>svg]:duration-(--duration-quick) [&>svg]:ease-out peer-checked:[&>svg]:scale-100 peer-checked:[&>svg]:opacity-100 peer-checked:[&>svg]:duration-(--motion-swap-icon) peer-checked:[&>svg]:ease-(--motion-ease-pop) motion-reduce:[&>svg]:scale-100'>
         <CheckIcon size={12} weight='bold' />
       </span>
       {props.children}

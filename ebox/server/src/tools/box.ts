@@ -16,6 +16,7 @@ import {
 } from '../box.ts'
 import type { Task } from '../box.ts'
 import { knownTeam } from '../gateway.ts'
+import { findProject, listProjects, projectInstructions, projectProgress, setTaskProject, threadProject } from '../projects.ts'
 import { teamRoles } from '../roles.ts'
 import { fileByPath, threadHidden } from '../space-files.ts'
 import { createThread, db } from '../store.ts'
@@ -159,17 +160,24 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
         title: { type: 'string' },
         due_date: { type: 'string', description: 'YYYY-MM-DD' },
         reason: { type: 'string', description: 'Where it comes from, such as the file path and line' },
+        project_id: { type: 'string', description: 'An open project of this desk from list_projects. Left out, the draft joins this task’s project, if it has one; "none" keeps it out of any project.' },
       },
       required: ['title', 'reason'],
     } as const,
     replay: 'unsafe',
-    execute: async ({ title, due_date, reason }) => {
+    execute: async ({ title, due_date, reason, project_id }) => {
       const name = String(title ?? '').trim().slice(0, 200)
       if (!name) return text('title is empty', true)
+      const wanted = typeof project_id === 'string' && project_id ? project_id : (findTask(thread.id)?.project_id ?? 'none')
+      const project = wanted === 'none' ? undefined : findProject(wanted)
+      if (wanted !== 'none' && (!project || project.space_id !== thread.space_id || project.state !== 'open')) {
+        return text('No open project with that id on this desk; list_projects shows them.', true)
+      }
       try {
         const child = createThread(thread.user_id, name, thread.model, thread.space_id)
         const task = draftTask(child, space(), starter(), typeof due_date === 'string' && due_date ? due_date : null, String(reason ?? ''))
-        return text(`Drafted task #${task.number}; it waits for confirmation in the Box.`)
+        if (project) setTaskProject(task.thread_id, project.id)
+        return text(`Drafted task #${task.number}${project ? ` in the project ${JSON.stringify(project.title)}` : ''}; it waits for confirmation in the Box.`)
       } catch (error) {
         return problem(error)
       }
@@ -282,5 +290,44 @@ Ids are lowercase letters, digits, and _. Labels use the team's language.`,
     },
   })
 
-  return [getTask, listTasks, suggestChange, draft, readBox, draftDefinition, knowledge]
+  const listProjectsTool = defineTool({
+    name: 'list_projects',
+    description:
+      "List this desk's projects: work under the agent with its own owners and people in the tracker's roles (such as interviewers), a target, and how many of its tasks are in each stage and reached the done stage.",
+    parameters: {
+      type: 'object',
+      properties: { closed: { type: 'boolean', description: 'Also list closed projects' } },
+    } as const,
+    replay: 'safe',
+    execute: async ({ closed }) => {
+      const projects = listProjects(thread.space_id, closed === true)
+      if (projects.length === 0) return text('This desk has no projects.')
+      const { definition } = boxOf(thread.space_id)
+      const tasks = spaceTasks(thread.space_id)
+      const names = new Map(knownTeam(thread.user_id).map((member) => [member.user_id, member.display_name || member.username]))
+      const current = findTask(thread.id)?.project_id
+      return text(
+        projects
+          .map((project) => {
+            const progress = projectProgress(definition, project, tasks)
+            const stages = progress.stages.filter((stage) => stage.count > 0).map((stage) => `${stage.id} ${stage.count}`).join(', ')
+            const people = project.people.map((person) => `${names.get(person.user_id) ?? `#${person.user_id}`} (${person.role})`).join(', ')
+            const goal = project.target ? `${progress.done}/${project.target} ${progress.done_stage}` : `${progress.done} ${progress.done_stage}`
+            return `${project.id}${project.id === current ? ' (this task’s project)' : ''} [${project.state}] ${project.title}: ${goal}; ${progress.open} open${stages ? ` (${stages})` : ''}${project.brief ? `\n  Brief: ${project.brief}` : ''}${people ? `\n  People: ${people}` : ''}`
+          })
+          .join('\n')
+      )
+    },
+  })
+
+  return [getTask, listTasks, suggestChange, draft, readBox, draftDefinition, knowledge, listProjectsTool]
+}
+
+/** What a thread's instructions add about its task's project, or undefined when it has none. */
+export function projectContext(threadId: string, spaceId: string, userId: number): string | undefined {
+  const project = threadProject(threadId)
+  if (!project) return undefined
+  const names = new Map(knownTeam(userId).map((member) => [member.user_id, member.display_name || member.username]))
+  const roles = new Map(boxOf(spaceId).definition.roles.map((role) => [role.id, role.label]))
+  return projectInstructions(project, (id) => names.get(id) ?? `#${id}`, (role) => roles.get(role) ?? role)
 }

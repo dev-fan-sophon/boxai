@@ -14,6 +14,7 @@ import { waitingArtifacts } from './artifacts.ts'
 type EntryQuery = Parameters<Conversation['entries']>[0]
 import { chatRegistry, instructionsFor } from './tools/index.ts'
 import { unseenEvents } from './box.ts'
+import { projectContext } from './tools/box.ts'
 import { unseenChat } from './chat.ts'
 import { forReader } from './translate.ts'
 import { teamGlossary, workspaceOfSpace } from './glossary.ts'
@@ -50,7 +51,8 @@ function spaceOf(thread: Thread) {
   const space = db().prepare('SELECT name, goal, workspace_id FROM spaces WHERE id = ?').get(thread.space_id) as
     | { name: string; goal: string; workspace_id: number }
     | undefined
-  return space && { ...space, glossary: teamGlossary(space.workspace_id) }
+  // Projects: a task in a project under the desk's agent also tells the agent about that project.
+  return space && { ...space, glossary: teamGlossary(space.workspace_id), project: projectContext(thread.id, thread.space_id, thread.user_id) }
 }
 
 /** Everyone who should hear about a thread: its starter and whoever wrote in it. */
