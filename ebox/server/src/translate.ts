@@ -40,9 +40,9 @@ export function translateModel(): string {
 }
 
 
-/** Names, summaries and goals of the built-in desks, and the common roles, by any of their wordings: these need no model. */
-const builtIn = new Map(
-  [...SPACE_TEMPLATES.flatMap((template) => [template.name, template.summary, template.goal]), ...PRESET_ROLES.map((role) => role.label)].flatMap((words) =>
+/** Names, summaries, goals and examples of the built-in desks, and the common roles, by any of their wordings: these need no model. */
+const builtIn = new Map<string, Partial<Record<Language, string>>>(
+  [...SPACE_TEMPLATES.flatMap((template) => [template.name, template.summary, template.goal, template.spec.dashboard.example]), ...PRESET_ROLES.map((role) => role.label)].flatMap((words) =>
     [words.vi, words.en, words.zh].map((text) => [text, words] as const)
   )
 )
@@ -298,7 +298,7 @@ export async function translateTexts(
   texts.forEach((text, index) => {
     if (!sourceFor(text, lang)) return
     // The team's glossary goes before Ebox's own wording.
-    const own = used[index]!.length === 0 && (lang === 'vi' || lang === 'en' || lang === 'zh') && builtIn.get(text)?.[lang]
+    const own = used[index]!.length === 0 && builtIn.get(text)?.[lang]
     if (own) {
       result[index] = own
       return

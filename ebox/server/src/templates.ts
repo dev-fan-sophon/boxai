@@ -1,4 +1,5 @@
 import type { BoxDefinition, Dashboard, FieldType, Principal } from './box.ts'
+import type { Language } from './prefs.ts'
 
 /**
  * Spaces a team starts from: a business domain with how its work is done
@@ -33,8 +34,11 @@ type Spec = {
     then?: { template: string }
     handover?: string
   }[]
-  /** The desk's leading picture, the question it asks while empty, and something people say there. */
-  dashboard: { type: Dashboard['type']; field?: string; question: T3; example: T3 }
+  /**
+   * The desk's leading picture, the question it asks while empty, and something people say there. The example
+   * is written in every language: a model copies its amounts, such as 1500 万, instead of rewriting them.
+   */
+  dashboard: { type: Dashboard['type']; field?: string; question: T3; example: Record<Language, string> }
   remind_days: number[]
   draft_from_files?: true
   self_approve?: true
@@ -140,7 +144,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'redo', label: t('Chưa xong', 'Not done yet', '未完成'), from: ['confirm'], to: 'doing', by: ['requester', 'manager'], note: true },
         { id: 'cancel', label: cancel, from: ['new', 'doing'], to: 'cancelled', by: ['requester', 'manager'], note: true },
       ],
-      dashboard: { type: 'progress', question: t('Bạn cần hành chính giúp gì?', 'What do you need from the office?', '需要行政帮什么忙？'), example: t('Máy lạnh phòng họp bị hỏng', 'The meeting room air conditioner is broken', '会议室空调坏了') },
+      dashboard: { type: 'progress', question: t('Bạn cần hành chính giúp gì?', 'What do you need from the office?', '需要行政帮什么忙？'), example: { ...t('Máy lạnh phòng họp bị hỏng', 'The meeting room air conditioner is broken', '会议室空调坏了'), fr: 'La climatisation de la salle de réunion est en panne', ja: '会議室のエアコンが故障しました', ru: 'В переговорной сломался кондиционер' } },
       remind_days: [1, 0],
       dedupe: ['requester', 'kind'],
     },
@@ -218,7 +222,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'pay', label: t('Đã chi', 'Mark paid', '确认付款'), from: ['received'], to: 'paid', by: ['role:accounting'], note: true, requires: ['invoice', 'payment'] },
         { id: 'reject', label: t('Từ chối', 'Reject', '驳回'), from: ['submitted', 'approved'], to: 'rejected', by: ['manager', 'role:director'], note: true },
       ],
-      dashboard: { type: 'money', field: 'amount', question: t('Bạn cần mua gì?', 'What do you need to buy?', '想买什么？'), example: t('Mua 10 ghế văn phòng, khoảng 15 triệu', 'Buy 10 office chairs, about 15 million', '买 10 把办公椅，大约 1500 万') },
+      dashboard: { type: 'money', field: 'amount', question: t('Bạn cần mua gì?', 'What do you need to buy?', '想买什么？'), example: { ...t('Mua 10 ghế văn phòng, khoảng 15 triệu', 'Buy 10 office chairs, about 15 million', '买 10 把办公椅，大约 1500 万'), fr: 'Acheter 10 chaises de bureau, environ 15 millions de dongs', ja: 'オフィスチェアを10脚購入、約1,500万ドン', ru: 'Купить 10 офисных кресел, примерно 15 млн донгов' } },
       remind_days: [2, 0],
       dedupe: ['requester', 'supplier', 'amount'],
       records: {
@@ -305,7 +309,7 @@ const SPECS: TemplateSpec[] = [
         },
         { id: 'reject', label: t('Không phù hợp', 'Not a fit', '不合适'), from: ['applied', 'interview', 'decision'], to: 'rejected', by: ['manager'], note: true },
       ],
-      dashboard: { type: 'funnel', field: 'position', question: t('Bạn muốn tuyển ai?', 'Who do you want to hire?', '现在想招什么人？'), example: t('Hẹn phỏng vấn Phạm Long vào thứ Năm', 'Set up an interview with Phạm Long on Thursday', '帮我约范龙周四面试') },
+      dashboard: { type: 'funnel', field: 'position', question: t('Bạn muốn tuyển ai?', 'Who do you want to hire?', '现在想招什么人？'), example: { ...t('Hẹn phỏng vấn Phạm Long vào thứ Năm', 'Set up an interview with Phạm Long on Thursday', '帮我约范龙周四面试'), fr: 'Fixer un entretien avec Phạm Long jeudi', ja: 'Phạm Long さんの面接を木曜日に設定して', ru: 'Назначить собеседование с Phạm Long на четверг' } },
       remind_days: [2, 0],
       dedupe: ['phone'],
       records: {
@@ -380,7 +384,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'arrive', label: t('Xác nhận đã đến', 'Confirm start', '确认到岗'), from: ['verifying'], to: 'arrived', by: ['manager', 'role:hr'], requires: ['start'] },
         { id: 'cancel', label: cancel, from: ['collecting', 'verifying'], to: 'cancelled', by: ['manager', 'role:hr'], note: true },
       ],
-      dashboard: { type: 'dates', question: t('Ai sắp vào làm?', 'Who is starting soon?', '谁快要入职了？'), example: t('Trần Minh vào làm ngày 5 tháng 1', 'Trần Minh starts on 5 January', '陈明 1 月 5 日入职') },
+      dashboard: { type: 'dates', question: t('Ai sắp vào làm?', 'Who is starting soon?', '谁快要入职了？'), example: { ...t('Trần Minh vào làm ngày 5 tháng 1', 'Trần Minh starts on 5 January', '陈明 1 月 5 日入职'), fr: 'Trần Minh commence le 5 janvier', ja: 'Trần Minh さんが1月5日に入社します', ru: 'Trần Minh выходит на работу 5 января' } },
       remind_days: [3, 0],
       due_from: { field: 'start', days: 0 },
       records: {
@@ -455,7 +459,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'renewed', label: t('Xác nhận gia hạn', 'Confirm renewal', '确认续签'), from: ['renewing'], to: 'renewed', by: ['manager', 'role:legal'], requires: ['new_contract'] },
         { id: 'end', label: t('Kết thúc', 'End it', '终止'), from: ['active', 'renewing'], to: 'ended', by: ['manager'], note: true },
       ],
-      dashboard: { type: 'dates', question: t('Hợp đồng và giấy phép của bạn ở đâu?', 'Where are your contracts and permits?', '把合同和证照拖进来'), example: t('Hợp đồng nào sẽ tăng giá năm sau?', 'Which contracts go up next year?', '哪些合同明年要涨价？') },
+      dashboard: { type: 'dates', question: t('Hợp đồng và giấy phép của bạn ở đâu?', 'Where are your contracts and permits?', '把合同和证照拖进来'), example: { ...t('Hợp đồng nào sẽ tăng giá năm sau?', 'Which contracts go up next year?', '哪些合同明年要涨价？'), fr: 'Quels contrats augmentent l’an prochain ?', ja: '来年値上がりする契約はどれですか？', ru: 'Какие договоры подорожают в следующем году?' } },
       remind_days: [30, 7, 0],
       draft_from_files: true,
       records: {
@@ -565,7 +569,7 @@ const SPECS: TemplateSpec[] = [
         },
         { id: 'withdraw', label: t('Rút lại', 'Withdraw', '撤回'), from: ['intake', 'facts', 'legal'], to: 'withdrawn', by: ['requester', 'manager'], note: true },
       ],
-      dashboard: { type: 'progress', question: t('Có việc gì cần xử lý?', 'What needs handling?', '有什么事需要处理？'), example: t('Nguyễn Hà xin nghỉ việc cuối tháng', 'Nguyễn Hà is resigning at the end of the month', '阮霞月底要离职') },
+      dashboard: { type: 'progress', question: t('Có việc gì cần xử lý?', 'What needs handling?', '有什么事需要处理？'), example: { ...t('Nguyễn Hà xin nghỉ việc cuối tháng', 'Nguyễn Hà is resigning at the end of the month', '阮霞月底要离职'), fr: 'Nguyễn Hà démissionne à la fin du mois', ja: 'Nguyễn Hà さんが月末に退職します', ru: 'Nguyễn Hà увольняется в конце месяца' } },
       remind_days: [3, 0],
     },
   },
@@ -640,7 +644,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'pay', label: t('Xác nhận đã chi', 'Confirm paid', '确认已发放'), from: ['approved'], to: 'paid', by: ['role:accounting', 'manager'], requires: ['payment'] },
         { id: 'cancel', label: cancel, from: ['imported', 'checking', 'approval'], to: 'cancelled', by: ['manager'], note: true },
       ],
-      dashboard: { type: 'period', field: 'period', question: t('Bảng lương tháng này ở đâu?', 'Where is this month’s payroll?', '把这个月的工资表拖进来'), example: t('Vì sao tổng lương tháng này cao hơn?', 'Why is this month’s total higher?', '为什么这个月总额比上月多？') },
+      dashboard: { type: 'period', field: 'period', question: t('Bảng lương tháng này ở đâu?', 'Where is this month’s payroll?', '把这个月的工资表拖进来'), example: { ...t('Vì sao tổng lương tháng này cao hơn?', 'Why is this month’s total higher?', '为什么这个月总额比上月多？'), fr: 'Pourquoi le total de ce mois est-il plus élevé ?', ja: '今月の総額が先月より多いのはなぜですか？', ru: 'Почему в этом месяце общая сумма больше?' } },
       remind_days: [3, 1, 0],
       dedupe: ['period', 'entity'],
       // The roster a payslip is matched to: bind a record to an account and that person sees their own pay and profile.
@@ -735,7 +739,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'more', label: t('Cần tra thêm', 'Needs more research', '需补充研究'), from: ['review'], to: 'research', by: ['role:legal', 'manager'], note: true },
         { id: 'withdraw', label: t('Rút lại', 'Withdraw', '撤回'), from: ['received', 'research', 'review'], to: 'withdrawn', by: ['requester', 'manager'], note: true },
       ],
-      dashboard: { type: 'progress', field: 'risk', question: t('Bạn có câu hỏi lao động nào?', 'What is your labour question?', '有什么用工问题？'), example: t('Nhân viên nghỉ không phép năm ngày thì sao?', 'What if someone is absent five days without leave?', '员工旷工五天怎么处理？') },
+      dashboard: { type: 'progress', field: 'risk', question: t('Bạn có câu hỏi lao động nào?', 'What is your labour question?', '有什么用工问题？'), example: { ...t('Nhân viên nghỉ không phép năm ngày thì sao?', 'What if someone is absent five days without leave?', '员工旷工五天怎么处理？'), fr: 'Que faire si un employé s’absente cinq jours sans autorisation ?', ja: '無断欠勤が5日続いたらどう対応しますか？', ru: 'Что делать, если сотрудник прогулял пять дней?' } },
       remind_days: [1, 0],
     },
   },
@@ -819,7 +823,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'arrive', label: t('Đã có thẻ tạm trú', 'TRC issued', '暂住证已办妥'), from: ['residence'], to: 'hired', by: ['manager', 'role:hr'], requires: ['trc'], then: { template: 'onboarding' } },
         { id: 'reject', label: t('Không phù hợp', 'Not a fit', '不合适'), from: ['applied', 'interview', 'decision', 'permit'], to: 'rejected', by: ['manager'], note: true },
       ],
-      dashboard: { type: 'funnel', field: 'position', question: t('Bạn muốn tuyển chuyên gia nào?', 'Which foreign specialist do you need?', '想招什么外籍员工？'), example: t('Giấy phép lao động của Kim còn thiếu gì?', 'What is missing for Kim’s work permit?', '金先生的工作许可还缺什么？') },
+      dashboard: { type: 'funnel', field: 'position', question: t('Bạn muốn tuyển chuyên gia nào?', 'Which foreign specialist do you need?', '想招什么外籍员工？'), example: { ...t('Giấy phép lao động của Kim còn thiếu gì?', 'What is missing for Kim’s work permit?', '金先生的工作许可还缺什么？'), fr: 'Que manque-t-il pour le permis de travail de Kim ?', ja: 'Kim さんの労働許可証に足りないものは？', ru: 'Чего не хватает для разрешения на работу Kim?' } },
       remind_days: [5, 1, 0],
       dedupe: ['email'],
       records: {
@@ -899,7 +903,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'redo', label: t('Làm lại', 'Revise', '修改'), from: ['confirm'], to: 'making', by: ['requester', 'manager'], note: true },
         { id: 'cancel', label: cancel, from: ['requested', 'making'], to: 'cancelled', by: ['requester', 'manager'], note: true },
       ],
-      dashboard: { type: 'results', field: 'output', question: t('Bạn muốn làm hình gì?', 'What image do you need?', '想做什么图？'), example: t('Poster tuyển dụng dán ở cổng nhà máy', 'A hiring poster for the factory gate', '做一张贴在厂门口的招聘海报') },
+      dashboard: { type: 'results', field: 'output', question: t('Bạn muốn làm hình gì?', 'What image do you need?', '想做什么图？'), example: { ...t('Poster tuyển dụng dán ở cổng nhà máy', 'A hiring poster for the factory gate', '做一张贴在厂门口的招聘海报'), fr: 'Une affiche de recrutement pour l’entrée de l’usine', ja: '工場の門に貼る求人ポスター', ru: 'Плакат о найме для проходной завода' } },
       remind_days: [1, 0],
     },
   },
@@ -974,7 +978,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'rework', label: t('Phân tích thêm', 'Needs more analysis', '补充分析'), from: ['review'], to: 'analysis', by: ['role:director', 'manager'], note: true },
         { id: 'cancel', label: cancel, from: ['scoping', 'analysis', 'review'], to: 'cancelled', by: ['manager'], note: true },
       ],
-      dashboard: { type: 'results', field: 'deliverable', question: t('Bạn cần quyết định điều gì về nhân sự?', 'What people decision are you facing?', '想弄清楚什么人事问题？'), example: t('Ai có thể làm quản lý xưởng tiếp theo?', 'Who could be the next workshop manager?', '谁适合接任车间主管？') },
+      dashboard: { type: 'results', field: 'deliverable', question: t('Bạn cần quyết định điều gì về nhân sự?', 'What people decision are you facing?', '想弄清楚什么人事问题？'), example: { ...t('Ai có thể làm quản lý xưởng tiếp theo?', 'Who could be the next workshop manager?', '谁适合接任车间主管？'), fr: 'Qui pourrait devenir le prochain chef d’atelier ?', ja: '次の工場現場責任者に適任なのは誰ですか？', ru: 'Кто может стать следующим начальником цеха?' } },
       remind_days: [3, 0],
     },
   },
@@ -1033,7 +1037,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'revise', label: t('Sửa lại', 'Revise', '修改'), from: ['confirm'], to: 'drafting', by: ['manager', 'requester'], note: true },
         { id: 'cancel', label: cancel, from: ['scheduled', 'drafting'], to: 'cancelled', by: ['requester', 'manager'], note: true },
       ],
-      dashboard: { type: 'results', field: 'minutes', question: t('Cuộc họp nào cần biên bản?', 'Which meeting needs minutes?', '哪场会议需要纪要？'), example: t('Viết biên bản cuộc họp giao ban sáng nay', 'Write up this morning’s stand-up', '整理今天早会的纪要') },
+      dashboard: { type: 'results', field: 'minutes', question: t('Cuộc họp nào cần biên bản?', 'Which meeting needs minutes?', '哪场会议需要纪要？'), example: { ...t('Viết biên bản cuộc họp giao ban sáng nay', 'Write up this morning’s stand-up', '整理今天早会的纪要'), fr: 'Rédiger le compte rendu de la réunion de ce matin', ja: '今朝の朝礼の議事録をまとめて', ru: 'Составить протокол утренней планёрки' } },
       remind_days: [1, 0],
       due_from: { field: 'date', days: 1 },
     },
@@ -1114,7 +1118,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'pay', label: t('Đã chi', 'Mark paid', '确认发放'), from: ['approved'], to: 'paid', by: ['role:accounting'], requires: ['payment'] },
         { id: 'reject', label: t('Từ chối', 'Reject', '驳回'), from: ['proposed', 'approved'], to: 'rejected', by: ['manager', 'role:director'], note: true },
       ],
-      dashboard: { type: 'money', field: 'amount', question: t('Bạn muốn thưởng ai?', 'Who do you want to reward?', '想奖励谁？'), example: t('Thưởng tổ kho mỗi người 500 nghìn', 'Give everyone in the warehouse team 500,000', '奖励仓库组每人 50 万') },
+      dashboard: { type: 'money', field: 'amount', question: t('Bạn muốn thưởng ai?', 'Who do you want to reward?', '想奖励谁？'), example: { ...t('Thưởng tổ kho mỗi người 500 nghìn', 'Give everyone in the warehouse team 500,000', '奖励仓库组每人 50 万'), fr: 'Donner 500 000 dongs à chaque membre de l’équipe de l’entrepôt', ja: '倉庫チームの全員に50万ドンずつ支給', ru: 'Выдать каждому на складе по 500 000 донгов' } },
       remind_days: [2, 0],
       dedupe: ['employee', 'kind', 'amount'],
     },

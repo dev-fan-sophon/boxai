@@ -57,6 +57,8 @@ test('a built-in desk’s name reads as agreed in Vietnamese, English and Chines
   // The models set above cannot be reached, so any call would come back as failed.
   assert.deepEqual(await translateTexts(1, [name.zh], 'vi'), { texts: [name.vi], failed: [], check: [] })
   assert.deepEqual(await translateTexts(1, [name.vi], 'en'), { texts: [name.en], failed: [], check: [] })
+  // An example's amount is written each language's way: a model copied 1500 万 into French and Russian.
+  assert.deepEqual((await translateTexts(1, ['买 10 把办公椅，大约 1500 万'], 'fr')).texts, ['Acheter 10 chaises de bureau, environ 15 millions de dongs'])
   // Asked only for what is known, a new text is left for later instead of holding the name back.
   assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', name.vi], 'en', null, true), { texts: [null, name.en], failed: [], check: [], later: [0] })
 })
