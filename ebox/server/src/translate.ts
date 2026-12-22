@@ -127,7 +127,7 @@ const keyOf = (lang: Language, text: string, terms = '') =>
 
 /** How the model uses the glossary. It is part of the cache key, so a changed rule makes those translations again. */
 const glossaryRule = (lang: Language, terms: Term[]) =>
-  `- The team's glossary: when a string uses one of these terms, in any language, write the term's ${NAMES[lang]} form (${lang}) exactly. Translate a term that has forms in several languages but none in ${NAMES[lang]} by its meaning; a term with a single form stays as written.\n${glossaryLines(terms)}`
+  `- The team's glossary: when a string uses one of these terms, in any language, write the term's ${NAMES[lang]} form (${lang}) exactly; a term without that form stays as written.\n${glossaryLines(terms)}`
 
 const PROMPT = (lang: Language, terms: Term[]) => `You translate workplace messages for a team whose members read different languages.
 Translate each string of the JSON array the user sends into ${NAMES[lang]}. Reply with only a JSON array of the translations, the same length and order.
@@ -283,7 +283,10 @@ export async function translateTexts(
 ): Promise<{ texts: (string | null)[]; failed: number[]; check: number[]; later?: number[]; problem?: Problem }> {
   const database = store()
   const glossary = teamGlossary(workspaceId)
-  const used = texts.map((text) => termsIn(glossary, text))
+  // A term with forms in other languages but none in this one is left out, so the model translates it by its meaning
+  // instead of copying the English form. A term with a single form, such as a product name, stays as written.
+  const usable = glossary.filter((term) => term.forms[lang] || Object.values(term.forms).filter(Boolean).length === 1)
+  const used = texts.map((text) => termsIn(usable, text))
   const keys = texts.map((text, index) => {
     const terms = used[index]!
     return keyOf(lang, text, terms.length ? termsKey(terms) + glossaryRule(lang, terms) : '')

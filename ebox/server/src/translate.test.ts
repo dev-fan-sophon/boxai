@@ -151,6 +151,19 @@ test('a glossary note edit invalidates a cached translation even when the forms 
   assert.equal(fetch.mock.callCount(), 2)
 })
 
+test('a glossary term without a form in the reader’s language is not sent, unless it is a name with one form', async (t) => {
+  const { setGlossary } = await import('./glossary.ts')
+  setGlossary(73, [{ forms: { zh: '报价单', en: 'Quotation' } }, { forms: { zh: '海防越骏' } }])
+  const sent: string[] = []
+  t.mock.method(globalThis, 'fetch', async (input: Request | string | URL, init?: RequestInit) => {
+    sent.push(init?.body ? String(init.body) : await (input as Request).clone().text())
+    return modelResponse(['Veuillez envoyer le devis de 海防越骏 avant vendredi'])
+  })
+  assert.deepEqual((await translateTexts(1, ['请在周五前发送海防越骏的报价单'], 'fr', 73)).texts, ['Veuillez envoyer le devis de 海防越骏 avant vendredi'])
+  assert.doesNotMatch(sent[0]!, /Quotation/, 'the model would copy the English form')
+  assert.match(sent[0]!, /海防越骏 \(zh\)/)
+})
+
 test('only a JSON array of strings of the same length is taken from the model', () => {
   assert.deepEqual(parseTranslations('```json\n["một", "hai"]\n```', 2), ['một', 'hai'])
   assert.equal(parseTranslations('["một"]', 2), null, 'a missing item would shift every translation')
