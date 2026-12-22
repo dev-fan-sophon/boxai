@@ -75,20 +75,9 @@ export function WorkflowDiff({ state, before, draft }: { state: Pick<BoxState, '
     compare(FlowArrow, t('Stages'), before.stages, after.stages, (items, n) => items.map((stage) => n.stage(stage.id)).join(' → '), t('Order'))
   }
 
-  const views = pairItems(before.views, after.views)
-  const kinds = { overview: t('Overview'), list: t('List'), board: t('Board'), due: t('Due'), calendar: t('Calendar'), stats: t('Statistics'), files: t('Files'), records: t('Records') }
-  for (const pair of views.pairs) {
-    compare(SquaresFour, t('Views'), pair.before, pair.after, (view, n) => {
-      const group = { stage: t('Stage'), month: t('Month'), assignee: t('Assignee') }
-      return [...new Set([
-        n.word(view.title), kinds[view.type], view.stages?.map(n.stage).join(' / '),
-        view.mine === 'assigned' && t('Assigned to me'), view.mine === 'requested' && t('Requested by me'),
-        view.type === 'due' && t('in {{count}} days', { count: view.days ?? 14 }),
-        view.type === 'stats' && `${view.field ? n.field(view.field) : t('Tasks')} / ${group[view.by ?? 'stage']}`,
-      ].filter(Boolean))].join(' · ')
-    })
-  }
-  if (views.reordered) compare(SquaresFour, t('Views'), before.views, after.views, (items, n) => items.map((view) => n.word(view.title)).join(' → '), t('Order'))
+  const pictures = { period: t('One run at a time'), funnel: t('People by stage'), money: t('Amounts by stage'), dates: t('What falls due'), results: t('Finished work'), progress: t('Progress') }
+  compare(SquaresFour, t('Main picture'), before.dashboard, after.dashboard, (item, n) =>
+    [pictures[item.type], item.field && n.field(item.field), item.question && n.word(item.question)].filter(Boolean).join(' · '))
   compare(Bell, t('Reminders'), before.remind_days, after.remind_days, (days) => days.map((day) => day === 0 ? t('On due date') : t('{{count}} days before', { count: day })).join(' · ') || t('None'))
   compare(Bell, t('Due'), before.due_from, after.due_from, (due, n) => `${n.field(due.field)} · ${due.days < 0 ? t('{{count}} days before', { count: -due.days }) : t('{{count}} days after', { count: due.days })}`)
   compare(ListBullets, t('Title'), before.title, after.title, (title) => title)

@@ -4,6 +4,7 @@ import type { Context } from 'hono'
 import { attachmentBytes, getAttachment } from './attachments.ts'
 import type { AuthEnv } from './auth.ts'
 import {
+  acceptDifferences,
   batchesOf,
   confirmImport,
   discardImport,
@@ -13,10 +14,12 @@ import {
   PayrollProblem,
   periodSummary,
   publicPayslip,
+  reportWhenSettled,
   spacePayslips,
   startImport,
 } from './payslips.ts'
 import type { Batch } from './payslips.ts'
+import type { GatewayUser } from './gateway.ts'
 import { fileByPath } from './space-files.ts'
 import { getSpace, SpaceProblem } from './spaces.ts'
 import type { Region } from './vn/policy.ts'
@@ -46,6 +49,10 @@ const batchView = (batch: Batch) => ({
   mapping: FIELDS.filter((field) => batch.mapping[field.id] !== undefined).map((field) => ({ field: field.id, label: field.label, column: batch.mapping[field.id]!, header: batch.headers[batch.mapping[field.id]!] ?? '' })),
 })
 
+/** The figures are saved whether or not the report can be; without it the task keeps saying what it lacks. */
+const report = (space: ReturnType<typeof getSpace>, batch: Batch, user: GatewayUser) =>
+  reportWhenSettled(space, batch, user).catch((error: unknown) => console.error('payroll check report failed:', error))
+
 export const payrollRoutes = new Hono<AuthEnv>()
 
 payrollRoutes.get('/me/payslips', (c) => {
@@ -58,7 +65,7 @@ payrollRoutes.get('/spaces/:id/payslips', (c) => {
     const period = c.req.query('period')
     if (period !== undefined && !/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new PayrollProblem('period must be YYYY-MM')
     // People who run payroll also see why each check differs.
-    const data = spacePayslips(space.id, period).map((slip) => ({ ...publicPayslip(slip), user_id: slip.user_id, checks: slip.checks.map(({ label, expected, actual, ok, reason }) => ({ label, expected, actual, ok, reason })) }))
+    const data = spacePayslips(space.id, period).map((slip) => ({ ...publicPayslip(slip), user_id: slip.user_id, accepted_by: slip.accepted_by, checks: slip.checks.map(({ label, expected, actual, ok, reason }) => ({ label, expected, actual, ok, reason })) }))
     return c.json({ success: true, data })
   } catch (error) {
     return fail(c, error)
@@ -72,7 +79,7 @@ payrollRoutes.get('/spaces/:id/payroll-batches', (c) => {
     const current = new Map(batches.filter((batch) => batch.state === 'confirmed').map((batch) => [batch.period, periodSummary(space.id, batch.period)]))
     const data = batches.map((batch) => {
       const summary = current.get(batch.period)
-      return { ...batchView(batch), ...(batch.state === 'confirmed' && summary ? { unbound: summary.unbound, by_check: summary.by_check } : {}) }
+      return { ...batchView(batch), ...(batch.state === 'confirmed' && summary ? { unbound: summary.unbound, open: summary.open, by_check: summary.by_check } : {}) }
     })
     return c.json({ success: true, data })
   } catch (error) {
@@ -118,7 +125,21 @@ payrollRoutes.post('/spaces/:id/payroll-batches/:batch/confirm', async (c) => {
     const user = c.get('user')
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>
     const result = confirmImport(space, c.req.param('batch'), { id: user.id, name: user.username }, body.mapping)
+    await report(space, result.batch, user)
     return c.json({ success: true, data: { batch: batchView(result.batch), payslips: result.payslips, skipped: result.skipped } })
+  } catch (error) {
+    return fail(c, error)
+  }
+})
+
+/** The caller says the sheet is right for a payslip whose checks differ. */
+payrollRoutes.post('/spaces/:id/payslips/:payslip/accept', async (c) => {
+  try {
+    const space = payrollSpace(c)
+    const user = c.get('user')
+    const batch = acceptDifferences(space, c.req.param('payslip'), { name: user.username })
+    await report(space, batch, user)
+    return c.json({ success: true, data: batchView(batch) })
   } catch (error) {
     return fail(c, error)
   }

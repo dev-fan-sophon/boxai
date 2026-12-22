@@ -8,6 +8,7 @@ import {
   mayRunPayroll,
   periodSummary,
   PayrollProblem,
+  reportWhenSettled,
   startImport,
 } from '../payslips.ts'
 import type { BuiltPayslip } from '../payslips.ts'
@@ -176,11 +177,13 @@ export function payrollTools(thread: { id: string; user_id: number; space_id: st
       if (!allowed()) return refuse()
       try {
         const result = confirmImport(space(), String(batch_id), person(), mapping)
+        await reportWhenSettled(space(), result.batch, { id: person().id, username: person().name, group: '' }).catch((error: unknown) => console.error('payroll check report failed:', error))
         const summary = periodSummary(thread.space_id, result.batch.period)
         return text(
           `Saved ${result.payslips} payslips for ${result.batch.period}: total gross ${vnd(result.batch.total_gross)}, net ${vnd(result.batch.total_net)}, employer cost ${vnd(result.batch.total_employer_cost)}. ` +
             `${result.batch.discrepancies} payslip(s) differ from the calculator by more than 1.000 ₫; ${summary.unbound} are not yet linked to an employee account.` +
             (result.skipped.length > 0 ? ` Skipped rows: ${result.skipped.slice(0, 10).map((item) => `${item.row} (${item.reason})`).join(', ')}.` : '') +
+            (result.batch.task_id ? ` This desk’s task for ${result.batch.period} now holds these figures${summary.open > 0 ? '; it waits in checking until a person settles each difference on the desk' : ' and the check report'}.` : '') +
             ' Use payroll_check for the details.'
         )
       } catch (error) {

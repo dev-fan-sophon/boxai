@@ -25,6 +25,7 @@ import { reduced, TrackerRow } from './tracker-row'
  */
 
 const OWNER = 'owner'
+type Stage = { id: string; label: string }
 type Role = { id: string; label: string }
 
 /** Progress toward the target as a ring; without a target, the share of tasks finished. */
@@ -58,8 +59,11 @@ function Ring(props: { project: Project; size?: number }) {
   )
 }
 
+/** A stage in the reader's words; the project carries the desk's own. */
+const labelOf = (stages: Stage[], id: string, own: string) => stages.find((stage) => stage.id === id)?.label ?? own
+
 /** The open stages as one segmented bar, so where the work sits reads at a glance. */
-function StageBar(props: { project: Project }) {
+function StageBar(props: { project: Project; labels: Stage[] }) {
   const stages = props.project.progress.stages.filter((stage) => !stage.final)
   const open = stages.reduce((sum, stage) => sum + stage.count, 0)
   const tones = ['bg-[#0a7cff]', 'bg-violet-500', 'bg-amber-500', 'bg-teal-500', 'bg-sky-500', 'bg-rose-500']
@@ -67,7 +71,7 @@ function StageBar(props: { project: Project }) {
   return (
     <span className='flex h-1.5 gap-0.5 overflow-hidden rounded-full'>
       {stages.map((stage, index) =>
-        stage.count > 0 ? <span key={stage.id} title={`${stage.label} · ${stage.count}`} className={`box-bar h-full ${tones[index % tones.length]}`} style={{ flexGrow: stage.count }} /> : null
+        stage.count > 0 ? <span key={stage.id} title={`${labelOf(props.labels, stage.id, stage.label)} · ${stage.count}`} className={`box-bar h-full ${tones[index % tones.length]}`} style={{ flexGrow: stage.count }} /> : null
       )}
     </span>
   )
@@ -187,10 +191,11 @@ function ProjectForm(props: { me: Me; roles: Role[]; people: SpacePerson[]; init
 }
 
 /** One project: where it stands, who is on it, its tasks, and a box to start the next one. */
-function ProjectSheet(props: {
+export function ProjectSheet(props: {
   spaceId: string
   projectId: string
   me: Me
+  stages: Stage[]
   roles: Role[]
   people: SpacePerson[]
   model: string
@@ -277,14 +282,14 @@ function ProjectSheet(props: {
           {project.brief && <p className='mx-5 rounded-2xl bg-ink/[0.03] px-4 py-3 text-[13px] leading-relaxed whitespace-pre-wrap text-neutral-700'>{project.brief}</p>}
 
           <section className='grid gap-2 px-5' aria-label={t('Stages')}>
-            <StageBar project={project} />
+            <StageBar project={project} labels={props.stages} />
             <ul className='flex flex-wrap gap-x-4 gap-y-1'>
               {project.progress.stages
                 .filter((stage) => stage.count > 0)
                 .map((stage) => (
                   <li key={stage.id} className='flex items-center gap-1.5 text-[12px] text-neutral-500'>
                     <SubtleNumber value={stage.count} className='font-semibold text-neutral-900' />
-                    {t(stage.label)}
+                    {t(labelOf(props.stages, stage.id, stage.label))}
                   </li>
                 ))}
             </ul>
@@ -318,7 +323,7 @@ function ProjectSheet(props: {
                         <span className={`size-2 shrink-0 rounded-full ${task.actions.length > 0 ? 'bg-[#0a7cff]' : task.final ? 'bg-emerald-500' : 'bg-ink/[0.12]'}`} title={task.actions.length > 0 ? t('Your turn') : undefined} />
                         <span className='w-9 shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
                         <span className={`min-w-0 flex-1 truncate text-[14px] ${task.final ? 'text-neutral-400' : 'text-neutral-900'}`}>{task.title || t('Untitled task')}</span>
-                        <span className='shrink-0 rounded-full bg-ink/[0.04] px-2 py-0.5 text-[11px] text-neutral-600'>{t(task.stage_label)}</span>
+                        <span className='shrink-0 rounded-full bg-ink/[0.04] px-2 py-0.5 text-[11px] text-neutral-600'>{t(labelOf(props.stages, task.stage, task.stage_label))}</span>
                         {task.due_date && <span className={`shrink-0 text-[12px] tabular-nums ${task.overdue ? 'text-rose-600' : 'text-neutral-400'}`}>{formatDay(task.due_date)}</span>}
                         {task.assignee_id && <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} size='xs' ring={false} />}
                       </button>
@@ -381,6 +386,7 @@ export function ProjectStrip(props: {
   me: Me
   onOpenThread: (id: string) => void
   model: string
+  stages: Stage[]
   roles: Role[]
   people: SpacePerson[]
   canWrite: boolean
@@ -479,7 +485,7 @@ export function ProjectStrip(props: {
                         <span className='line-clamp-2 text-[14px] leading-snug font-medium text-neutral-900'>{project.title}</span>
                       </span>
                     </span>
-                    <StageBar project={project} />
+                    <StageBar project={project} labels={props.stages} />
                     <span className='flex items-center justify-between gap-2'>
                       <Faces ids={owners} people={props.people} />
                       <span className='text-[12px] text-neutral-400 tabular-nums' title={t('{{count}} open tasks', { count: project.progress.open })}>
@@ -505,6 +511,7 @@ export function ProjectStrip(props: {
           spaceId={spaceId}
           projectId={open}
           me={props.me}
+          stages={props.stages}
           roles={props.roles}
           people={props.people}
           model={props.model}

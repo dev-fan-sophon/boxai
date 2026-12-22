@@ -1,24 +1,19 @@
-import { CaretDown, CheckCircle, ClockCounterClockwise, FileXls, UsersThree, WarningCircle } from '@phosphor-icons/react'
-import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import { CheckCircle, WarningCircle } from '@phosphor-icons/react'
+import { motion } from 'motion/react'
+import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError } from '../api'
-import { payrollApi } from '../api-payroll'
-import type { PayrollBatch as Batch, PayslipData, PayslipGroup, SpacePayslip } from '../api-payroll'
-import { formatAmount, formatTime } from '../format'
+import type { PayslipData, PayslipGroup, SpacePayslip } from '../api-payroll'
+import { formatAmount } from '../format'
 import { MOTION, ease } from '../motion'
-import { Button } from './button'
-import { toast } from './liquid-glass/glass-toast'
-import { SubtleNumber } from './subtle-number'
 import { reduced } from './tracker-row'
+import { TranslatedText } from './translatable'
 
 /**
  * Payslips imported from a client's own payroll: one person's month as a
  * ring of take-home against deductions and tax, with what the employer pays
- * beside it; and a desk's batch at a glance, with the figures that differ
- * from the Vietnam calculator one tap away.
+ * beside it; and a figure that differs from the Vietnam calculator, next to
+ * what the rules give.
  */
 
 const money = (amount: number) => `${formatAmount(Math.round(amount))} ₫`
@@ -111,7 +106,9 @@ function CheckBadge(props: { check: PayslipData['checks'][number] }) {
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] ${check.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}
     >
       {check.ok ? <CheckCircle size={13} weight='fill' /> : <WarningCircle size={13} weight='fill' />}
-      <span className='font-medium'>{check.label}</span>
+      <span className='font-medium'>
+        <TranslatedText text={check.label} />
+      </span>
       {!check.ok && <span className='tabular-nums'>· {t('Expected {{expected}}, sheet {{actual}}', { expected: money(check.expected), actual: money(check.actual) })}</span>}
     </li>
   )
@@ -182,21 +179,21 @@ export function Payslip(props: { payslip: PayslipData }) {
           </div>
         </div>
       </div>
-      <div className='grid gap-3 sm:grid-cols-2'>
+      <div className='grid gap-x-6 gap-y-3 sm:grid-cols-[repeat(2,minmax(0,1fr))]'>
         {GROUPS.map((group) => {
           const lines = payslip.lines.filter((line) => line.group === group)
           if (lines.length === 0) return null
           return (
-            <section key={group} className='grid content-start gap-1'>
+            <section key={group} className='grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-1'>
               <h4 className='flex items-center gap-1.5 text-[12px] font-semibold text-neutral-700'>
                 <span className={`size-2 rounded-full ${TONE[group].dot}`} />
                 {groupLabel[group]}
               </h4>
-              <ul className='grid gap-0.5 text-[12px] text-neutral-600'>
+              <ul className='grid grid-cols-[minmax(0,1fr)] gap-0.5 text-[12px] text-neutral-600'>
                 {lines.map((line, index) => (
                   <li key={`${line.label}-${index}`} className='flex gap-2'>
-                    <span className='min-w-0 flex-1 truncate' title={line.label}>
-                      {line.label}
+                    <span className='line-clamp-2 min-w-0 flex-1' title={line.label}>
+                      <TranslatedText text={line.label} />
                     </span>
                     <span className='tabular-nums text-neutral-800'>{money(line.amount)}</span>
                   </li>
@@ -224,261 +221,32 @@ export function Payslip(props: { payslip: PayslipData }) {
   )
 }
 
-function Stat(props: { icon?: ReactNode; label: string; value: ReactNode; tone?: string; onClick?: () => void; active?: boolean }) {
-  const body = (
-    <>
-      <span className='flex items-center gap-1 text-[12px] text-neutral-500'>
-        {props.icon}
-        {props.label}
-      </span>
-      <span className={`text-[17px] font-semibold tabular-nums ${props.tone ?? 'text-neutral-900'}`}>{props.value}</span>
-    </>
-  )
-  const look = `grid gap-0.5 rounded-2xl border p-3 text-left ${props.active ? 'border-amber-300 bg-amber-50' : 'border-ink/[0.07] bg-surface'}`
-  return props.onClick ? (
-    <button type='button' onClick={props.onClick} aria-pressed={props.active} className={`t-hover ${look} hover:bg-ink/[0.03] focus-visible:outline-2 focus-visible:outline-[#0a7cff]`}>
-      {body}
-    </button>
-  ) : (
-    <div className={look}>{body}</div>
-  )
-}
+/** Whether a payslip differs from the rules and nobody has said it is right. */
+export const unsettled = (slip: SpacePayslip) => slip.accepted_by === null && slip.checks.some((check) => !check.ok)
 
-/** A proposed import: the column mapping Ebox read, for a person to confirm or discard. */
-function ProposedBatch(props: { batch: Batch; onDone: () => void }) {
+/** One figure in the sheet against what the rules give, as two bars on one scale. */
+export function SlipGap(props: { check: PayslipData['checks'][number] }) {
   const { t } = useTranslation()
-  const [busy, setBusy] = useState(false)
-  const { batch } = props
-  const act = async (confirm: boolean) => {
-    setBusy(true)
-    try {
-      if (confirm) {
-        const result = await payrollApi.confirm(batch.space_id, batch.id)
-        toast(t('Saved {{count}} payslips', { count: result.payslips }))
-      } else {
-        await payrollApi.discard(batch.space_id, batch.id)
-      }
-      props.onDone()
-    } catch (error) {
-      toast(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const source = { model: t('Mapped by Ebox'), aliases: t('Mapped by header names'), person: t('Mapped by a person') }[batch.mapping_source]
+  const { check } = props
+  const whole = Math.max(check.actual, check.expected, 1)
   return (
-    <section className='grid gap-3 rounded-3xl border border-amber-200 bg-amber-50/60 p-4'>
-      <header className='flex flex-wrap items-center gap-2'>
-        <FileXls size={18} className='text-amber-700' />
-        <h3 className='text-[14px] font-semibold text-neutral-900'>{t('Import waiting for confirmation')}</h3>
-        <span className='text-[12px] text-neutral-600'>
-          {batch.period} · {t('{{rows}} rows from {{file}}', { rows: batch.row_count, file: batch.source_file })} · {source}
-        </span>
-      </header>
-      <div>
-        <h4 className='mb-1 text-[12px] font-semibold text-neutral-700'>{t('Column mapping')}</h4>
-        <ul className='grid gap-x-4 gap-y-0.5 text-[12px] sm:grid-cols-2'>
-          {batch.mapping.map((item) => (
-            <li key={item.field} className='flex gap-2'>
-              <span className='w-40 shrink-0 text-neutral-500'>{t(item.label)}</span>
-              <span className='min-w-0 truncate font-medium text-neutral-800'>“{item.header}”</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className='flex gap-2'>
-        <Button variant='primary' size='sm' disabled={busy} onClick={() => void act(true)}>
-          {t('Confirm mapping')}
-        </Button>
-        <Button size='sm' disabled={busy} onClick={() => void act(false)}>
-          {t('Discard')}
-        </Button>
-      </div>
-    </section>
-  )
-}
-
-/** One payslip row in a batch, opening into the full payslip. */
-function SlipRow(props: { payslip: SpacePayslip; open: boolean; onToggle: () => void }) {
-  const { t } = useTranslation()
-  const { payslip } = props
-  const failing = payslip.checks.filter((check) => !check.ok).length
-  const quiet = reduced()
-  return (
-    <li className='rounded-2xl border border-ink/[0.06] bg-surface'>
-      <button type='button' onClick={props.onToggle} aria-expanded={props.open} className='flex w-full items-center gap-3 px-3 py-2 text-left'>
-        <span className='min-w-0 flex-1'>
-          <span className='block truncate text-[13px] font-medium text-neutral-900'>{payslip.employee_name}</span>
-          <span className='block text-[11px] text-neutral-500'>
-            {payslip.employee_code}
-            {payslip.user_id === null && ` · ${t('Not linked to an account')}`}
+    <div className='grid max-w-md grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 text-[13px]'>
+      {[
+        { key: 'sheet', label: t('In the sheet'), value: check.actual, tone: 'bg-amber-500' },
+        { key: 'rules', label: t('By the rules'), value: check.expected, tone: 'bg-[#0a7cff]' },
+      ].map((row) => (
+        <Fragment key={row.key}>
+          <span className='text-neutral-500'>{row.label}</span>
+          <span className='h-2.5 rounded-full bg-ink/[0.05]' aria-hidden>
+            <span className={`box-bar block h-full rounded-full ${row.tone}`} style={{ width: `${(Math.max(0, row.value) / whole) * 100}%` }} />
           </span>
-        </span>
-        <span className='hidden text-right text-[12px] text-neutral-500 tabular-nums sm:block'>{money(payslip.gross)}</span>
-        <span className='w-28 text-right text-[13px] font-medium text-neutral-900 tabular-nums'>{money(payslip.net)}</span>
-        {failing > 0 ? (
-          <span className='inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 text-[12px] text-amber-800'>
-            <WarningCircle size={12} weight='fill' />
-            {failing}
-          </span>
-        ) : (
-          <CheckCircle size={16} weight='fill' className='text-emerald-600' />
-        )}
-        <CaretDown size={14} className={`text-neutral-400 transition-[rotate] duration-(--motion-collapse) ease-out ${props.open ? 'rotate-180' : ''}`} />
-      </button>
-      <AnimatePresence initial={false}>
-        {props.open && (
-          <motion.div
-            initial={quiet ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={quiet ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            transition={ease(MOTION.collapse, quiet)}
-            className='overflow-hidden px-2 pb-2'
-          >
-            <Payslip payslip={payslip} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </li>
-  )
-}
-
-/** A desk's payroll: the month's headcount and totals, its discrepancies, and the import history. */
-export function PayrollBatch(props: { spaceId: string }) {
-  const { t } = useTranslation()
-  const [batches, setBatches] = useState<Batch[] | null | undefined>(undefined)
-  const [problem, setProblem] = useState('')
-  const [period, setPeriod] = useState<string | null>(null)
-  const [payslips, setPayslips] = useState<SpacePayslip[]>([])
-  const [onlyFlagged, setOnlyFlagged] = useState(false)
-  const [open, setOpen] = useState<string | null>(null)
-
-  const load = useCallback(() => {
-    payrollApi.batches(props.spaceId).then(
-      (list) => {
-        setBatches(list)
-        setPeriod((current) => current ?? list.find((batch) => batch.state === 'confirmed')?.period ?? null)
-      },
-      (error: unknown) => {
-        setBatches(null)
-        setProblem(error instanceof ApiError && error.status === 403 ? t('Only this desk’s managers and payroll people see its payroll.') : t('Could not load payroll'))
-      }
-    )
-  }, [props.spaceId, t])
-  useEffect(load, [load])
-  useEffect(() => {
-    if (!period) return
-    payrollApi.payslips(props.spaceId, period).then(setPayslips, () => setPayslips([]))
-  }, [props.spaceId, period, batches])
-
-  const current = useMemo(() => batches?.find((batch) => batch.state === 'confirmed' && batch.period === period), [batches, period])
-  const periods = useMemo(() => [...new Set((batches ?? []).filter((batch) => batch.state === 'confirmed').map((batch) => batch.period))].sort().reverse(), [batches])
-  const proposed = (batches ?? []).filter((batch) => batch.state === 'proposed')
-  const shown = onlyFlagged ? payslips.filter((slip) => slip.checks.some((check) => !check.ok)) : payslips
-
-  if (batches === undefined) return <p className='text-[13px] text-neutral-400'>{t('Loading…')}</p>
-  if (batches === null) return <p className='text-[13px] text-neutral-500'>{problem}</p>
-
-  const stateLabel = { proposed: t('Waiting'), confirmed: t('Confirmed'), replaced: t('Replaced'), discarded: t('Discarded') }
-  return (
-    <div className='grid gap-4'>
-      {proposed.map((batch) => (
-        <ProposedBatch key={batch.id} batch={batch} onDone={load} />
+          <span className='text-right font-medium text-neutral-900 tabular-nums'>{money(row.value)}</span>
+        </Fragment>
       ))}
-      {periods.length === 0 && proposed.length === 0 && <p className='text-[13px] text-neutral-500'>{t('No payroll imported yet. Ask Ebox to import your payroll file for a month.')}</p>}
-      {periods.length > 0 && (
-        <div className='flex flex-wrap gap-1' role='tablist' aria-label={t('Period')}>
-          {periods.map((item) => (
-            <button
-              key={item}
-              type='button'
-              role='tab'
-              aria-selected={item === period}
-              onClick={() => {
-                setPeriod(item)
-                setOpen(null)
-              }}
-              className={`t-hover rounded-full px-3 py-1 text-[13px] tabular-nums ${item === period ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.05] text-neutral-700 hover:bg-ink/[0.08]'}`}
-            >
-              {item}
-            </button>
-          ))}
-        </div>
-      )}
-      {current && (
-        <>
-          <div className='grid grid-cols-2 gap-2 md:grid-cols-5'>
-            <Stat icon={<UsersThree size={13} />} label={t('Headcount')} value={<SubtleNumber value={current.headcount} />} />
-            <Stat label={t('Total gross')} value={<SubtleNumber value={current.total_gross} format={money} />} />
-            <Stat label={t('Total net')} value={<SubtleNumber value={current.total_net} format={money} />} tone='text-emerald-700' />
-            <Stat label={t('Employer cost')} value={<SubtleNumber value={current.total_employer_cost} format={money} />} tone='text-violet-700' />
-            <Stat
-              icon={<WarningCircle size={13} />}
-              label={t('Discrepancies')}
-              value={<SubtleNumber value={current.discrepancies} />}
-              tone={current.discrepancies > 0 ? 'text-amber-700' : 'text-emerald-700'}
-              active={onlyFlagged}
-              onClick={current.discrepancies > 0 ? () => setOnlyFlagged((value) => !value) : undefined}
-            />
-          </div>
-          <div className='grid gap-1.5'>
-            <StackedBar
-              parts={[
-                { key: 'net', value: current.total_net, color: TONE.earning.color, label: t('Total net') },
-                { key: 'withheld', value: current.total_gross - current.total_net, color: TONE.employee_deduction.color, label: t('Employee deductions') },
-                { key: 'employer', value: current.total_employer_cost - current.total_gross, color: TONE.employer_cost.color, label: t('Employer contributions') },
-              ]}
-            />
-            <div className='flex flex-wrap gap-x-3 text-[11px] text-neutral-500'>
-              <span><span className='mr-1 inline-block size-2 rounded-full bg-emerald-500' />{t('Total net')}</span>
-              <span><span className='mr-1 inline-block size-2 rounded-full bg-amber-500' />{t('Employee deductions')} + {t('Personal income tax')}</span>
-              <span><span className='mr-1 inline-block size-2 rounded-full bg-violet-500' />{t('Employer contributions')}</span>
-            </div>
-          </div>
-          {(current.by_check ?? []).length > 0 && (
-            <ul className='flex flex-wrap gap-1'>
-              {current.by_check!.map((item) => (
-                <li key={item.key} className='rounded-full bg-amber-50 px-2 py-0.5 text-[12px] text-amber-800'>
-                  {item.label} · {item.count} · {money(item.difference)}
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className='flex items-center gap-2 text-[12px] text-neutral-500'>
-            <span className='flex-1'>
-              {current.source_file} · {current.confirmed_by_name ?? current.created_by_name}
-            </span>
-            {(current.unbound ?? 0) > 0 && <span>{t('Not linked to an account')}: {current.unbound}</span>}
-            {current.discrepancies > 0 && (
-              <button type='button' className='text-[#0a7cff]' onClick={() => setOnlyFlagged((value) => !value)}>
-                {onlyFlagged ? t('Show all') : t('Only discrepancies')}
-              </button>
-            )}
-          </div>
-          <ul className='grid gap-1.5'>
-            {shown.map((slip) => (
-              <SlipRow key={slip.id} payslip={slip} open={open === slip.id} onToggle={() => setOpen((value) => (value === slip.id ? null : slip.id))} />
-            ))}
-          </ul>
-        </>
-      )}
-      {batches.length > 0 && (
-        <details className='text-[12px] text-neutral-600'>
-          <summary className='flex cursor-pointer items-center gap-1 text-neutral-700'>
-            <ClockCounterClockwise size={14} />
-            {t('History')}
-          </summary>
-          <ul className='mt-2 grid gap-1'>
-            {batches.map((batch) => (
-              <li key={batch.id} className='flex flex-wrap gap-x-2'>
-                <span className='tabular-nums font-medium text-neutral-800'>{batch.period}</span>
-                <span>{stateLabel[batch.state]}</span>
-                <span className='min-w-0 truncate'>{batch.source_file}</span>
-                <span className='ml-auto text-neutral-400'>{formatTime(batch.confirmed_at ?? batch.created_at)}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
+      {check.reason && (
+        <p className='col-span-3 text-neutral-500'>
+          <TranslatedText text={check.reason} />
+        </p>
       )}
     </div>
   )

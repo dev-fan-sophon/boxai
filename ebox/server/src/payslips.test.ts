@@ -14,6 +14,8 @@ const spaces = await import('./spaces.ts')
 const box = await import('./box.ts')
 const records = await import('./records.ts')
 const payslips = await import('./payslips.ts')
+const files = await import('./space-files.ts')
+const { findTemplate } = await import('./templates.ts')
 
 type User = Parameters<typeof spaces.getSpace>[0]
 const person = (id: number, workspace: number, role: 'admin' | 'member' = 'member'): User => ({
@@ -214,4 +216,44 @@ test('a payroll file becomes payslips only after a person confirms the mapping, 
   assert.equal(payslips.spacePayslips(space.id, '2026-03').length, 1)
   assert.deepEqual(payslips.batchesOf(space.id).map((batch) => batch.state), ['confirmed', 'replaced'])
   assert.throws(() => payslips.confirmImport(space, again.batch.id, { id: 1, name: 'u1' }), /already confirmed/)
+})
+
+test('a confirmed import is the month’s task: it waits in checking until every difference is settled, and a new sheet undoes an approval', async () => {
+  const manager = person(1, 72)
+  const space = spaces.createSpace(manager, { name: 'Lương' })
+  box.decideBox(manager, space, box.draftBox(space.id, findTemplate('payroll')!.box('vi'), { name: 'u1', via: 'user' }).version, true)
+  const by = { id: 1, name: 'u1' }
+  const importSheet = async (sheet: string) => {
+    const { batch } = await payslips.startImport({ space, by, period: '2026-03', file: { id: null, name: 'luong.csv', bytes: new TextEncoder().encode(sheet) }, defaults: { region: 1, nationality: 'vn' } })
+    const confirmed = payslips.confirmImport(space, batch.id, by).batch
+    await payslips.reportWhenSettled(space, confirmed, manager)
+    return confirmed
+  }
+
+  const first = await importSheet(SHEET)
+  const task = () => box.findTask(first.task_id!)!
+  assert.equal(task().stage, 'checking')
+  assert.deepEqual([task().fields.period, task().fields.headcount, task().fields.gross], ['2026-03', 3, 60_730_000])
+  assert.equal(task().fields.check_report, undefined, 'one payslip still differs')
+
+  const flagged = payslips.spacePayslips(space.id, '2026-03').find((slip) => slip.checks.some((item) => !item.ok))!
+  await payslips.reportWhenSettled(space, payslips.acceptDifferences(space, flagged.id, { name: 'u1' }), manager)
+  assert.equal(payslips.periodSummary(space.id, '2026-03').open, 0)
+  const report = task().fields.check_report as { file: string }
+  assert.deepEqual(files.getSpaceFile(space.id, report.file)?.audience, ['hr', 'accounting'], 'the report names people’s pay')
+
+  // The period people type names the same month, and approval of the old figures does not carry over to the new ones.
+  const typed = box.editTask(manager, space, task(), { fields: { period: 'Tháng 3/2026', source: { file: 'f', name: 'luong.csv' } } }, task().version)
+  const submitted = box.act(manager, space, typed, 'submit', typed.version, '')
+  assert.equal(box.act(manager, space, submitted, 'approve', submitted.version, 'ok').stage, 'approved')
+  const second = await importSheet(SHEET)
+  assert.equal(second.task_id, first.task_id)
+  assert.equal(task().stage, 'checking')
+  assert.equal(task().fields.check_report, undefined)
+})
+
+test('a period is read however people write the month', () => {
+  for (const text of ['2026-03', '03/2026', '3-2026', 'Tháng 3 năm 2026', '2026年3月', 'Lương 2026/3']) assert.equal(payslips.periodKey(text), '2026-03', text)
+  for (const text of ['Q1 2026', '13/2026', 'tháng ba', undefined]) assert.notEqual(payslips.periodKey(text), '2026-03')
+  assert.equal(payslips.periodKey('13/2026'), undefined)
 })

@@ -36,7 +36,7 @@ export type PayslipData = {
   source_name: string
 }
 /** A payslip as a desk's payroll people see it: with the reasons and whose account it is linked to. */
-export type SpacePayslip = PayslipData & { user_id: number | null; checks: (PayslipCheck & { reason: string })[] }
+export type SpacePayslip = PayslipData & { user_id: number | null; accepted_by: string | null; checks: (PayslipCheck & { reason: string })[] }
 
 export type BatchState = 'proposed' | 'confirmed' | 'replaced' | 'discarded'
 export type PayrollBatch = {
@@ -62,6 +62,8 @@ export type PayrollBatch = {
   /** For a confirmed batch: payslips not yet linked to an account, and differences by check. */
   unbound?: number
   by_check?: { key: string; label: string; count: number; difference: number }[]
+  /** For a confirmed batch: payslips whose differences nobody has settled. */
+  open?: number
 }
 
 export const payrollApi = {
@@ -75,5 +77,7 @@ export const payrollApi = {
     request<{ batch: PayrollBatch; skipped: { row: number; reason: string }[] }>(`/spaces/${spaceId}/payroll-batches`, json(input)),
   confirm: (spaceId: string, batchId: string, mapping?: Record<string, number | string | null>) =>
     request<{ batch: PayrollBatch; payslips: number; skipped: { row: number; reason: string }[] }>(`/spaces/${spaceId}/payroll-batches/${batchId}/confirm`, json({ mapping })),
+  /** Says the sheet is right for a payslip whose figures differ from the calculator. */
+  accept: (spaceId: string, payslipId: string) => request<PayrollBatch>(`/spaces/${spaceId}/payslips/${payslipId}/accept`, { method: 'POST', keepalive: true }),
   discard: (spaceId: string, batchId: string) => request<PayrollBatch>(`/spaces/${spaceId}/payroll-batches/${batchId}/discard`, { method: 'POST' }),
 }

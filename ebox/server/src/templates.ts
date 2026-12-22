@@ -1,4 +1,4 @@
-import type { BoxDefinition, BoxView, FieldType, Principal } from './box.ts'
+import type { BoxDefinition, Dashboard, FieldType, Principal } from './box.ts'
 
 /**
  * Spaces a team starts from: a business domain with how its work is done
@@ -33,8 +33,8 @@ type Spec = {
     then?: { template: string }
     handover?: string
   }[]
-  /** Views between "My tasks" and the board. */
-  views: { id: string; title: T3; type: BoxView['type']; stages?: string[]; days?: number; field?: string; by?: 'stage' | 'month' | 'assignee' }[]
+  /** The desk's leading picture, the question it asks while empty, and something people say there. */
+  dashboard: { type: Dashboard['type']; field?: string; question: T3; example: T3 }
   remind_days: number[]
   draft_from_files?: true
   self_approve?: true
@@ -54,20 +54,6 @@ function compile(id: string, spec: Spec, lang: Lang): BoxDefinition {
     return text[lang]
   }
   const field = (item: FieldSpec) => ({ id: item.id, label: say(item.label), type: item.type, ...(item.options ? { options: item.options.map(say) } : {}) })
-  const view = (item: Spec['views'][number]): BoxView => {
-    const { title, ...rest } = item
-    return { ...rest, title: say(title) }
-  }
-  const views: BoxView[] = [
-    view({ id: 'overview', title: t('Tổng quan', 'Overview', '概览'), type: 'overview' }),
-    view({ id: 'mine', title: t('Việc của tôi', 'My tasks', '我的事项'), type: 'list' }),
-    ...spec.views.map(view),
-    ...(spec.records ? [view({ id: 'records', title: spec.records.label, type: 'records' })] : []),
-    view({ id: 'board', title: t('Bảng', 'Board', '看板'), type: 'board' }),
-    view({ id: 'calendar', title: t('Lịch', 'Calendar', '日历'), type: 'calendar' }),
-    view({ id: 'files', title: t('Tệp mới', 'Files', '文件动态'), type: 'files' }),
-  ]
-  views[1]!.mine = 'assigned'
   const definition: BoxDefinition = {
     title: say(spec.title),
     template: id,
@@ -83,7 +69,7 @@ function compile(id: string, spec: Spec, lang: Lang): BoxDefinition {
         ...(condition ? { if: 'values' in condition ? { field: condition.field, op: condition.op, values: condition.values.map(say) } : condition } : {}),
       }
     }),
-    views,
+    dashboard: { ...spec.dashboard, question: say(spec.dashboard.question), example: say(spec.dashboard.example) },
     remind_days: [...spec.remind_days].sort((a, b) => b - a),
     ...(spec.draft_from_files ? { draft_from_files: true } : {}),
     ...(spec.self_approve ? { self_approve: true } : {}),
@@ -154,7 +140,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'redo', label: t('Chưa xong', 'Not done yet', '未完成'), from: ['confirm'], to: 'doing', by: ['requester', 'manager'], note: true },
         { id: 'cancel', label: cancel, from: ['new', 'doing'], to: 'cancelled', by: ['requester', 'manager'], note: true },
       ],
-      views: [{ id: 'due', title: t('Sắp đến hạn', 'Due soon', '即将到期'), type: 'due', days: 7 }],
+      dashboard: { type: 'progress', question: t('Bạn cần hành chính giúp gì?', 'What do you need from the office?', '需要行政帮什么忙？'), example: t('Máy lạnh phòng họp bị hỏng', 'The meeting room air conditioner is broken', '会议室空调坏了') },
       remind_days: [1, 0],
       dedupe: ['requester', 'kind'],
     },
@@ -232,7 +218,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'pay', label: t('Đã chi', 'Mark paid', '确认付款'), from: ['received'], to: 'paid', by: ['role:accounting'], note: true, requires: ['invoice', 'payment'] },
         { id: 'reject', label: t('Từ chối', 'Reject', '驳回'), from: ['submitted', 'approved'], to: 'rejected', by: ['manager', 'role:director'], note: true },
       ],
-      views: [{ id: 'by_month', title: t('Tiền theo tháng', 'Amount by month', '月度金额'), type: 'stats', field: 'amount', by: 'month' }],
+      dashboard: { type: 'money', field: 'amount', question: t('Bạn cần mua gì?', 'What do you need to buy?', '想买什么？'), example: t('Mua 10 ghế văn phòng, khoảng 15 triệu', 'Buy 10 office chairs, about 15 million', '买 10 把办公椅，大约 1500 万') },
       remind_days: [2, 0],
       dedupe: ['requester', 'supplier', 'amount'],
       records: {
@@ -319,7 +305,7 @@ const SPECS: TemplateSpec[] = [
         },
         { id: 'reject', label: t('Không phù hợp', 'Not a fit', '不合适'), from: ['applied', 'interview', 'decision'], to: 'rejected', by: ['manager'], note: true },
       ],
-      views: [{ id: 'by_recruiter', title: t('Theo người phụ trách', 'By recruiter', '按招聘人'), type: 'stats', by: 'assignee' }],
+      dashboard: { type: 'funnel', field: 'position', question: t('Bạn muốn tuyển ai?', 'Who do you want to hire?', '现在想招什么人？'), example: t('Hẹn phỏng vấn Phạm Long vào thứ Năm', 'Set up an interview with Phạm Long on Thursday', '帮我约范龙周四面试') },
       remind_days: [2, 0],
       dedupe: ['phone'],
       records: {
@@ -394,7 +380,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'arrive', label: t('Xác nhận đã đến', 'Confirm start', '确认到岗'), from: ['verifying'], to: 'arrived', by: ['manager', 'role:hr'], requires: ['start'] },
         { id: 'cancel', label: cancel, from: ['collecting', 'verifying'], to: 'cancelled', by: ['manager', 'role:hr'], note: true },
       ],
-      views: [{ id: 'due', title: t('Sắp đến ngày', 'Coming up', '即将到期'), type: 'due', days: 30 }],
+      dashboard: { type: 'dates', question: t('Ai sắp vào làm?', 'Who is starting soon?', '谁快要入职了？'), example: t('Trần Minh vào làm ngày 5 tháng 1', 'Trần Minh starts on 5 January', '陈明 1 月 5 日入职') },
       remind_days: [3, 0],
       due_from: { field: 'start', days: 0 },
       records: {
@@ -469,7 +455,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'renewed', label: t('Xác nhận gia hạn', 'Confirm renewal', '确认续签'), from: ['renewing'], to: 'renewed', by: ['manager', 'role:legal'], requires: ['new_contract'] },
         { id: 'end', label: t('Kết thúc', 'End it', '终止'), from: ['active', 'renewing'], to: 'ended', by: ['manager'], note: true },
       ],
-      views: [{ id: 'due', title: t('Sắp hết hạn', 'Expiring soon', '即将到期'), type: 'due', days: 60 }],
+      dashboard: { type: 'dates', question: t('Hợp đồng và giấy phép của bạn ở đâu?', 'Where are your contracts and permits?', '把合同和证照拖进来'), example: t('Hợp đồng nào sẽ tăng giá năm sau?', 'Which contracts go up next year?', '哪些合同明年要涨价？') },
       remind_days: [30, 7, 0],
       draft_from_files: true,
       records: {
@@ -579,7 +565,7 @@ const SPECS: TemplateSpec[] = [
         },
         { id: 'withdraw', label: t('Rút lại', 'Withdraw', '撤回'), from: ['intake', 'facts', 'legal'], to: 'withdrawn', by: ['requester', 'manager'], note: true },
       ],
-      views: [{ id: 'open', title: t('Đang xử lý', 'Open cases', '处理中'), type: 'list', stages: ['intake', 'facts', 'legal', 'decided'] }],
+      dashboard: { type: 'progress', question: t('Có việc gì cần xử lý?', 'What needs handling?', '有什么事需要处理？'), example: t('Nguyễn Hà xin nghỉ việc cuối tháng', 'Nguyễn Hà is resigning at the end of the month', '阮霞月底要离职') },
       remind_days: [3, 0],
     },
   },
@@ -654,7 +640,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'pay', label: t('Xác nhận đã chi', 'Confirm paid', '确认已发放'), from: ['approved'], to: 'paid', by: ['role:accounting', 'manager'], requires: ['payment'] },
         { id: 'cancel', label: cancel, from: ['imported', 'checking', 'approval'], to: 'cancelled', by: ['manager'], note: true },
       ],
-      views: [{ id: 'by_month', title: t('Lương theo tháng', 'Payroll by month', '月度工资'), type: 'stats', field: 'gross', by: 'month' }],
+      dashboard: { type: 'period', field: 'period', question: t('Bảng lương tháng này ở đâu?', 'Where is this month’s payroll?', '把这个月的工资表拖进来'), example: t('Vì sao tổng lương tháng này cao hơn?', 'Why is this month’s total higher?', '为什么这个月总额比上月多？') },
       remind_days: [3, 1, 0],
       dedupe: ['period', 'entity'],
       // The roster a payslip is matched to: bind a record to an account and that person sees their own pay and profile.
@@ -749,7 +735,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'more', label: t('Cần tra thêm', 'Needs more research', '需补充研究'), from: ['review'], to: 'research', by: ['role:legal', 'manager'], note: true },
         { id: 'withdraw', label: t('Rút lại', 'Withdraw', '撤回'), from: ['received', 'research', 'review'], to: 'withdrawn', by: ['requester', 'manager'], note: true },
       ],
-      views: [{ id: 'by_stage', title: t('Theo giai đoạn', 'By stage', '按阶段'), type: 'stats', by: 'stage' }],
+      dashboard: { type: 'progress', field: 'risk', question: t('Bạn có câu hỏi lao động nào?', 'What is your labour question?', '有什么用工问题？'), example: t('Nhân viên nghỉ không phép năm ngày thì sao?', 'What if someone is absent five days without leave?', '员工旷工五天怎么处理？') },
       remind_days: [1, 0],
     },
   },
@@ -833,7 +819,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'arrive', label: t('Đã có thẻ tạm trú', 'TRC issued', '暂住证已办妥'), from: ['residence'], to: 'hired', by: ['manager', 'role:hr'], requires: ['trc'], then: { template: 'onboarding' } },
         { id: 'reject', label: t('Không phù hợp', 'Not a fit', '不合适'), from: ['applied', 'interview', 'decision', 'permit'], to: 'rejected', by: ['manager'], note: true },
       ],
-      views: [],
+      dashboard: { type: 'funnel', field: 'position', question: t('Bạn muốn tuyển chuyên gia nào?', 'Which foreign specialist do you need?', '想招什么外籍员工？'), example: t('Giấy phép lao động của Kim còn thiếu gì?', 'What is missing for Kim’s work permit?', '金先生的工作许可还缺什么？') },
       remind_days: [5, 1, 0],
       dedupe: ['email'],
       records: {
@@ -913,7 +899,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'redo', label: t('Làm lại', 'Revise', '修改'), from: ['confirm'], to: 'making', by: ['requester', 'manager'], note: true },
         { id: 'cancel', label: cancel, from: ['requested', 'making'], to: 'cancelled', by: ['requester', 'manager'], note: true },
       ],
-      views: [{ id: 'due', title: t('Sắp đến hạn', 'Due soon', '即将到期'), type: 'due', days: 7 }],
+      dashboard: { type: 'results', field: 'output', question: t('Bạn muốn làm hình gì?', 'What image do you need?', '想做什么图？'), example: t('Poster tuyển dụng dán ở cổng nhà máy', 'A hiring poster for the factory gate', '做一张贴在厂门口的招聘海报') },
       remind_days: [1, 0],
     },
   },
@@ -988,7 +974,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'rework', label: t('Phân tích thêm', 'Needs more analysis', '补充分析'), from: ['review'], to: 'analysis', by: ['role:director', 'manager'], note: true },
         { id: 'cancel', label: cancel, from: ['scoping', 'analysis', 'review'], to: 'cancelled', by: ['manager'], note: true },
       ],
-      views: [{ id: 'by_stage', title: t('Theo giai đoạn', 'By stage', '按阶段'), type: 'stats', by: 'stage' }],
+      dashboard: { type: 'results', field: 'deliverable', question: t('Bạn cần quyết định điều gì về nhân sự?', 'What people decision are you facing?', '想弄清楚什么人事问题？'), example: t('Ai có thể làm quản lý xưởng tiếp theo?', 'Who could be the next workshop manager?', '谁适合接任车间主管？') },
       remind_days: [3, 0],
     },
   },
@@ -1047,7 +1033,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'revise', label: t('Sửa lại', 'Revise', '修改'), from: ['confirm'], to: 'drafting', by: ['manager', 'requester'], note: true },
         { id: 'cancel', label: cancel, from: ['scheduled', 'drafting'], to: 'cancelled', by: ['requester', 'manager'], note: true },
       ],
-      views: [{ id: 'due', title: t('Sắp họp', 'Coming up', '即将召开'), type: 'due', days: 14 }],
+      dashboard: { type: 'results', field: 'minutes', question: t('Cuộc họp nào cần biên bản?', 'Which meeting needs minutes?', '哪场会议需要纪要？'), example: t('Viết biên bản cuộc họp giao ban sáng nay', 'Write up this morning’s stand-up', '整理今天早会的纪要') },
       remind_days: [1, 0],
       due_from: { field: 'date', days: 1 },
     },
@@ -1128,7 +1114,7 @@ const SPECS: TemplateSpec[] = [
         { id: 'pay', label: t('Đã chi', 'Mark paid', '确认发放'), from: ['approved'], to: 'paid', by: ['role:accounting'], requires: ['payment'] },
         { id: 'reject', label: t('Từ chối', 'Reject', '驳回'), from: ['proposed', 'approved'], to: 'rejected', by: ['manager', 'role:director'], note: true },
       ],
-      views: [{ id: 'by_month', title: t('Tiền theo tháng', 'Amount by month', '月度金额'), type: 'stats', field: 'amount', by: 'month' }],
+      dashboard: { type: 'money', field: 'amount', question: t('Bạn muốn thưởng ai?', 'Who do you want to reward?', '想奖励谁？'), example: t('Thưởng tổ kho mỗi người 500 nghìn', 'Give everyone in the warehouse team 500,000', '奖励仓库组每人 50 万') },
       remind_days: [2, 0],
       dedupe: ['employee', 'kind', 'amount'],
     },

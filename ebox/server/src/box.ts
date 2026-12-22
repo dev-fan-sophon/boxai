@@ -8,6 +8,7 @@ import { createThread, db, findThread, participants } from './store.ts'
 import { addWorkdays, workCalendar, workdaysBetween } from './workdays.ts'
 import { createRecord, findRecord, proposedValues } from './records.ts'
 import { findProject, OWNER, projectRoles } from './projects.ts'
+import { findTemplate, TEMPLATE_LANGS } from './templates.ts'
 import type { Thread } from './store.ts'
 
 /**
@@ -59,24 +60,29 @@ export type BoxAction = {
   /** Afterwards, start handing over the work of the person in this person field, as when someone leaves. */
   handover?: string
 }
-export type BoxView = {
-  id: string
-  title: string
-  /**
-   * overview: counts and a per-stage chart; calendar: tasks by due date;
-   * stats: a number field summed, or tasks counted, by stage, month, or
-   * assignee; files: the Space folder's recent versions and changes.
-   */
-  type: 'overview' | 'list' | 'board' | 'due' | 'calendar' | 'stats' | 'files' | 'records'
-  stages?: string[]
-  mine?: 'assigned' | 'requested'
-  /** For a due view: tasks due within this many days, and overdue ones. */
-  days?: number
-  /** For a stats view: the number field to sum; omit to count tasks. */
+/**
+ * The picture that leads the desk's page, and the field it reads: `period` one run at a time (the text field
+ * naming the period), `funnel` people by stage (the text or select field they group by), `money` amounts by
+ * stage (a number field), `dates` what falls due next (no field), `results` finished work (a file field), and
+ * `progress` every matter's way through the stages (optionally a select field whose last option is most urgent).
+ */
+export type Dashboard = {
+  type: 'period' | 'funnel' | 'money' | 'dates' | 'results' | 'progress'
   field?: string
-  /** For a stats view: how to group. */
-  by?: 'stage' | 'month' | 'assignee'
+  /** What a desk with nothing in it yet asks, such as "Who do you want to hire?". */
+  question?: string
+  /** A sentence someone might say to Ebox here, shown in the empty message box. */
+  example?: string
 }
+/** The field types each picture reads; a picture not listed reads none. */
+const DASHBOARD_FIELDS: Partial<Record<Dashboard['type'], FieldType[]>> = {
+  period: ['text'],
+  funnel: ['text', 'select'],
+  money: ['number'],
+  results: ['file'],
+  progress: ['select'],
+}
+const DASHBOARD_TYPES: Dashboard['type'][] = ['period', 'funnel', 'money', 'dates', 'results', 'progress']
 export type BoxStage = {
   id: string
   label: string
@@ -96,7 +102,7 @@ export type BoxDefinition = {
   fields: BoxField[]
   roles: { id: string; label: string }[]
   actions: BoxAction[]
-  views: BoxView[]
+  dashboard?: Dashboard
   /** Days before the due date to remind the assignee; overdue tasks also remind managers. */
   remind_days: number[]
   /** Deadlines read from files uploaded to the Space become draft tasks, as for contracts and permits. */
@@ -130,8 +136,6 @@ export type RecordType = {
   private?: string[]
 }
 
-const VIEW_TYPES: BoxView['type'][] = ['overview', 'list', 'board', 'due', 'calendar', 'stats', 'files', 'records']
-
 export const DEFAULT_BOX: BoxDefinition = {
   title: 'Box',
   privacy: 'space',
@@ -149,14 +153,6 @@ export const DEFAULT_BOX: BoxDefinition = {
     { id: 'complete', label: 'Mark done', from: ['open', 'waiting'], to: 'done', by: ['assignee', 'manager'] },
     { id: 'cancel', label: 'Cancel', from: ['open', 'waiting'], to: 'cancelled', by: ['requester', 'manager'], note: true },
     { id: 'reopen', label: 'Reopen', from: ['done', 'cancelled'], to: 'open', by: ['manager'] },
-  ],
-  views: [
-    { id: 'overview', title: 'Overview', type: 'overview' },
-    { id: 'mine', title: 'My tasks', type: 'list', mine: 'assigned', stages: ['open', 'waiting'] },
-    { id: 'due', title: 'Due soon', type: 'due', days: 14 },
-    { id: 'board', title: 'Board', type: 'board' },
-    { id: 'calendar', title: 'Calendar', type: 'calendar' },
-    { id: 'files', title: 'Files', type: 'files' },
   ],
   remind_days: [3, 0],
   draft_from_files: true,
@@ -457,31 +453,18 @@ export function validateBox(input: unknown): BoxDefinition {
       ...(hidden.length > 0 ? { private: hidden } : {}),
     }
   }
-  const views = ids(raw.views, 'views', 8, (item) => {
-    const type = item.type
-    if (typeof type !== 'string' || !VIEW_TYPES.includes(type as BoxView['type'])) {
-      throw new BoxProblem(`a view type is ${VIEW_TYPES.join(', ')}`)
-    }
-    const view: BoxView = { id: String(item.id ?? ''), title: label(item.title, 'a view title'), type: type as BoxView['type'] }
-    if (item.stages !== undefined) {
-      if (!Array.isArray(item.stages) || item.stages.some((stage) => !stageIds.has(String(stage)))) {
-        throw new BoxProblem(`view ${view.id}: stages must be known stages`)
-      }
-      view.stages = item.stages.map(String)
-    }
-    if (item.mine === 'assigned' || item.mine === 'requested') view.mine = item.mine
-    if (type === 'due') view.days = Math.min(365, Math.max(1, Number(item.days) || 14))
-    if (type === 'stats') {
-      if (item.field !== undefined) {
-        const field = fields.find((candidate) => candidate.id === item.field)
-        if (!field || field.type !== 'number') throw new BoxProblem(`view ${view.id}: field must be a number field`)
-        view.field = field.id
-      }
-      view.by = item.by === 'month' || item.by === 'assignee' ? item.by : 'stage'
-    }
-    return view
-  })
-  if (views.length === 0) throw new BoxProblem('a Box needs at least one view')
+  let dashboard: Dashboard | undefined
+  if (raw.dashboard !== undefined && raw.dashboard !== null) {
+    const picture = raw.dashboard as Record<string, unknown>
+    const type = DASHBOARD_TYPES.find((item) => item === picture.type)
+    if (!type) throw new BoxProblem(`dashboard.type is ${DASHBOARD_TYPES.join(', ')}`)
+    const reads = DASHBOARD_FIELDS[type]
+    dashboard = { type }
+    // Progress shows without a field; every other picture that reads one has nothing to draw without it.
+    if (reads && (type !== 'progress' || (picture.field !== undefined && picture.field !== null))) dashboard.field = fieldOf(picture.field, `dashboard.field for ${type}`, reads).id
+    if (picture.question) dashboard.question = label(picture.question, 'dashboard.question', 80)
+    if (picture.example) dashboard.example = label(picture.example, 'dashboard.example', 80)
+  }
   const remind = Array.isArray(raw.remind_days) ? raw.remind_days : []
   if (remind.length > 5 || remind.some((day) => !Number.isInteger(day) || (day as number) < 0 || (day as number) > 90)) {
     throw new BoxProblem('remind_days holds up to 5 whole days from 0 to 90')
@@ -493,7 +476,7 @@ export function validateBox(input: unknown): BoxDefinition {
     fields,
     roles,
     actions,
-    views,
+    ...(dashboard ? { dashboard } : {}),
     remind_days: [...new Set(remind as number[])].sort((a, b) => b - a),
     ...(raw.draft_from_files === true ? { draft_from_files: true } : {}),
     ...(raw.self_approve === true ? { self_approve: true } : {}),
@@ -518,7 +501,29 @@ export type BoxVersion = {
 
 function versionRow(row: Record<string, unknown> | undefined): BoxVersion | undefined {
   if (!row) return undefined
-  return { ...(row as unknown as BoxVersion), definition: JSON.parse(String(row.definition)) as BoxDefinition }
+  // Definitions stored before desks had one leading picture listed `views`, which no page shows any more.
+  const { views: _views, ...definition } = JSON.parse(String(row.definition)) as BoxDefinition & { views?: unknown }
+  return { ...(row as unknown as BoxVersion), definition: withDashboard(definition) }
+}
+
+/**
+ * A definition stored without a dashboard shows its template's, with that template's wording in every
+ * language. When the team has since removed the field the picture reads, the desk shows progress.
+ */
+function withDashboard(definition: BoxDefinition): BoxDefinition {
+  const template = definition.dashboard ? undefined : findTemplate(definition.template)
+  if (!template) return definition
+  // A template's Box is stored in one language and carries the others as translations.
+  const source = template.box(TEMPLATE_LANGS.find((lang) => !definition.translations?.[lang]) ?? 'en')
+  const { field: id, ...words } = source.dashboard!
+  const field = definition.fields.find((item) => item.id === id)
+  const readable = id === undefined || (field !== undefined && DASHBOARD_FIELDS[words.type]?.includes(field.type))
+  const translations = { ...definition.translations }
+  for (const [lang, table] of Object.entries(source.translations ?? {}) as [LabelLang, Record<string, string>][]) {
+    const wording = Object.fromEntries([words.question, words.example].flatMap((text) => (text && table[text] ? [[text, table[text]]] : [])))
+    translations[lang] = { ...wording, ...translations[lang] }
+  }
+  return { ...definition, dashboard: readable ? source.dashboard : { ...words, type: 'progress' }, translations }
 }
 
 /** The definition in force before `version` was published. */
@@ -745,6 +750,22 @@ export function unseenEvents(threadId: string): TaskEvent[] {
   const last = store().prepare('SELECT MAX(id) AS id FROM task_events WHERE thread_id = ?').get(threadId) as { id: number | null }
   store().prepare('UPDATE tasks SET agent_seen = ? WHERE thread_id = ?').run(last.id ?? 0, threadId)
   return rows
+}
+
+/**
+ * Brings a task in line with what a person just did elsewhere on the desk, such as confirming an import:
+ * its fields, and its stage when that changed. The history says who did it.
+ */
+export function syncTask(task: Task, actor: { id: number; name: string }, change: { fields: Record<string, FieldValue | null>; stage?: string }, detail: string): Task {
+  const definition = boxOf(task.space_id).definition
+  const moved = change.stage !== undefined && change.stage !== task.stage
+  const next = bump(task, {
+    fields: JSON.stringify(readFields(definition, change.fields, task.fields)),
+    ...(moved ? { stage: change.stage, stage_at: Date.now(), sla_level: null, reminded: null, suggestion: null } : {}),
+  })
+  const named = (id: string) => definition.stages.find((stage) => stage.id === id)?.label ?? id
+  record(next, { ...actor, via: 'user' }, moved ? 'restage' : 'edit', [moved ? `${named(task.stage)} → ${named(change.stage!)}` : '', detail].filter(Boolean).join(' · '))
+  return flagDuplicate(next, definition)
 }
 
 const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true

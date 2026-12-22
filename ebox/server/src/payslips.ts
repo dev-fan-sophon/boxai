@@ -1,13 +1,16 @@
 import { inflateRawSync } from 'node:zlib'
 
-import { rolesIn } from './box.ts'
+import { boxOf, DRAFT, filled, findTask, rolesIn, spaceTasks, startTask, syncTask } from './box.ts'
+import type { BoxDefinition, FieldType, FieldValue, Task } from './box.ts'
+import { DEFAULT_MODEL } from './catalog.ts'
 import type { GatewayUser } from './gateway.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
 import { phoneKey, recordsOfUser } from './records.ts'
 import type { SpaceRecord } from './records.ts'
+import { addSpaceFile, getSpaceFile, setAudience } from './space-files.ts'
 import { spaceManagers, spaceRole } from './spaces.ts'
 import type { Space } from './spaces.ts'
-import { db } from './store.ts'
+import { addParticipant, createThread, db } from './store.ts'
 import { translateModel } from './translate.ts'
 import { netFromGross, pit, PayrollInputError } from './vn/payroll.ts'
 import type { Nationality } from './vn/payroll.ts'
@@ -22,7 +25,10 @@ import type { Region } from './vn/policy.ts'
  * and the rows become payslips. Each payslip carries deterministic checks
  * of its deductions, tax and net pay against the Vietnam calculator.
  * Importing a period again replaces that period's payslips in the Space;
- * earlier batches stay in the history.
+ * earlier batches stay in the history. On a desk that shows one run at a
+ * time, a confirmed import is that month's task: it waits in the checking
+ * stage until a person has settled every difference, and only then gets the
+ * check report its approval needs.
  */
 
 export const PAYROLL_ROLES = ['payroll', 'hr']
@@ -533,6 +539,8 @@ export type Batch = {
   created_at: number
   confirmed_by_name: string | null
   confirmed_at: number | null
+  /** The desk's task for this pay run. */
+  task_id: string | null
 }
 
 export type StoredPayslip = BuiltPayslip & {
@@ -545,6 +553,8 @@ export type StoredPayslip = BuiltPayslip & {
   currency: 'VND'
   source_file: string
   created_at: number
+  /** Who said the sheet is right although a check differs. */
+  accepted_by: string | null
 }
 
 /** A payslip as people and other modules read it. */
@@ -619,12 +629,17 @@ function store() {
     CREATE INDEX IF NOT EXISTS payslips_space_period ON payslips (space_id, active, period);
     CREATE INDEX IF NOT EXISTS payslips_workspace ON payslips (workspace_id, active, user_id);
   `)
+  // Added after payroll shipped: the task of a pay run, and who accepted a payslip's differences.
+  for (const [table, column] of [['payroll_batches', 'task_id'], ['payslips', 'accepted_by']] as const) {
+    const columns = database.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
+    if (!columns.some((item) => item.name === column)) database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)
+  }
   ready = true
   return database
 }
 
 const BATCH_COLUMNS = `id, space_id, period, source_file, source_file_id, state, header_row, headers, mapping, mapping_source, defaults, row_count, headcount,
-  total_gross, total_net, total_employer_cost, discrepancies, created_by, created_by_name, created_at, confirmed_by_name, confirmed_at`
+  total_gross, total_net, total_employer_cost, discrepancies, created_by, created_by_name, created_at, confirmed_by_name, confirmed_at, task_id`
 
 function toBatch(row: Record<string, unknown>): Batch {
   return {
@@ -819,6 +834,8 @@ export async function startImport(input: {
        VALUES (?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(id, input.space.workspace_id, input.space.id, input.period, input.file.name.slice(0, 300), input.file.id, header, JSON.stringify(headers), JSON.stringify(mapping), source, JSON.stringify(input.defaults), JSON.stringify(data), data.length, input.by.id, input.by.name, Date.now())
+  // The sheet holds everyone's pay: only managers and the people who run payroll open it in the folder.
+  if (input.file.id && !getSpaceFile(input.space.id, input.file.id)?.audience) setAudience(input.space.id, input.file.id, payrollReaders(input.space.id))
   const batch = getBatch(input.space.id, id)!
   const built = buildBatch(batch, data.slice(0, 5))
   return { batch, preview: built.payslips, skipped: buildBatch(batch, data).skipped }
@@ -894,12 +911,120 @@ export function confirmImport(space: Space, batchId: string, by: { id: number; n
         payslips.reduce((sum, slip) => sum + slip.gross, 0), payslips.reduce((sum, slip) => sum + slip.net, 0), payslips.reduce((sum, slip) => sum + slip.employer_cost, 0),
         discrepancies, by.name, now, batch.id
       )
+    linkTask(space, getBatch(space.id, batch.id)!, by)
     database.exec('COMMIT')
   } catch (error) {
     database.exec('ROLLBACK')
     throw error
   }
   return { batch: getBatch(space.id, batch.id)!, payslips: payslips.length, skipped }
+}
+
+/** Roles that may open a payroll file in the folder; managers always may. */
+function payrollReaders(spaceId: string): string[] {
+  const roles = boxOf(spaceId).definition.roles.map((role) => role.id).filter((id) => [...PAYROLL_ROLES, 'accounting'].includes(id))
+  return roles.length > 0 ? roles : PAYROLL_ROLES
+}
+
+/** The month a task's period names, however it was typed: 2026-11, 11/2026, "Tháng 11 năm 2026". */
+export function periodKey(value: FieldValue | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const [, year, month] = /(\d{4})\D+(\d{1,2})(?!\d)/.exec(value) ?? []
+  const [, first, last] = /(?<!\d)(\d{1,2})\D+(\d{4})/.exec(value) ?? []
+  const [y, m] = year ? [year, month!] : [last, first]
+  return y && Number(m) >= 1 && Number(m) <= 12 ? `${y}-${m!.padStart(2, '0')}` : undefined
+}
+
+const holds = (definition: BoxDefinition, id: string, type: FieldType) => definition.fields.some((field) => field.id === id && field.type === type)
+
+/**
+ * Ties a confirmed import to its month's open task, or starts one. The task goes to the checking stage,
+ * also from approval: whoever approves must see figures that were checked again. Desks that do not show
+ * pay runs are left alone.
+ */
+function linkTask(space: Space, batch: Batch, by: { id: number; name: string }): void {
+  const { definition } = boxOf(space.id)
+  const { dashboard } = definition
+  if (dashboard?.type !== 'period' || !dashboard.field) return
+  const finals = new Set(definition.stages.filter((stage) => stage.final).map((stage) => stage.id))
+  let task: Task | undefined = spaceTasks(space.id).find((item) => item.stage !== DRAFT && !finals.has(item.stage) && periodKey(item.fields[dashboard.field!]) === batch.period)
+  if (!task) {
+    const thread = createThread(by.id, `${definition.title} ${batch.period}`, DEFAULT_MODEL, space.id)
+    addParticipant(thread.id, by.id, by.name)
+    task = startTask(thread, space, by)
+  }
+  const source = batch.source_file_id ? getSpaceFile(space.id, batch.source_file_id) : undefined
+  const checking = definition.stages[1]!.final ? definition.stages[0]! : definition.stages[1]!
+  syncTask(
+    task,
+    by,
+    {
+      fields: {
+        [dashboard.field]: batch.period,
+        ...(holds(definition, 'headcount', 'number') ? { headcount: batch.headcount } : {}),
+        ...(holds(definition, 'gross', 'number') ? { gross: batch.total_gross } : {}),
+        ...(holds(definition, 'source', 'file') && source ? { source: { file: source.id, name: source.path } } : {}),
+        // An earlier report is about the figures this import replaced.
+        ...(holds(definition, 'check_report', 'file') ? { check_report: null } : {}),
+      },
+      stage: checking.id,
+    },
+    batch.source_file
+  )
+  store().prepare('UPDATE payroll_batches SET task_id = ? WHERE id = ?').run(task.thread_id, batch.id)
+}
+
+/** A person says the sheet is right for one payslip whose checks differ. */
+export function acceptDifferences(space: Space, payslipId: string, by: { name: string }): Batch {
+  const row = store().prepare('SELECT batch_id FROM payslips WHERE id = ? AND space_id = ? AND active = 1').get(payslipId, space.id) as { batch_id: string } | undefined
+  if (!row) throw new PayrollProblem('no such payslip, or a newer import replaced it', 404)
+  store().prepare('UPDATE payslips SET accepted_by = ? WHERE id = ?').run(by.name, payslipId)
+  return getBatch(space.id, row.batch_id)!
+}
+
+const differs = (slip: Pick<StoredPayslip, 'checks'>) => slip.checks.some((item) => !item.ok)
+
+/** Once every difference of a pay run is settled, puts the check report its approval needs on the task. */
+export async function reportWhenSettled(space: Space, batch: Batch, by: { id: number; username: string; group: string }): Promise<void> {
+  const task = batch.state === 'confirmed' && batch.task_id ? findTask(batch.task_id) : undefined
+  const { definition } = boxOf(space.id)
+  if (!task || !holds(definition, 'check_report', 'file') || filled(task.fields.check_report)) return
+  const slips = spacePayslips(space.id, batch.period)
+  const flagged = slips.filter(differs)
+  if (flagged.some((slip) => !slip.accepted_by)) return
+  const report = [
+    `# Đối soát lương ${batch.period}`,
+    '',
+    `- Nguồn: ${batch.source_file}`,
+    `- Số người: ${batch.headcount}`,
+    `- Tổng thu nhập: ${vnd(batch.total_gross)} ₫`,
+    `- Tổng thực lĩnh: ${vnd(batch.total_net)} ₫`,
+    `- Tổng chi phí doanh nghiệp: ${vnd(batch.total_employer_cost)} ₫`,
+    `- Khớp quy định: ${slips.length - flagged.length} / ${slips.length}`,
+    ...flagged.flatMap((slip) => [
+      '',
+      `## ${slip.employee_name || slip.employee_code} (${slip.accepted_by} xác nhận bảng lương đúng)`,
+      ...slip.checks.filter((item) => !item.ok).map((item) => `- ${item.label}: bảng ${vnd(item.actual)} ₫, theo quy định ${vnd(item.expected)} ₫. ${item.reason}`),
+    ]),
+  ].join('\n')
+  const file = await addSpaceFile(by, space, new File([report], `doi-soat-${batch.period}.md`, { type: 'text/markdown' }), 'payroll')
+  setAudience(space.id, file.id, payrollReaders(space.id))
+  // The upload takes a moment; a newer import in the meantime has figures this report does not cover.
+  const current = findTask(task.thread_id)
+  if (getBatch(space.id, batch.id)?.state !== 'confirmed' || !current) return
+  syncTask(current, { id: by.id, name: by.username }, { fields: { check_report: { file: file.id, name: file.path } } }, file.path)
+}
+
+/** Imports confirmed before pay runs had tasks get theirs, once. */
+export async function backfillPayrollTasks(): Promise<void> {
+  const rows = store()
+    .prepare(`SELECT b.id, b.created_by, b.created_by_name, s.id AS space FROM payroll_batches b JOIN spaces s ON s.id = b.space_id WHERE b.state = 'confirmed' AND b.task_id IS NULL AND s.archived = 0`)
+    .all() as { id: string; created_by: number; created_by_name: string; space: string }[]
+  for (const row of rows) {
+    const space = store().prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ?').get(row.space) as Space
+    linkTask(space, getBatch(space.id, row.id)!, { id: row.created_by, name: row.created_by_name })
+    await reportWhenSettled(space, getBatch(space.id, row.id)!, { id: row.created_by, username: row.created_by_name, group: '' }).catch((error: unknown) => console.error('payroll check report failed:', error))
+  }
 }
 
 export function discardImport(space: Space, batchId: string): Batch {
@@ -938,7 +1063,7 @@ export function payslipsOfUser(user: GatewayUser): StoredPayslip[] {
 /** A period's totals and discrepancies in a Space, from its current payslips. */
 export function periodSummary(spaceId: string, period: string) {
   const slips = spacePayslips(spaceId, period)
-  const flagged = slips.filter((slip) => slip.checks.some((item) => !item.ok))
+  const flagged = slips.filter(differs)
   const byCheck = new Map<string, { label: string; count: number; difference: number }>()
   for (const slip of flagged) {
     for (const item of slip.checks.filter((entry) => !entry.ok)) {
@@ -955,6 +1080,8 @@ export function periodSummary(spaceId: string, period: string) {
     total_net: slips.reduce((sum, slip) => sum + slip.net, 0),
     total_employer_cost: slips.reduce((sum, slip) => sum + slip.employer_cost, 0),
     discrepancies: flagged.length,
+    /** Differences nobody has settled yet. */
+    open: flagged.filter((slip) => !slip.accepted_by).length,
     unbound: slips.filter((slip) => slip.user_id === null).length,
     by_check: [...byCheck.entries()].map(([key, value]) => ({ key, ...value })),
     flagged,

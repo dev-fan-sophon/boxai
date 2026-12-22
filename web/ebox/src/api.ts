@@ -80,15 +80,14 @@ export type RecordType = {
   track?: { field: string; days: number }[]
   private?: string[]
 }
-export type BoxView = {
-  id: string
-  title: string
-  type: 'overview' | 'list' | 'board' | 'due' | 'calendar' | 'stats' | 'files' | 'records'
-  stages?: string[]
-  mine?: 'assigned' | 'requested'
-  days?: number
+/** The one picture that leads a desk's page and the field it reads; a desk without one shows progress. */
+export type Dashboard = {
+  type: 'period' | 'funnel' | 'money' | 'dates' | 'results' | 'progress'
   field?: string
-  by?: 'stage' | 'month' | 'assignee'
+  /** What the desk asks while it is empty. */
+  question?: string
+  /** Something people say to Ebox here. */
+  example?: string
 }
 export type BoxDefinition = {
   self_approve?: boolean
@@ -98,7 +97,7 @@ export type BoxDefinition = {
   fields: BoxField[]
   roles: { id: string; label: string }[]
   actions: BoxAction[]
-  views: BoxView[]
+  dashboard?: Dashboard
   remind_days: number[]
   template?: string
   dedupe?: string[]
@@ -150,6 +149,7 @@ export type BoxTask = {
   sla_days: number | null
   duplicate: { thread_id: string; number: number; title: string; merged: boolean } | null
   record: { id: string; number: number; title: string } | null
+  project_id: string | null
   can_edit: boolean
   /** Amounts and other details change only while the task is in its first stage. */
   /** Fields an approval read, locked once it passed. */
@@ -183,8 +183,6 @@ export type BoxState = {
   records: SpaceRecord[]
   /** Tracked record dates coming up, such as permits expiring. */
   upcoming: { record_id: string; number: number; title: string; field: string; label: string; date: string }[]
-  /** What a new Space still needs, for its managers; null once everything is done. */
-  setup: { id: string; label?: string; done: boolean }[] | null
 }
 export type SpaceRecord = {
   id: string
@@ -625,18 +623,33 @@ export const teamRolesApi = {
     request<string[]>(`/team/roles/members/${userId}`, { method: 'PUT', body: JSON.stringify({ roles }) }),
 }
 
+export type DeskImage = { asset_id: number; name: string }
+
 export const boxApi = {
   get: (spaceId: string) => request<BoxState>(`/spaces/${spaceId}/box`),
+  /** Images Ebox made in the desk's open tasks, by task. */
+  images: (spaceId: string) => request<Record<string, DeskImage[]>>(`/spaces/${spaceId}/images`),
+  /** Makes one of a task's images its result. */
+  chooseImage: (spaceId: string, threadId: string, assetId: number, version: number) =>
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/image`, { method: 'POST', body: JSON.stringify({ asset_id: assetId, version }) }),
+  /** Ebox's draft of the note a step asks for; empty when it could not write one. */
+  reason: (spaceId: string, threadId: string, action: string, lang: Language) =>
+    request<{ text: string }>(`/spaces/${spaceId}/tasks/${threadId}/reason`, { method: 'POST', body: JSON.stringify({ action, lang }) }),
   /** Sends Ebox to ask the task's `asks` person for the fields it waits on; `content` calls @Ebox. */
   ask: (spaceId: string, threadId: string, content: string, model: string) =>
     request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/ask`, { method: 'POST', body: JSON.stringify({ content, attachments: [], model, requestId: requestId() }) }),
   task: (spaceId: string, threadId: string) => request<BoxTask & { events: BoxEvent[] }>(`/spaces/${spaceId}/tasks/${threadId}`),
   act: (spaceId: string, threadId: string, action: string, version: number, note: string) =>
-    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/actions`, { method: 'POST', body: JSON.stringify({ action, version, note }) }),
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/actions`, {
+      method: 'POST',
+      body: JSON.stringify({ action, version, note }),
+      // A step held for undo is sent as the page closes, and has to outlive it.
+      keepalive: true,
+    }),
   edit: (spaceId: string, threadId: string, change: { assignee_id?: number | null; due_date?: string | null; fields?: Record<string, unknown> }, version: number) =>
     request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}`, { method: 'PATCH', body: JSON.stringify({ ...change, version }) }),
   suggestion: (spaceId: string, threadId: string, accept: boolean, version: number, note?: string) =>
-    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/suggestion`, { method: 'POST', body: JSON.stringify({ accept, version, note }) }),
+    request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/suggestion`, { method: 'POST', body: JSON.stringify({ accept, version, note }), keepalive: true }),
   draft: (spaceId: string, threadId: string, keep: boolean) =>
     request<BoxTask | null>(`/spaces/${spaceId}/tasks/${threadId}/draft`, { method: 'POST', body: JSON.stringify({ keep }) }),
   decide: (spaceId: string, version: number, publish: boolean) =>

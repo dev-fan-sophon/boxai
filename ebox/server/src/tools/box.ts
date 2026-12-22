@@ -16,7 +16,7 @@ import {
 } from '../box.ts'
 import type { Task } from '../box.ts'
 import { knownTeam } from '../gateway.ts'
-import { findProject, listProjects, projectInstructions, projectProgress, setTaskProject, threadProject } from '../projects.ts'
+import { createProject, findProject, listProjects, ProjectProblem, projectInstructions, projectProgress, setTaskProject, threadProject } from '../projects.ts'
 import { teamRoles } from '../roles.ts'
 import { fileByPath, threadHidden } from '../space-files.ts'
 import { createThread, db } from '../store.ts'
@@ -228,7 +228,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
 
   const draftDefinition = defineTool({
     name: 'draft_box',
-    description: `Draft a new Box definition for this Space when someone asks to change its stages, fields, roles, actions, views, or reminders. A manager reviews and publishes it in the Box. Give the whole definition, keeping parts you do not change (read_box first):
+    description: `Draft a new Box definition for this Space when someone asks to change its stages, fields, roles, actions, leading picture, or reminders. A manager reviews and publishes it in the Box. Give the whole definition, keeping parts you do not change (read_box first):
 { title, privacy: "space" | "own" (own: members see only their own tasks),
   stages: [{ id, label, final?, sla_days? (working days a task may stay; then the assignee is told, at twice that the managers) }] (the first is where tasks start; at least one final; the first final stage means done, later ones rejected or cancelled),
   fields: [{ id, label, type: "text" | "number" | "date" | "select" | "person" | "file", options? (select: 2 to 20 choices) }],
@@ -238,7 +238,11 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     requires?: [field ids that must be filled first, such as the invoice file],
     then?: { template } or { space } (afterwards draft the task in that Space, such as onboarding after a hire),
     handover?: a person field (afterwards hand over that person's work) }],
-  views: [{ id, title, type: "overview" | "list" | "board" | "due" | "calendar" | "stats" | "files" | "records", stages?, mine?: "assigned" | "requested", days?, field? (stats: a number field to sum), by?: "stage" | "month" | "assignee" (stats) }] (overview first),
+  dashboard: { type, field?, question?, example? } (the one picture that leads the desk's page; keep it unless someone wants the desk to show something else:
+    "period" one run at a time, field: the text field naming the month as YYYY-MM; "funnel" people by stage, field: the text or select field they group by, such as the position;
+    "money" amounts by stage, field: a number field; "dates" what falls due next, no field; "results" finished images or documents, field: the file field that holds them;
+    "progress" each matter's way through the stages, field: optionally a select field whose last option is the most urgent.
+    question: what the desk asks while it is empty; example: something people say to you here; both at most 80 characters),
   remind_days: [days before due],
   dedupe?: [field ids, or "requester"] (open tasks equal in all of them are flagged as duplicates),
   due_from?: { field: a date field, days } (the due date follows it),
@@ -320,7 +324,32 @@ Ids are lowercase letters, digits, and _. Labels use the team's language.`,
     },
   })
 
-  return [getTask, listTasks, suggestChange, draft, readBox, draftDefinition, knowledge, listProjectsTool]
+  const createProjectTool = defineTool({
+    name: 'create_project',
+    description:
+      'Start a project on this desk when someone in this conversation asks for one, such as a position to hire for ("5 local sales staff by January"): its tasks then count toward its target. Only on their explicit request; look at list_projects first so you do not repeat one. They become its owner and can change or close it on the desk.',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: 'Short, in their language; for hiring, the position, such as "Local sales staff"' },
+        target: { type: 'integer', description: 'How many tasks should reach the done stage, such as people hired' },
+        brief: { type: 'string', description: 'What, where, by when, and what good looks like, from what they said and the desk’s files' },
+      },
+      required: ['title'],
+    } as const,
+    replay: 'unsafe',
+    execute: async ({ title, target, brief }) => {
+      try {
+        const project = createProject(space(), thread.user_id, { title, target: target ?? null, brief: brief ?? '' }, { roles: [], team: [] })
+        return text(`Started the project ${JSON.stringify(project.title)} (${project.id})${project.target ? ` with a target of ${project.target}` : ''}. The desk shows it now.`)
+      } catch (error) {
+        if (error instanceof ProjectProblem) return text(error.message, true)
+        throw error
+      }
+    },
+  })
+
+  return [getTask, listTasks, suggestChange, draft, readBox, draftDefinition, knowledge, listProjectsTool, createProjectTool]
 }
 
 /** What a thread's instructions add about its task's project, or undefined when it has none. */

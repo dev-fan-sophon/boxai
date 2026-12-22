@@ -1,120 +1,55 @@
-import { CircleNotch, Copy, MagnifyingGlass, Question, Sparkle, Timer, X } from '@phosphor-icons/react'
-import { AnimatePresence } from 'motion/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import { CaretDown, CircleNotch, Copy, DotsThree, EnvelopeSimple, FileText, FolderSimple, GearSix, IdentificationCard, MagnifyingGlass, Question, Sparkle, Target, UploadSimple, UsersThree } from '@phosphor-icons/react'
+import type { Icon } from '@phosphor-icons/react'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
+import { AnimatePresence, motion } from 'motion/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ComponentProps, CSSProperties, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { boxApi, spaceApi } from '../api'
+import { api, ApiError, boxApi, spaceApi } from '../api'
 import type { BoxDefinition, BoxState, BoxTask, Me, SpaceDetail, SpacePerson } from '../api'
-import { formatAmount, formatDay, formatTime } from '../format'
+import { projectApi } from '../api-agents'
+import type { Project } from '../api-agents'
+import { mailboxApi } from '../api-mailbox'
+import type { MailboxStatus } from '../api-mailbox'
+import { payrollApi } from '../api-payroll'
+import type { PayrollBatch, PayslipData, SpacePayslip } from '../api-payroll'
+import { formatDate, formatDay } from '../format'
+import { ease, MOTION, reduced } from '../motion'
 import { useTranslatedMap } from '../translation'
-import {
-  Calendar,
-  DAY,
-  isFinal,
-  labelsOf,
-  localized,
-  ManagerQueue,
-  message,
-  select,
-  SPACE_CHANGED,
-  stageLabel,
-  Stats,
-  SupersedeQueue,
-  TaskDetail,
-  vnDay,
-} from './box'
 import { Avatar } from './avatar'
-import { DeskBrief } from './desk-brief'
-import { MailboxCard } from './mailbox'
-import { PayrollBatch } from './payslip'
+import { isFinal, labelsOf, localized, message, SPACE_CHANGED, stageLabel, TaskDetail } from './box'
+import { Button } from './button'
 import { Composer } from './composer'
-import { ProjectStrip } from './projects'
-import { daysUntil } from './file-kinds'
-import { RecordGallery, RecordSheet, SetupSteps, Upcoming } from './records'
-import { Sheet } from './sheet'
-import { SubtleNumber } from './subtle-number'
-import { reduced, TrackerRow } from './tracker-row'
-import type { SpaceSectionId } from './space'
-import { TranslatedText } from './translatable'
+import { Picker } from './controls'
+import { acceptStep, DeskQueue, useHeldStep, yourTurn } from './desk-queue'
+import type { Step } from './desk-queue'
+import { DatesVisual, duesOf, FunnelVisual, moneyGroups, moneyIn, MoneyVisual, monthWords, periodKey, PeriodVisual, ProgressVisual, ResultsVisual, runsOf } from './desk-visuals'
+import type { VisualProps } from './desk-visuals'
 import { toast } from './liquid-glass/glass-toast'
+import { MailboxCard } from './mailbox'
+import { Payslip, SlipGap, unsettled } from './payslip'
+import { ProjectSheet, ProjectStrip } from './projects'
+import { RecordGallery, RecordSheet } from './records'
+import { Sheet } from './sheet'
+import type { SpaceSectionId } from './space'
+import { SubtleNumber } from './subtle-number'
+import { TranslatedText } from './translatable'
 
 /**
- * A Space's Box as one page: where everything stands and what waits for you,
- * the numbers that matter, every task, and each view the Box declares, laid out together
- * instead of behind tabs. The Space's results, folder, people, and goal sit
- * at the end, and a new task starts from the composer at the bottom.
+ * A desk as one page: a sentence saying where it stands, the one picture its work is about, the one
+ * thing that waits for the reader, and every record folded away. Details open beside the page, and
+ * anything else is said to Ebox in the box at the bottom.
  */
 
-/** Eight weeks as a line, newest on the right. */
-function Spark(props: { values: number[]; tone: string }) {
-  const max = Math.max(1, ...props.values)
-  const width = 96
-  const height = 28
-  const step = width / (props.values.length - 1)
-  const points = props.values.map((value, index) => [index * step, height - 2 - (value / max) * (height - 4)] as const)
-  const line = points.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden className='overflow-visible'>
-      <path d={`${line} L${width},${height} L0,${height} Z`} className={`box-spark-area ${props.tone}`} />
-      <path d={line} pathLength={1} className={`box-spark-line ${props.tone}`} />
-      <circle cx={points.at(-1)![0]} cy={points.at(-1)![1]} r={2.5} className={`box-spark-dot ${props.tone}`} />
-    </svg>
-  )
-}
-
-/** Counts per week for the last eight weeks. */
-function weekly(times: number[]): number[] {
-  const now = Date.now()
-  const weeks = Array.from({ length: 8 }, () => 0)
-  for (const time of times) {
-    const back = Math.floor((now - time) / (7 * DAY))
-    if (back >= 0 && back < 8) weeks[7 - back]! += 1
-  }
-  return weeks
-}
+const CARD = 'rounded-[20px] border border-ink/[0.06] bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_-12px_rgba(0,0,0,0.08)]'
 
 /** A block of the page that rises into place once, after the ones above it. */
-function Reveal(props: { index: number; className?: string; children: ReactNode }) {
+function Reveal(props: { index: number; children: ReactNode }) {
   return (
-    <div className={`box-reveal ${props.className ?? ''}`} style={{ '--i': props.index } as CSSProperties}>
+    <div className='box-reveal min-w-0 empty:hidden' style={{ '--i': props.index } as CSSProperties}>
       {props.children}
     </div>
-  )
-}
-
-function Panel(props: { title: string; meta?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
-  return (
-    <section className={`rounded-[20px] border border-ink/[0.06] bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_-12px_rgba(0,0,0,0.08)] ${props.className ?? ''}`}>
-      <header className='flex items-baseline gap-3 px-5 pt-4 pb-3'>
-        <h2 className='text-[13px] font-semibold tracking-[-0.005em] text-neutral-900'>{props.title}</h2>
-        {props.meta && <span className='text-[12px] text-neutral-400 tabular-nums'>{typeof props.meta === 'number' ? <SubtleNumber value={props.meta} /> : props.meta}</span>}
-        <span className='flex-1' />
-        {props.action}
-      </header>
-      {props.children}
-    </section>
-  )
-}
-
-function Kpi(props: { label: string; value: number; hint?: string; tone: string; dot: string; spark?: number[]; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      type='button'
-      aria-pressed={props.active}
-      onClick={props.onClick}
-      className={`group relative flex min-h-[124px] flex-col rounded-[20px] border bg-surface p-5 text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] t-hover ${props.active ? 'border-neutral-900 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]' : 'border-ink/[0.06] [@media(hover:hover)]:hover:shadow-[0_8px_24px_-14px_rgba(0,0,0,0.18)]'}`}
-    >
-      <span className='flex items-center gap-2 text-[12px] font-medium text-neutral-500'>
-        <span className={`size-1.5 rounded-full ${props.dot}`} />
-        {props.label}
-      </span>
-      <span className='mt-auto flex items-end justify-between gap-3 pt-4'>
-        <SubtleNumber value={props.value} className={`text-[34px] leading-none font-semibold tracking-[-0.03em] ${props.value > 0 ? 'text-neutral-950' : 'text-neutral-300'}`} />
-        {props.spark && <Spark values={props.spark} tone={props.tone} />}
-      </span>
-      <span className='mt-2 truncate text-[12px] text-neutral-400'>{props.hint || '\u00a0'}</span>
-    </button>
   )
 }
 
@@ -130,369 +65,384 @@ function StagePill(props: { definition: BoxDefinition; stage: string }) {
           ? 'bg-emerald-50 text-emerald-700'
           : 'bg-neutral-100 text-neutral-500'
         : 'bg-[#0a7cff]/[0.08] text-[#0a6be0]'
-  return <span className={`inline-flex max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-medium ${tone}`}>{t(stageLabel(props.definition, props.stage))}</span>
+  return <span className={`inline-flex max-w-36 shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium ${tone}`}><span className='truncate'>{t(stageLabel(props.definition, props.stage))}</span></span>
 }
 
-type Lens = { id: string; label: string; pick: (tasks: BoxTask[]) => BoxTask[] }
+type Statuses = Map<string, { running: boolean; waiting: boolean }>
 
-/**
- * Whether the reader can move the task forward now: an action to an open stage or to the
- * stage that means done, with everything it needs in place. Cancelling or rejecting is open
- * to many and waits on nobody; a step that still lacks a field waits on whoever supplies it.
- */
-function yourTurn(definition: BoxDefinition, task: BoxTask): boolean {
-  if (isFinal(definition, task.stage)) return false
-  const done = definition.stages.find((stage) => stage.final)?.id
-  return task.actions.some((offered) => {
-    const action = definition.actions.find((item) => item.id === offered.id)
-    return action !== undefined && offered.missing.length === 0 && (action.to === done || !isFinal(definition, action.to))
-  })
-}
-
-/** The field worth summing: the one a stats view sums, else one named like an amount, else the first number. */
-function amountOf(definition: BoxDefinition): { id: string; label: string } | undefined {
-  const numbers = definition.fields.filter((field) => field.type === 'number')
-  const summed = definition.views.find((view) => view.type === 'stats' && view.field)?.field
-  const field =
-    numbers.find((item) => item.id === summed) ??
-    numbers.find((item) => /amount|value|price|cost|total|salary|budget|tien|gia/i.test(item.id)) ??
-    numbers[0]
-  return field ? { id: field.id, label: field.label } : undefined
-}
-
-/** Every task, through one lens at a time: all, a view the Box declares, or a stage from the pipeline. */
-function TaskTable(props: {
-  state: BoxState
-  me: Me
-  statuses: Map<string, { running: boolean; waiting: boolean }>
-  amount?: { id: string; label: string }
-  lenses: Lens[]
-  lens: string
-  onLens: (id: string) => void
-  stage: string | null
-  onStage: (stage: string | null) => void
-  onOpen: (id: string) => void
-}) {
+/** Tasks as rows: what it is, who asked, when it is due, and where it stands. */
+function TaskRows(props: { state: BoxState; tasks: BoxTask[]; statuses: Statuses; onOpen: (id: string) => void }) {
   const { t } = useTranslation()
-  const [query, setQuery] = useState('')
   const { definition } = props.state
-  const all = props.state.tasks.filter((task) => task.stage !== 'draft')
-  let tasks = (props.lenses.find((lens) => lens.id === props.lens) ?? props.lenses[0]!).pick(all)
-  if (props.stage) tasks = tasks.filter((task) => task.stage === props.stage)
-  const words = query.trim().toLowerCase()
-  if (words) tasks = tasks.filter((task) => `#${task.number} ${task.title} ${task.requester_name} ${task.assignee_name ?? ''}`.toLowerCase().includes(words))
-  // Open work first, the most urgent on top; finished work after, newest first.
-  tasks = [...tasks].sort((a, b) => {
-    const aDone = isFinal(definition, a.stage)
-    const bDone = isFinal(definition, b.stage)
-    if (aDone !== bDone) return aDone ? 1 : -1
-    if (!aDone && (a.due_at ?? Infinity) !== (b.due_at ?? Infinity)) return (a.due_at ?? Infinity) - (b.due_at ?? Infinity)
-    return b.updated_at - a.updated_at
-  })
   return (
-    <Panel
-      title={t('All tasks')}
-      meta={tasks.length}
-      action={
-        <label className='flex h-8 items-center gap-1.5 rounded-full bg-neutral-100 px-3 text-neutral-500 focus-within:bg-surface focus-within:ring-1 focus-within:ring-ink/10'>
-          <MagnifyingGlass size={14} />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('Search tasks')}
-            className='w-28 bg-transparent text-[13px] text-neutral-900 outline-none placeholder:text-neutral-400 md:w-40'
-          />
-        </label>
-      }
-    >
-      <div className='flex gap-1.5 overflow-x-auto px-5 pb-3'>
-        {props.lenses.map((lens) => (
-          <button
-            key={lens.id}
-            type='button'
-            aria-pressed={props.lens === lens.id}
-            onClick={() => props.onLens(lens.id)}
-            className={`t-press shrink-0 rounded-full px-3 py-1 text-[12px] font-medium ${props.lens === lens.id ? 'bg-neutral-900 text-surface' : 'bg-neutral-100 text-neutral-600 [@media(hover:hover)]:hover:bg-neutral-200'}`}
-          >
-            {t(lens.label)}
-          </button>
-        ))}
-        {props.stage && (
-          <button
-            type='button'
-            onClick={() => props.onStage(null)}
-            className='flex shrink-0 items-center gap-1 rounded-full bg-[#0a7cff]/[0.08] px-3 py-1 text-[12px] font-medium text-[#0a6be0]'
-          >
-            {t(stageLabel(definition, props.stage))}
-            <X size={11} weight='bold' />
-          </button>
-        )}
-      </div>
-      <div className='hidden grid-cols-[minmax(0,1fr)_104px_104px_112px_80px] gap-x-4 border-t border-ink/[0.05] px-5 py-2 text-[11px] font-medium tracking-[0.06em] text-neutral-400 uppercase md:[&:has(+ul:not(:empty))]:grid'>
-        <span className='pl-[42px]'>{t('Task')}</span>
-        <span>{t('Stage')}</span>
-        <span>{t('Assignee')}</span>
-        <span className='text-right'>{props.amount ? props.amount.label : ''}</span>
-        <span className='text-right'>{t('Due')}</span>
-      </div>
-      <ul className='peer border-t border-ink/[0.05] empty:hidden'>
-        <AnimatePresence>
-          {tasks.map((task) => {
-            const status = props.statuses.get(task.thread_id)
-            const value = props.amount ? task.fields[props.amount.id] : undefined
-            return (
-              <TrackerRow key={task.thread_id} className='border-b border-ink/[0.04] last:border-b-0'>
-                <button
-                  type='button'
-                  onClick={() => props.onOpen(task.thread_id)}
-                  className='t-hover grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 text-left md:grid-cols-[minmax(0,1fr)_104px_104px_112px_80px] [@media(hover:hover)]:hover:bg-neutral-50'
-                >
-                  <span className='flex min-w-0 items-center gap-2.5'>
-                    <span className='w-8 shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
-                    <span className='min-w-0 flex-1'>
-                      <span className='flex items-center gap-1.5'>
-                        <span className={`truncate text-[14px] ${isFinal(definition, task.stage) ? 'text-neutral-500' : 'font-medium text-neutral-900'}`}>
-                          {task.title || t('Untitled task')}
-                        </span>
-                        {status?.running && <CircleNotch size={14} className='t-spinner shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />}
-                        {status?.waiting && <Question size={14} weight='fill' className='shrink-0 text-amber-500' aria-label={t('Needs an answer')} />}
-                        {task.suggestion && <Sparkle size={14} weight='fill' className='shrink-0 text-violet-500' aria-label={t('Ebox suggests a change')} />}
-                        {task.duplicate && !task.duplicate.merged && <Copy size={14} className='shrink-0 text-amber-500' aria-label={t('Possible duplicate')} />}
-                        {task.sla_due && daysUntil(task.sla_due) < 0 && !isFinal(definition, task.stage) && (
-                          <Timer size={14} className='shrink-0 text-rose-500' aria-label={t('Stage is late')} />
-                        )}
-                      </span>
-                      <span className='flex min-w-0 items-center gap-1.5 text-[12px] text-neutral-400'>
-                        <span className='truncate'>{task.requester_name}</span>
-                        {task.record && <span className='truncate text-[#0a6be0]'>· {task.record.title}</span>}
-                        {task.actions.some((action) => action.missing.length > 0) && !isFinal(definition, task.stage) && (
-                          <span className='shrink-0 rounded-full bg-amber-50 px-1.5 text-[11px] text-amber-700'>
-                            {t('Needs {{fields}}', { fields: [...new Set(task.actions.flatMap((action) => action.missing))].slice(0, 2).join(', ') })}
-                          </span>
-                        )}
-                        {yourTurn(definition, task) && (
-                          <span className='shrink-0 rounded-full bg-amber-50 px-1.5 text-[11px] font-medium text-amber-700'>{t('Your turn')}</span>
-                        )}
-                      </span>
-                    </span>
-                  </span>
-                  <span className='justify-self-end md:justify-self-start'>
-                    <StagePill definition={definition} stage={task.stage} />
-                  </span>
-                  <span className='hidden min-w-0 items-center gap-2 md:flex'>
-                    {task.assignee_id ? (
-                      <>
-                        <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} />
-                        <span className='truncate text-[13px] text-neutral-600'>{task.assignee_name}</span>
-                      </>
-                    ) : (
-                      <span className='text-[13px] text-neutral-300'>—</span>
-                    )}
-                  </span>
-                  <span className='hidden text-right text-[13px] text-neutral-700 tabular-nums md:block'>
-                    {typeof value === 'number' ? formatAmount(value) : <span className='text-neutral-300'>—</span>}
-                  </span>
-                  <span className={`col-span-2 pl-[42px] text-[12px] tabular-nums md:col-span-1 md:pl-0 md:text-right md:text-[13px] ${task.overdue ? 'font-medium text-rose-600' : 'text-neutral-500'}`}>
-                    {task.due_date ? formatDay(task.due_date) : <span className='hidden text-neutral-300 md:inline'>—</span>}
-                  </span>
-                </button>
-              </TrackerRow>
-            )
-          })}
-        </AnimatePresence>
-      </ul>
-      <p className='hidden px-5 pt-2 pb-8 text-center text-[13px] text-neutral-400 peer-empty:block'>{t('Nothing here.')}</p>
-    </Panel>
-  )
-}
-
-/** What falls due next, day by day; overdue work leads. */
-function Deadlines(props: { state: BoxState; days: number; title: string; onOpen: (id: string) => void }) {
-  const { t, i18n } = useTranslation()
-  const until = Date.now() + props.days * DAY
-  const due = props.state.tasks
-    .filter((task) => task.stage !== 'draft' && task.due_at !== null && task.due_at < until && !isFinal(props.state.definition, task.stage))
-    .sort((a, b) => a.due_at! - b.due_at!)
-  const byDay = new Map<string, BoxTask[]>()
-  for (const task of due) byDay.set(task.due_date!, [...(byDay.get(task.due_date!) ?? []), task])
-  const today = vnDay(Date.now())
-  return (
-    <Panel title={t(props.title)} meta={due.length}>
-      <ol className='peer grid gap-1 px-3 pb-4 empty:hidden'>
-        <AnimatePresence>
-          {[...byDay.entries()].map(([day, tasks]) => {
-            const [year, month, date] = day.split('-').map(Number) as [number, number, number]
-            const when = new Date(Date.UTC(year, month - 1, date))
-            const late = day < today
-            return (
-              <TrackerRow key={day} className='flex gap-3 rounded-2xl px-2 py-2'>
-                <span className={`flex w-11 shrink-0 flex-col items-center rounded-xl py-1.5 ${late ? 'bg-rose-50 text-rose-600' : day === today ? 'bg-neutral-900 text-surface' : 'bg-neutral-50 text-neutral-700'}`}>
-                  <span className='text-[10px] font-medium uppercase opacity-70'>{when.toLocaleDateString(i18n.language, { month: 'short', timeZone: 'UTC' })}</span>
-                  <span className='text-[17px] leading-tight font-semibold tabular-nums'>{date}</span>
+    <ul>
+      {props.tasks.map((task) => {
+        const status = props.statuses.get(task.thread_id)
+        return (
+          <li key={task.thread_id} className='border-t border-ink/[0.05] first:border-t-0'>
+            <button type='button' onClick={() => props.onOpen(task.thread_id)} className='t-hover flex min-h-14 w-full items-center gap-3 px-5 py-2.5 text-left [@media(hover:hover)]:hover:bg-ink/[0.03]'>
+              <span className='min-w-0 flex-1'>
+                <span className='flex items-center gap-1.5'>
+                  <span className={`truncate text-[14px] ${isFinal(definition, task.stage) ? 'text-neutral-500' : 'font-medium text-neutral-900'}`}>{task.title || t('Untitled task')}</span>
+                  {status?.running && <CircleNotch size={14} className='t-spinner shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />}
+                  {status?.waiting && <Question size={14} weight='fill' className='shrink-0 text-amber-500' aria-label={t('Needs an answer')} />}
+                  {task.suggestion && <Sparkle size={14} weight='fill' className='shrink-0 text-violet-500' aria-label={t('Ebox suggests a change')} />}
+                  {task.duplicate && !task.duplicate.merged && <Copy size={14} className='shrink-0 text-amber-500' aria-label={t('Possible duplicate')} />}
                 </span>
-                <ul className='min-w-0 flex-1'>
-                  <AnimatePresence>
-                    {tasks.map((task) => (
-                      <TrackerRow key={task.thread_id}>
-                        <button
-                          type='button'
-                          onClick={() => props.onOpen(task.thread_id)}
-                          className='block w-full truncate rounded-lg px-1.5 py-1 text-left text-[13px] text-neutral-800 t-hover [@media(hover:hover)]:hover:bg-neutral-50'
-                        >
-                          <span className='mr-1.5 text-neutral-400 tabular-nums'>#{task.number}</span>
-                          {task.title}
-                        </button>
-                      </TrackerRow>
-                    ))}
-                  </AnimatePresence>
-                </ul>
-              </TrackerRow>
-            )
-          })}
-        </AnimatePresence>
-      </ol>
-      <p className='hidden px-5 pb-6 text-[13px] text-neutral-400 peer-empty:block'>{t('Nothing due.')}</p>
-    </Panel>
+                <span className='block truncate text-[12px] text-neutral-500'>
+                  <span className='tabular-nums'>#{task.number}</span> · {task.requester_name}
+                  {task.due_date && <span className={`tabular-nums ${task.overdue ? 'font-medium text-rose-600' : ''}`}> · {formatDay(task.due_date)}</span>}
+                </span>
+              </span>
+              {task.assignee_id && <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} />}
+              <StagePill definition={definition} stage={task.stage} />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-/** The stages as columns of cards, scrolled sideways on a small screen. */
-function Board(props: { state: BoxState; title: string; me: Me; onOpen: (id: string) => void; amount?: { id: string; label: string } }) {
+/** Every record of the desk, folded away until someone looks for one. */
+function AllRecords(props: { state: BoxState; tasks: BoxTask[]; statuses: Statuses; onOpen: (id: string) => void }) {
   const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [shown, setShown] = useState(30)
   const { definition } = props.state
-  const tasks = props.state.tasks.filter((task) => task.stage !== 'draft')
+  const words = query.trim().toLowerCase()
+  // Open work first, the most urgent on top; finished work after, newest first.
+  const tasks = props.tasks
+    .filter((task) => !words || `#${task.number} ${task.title} ${task.requester_name} ${task.assignee_name ?? ''}`.toLowerCase().includes(words))
+    .sort((a, b) => {
+      const done = Number(isFinal(definition, a.stage)) - Number(isFinal(definition, b.stage))
+      if (done !== 0) return done
+      if (!isFinal(definition, a.stage) && (a.due_at ?? Infinity) !== (b.due_at ?? Infinity)) return (a.due_at ?? Infinity) - (b.due_at ?? Infinity)
+      return b.updated_at - a.updated_at
+    })
+  const quiet = reduced()
   return (
-    <Panel title={t(props.title)}>
-      <div
-        className='grid snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto overscroll-x-contain px-5 pb-5 max-md:[mask-image:linear-gradient(to_right,black_85%,transparent)]'
-        style={{ gridTemplateColumns: `repeat(${definition.stages.length}, minmax(168px, 1fr))` }}
-      >
-        {definition.stages.map((stage) => {
-          const inStage = tasks.filter((task) => task.stage === stage.id)
-          return (
-            <section key={stage.id} className='flex min-h-32 min-w-0 snap-start flex-col rounded-2xl bg-neutral-50 p-2'>
-              <h3 className='flex items-center gap-2 px-1.5 pt-1 pb-2 text-[12px] font-medium text-neutral-500'>
-                <span className='truncate'>{t(stage.label)}</span>
-                <SubtleNumber value={inStage.length} className='text-neutral-400' />
-              </h3>
-              <ul className='grid gap-1.5'>
-                <AnimatePresence>
-                  {inStage.slice(0, 12).map((task) => {
-                    const value = props.amount ? task.fields[props.amount.id] : undefined
-                    return (
-                      <TrackerRow key={task.thread_id}>
-                        <button
-                          type='button'
-                          onClick={() => props.onOpen(task.thread_id)}
-                          className='w-full rounded-xl border border-ink/[0.05] bg-surface p-3 text-left shadow-[0_1px_1px_rgba(0,0,0,0.03)] t-hover [@media(hover:hover)]:hover:shadow-[0_6px_16px_-10px_rgba(0,0,0,0.25)]'
-                        >
-                          <span className='line-clamp-2 text-[13px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
-                          <span className='mt-2 flex items-center gap-2 text-[12px] text-neutral-500'>
-                            <span className='tabular-nums'>#{task.number}</span>
-                            {typeof value === 'number' && <span className='tabular-nums'>{formatAmount(value)}</span>}
-                            <span className='flex-1' />
-                            {task.due_date && <span className={`tabular-nums ${task.overdue ? 'text-rose-600' : ''}`}>{formatDay(task.due_date)}</span>}
-                            {task.assignee_id && <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} />}
-                          </span>
-                        </button>
-                      </TrackerRow>
-                    )
-                  })}
-                </AnimatePresence>
-                {inStage.length > 12 && <li className='px-2 py-1 text-[12px] text-neutral-400'>{t('{{count}} more', { count: inStage.length - 12 })}</li>}
-              </ul>
-            </section>
-          )
-        })}
-      </div>
-    </Panel>
+    <section className={`${CARD} overflow-hidden`}>
+      <button type='button' aria-expanded={open} onClick={() => setOpen(!open)} className='t-hover flex min-h-13 w-full items-center gap-2 px-5 text-left text-[14px] font-medium text-neutral-900 [@media(hover:hover)]:hover:bg-ink/[0.02]'>
+        {t('All records')}
+        <SubtleNumber value={props.tasks.length} className='font-normal text-neutral-500' />
+        <CaretDown size={15} className={`ml-auto text-neutral-500 transition-[rotate] duration-(--motion-collapse) ease-out ${open ? 'rotate-180' : ''}`} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={quiet ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={quiet ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            transition={ease(MOTION.collapse, quiet)}
+          >
+            {props.tasks.length > 8 && (
+              <label className='mx-5 mb-2 flex h-10 items-center gap-2 rounded-xl bg-ink/[0.05] px-3 text-neutral-500 focus-within:ring-2 focus-within:ring-[#0a7cff]/40'>
+                <MagnifyingGlass size={15} />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Search tasks')} className='min-w-0 flex-1 bg-transparent text-[14px] text-neutral-900 outline-none placeholder:text-neutral-500' />
+              </label>
+            )}
+            <div className='border-t border-ink/[0.05]'>
+              <TaskRows state={props.state} tasks={tasks.slice(0, shown)} statuses={props.statuses} onOpen={props.onOpen} />
+              {tasks.length === 0 && <p className='px-5 py-6 text-center text-[13px] text-neutral-500'>{t('Nothing here.')}</p>}
+              {tasks.length > shown && (
+                <button type='button' onClick={() => setShown(shown + 50)} className='t-hover min-h-11 w-full border-t border-ink/[0.05] text-[13px] text-neutral-500 [@media(hover:hover)]:hover:bg-ink/[0.03]'>
+                  {t('{{count}} more', { count: tasks.length - shown })}
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
   )
 }
 
-/** A task's Box card over the page: from the right on a computer, from the bottom on a phone. */
-function TaskSheet(props: { state: BoxState; spaceId: string; me: Me; threadId: string; onClose: () => void; onOpenThread: (id: string) => void; onChanged: () => void }) {
-  const task = props.state.tasks.find((item) => item.thread_id === props.threadId)
-  if (!task) return null
+type Payroll = { batches: PayrollBatch[]; slips: SpacePayslip[]; period: string | null } | 'denied' | null
+
+/** The payroll imports behind a desk that shows pay runs, and one month's payslips. `denied` for people who do not run payroll. */
+function usePayroll(spaceId: string, on: boolean, period: string | undefined, stamp: number): Payroll {
+  const [batches, setBatches] = useState<PayrollBatch[] | 'denied' | null>(null)
+  const [slips, setSlips] = useState<{ period: string; list: SpacePayslip[] } | null>(null)
+  useEffect(() => {
+    if (!on) return
+    payrollApi.batches(spaceId).then(setBatches, (error: unknown) => setBatches((current) => (error instanceof ApiError && error.status === 403 ? 'denied' : (current ?? []))))
+  }, [spaceId, on, stamp])
+  const batch = Array.isArray(batches) ? batches.find((item) => item.state === 'confirmed' && item.period === period) : undefined
+  const version = batch ? `${batch.id}:${batch.open}:${batch.unbound}` : ''
+  useEffect(() => {
+    if (!version || !period) return
+    payrollApi.payslips(spaceId, period).then(
+      (list) => setSlips({ period, list }),
+      () => setSlips(null)
+    )
+  }, [spaceId, period, version])
+  if (!Array.isArray(batches)) return batches
+  return { batches, slips: batch && slips && slips.period === period ? slips.list : [], period: batch ? period! : null }
+}
+
+/** The month a file name speaks of, as in "bang-luong-2026-11.xlsx" or "luong T11-2026.xlsx"; else last month, which payroll is usually about. */
+function monthOf(name: string): string {
+  const compact = /(20\d{2})(0[1-9]|1[0-2])(?!\d)/.exec(name)
+  const now = new Date()
+  const last = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 1, 1)).toISOString().slice(0, 7)
+  return periodKey(name) ?? (compact ? `${compact[1]}-${compact[2]}` : last)
+}
+
+/** Which month a chosen payroll sheet is for; Ebox reads the rest. */
+function ImportSheet(props: { spaceId: string; file: File; onClose: () => void; onDone: () => void }) {
+  const { t, i18n } = useTranslation()
+  const [month, setMonth] = useState(() => monthOf(props.file.name))
+  const [busy, setBusy] = useState(false)
+  const now = new Date()
+  const months = [...new Set([month, ...Array.from({ length: 13 }, (_, back) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - back, 1)).toISOString().slice(0, 7))])].sort().reverse()
+  const start = async () => {
+    setBusy(true)
+    try {
+      const file = await spaceApi.upload(props.spaceId, props.file, 'payroll')
+      await payrollApi.startImport(props.spaceId, { period: month, path: file.path })
+      props.onDone()
+      props.onClose()
+    } catch (error) {
+      toast.error(t(message(error)))
+      setBusy(false)
+    }
+  }
   return (
-    <Sheet label={task.title} onClose={props.onClose}>
-      <TaskDetail
-        key={task.thread_id}
-        spaceId={props.spaceId}
-        threadId={task.thread_id}
-        definition={props.state.definition}
-        stamp={`${task.version}:${task.updated_at}:${task.title}`}
-        manager={props.state.role === 'manager'}
-        viewer={props.state.role === 'viewer'}
-        me={props.me}
-        onBack={props.onClose}
-        onOpenThread={props.onOpenThread}
-        onChanged={props.onChanged}
-      />
+    <Sheet label={t('Which month is this payroll for?')} onClose={props.onClose}>
+      <div className='grid gap-4 px-5 pb-6'>
+        <h2 className='pr-10 text-[19px] font-semibold tracking-[-0.01em] text-neutral-950'>{t('Which month is this payroll for?')}</h2>
+        <p className='flex items-center gap-2 text-[14px] text-neutral-600 [overflow-wrap:anywhere]'>
+          <FileText size={18} weight='duotone' className='shrink-0' />
+          {props.file.name}
+        </p>
+        <Picker label={t('Month')} className='h-11 w-full' value={month} onChange={(value) => value && setMonth(value)} options={months.map((value) => ({ value, label: monthWords(value, i18n.language) }))} />
+        <Button variant='primary' disabled={busy} onClick={() => void start()}>
+          {busy && <CircleNotch size={15} className='t-spinner mr-1.5 animate-spin' />}
+          {busy ? t('Ebox is reading the sheet…') : t('Read the sheet')}
+        </Button>
+      </div>
     </Sheet>
   )
 }
+
+/** One person's payslip opened: what differs from the rules, the answer to it, and every line below. */
+function SlipSheet(props: { slip: SpacePayslip; run?: BoxTask; me: Me; model: string; people: SpacePerson[]; onClose: () => void; onTake: (step: Step) => void; onImport: () => void }) {
+  const { t } = useTranslation()
+  const { slip, run } = props
+  const open = unsettled(slip)
+  const importer = run && run.requester_id !== props.me.id ? props.people.find((person) => person.user_id === run.requester_id) : undefined
+  const [busy, setBusy] = useState(false)
+  const sendBack = async () => {
+    setBusy(true)
+    try {
+      // The person who imported the sheet hears whose line to look at; the amounts stay on this page.
+      await api.send(run!.thread_id, `@${importer!.username} ${t('Please check the payslip of {{name}}, correct the sheet, and import it again.', { name: slip.employee_name })}`, [], props.model, [importer!.user_id])
+      toast.success(t('{{name}} was asked to correct the sheet.', { name: importer!.name }))
+      props.onClose()
+    } catch (error) {
+      toast.error(t(message(error)))
+      setBusy(false)
+    }
+  }
+  return (
+    <Sheet label={slip.employee_name} onClose={props.onClose} wide>
+      <div className='grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-6'>
+        {open && (
+          <section className='grid grid-cols-[minmax(0,1fr)] gap-4 rounded-3xl bg-amber-50/70 p-4 pr-12 md:p-5 md:pr-12'>
+            {slip.checks
+              .filter((check) => !check.ok)
+              .map((check, index) => (
+                <div key={index}>
+                  <h3 className='mb-2 text-[15px] font-semibold text-neutral-900'>
+                    <TranslatedText text={check.label} />
+                  </h3>
+                  <SlipGap check={check} />
+                </div>
+              ))}
+            <div className='flex flex-wrap gap-2'>
+              <Button
+                variant='primary'
+                onClick={() => {
+                  props.onTake(acceptStep(slip, t))
+                  props.onClose()
+                }}
+              >
+                {t('The sheet is right')}
+              </Button>
+              {importer ? (
+                <Button disabled={busy || !props.model} onClick={() => void sendBack()}>
+                  {t('Ask {{name}} to correct it', { name: importer.name })}
+                </Button>
+              ) : (
+                <Button onClick={props.onImport}>{t('Import a corrected sheet')}</Button>
+              )}
+            </div>
+          </section>
+        )}
+        {!open && slip.accepted_by && <p className='px-1 pr-12 text-[13px] text-neutral-500'>{t('{{name}} said the sheet is right.', { name: slip.accepted_by })}</p>}
+        <Payslip payslip={slip} />
+      </div>
+    </Sheet>
+  )
+}
+
+/** The reader's own latest payslip, for people who do not run payroll. */
+function OwnPay(props: { spaceId: string }) {
+  const { t } = useTranslation()
+  const [mine, setMine] = useState<PayslipData | null | undefined>()
+  useEffect(() => {
+    payrollApi.mine().then(
+      (list) => setMine(list.find((slip) => slip.space_id === props.spaceId) ?? null),
+      () => setMine(null)
+    )
+  }, [props.spaceId])
+  if (mine === undefined) return <div className='h-48 animate-pulse rounded-[20px] bg-ink/[0.04]' />
+  if (mine) return <Payslip payslip={mine} />
+  return <p className={`${CARD} px-5 py-12 text-center text-[15px] text-neutral-500`}>{t('Your payslip shows here once payroll has imported it.')}</p>
+}
+
+/** The one line that says where the desk stands. */
+function useHeadline(props: Pick<VisualProps, 'state' | 'tasks' | 'yours' | 'onOpen'> & { waiting: number; projects: Project[]; run?: BoxTask; slips: SpacePayslip[] }): string {
+  const { t, i18n } = useTranslation()
+  const { state, tasks, waiting } = props
+  const { definition } = state
+  const open = tasks.filter((task) => !isFinal(definition, task.stage))
+  const standing = open.length === 0 ? t('Nothing in progress') : waiting > 0 ? t('{{count}} in progress, {{waiting}} waiting for you', { count: open.length, waiting }) : t('{{count}} in progress', { count: open.length })
+  switch (definition.dashboard?.type) {
+    case 'period': {
+      if (!props.run) return standing
+      const named = props.run.fields[definition.dashboard.field ?? '']
+      const parts = { period: monthWords(typeof named === 'string' && named ? named : props.run.title, i18n.language), stage: t(stageLabel(definition, props.run.stage)) }
+      const gaps = props.slips.filter(unsettled).length
+      return gaps > 0 ? t('{{period}}: {{stage}}, {{count}} to settle', { ...parts, count: gaps }) : t('{{period}}: {{stage}}', parts)
+    }
+    case 'funnel': {
+      const project = props.projects.filter((item) => item.state === 'open' && item.target).sort((a, b) => b.target! - b.progress.done - (a.target! - a.progress.done))[0]
+      if (!project) return standing
+      const left = Math.max(0, project.target! - project.progress.done)
+      return left === 0 ? t('{{title}}: all {{target}} found', { title: project.title, target: project.target }) : t('{{title}}: {{done}} found, {{left}} to go', { title: project.title, done: project.progress.done, left })
+    }
+    case 'money': {
+      const first = moneyGroups(state, tasks).find((group) => !group.stage.final && group.sum > 0)
+      if (!first) return standing
+      const money = moneyIn(definition.fields.find((field) => field.id === definition.dashboard?.field))
+      return t('{{stage}}: {{amount}} in {{count}}', { stage: t(first.stage.label), amount: money(first.sum), count: first.tasks.length })
+    }
+    case 'dates': {
+      const next = duesOf({ ...props, onRecord: () => undefined })[0]
+      if (!next) return standing
+      if (next.days < 0) return t('{{title}} is {{count}} days late', { title: next.title, count: -next.days })
+      return next.days === 0 ? t('{{title}} is due today', { title: next.title }) : t('{{title}} is due in {{count}} days', { title: next.title, count: next.days })
+    }
+    default:
+      return standing
+  }
+}
+
+type Panel =
+  | { kind: 'task' | 'record' | 'project' | 'slip'; id: string }
+  | { kind: 'list'; title: string; ids: string[] }
+  | { kind: 'section'; section: SpaceSectionId }
+  | { kind: 'records' | 'projects' | 'mailbox' }
+  | { kind: 'import'; file: File }
+
+const PAYROLL_FILES = '.xlsx,.csv'
 
 export function BoxPage(props: {
   me: Me
   spaceId: string
   model: { value: string; options: string[]; onChange: (value: string) => void }
   onOpenThread: (id: string) => void
-  /** The Space's results, folder, people, and goal, shown at the end of the page. */
+  /** The Space's results, folder, people, and goal, opened from the menu. */
   sections: (section: SpaceSectionId) => ReactNode
 }) {
   const { t } = useTranslation()
+  const { spaceId } = props
   const [raw, setRaw] = useState<BoxState | null>(null)
   const [space, setSpace] = useState<SpaceDetail | null>(null)
+  const [projects, setProjects] = useState<Project[]>([])
+  const [mailbox, setMailbox] = useState<MailboxStatus | null>(null)
   const [people, setPeople] = useState<SpacePerson[]>([])
   const [failed, setFailed] = useState('')
+  const [stamp, setStamp] = useState(0)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  // How many things the queue holds, so the headline and the queue say the same number.
+  const [waiting, setWaiting] = useState(0)
+  const [dropping, setDropping] = useState(false)
   // The composer floats over the page and grows with its text and attachments; the page ends below it.
   const [composerEl, composerRef] = useState<HTMLDivElement | null>(null)
   const [composerHeight, setComposerHeight] = useState(160)
+  const files = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (!composerEl) return
     const observer = new ResizeObserver(() => setComposerHeight(composerEl.offsetHeight))
     observer.observe(composerEl)
     return () => observer.disconnect()
   }, [composerEl])
-  const [synced, setSynced] = useState(0)
-  const [lens, setLens] = useState('all')
-  const [stage, setStage] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
-  const [record, setRecord] = useState<string | null>(null)
   const tr = useTranslatedMap(raw ? labelsOf(raw) : [])
-  const state = raw ? localized(raw, tr) : null
+  const type = raw?.definition.dashboard?.type ?? 'progress'
 
-  const load = useCallback(() => {
-    Promise.all([boxApi.get(props.spaceId), spaceApi.get(props.spaceId)]).then(
-      ([box, detail]) => {
-        setRaw(box)
-        setSpace(detail)
-        setFailed('')
-        setSynced(Date.now())
-      },
-      (error: unknown) => setFailed(message(error))
-    )
-  }, [props.spaceId])
-  useEffect(load, [load])
+  const load = useCallback(
+    () =>
+      Promise.all([boxApi.get(spaceId), spaceApi.get(spaceId), projectApi.list(spaceId).catch(() => [])]).then(
+        ([box, detail, list]) => {
+          setRaw(box)
+          setSpace(detail)
+          setProjects(list)
+          setFailed('')
+          setStamp(Date.now())
+        },
+        (error: unknown) => setFailed(message(error))
+      ),
+    [spaceId]
+  )
+  const refresh = useCallback(() => void load(), [load])
+  useEffect(refresh, [refresh])
   useEffect(() => {
-    spaceApi.people(props.spaceId).then(setPeople, () => setPeople([]))
-  }, [props.spaceId])
+    spaceApi.people(spaceId).then(setPeople, () => setPeople([]))
+  }, [spaceId])
   useEffect(() => {
-    window.addEventListener(SPACE_CHANGED, load)
-    return () => window.removeEventListener(SPACE_CHANGED, load)
-  }, [load])
-  // A standing page: other people and Ebox change it while it is open.
+    if (type === 'funnel') mailboxApi.get(spaceId).then(setMailbox, () => setMailbox(null))
+  }, [spaceId, type, stamp])
   useEffect(() => {
-    const timer = setInterval(load, 15_000)
-    return () => clearInterval(timer)
-  }, [load])
+    window.addEventListener(SPACE_CHANGED, refresh)
+    // A standing page: other people and Ebox change it while it is open.
+    const timer = setInterval(refresh, 15_000)
+    return () => {
+      window.removeEventListener(SPACE_CHANGED, refresh)
+      clearInterval(timer)
+    }
+  }, [refresh])
 
-  const statuses = useMemo(
+  const statuses: Statuses = useMemo(
     () => new Map((space?.threads ?? []).map((thread) => [thread.id, { running: thread.status === 'running', waiting: thread.waiting.length > 0 }])),
     [space]
   )
-  const running = useMemo(() => new Set((space?.threads ?? []).filter((thread) => thread.status === 'running').map((thread) => thread.id)), [space])
-  const close = useCallback(() => setSelected(null), [])
+  const running = useMemo(() => new Set([...statuses].filter(([, status]) => status.running).map(([id]) => id)), [statuses])
+  const { held, take, undo } = useHeldStep(load)
+  const closePanel = useCallback(() => setPanel(null), [])
+
+  const full = raw ? localized(raw, tr) : null
+  // A step just taken shows at once, while it can still be undone.
+  const state = full && held?.to ? { ...full, tasks: full.tasks.map((task) => (task.thread_id === held.key ? { ...task, stage: held.to!, actions: [], suggestion: null, overdue: false } : task)) } : full
+  const definition = state?.definition
+  const yours = new Set(state?.tasks.filter((task) => task.stage !== 'draft' && yourTurn(state.definition, task)).map((task) => task.thread_id))
+  // Someone who neither manages the desk nor holds a role on it sees their own work.
+  const own = state?.role === 'member' && state.my_roles.length === 0
+  const tasks = (state?.tasks ?? []).filter((task) => task.stage !== 'draft' && (!own || task.requester_id === props.me.id || task.assignee_id === props.me.id || yours.has(task.thread_id)))
+
+  const runs = state && type === 'period' ? runsOf(state, tasks) : []
+  const run = runs.find((task) => task.thread_id === picked) ?? runs[0]
+  const payroll = usePayroll(spaceId, type === 'period', periodKey(run?.fields[definition?.dashboard?.field ?? '']), stamp)
+  const imports = payroll && payroll !== 'denied' ? payroll : null
+  const slips = (imports?.slips ?? []).map((slip) => (slip.id === held?.key ? { ...slip, accepted_by: props.me.username } : slip))
+  const batch = imports?.batches.find((item) => item.state === 'confirmed' && item.period === imports.period)
+  const previous = batch && imports?.batches.filter((item) => item.state === 'confirmed' && item.period < batch.period).sort((a, b) => b.period.localeCompare(a.period))[0]
+  const openTask = (id: string) => setPanel({ kind: 'task', id })
+  const headline = useHeadline({ state: state ?? EMPTY, tasks, yours, waiting, onOpen: openTask, projects, run, slips })
 
   const start = async (text: string, attachments: string[], mentions: number[]) => {
     if (!props.model.value) {
@@ -500,7 +450,7 @@ export function BoxPage(props: {
       return false
     }
     try {
-      const created = await spaceApi.startTask(props.spaceId, text, attachments, props.model.value, mentions)
+      const created = await spaceApi.startTask(spaceId, text, attachments, props.model.value, mentions)
       props.onOpenThread(created.id)
       return true
     } catch (error) {
@@ -510,299 +460,194 @@ export function BoxPage(props: {
   }
 
   if (failed && !state) return <p className='px-6 pt-6 text-[13px] text-rose-600'>{t(failed)}</p>
-  if (!state || !space) {
+  if (!state || !definition || !space || (type === 'period' && payroll === null)) {
     return (
-      <div className='mx-auto grid w-full max-w-6xl gap-4 px-4 pt-6 md:px-8' aria-busy>
-        <div className='h-10 w-64 animate-pulse rounded-xl bg-ink/[0.04]' />
-        <div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>
-          {[0, 1, 2, 3].map((index) => (
-            <div key={index} className='h-[124px] animate-pulse rounded-[20px] bg-ink/[0.04]' />
-          ))}
-        </div>
-        <div className='h-64 animate-pulse rounded-[20px] bg-ink/[0.04]' />
+      <div className='mx-auto grid w-full max-w-5xl gap-4 px-4 pt-6 md:px-8' aria-busy>
+        <div className='h-10 w-72 max-w-full animate-pulse rounded-xl bg-ink/[0.04]' />
+        <div className='h-72 animate-pulse rounded-[20px] bg-ink/[0.04]' />
+        <div className='h-28 animate-pulse rounded-[20px] bg-ink/[0.04]' />
       </div>
     )
   }
 
-  const { definition } = state
-  const now = Date.now()
-  const tasks = state.tasks.filter((task) => task.stage !== 'draft')
-  const open = tasks.filter((task) => !isFinal(definition, task.stage))
-  const doneStage = definition.stages.find((item) => item.final)?.id
-  const month = vnDay(now).slice(0, 7)
-  const amount = amountOf(definition)
-  const openAmount = amount ? open.reduce((sum, task) => sum + (Number(task.fields[amount.id]) || 0), 0) : 0
-  const drafts = state.tasks.filter((task) => task.stage === 'draft')
-  const yours = open.filter((task) => yourTurn(definition, task))
+  const writer = state.role !== 'viewer'
   const manager = state.role === 'manager'
+  const denied = payroll === 'denied'
+  const takesFiles = writer && !denied && (type === 'period' || type === 'dates')
+  const empty = tasks.length === 0 && projects.length === 0 && state.upcoming.length === 0 && !denied
+  const visual: VisualProps = { state, tasks, yours, running, onOpen: openTask, onList: (title, list) => setPanel({ kind: 'list', title, ids: list.map((task) => task.thread_id) }) }
+  const openRecord = (id: string) => setPanel({ kind: 'record', id })
 
-  // The Box's own list and due views become lenses on the one task list.
-  const lenses: Lens[] = [
-    { id: 'all', label: 'All', pick: (list) => list },
-    { id: 'open', label: 'In progress', pick: (list) => list.filter((task) => !isFinal(definition, task.stage)) },
-    ...definition.views
-      .filter((view) => view.type === 'list' || view.type === 'due')
-      .map((view) => ({ id: view.id, label: view.title, pick: () => select(view, state, props.me) })),
-    { id: 'overdue', label: 'Overdue', pick: (list) => list.filter((task) => task.overdue) },
-    { id: 'yours', label: 'Your turn', pick: (list) => list.filter((task) => yourTurn(definition, task)) },
-  ]
-  const focusLens = (id: string) => {
-    setLens(id)
-    setStage(null)
-    document.getElementById('box-tasks')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' })
+  const receive = async (list: File[]) => {
+    if (list.length === 0) return
+    if (type === 'period') return setPanel({ kind: 'import', file: list[0]! })
+    const results = await Promise.allSettled(list.map((file) => spaceApi.upload(spaceId, file, '')))
+    const lost = results.find((result) => result.status === 'rejected')
+    if (lost) toast.error(t(message(lost.reason)))
+    if (results.some((result) => result.status === 'fulfilled')) toast.success(t('Ebox is reading them. Dates it finds show here.'))
+    window.dispatchEvent(new Event(SPACE_CHANGED))
   }
+  const pick = () => files.current?.click()
+  const say = () => composerEl?.querySelector('textarea')?.focus()
 
-  const dueSoon = open.filter((task) => task.due_at !== null && !task.overdue && task.due_at < now + 7 * DAY)
-  const overdue = open.filter((task) => task.overdue)
-  const intake = weekly(tasks.map((task) => task.created_at))
-  const kpis = [
-    { id: 'open', label: t('In progress'), value: open.length, tone: 'text-[#0a7cff]', dot: 'bg-[#0a7cff]', spark: intake, hint: t('{{count}} new this week', { count: intake[7] }) },
-    { id: 'overdue', label: t('Overdue'), value: overdue.length, tone: 'text-rose-500', dot: 'bg-rose-500', hint: overdue[0]?.due_date ? t('Oldest {{date}}', { date: formatDay(overdue.reduce((a, b) => (a.due_at! < b.due_at! ? a : b)).due_date!) }) : t('All on time') },
-    { id: 'week', label: t('Due this week'), value: dueSoon.length, tone: 'text-amber-500', dot: 'bg-amber-500', hint: dueSoon[0]?.due_date ? t('Next {{date}}', { date: formatDay([...dueSoon].sort((a, b) => a.due_at! - b.due_at!)[0]!.due_date!) }) : undefined },
-    {
-      id: 'done',
-      label: t('Done this month'),
-      value: tasks.filter((task) => task.stage === doneStage && vnDay(task.updated_at).slice(0, 7) === month).length,
-      tone: 'text-emerald-500',
-      dot: 'bg-emerald-500',
-      spark: weekly(tasks.filter((task) => task.stage === doneStage).map((task) => task.updated_at)),
-    },
+  const menu: { label: string; icon: Icon; panel: Panel }[] = [
+    { label: t('Files'), icon: FolderSimple, panel: { kind: 'section', section: 'files' } },
+    { label: t('People'), icon: UsersThree, panel: { kind: 'section', section: 'people' } },
+    { label: t('Results'), icon: FileText, panel: { kind: 'section', section: 'results' } },
+    ...(definition.records ? [{ label: definition.records.label, icon: IdentificationCard, panel: { kind: 'records' as const } }] : []),
+    { label: t('Projects'), icon: Target, panel: { kind: 'projects' } },
+    ...(mailbox?.eligible ? [{ label: t('Application mailbox'), icon: EnvelopeSimple, panel: { kind: 'mailbox' as const } }] : []),
+    { label: t('Goal and settings'), icon: GearSix, panel: { kind: 'section', section: 'about' } },
   ]
-  const kpiLens: Record<string, string> = { open: 'open', overdue: 'overdue', week: definition.views.find((view) => view.type === 'due')?.id ?? 'open', done: 'all' }
 
-  // The folder closes the page with every file and its summary, so a files view is not repeated above it.
-  const extraViews = definition.views.filter((view) => view.type === 'board' || view.type === 'calendar' || view.type === 'stats')
-  const dueView = definition.views.find((view) => view.type === 'due')
-  let index = 0
-  const next = () => index++
+  const source =
+    type === 'period' && batch ? (
+      <Source label={t('Payroll sheet, {{date}}', { date: formatDate(batch.confirmed_at ?? batch.created_at) })} onClick={writer ? pick : undefined} title={t('Import a corrected sheet')} />
+    ) : type === 'funnel' && mailbox?.mailbox ? (
+      <Source
+        tone={mailbox.mailbox.last_error ? 'bg-rose-500' : mailbox.mailbox.state === 'paused' ? 'bg-amber-500' : undefined}
+        label={mailbox.mailbox.last_error ? t('The mailbox needs attention') : t('Mailbox: {{count}} received', { count: mailbox.mailbox.counts.received })}
+        onClick={() => setPanel({ kind: 'mailbox' })}
+      />
+    ) : type === 'funnel' && mailbox?.eligible && manager ? (
+      <Source tone='bg-neutral-300' label={t('Connect the résumé mailbox')} onClick={() => setPanel({ kind: 'mailbox' })} />
+    ) : (
+      <Source label={t('Live')} />
+    )
 
   return (
-    <div className='relative flex min-h-0 flex-1 flex-col'>
+    <div
+      className='relative flex min-h-0 flex-1 flex-col'
+      onDragOver={(event) => {
+        if (!takesFiles || !event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        setDropping(true)
+      }}
+      onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setDropping(false)}
+      onDrop={(event) => {
+        setDropping(false)
+        // The message box takes the files dropped on it.
+        if (!takesFiles || event.defaultPrevented) return
+        event.preventDefault()
+        void receive([...event.dataTransfer.files])
+      }}
+    >
+      <input
+        ref={files}
+        type='file'
+        className='hidden'
+        multiple={type !== 'period'}
+        accept={type === 'period' ? PAYROLL_FILES : undefined}
+        onChange={(event) => {
+          void receive([...(event.target.files ?? [])])
+          event.target.value = ''
+        }}
+      />
       <div className='min-h-0 flex-1 overflow-y-auto'>
-        <div className='mx-auto grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-2 md:gap-5 md:px-8' style={{ paddingBottom: composerHeight + 24 }}>
-          <Reveal index={next()}>
-            <header className='flex flex-wrap items-end gap-x-6 gap-y-3 pt-2 pb-1'>
-              <div className='min-w-0 flex-[1_1_20rem]'>
-                <p className='flex items-center gap-2 text-[12px] font-medium text-neutral-500'>
-                  <span className='uppercase tracking-[0.08em]'>{t(definition.title)}</span>
-                  <span className='text-neutral-300'>·</span>
-                  <span>{state.version === 0 ? t('Default Box') : t('Version {{version}}', { version: state.version })}</span>
-                </p>
-                <h1 className='mt-1 text-[28px] leading-tight font-semibold tracking-[-0.025em] text-neutral-950 md:text-[32px]'>
+        <div className='mx-auto grid w-full max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-2 md:px-8' style={{ paddingBottom: composerHeight + 24 }}>
+          <Reveal index={0}>
+            <header className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 pt-2 pb-1 ${empty || denied ? 'items-center' : 'items-start'}`}>
+              <div className='min-w-0'>
+                <p className='truncate text-[14px] text-neutral-500'>
                   <TranslatedText text={space.name} />
-                </h1>
-                {space.goal && (
-                  <p className='mt-1.5 line-clamp-2 max-w-2xl text-[14px] text-neutral-500'>
-                    <TranslatedText text={space.goal.split('\n')[0]!} />
-                  </p>
-                )}
-              </div>
-              <div className='flex items-center gap-4'>
-                {amount && openAmount > 0 && (
-                  <div className='md:text-right'>
-                    <p className='text-[12px] text-neutral-500'>{t('{{field}} in progress', { field: amount.label })}</p>
-                    <p className='text-[20px] font-semibold tracking-[-0.02em] text-neutral-950 tabular-nums'>
-                      <SubtleNumber value={openAmount} format={formatAmount} />
-                    </p>
+                </p>
+                {!empty && !denied && (
+                  <div className='mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1.5' aria-live='polite'>
+                    <h1 className='text-[22px] leading-snug font-semibold tracking-[-0.02em] text-balance text-neutral-950 md:text-[26px]'>{headline}</h1>
+                    {source}
                   </div>
                 )}
-                <div className='flex -space-x-1.5'>
-                  {people.slice(0, 5).map((person) => (
-                    <Avatar key={person.user_id} id={person.user_id} name={person.name} />
-                  ))}
-                  {people.length > 5 && <span className='flex size-6 items-center justify-center rounded-full bg-neutral-100 text-[10px] font-semibold text-neutral-500 ring-2 ring-surface'>+{people.length - 5}</span>}
-                </div>
-                <span className='flex items-center gap-1.5 text-[12px] text-neutral-400' title={formatTime(synced)}>
-                  <span className='box-live size-1.5 rounded-full bg-emerald-500' />
-                  {t('Live')}
-                </span>
               </div>
+              <Menu>
+                <MenuTrigger aria-label={t('Files, people, and settings')} className='t-press t-press--icon flex size-10 cursor-pointer items-center justify-center rounded-full text-neutral-600 outline-none hover:bg-ink/[0.06] focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50'>
+                  <DotsThree size={24} weight='bold' />
+                </MenuTrigger>
+                <MenuContent
+                  align='end'
+                  sideOffset={6}
+                  className='z-40 min-w-52 origin-[var(--transform-origin)] rounded-2xl border border-ink/[0.08] bg-surface p-1 text-[14px] text-neutral-800 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.25)] outline-none transition-[opacity,scale] duration-(--motion-overlay-enter) ease-out data-[ending-style]:scale-(--scale-tiny) data-[ending-style]:opacity-0 data-[ending-style]:duration-(--motion-overlay-exit) data-[starting-style]:scale-(--scale-medium) data-[starting-style]:opacity-0 motion-reduce:transition-[opacity]'
+                >
+                  {menu.map((item) => (
+                    <MenuItem key={item.label} onSelect={() => setPanel(item.panel)} className='flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 outline-none select-none data-[highlighted]:bg-ink/[0.06]'>
+                      <item.icon size={17} className='shrink-0 text-neutral-500' />
+                      {item.label}
+                    </MenuItem>
+                  ))}
+                </MenuContent>
+              </Menu>
             </header>
           </Reveal>
 
-          {state.setup && (
-            <Reveal index={next()}>
-              <SetupSteps
-                state={state}
-                onAddFiles={() => document.getElementById('space-files')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' })}
-                onPeople={() => document.getElementById('space-people')?.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' })}
-              />
-            </Reveal>
-          )}
+          <Reveal index={1}>
+            {empty ? (
+              <section className={`grid justify-items-center gap-2 rounded-[20px] border-2 border-dashed px-6 py-14 text-center transition-colors ${dropping ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-ink/[0.1]'}`}>
+                <h1 className='text-[24px] leading-snug font-semibold tracking-[-0.02em] text-balance text-neutral-950'>{definition.dashboard?.question ? t(definition.dashboard.question) : t('What needs doing here?')}</h1>
+                <p className='max-w-md text-[14px] text-neutral-500'>
+                  {!writer ? t('Nothing has started here yet.') : type === 'period' ? t('Excel or CSV. Ebox finds the columns and checks everyone.') : type === 'dates' ? t('Drop them here, or just say it. Ebox finds the dates.') : t('One sentence is enough. Ebox prepares the rest.')}
+                </p>
+                {writer && (
+                  <div className='mt-4 flex flex-wrap justify-center gap-2'>
+                    {takesFiles && (
+                      <Button variant='primary' onClick={pick}>
+                        <UploadSimple size={16} className='mr-1.5' />
+                        {type === 'period' ? t('Choose the payroll sheet') : t('Choose files')}
+                      </Button>
+                    )}
+                    <Button variant={takesFiles ? 'secondary' : 'primary'} onClick={say}>
+                      {t('Tell Ebox')}
+                    </Button>
+                    {mailbox?.eligible && !mailbox.mailbox && manager && <Button onClick={() => setPanel({ kind: 'mailbox' })}>{t('Connect the résumé mailbox')}</Button>}
+                  </div>
+                )}
+              </section>
+            ) : denied ? (
+              <OwnPay spaceId={spaceId} />
+            ) : (
+              <section className={`${CARD} p-5 transition-colors md:p-6 ${dropping ? 'border-[#0a7cff] bg-[#0a7cff]/[0.04]' : ''}`}>
+                {type === 'period' && run ? (
+                  <PeriodVisual {...visual} run={run} runs={runs} onRun={setPicked} batch={batch} previous={previous} slips={slips} onSlip={(id) => setPanel({ kind: 'slip', id })} onImport={writer ? pick : undefined} />
+                ) : type === 'funnel' ? (
+                  <FunnelVisual {...visual} own={own} projects={projects} onProject={(id) => setPanel({ kind: 'project', id })} onRecord={openRecord} />
+                ) : type === 'money' ? (
+                  <MoneyVisual {...visual} />
+                ) : type === 'dates' ? (
+                  <DatesVisual {...visual} onRecord={openRecord} />
+                ) : type === 'results' ? (
+                  <ResultsVisual {...visual} spaceId={spaceId} stamp={stamp} onChanged={refresh} />
+                ) : (
+                  <ProgressVisual {...visual} />
+                )}
+              </section>
+            )}
+          </Reveal>
 
-          <Reveal index={next()}>
-            <DeskBrief
-              spaceId={props.spaceId}
+          <Reveal index={2}>
+            <DeskQueue
+              spaceId={spaceId}
               state={state}
               me={props.me}
               model={props.model.value}
+              tasks={tasks}
               yours={yours}
               running={running}
-              amount={amount}
-              stage={stage}
-              onStage={(id) => {
-                setStage(id)
-                if (id) setLens('all')
-              }}
-              onOpen={setSelected}
+              payroll={imports ? { proposed: imports.batches.filter((item) => item.state === 'proposed'), slips } : undefined}
+              held={held}
+              onCount={setWaiting}
+              onTake={take}
+              onUndo={undo}
+              onOpen={openTask}
               onOpenThread={props.onOpenThread}
-              onShowYours={() => focusLens('yours')}
-              onChanged={load}
+              onOpenRecord={openRecord}
+              onOpenSlip={(id) => setPanel({ kind: 'slip', id })}
+              onChanged={refresh}
             />
           </Reveal>
 
-          {['recruiting', 'recruiting_foreign'].includes(state.definition.template ?? '') && (
-            <Reveal index={next()}>
-              <MailboxCard spaceId={props.spaceId} canManage={manager} />
+          {tasks.length > 0 && (
+            <Reveal index={3}>
+              <AllRecords state={state} tasks={tasks} statuses={statuses} onOpen={openTask} />
             </Reveal>
           )}
-          {state.definition.template === 'payroll' && (
-            <Reveal index={next()}>
-              <PayrollBatch spaceId={props.spaceId} />
-            </Reveal>
-          )}
-
-          <AnimatePresence>
-            {(drafts.length > 0 || state.supersessions.length > 0 || (manager && (state.draft || state.knowledge.length > 0))) && (
-              <TrackerRow as='div' key='queue' index={next()}>
-                <Panel title={t('Needs you')} meta={drafts.length + state.supersessions.length + (manager ? (state.draft ? 1 : 0) + state.knowledge.length : 0)}>
-                  <div className='grid gap-3 px-5 pb-5'>
-                    {manager && <ManagerQueue spaceId={props.spaceId} state={state} onChanged={load} />}
-                    <SupersedeQueue spaceId={props.spaceId} state={state} onChanged={load} />
-                    <ul className='grid gap-2 empty:hidden sm:grid-cols-2 lg:grid-cols-3'>
-                      <AnimatePresence>
-                        {drafts.map((task) => (
-                          <TrackerRow key={task.thread_id}>
-                            <button
-                              type='button'
-                              onClick={() => setSelected(task.thread_id)}
-                              className='flex h-full w-full flex-col gap-2 rounded-2xl border border-ink/[0.06] bg-neutral-50/60 p-3.5 text-left t-hover [@media(hover:hover)]:hover:bg-neutral-50'
-                            >
-                              <span className='flex items-center gap-2'>
-                                <StagePill definition={definition} stage={task.stage} />
-                                <span className='text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
-                                {task.due_date && (
-                                  <span className={`ml-auto text-[12px] tabular-nums ${task.overdue ? 'text-rose-600' : 'text-neutral-400'}`}>{formatDay(task.due_date)}</span>
-                                )}
-                              </span>
-                              <span className='line-clamp-2 text-[14px] font-medium text-neutral-900'>{task.title || t('Untitled task')}</span>
-                              <span className='mt-auto text-[12px] text-[#0a6be0]'>{t('Drafted by Ebox: keep or discard')}</span>
-                            </button>
-                          </TrackerRow>
-                        ))}
-                      </AnimatePresence>
-                    </ul>
-                  </div>
-                </Panel>
-              </TrackerRow>
-            )}
-          </AnimatePresence>
-
-          <Reveal index={next()}>
-            <div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>
-              {kpis.map((kpi) => (
-                <Kpi
-                  key={kpi.id}
-                  label={kpi.label}
-                  value={kpi.value}
-                  hint={kpi.hint}
-                  tone={kpi.tone}
-                  dot={kpi.dot}
-                  spark={kpi.spark}
-                  active={lens === kpiLens[kpi.id] && kpi.id !== 'done'}
-                  onClick={() => focusLens(kpiLens[kpi.id]!)}
-                />
-              ))}
-            </div>
-          </Reveal>
-
-          <Reveal index={next()}>
-            <ProjectStrip
-              spaceId={props.spaceId}
-              me={props.me}
-              onOpenThread={props.onOpenThread}
-              model={props.model.value}
-              roles={definition.roles}
-              people={people}
-              canWrite={state.role === 'manager' || state.role === 'member'}
-            />
-          </Reveal>
-
-          <Reveal index={next()} className='grid grid-cols-[minmax(0,1fr)] gap-4 md:gap-5 lg:grid-cols-[minmax(0,1fr)_300px]'>
-            <div id='box-tasks' className='min-w-0 scroll-mt-4'>
-              <TaskTable
-                state={state}
-                me={props.me}
-                statuses={statuses}
-                amount={amount}
-                lenses={lenses}
-                lens={lens}
-                onLens={(id) => {
-                  setLens(id)
-                  setStage(null)
-                }}
-                stage={stage}
-                onStage={setStage}
-                onOpen={setSelected}
-              />
-            </div>
-            <div className='grid min-w-0 content-start gap-4 md:gap-5'>
-              <Deadlines state={state} days={dueView?.days ?? 30} title={dueView?.title ?? 'Due soon'} onOpen={setSelected} />
-              {state.upcoming.length > 0 && (
-                <Panel title={t('Dates ahead')} meta={state.upcoming.length}>
-                  <Upcoming state={state} onOpen={setRecord} />
-                </Panel>
-              )}
-              {extraViews
-                // With nothing dated, "nothing due" above says it; an empty month would fill a phone's screen.
-                .filter((view) => view.type === 'calendar' && state.tasks.some((task) => task.due_at !== null && task.stage !== 'draft'))
-                .map((view) => (
-                  <Panel key={view.id} title={t(view.title)}>
-                    <div className='pb-4'>
-                      <Calendar state={state} onSelect={setSelected} />
-                    </div>
-                  </Panel>
-                ))}
-            </div>
-          </Reveal>
-
-          {definition.records && (
-            <Reveal index={next()}>
-              <RecordGallery state={state} canWrite={state.role !== 'viewer'} onOpen={setRecord} onAdd={() => setRecord('new')} />
-            </Reveal>
-          )}
-
-          {extraViews
-            .filter((view) => view.type === 'board')
-            .map((view) => (
-              <Reveal key={view.id} index={next()}>
-                <Board state={state} title={view.title} me={props.me} onOpen={setSelected} amount={amount} />
-              </Reveal>
-            ))}
-
-          {extraViews.some((view) => view.type === 'stats') && (
-            <Reveal index={next()} className='grid grid-cols-[minmax(0,1fr)] items-start gap-4 md:grid-cols-2 md:gap-5'>
-              {extraViews
-                .filter((view) => view.type === 'stats')
-                .map((view, at, list) => (
-                  <Panel key={view.id} title={t(view.title)} className={list.length % 2 === 1 && at === list.length - 1 ? 'md:col-span-2' : ''}>
-                    <div className='pb-5 [&>div]:px-5'>
-                      <Stats state={state} view={view} />
-                    </div>
-                  </Panel>
-                ))}
-            </Reveal>
-          )}
-
-          <Reveal index={next()}>
-            <h2 className='px-1 pt-4 text-[12px] font-semibold tracking-[0.08em] text-neutral-400 uppercase'>{t('Space')}</h2>
-          </Reveal>
-          <Reveal index={next()} className='grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 md:gap-5 [&_section]:h-full [&_section]:rounded-[20px] [&_section]:border-ink/[0.06] [&_section]:bg-surface'>
-            {props.sections('results')}
-            <div id='space-people' className='scroll-mt-4'>{props.sections('people')}</div>
-            <div id='space-files' className='scroll-mt-4 md:col-span-2'>{props.sections('files')}</div>
-            <div className='md:col-span-2'>{props.sections('about')}</div>
-          </Reveal>
         </div>
       </div>
 
@@ -817,26 +662,171 @@ export function BoxPage(props: {
               onStop={() => undefined}
               model={props.model}
               people={people.filter((person) => person.user_id !== props.me.id).map((person) => ({ id: person.user_id, name: person.name, handle: person.username }))}
-              placeholder={t('Describe a task…')}
+              placeholder={definition.dashboard?.example ? t('For example: {{example}}', { example: t(definition.dashboard.example) }) : t('Describe a task…')}
             />
           )}
         </div>
       </div>
 
-      {record && (
-        <RecordSheet
-          spaceId={props.spaceId}
+      {panel && (
+        <DeskPanel
+          panel={panel}
           state={state}
-          recordId={record}
-          onClose={() => setRecord(null)}
-          onChanged={load}
-          onOpenTask={(id) => {
-            setRecord(null)
-            setSelected(id)
-          }}
+          tasks={tasks}
+          statuses={statuses}
+          space={spaceId}
+          me={props.me}
+          people={people}
+          model={props.model.value}
+          run={run}
+          slips={slips}
+          manager={manager}
+          sections={props.sections}
+          onPanel={setPanel}
+          onClose={closePanel}
+          onTake={take}
+          onOpenThread={props.onOpenThread}
+          onImport={pick}
+          onChanged={refresh}
+          key={panel.kind === 'list' ? panel.title : `${panel.kind}:${'id' in panel ? panel.id : ''}`}
         />
       )}
-      {selected && <TaskSheet state={state} spaceId={props.spaceId} me={props.me} threadId={selected} onClose={close} onOpenThread={props.onOpenThread} onChanged={load} />}
     </div>
   )
+}
+
+const EMPTY: BoxState = {
+  version: 0,
+  definition: { title: '', privacy: 'space', stages: [], fields: [], roles: [], actions: [], remind_days: [] },
+  role: null,
+  my_roles: [],
+  tasks: [],
+  draft: null,
+  history: [],
+  knowledge: [],
+  supersessions: [],
+  files: [],
+  records: [],
+  upcoming: [],
+}
+
+/** Where the picture's figures come from, and whether that still works. */
+function Source(props: { label: string; tone?: string; title?: string; onClick?: () => void }) {
+  const body = (
+    <>
+      <span className={`size-2 shrink-0 rounded-full ${props.tone ?? 'bg-emerald-500'}`} />
+      {props.label}
+    </>
+  )
+  const look = 'inline-flex min-h-8 items-center gap-1.5 text-[13px] text-neutral-500'
+  return props.onClick ? (
+    <button type='button' title={props.title} onClick={props.onClick} className={`${look} t-hover -mx-2 rounded-lg px-2 [@media(hover:hover)]:hover:bg-ink/[0.05] [@media(hover:hover)]:hover:text-neutral-900`}>
+      {body}
+    </button>
+  ) : (
+    <span className={look}>{body}</span>
+  )
+}
+
+/** Whatever the reader opened, beside the page. */
+function DeskPanel(props: {
+  panel: Panel
+  state: BoxState
+  tasks: BoxTask[]
+  statuses: Statuses
+  space: string
+  me: Me
+  people: SpacePerson[]
+  model: string
+  run?: BoxTask
+  slips: SpacePayslip[]
+  manager: boolean
+  sections: (section: SpaceSectionId) => ReactNode
+  onPanel: (panel: Panel) => void
+  onClose: () => void
+  onTake: ComponentProps<typeof DeskQueue>['onTake']
+  onOpenThread: (id: string) => void
+  onImport: () => void
+  onChanged: () => void
+}) {
+  const { t } = useTranslation()
+  const { panel, state, space, onClose } = props
+  const { definition } = state
+  const writer = state.role !== 'viewer'
+  switch (panel.kind) {
+    case 'task': {
+      const task = state.tasks.find((item) => item.thread_id === panel.id)
+      return task ? (
+        <Sheet label={task.title} onClose={onClose}>
+          <TaskDetail
+            spaceId={space}
+            threadId={task.thread_id}
+            definition={definition}
+            stamp={`${task.version}:${task.updated_at}:${task.title}`}
+            manager={props.manager}
+            viewer={!writer}
+            me={props.me}
+            onBack={onClose}
+            onOpenThread={props.onOpenThread}
+            onChanged={props.onChanged}
+            onTake={(step) => {
+              props.onTake(step)
+              onClose()
+            }}
+          />
+        </Sheet>
+      ) : null
+    }
+    case 'slip': {
+      const slip = props.slips.find((item) => item.id === panel.id)
+      return slip ? <SlipSheet slip={slip} run={props.run} me={props.me} model={props.model} people={props.people} onClose={onClose} onTake={props.onTake} onImport={props.onImport} /> : null
+    }
+    case 'record':
+      return definition.records ? (
+        <RecordSheet spaceId={space} state={state} recordId={panel.id} onClose={onClose} onChanged={props.onChanged} onOpenTask={(id) => props.onPanel({ kind: 'task', id })} />
+      ) : null
+    case 'project':
+      return (
+        <ProjectSheet spaceId={space} projectId={panel.id} me={props.me} stages={definition.stages} roles={definition.roles} people={props.people} model={props.model} canWrite={writer} onClose={onClose} onChanged={props.onChanged} onOpenThread={props.onOpenThread} />
+      )
+    case 'import':
+      return <ImportSheet spaceId={space} file={panel.file} onClose={onClose} onDone={props.onChanged} />
+    case 'list':
+      return (
+        <Sheet label={panel.title} onClose={onClose}>
+          <h2 className='px-5 pr-12 pb-3 text-[17px] font-semibold text-neutral-950'>{panel.title}</h2>
+          <TaskRows state={state} tasks={panel.ids.flatMap((id) => props.tasks.find((task) => task.thread_id === id) ?? [])} statuses={props.statuses} onOpen={(id) => props.onPanel({ kind: 'task', id })} />
+        </Sheet>
+      )
+    case 'section':
+      return (
+        <Sheet label={t('Files, people, and settings')} onClose={onClose} wide>
+          <div className='pt-8'>{props.sections(panel.section)}</div>
+        </Sheet>
+      )
+    case 'records':
+      return (
+        <Sheet label={definition.records?.label ?? ''} onClose={onClose} wide>
+          <div className='px-3 pt-8 pb-6'>
+            <RecordGallery state={state} canWrite={writer} onOpen={(id) => props.onPanel({ kind: 'record', id })} onAdd={() => props.onPanel({ kind: 'record', id: 'new' })} />
+          </div>
+        </Sheet>
+      )
+    case 'projects':
+      return (
+        <Sheet label={t('Projects')} onClose={onClose} wide>
+          <div className='px-3 pt-8 pb-6'>
+            <ProjectStrip spaceId={space} me={props.me} onOpenThread={props.onOpenThread} model={props.model} stages={definition.stages} roles={definition.roles} people={props.people} canWrite={writer} />
+          </div>
+        </Sheet>
+      )
+    case 'mailbox':
+      return (
+        <Sheet label={t('Application mailbox')} onClose={onClose} wide>
+          <div className='px-3 pt-8 pb-6'>
+            <MailboxCard spaceId={space} canManage={props.manager} />
+          </div>
+        </Sheet>
+      )
+  }
 }

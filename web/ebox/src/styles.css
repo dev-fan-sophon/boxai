@@ -274,31 +274,21 @@ input {
     transform: scaleX(0);
   }
 }
-.box-spark-line {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset var(--motion-chart) var(--motion-ease);
-  @starting-style {
-    stroke-dashoffset: 1;
-  }
-}
 .box-ring {
   transition: stroke-dashoffset var(--motion-chart) var(--motion-ease);
   @starting-style {
     stroke-dashoffset: 999;
   }
 }
-.box-spark-area {
-  fill: currentColor;
-  opacity: 0.08;
+/* The seconds left to undo a step, running out. */
+.desk-hold {
+  transform-origin: left center;
+  animation: desk-hold linear both;
 }
-.box-spark-dot {
-  fill: currentColor;
+@keyframes desk-hold {
+  to {
+    transform: scaleX(0);
+  }
 }
 @keyframes box-live {
   0%,
@@ -414,7 +404,6 @@ input {
   }
   .box-bar,
   .box-ring,
-  .box-spark-line,
   .box-sheet {
     transition: opacity 200ms ease;
   }

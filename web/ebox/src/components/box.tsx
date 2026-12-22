@@ -1,16 +1,13 @@
-import { IdentificationCard, ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, Hourglass, LockSimple, Timer, Bell, CaretLeft, CaretRight, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
+import { IdentificationCard, ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, Hourglass, LockSimple, Timer, Bell, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
-import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import i18n from '../i18n'
 import { ApiError, boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
-import type { BoxDefinition, BoxEvent, BoxField, BoxState, BoxTask, BoxView, FieldValue, Me, SpaceFile, WorkspaceMember } from '../api'
+import type { BoxDefinition, BoxEvent, BoxField, BoxState, BoxTask, FieldValue, Me, SpaceFile, WorkspaceMember } from '../api'
 import { FieldEditor, valueWords, ValueChip } from './field-value'
-import { SubtleNumber } from './subtle-number'
-import { TrackerRow } from './tracker-row'
 import { WorkflowDiff } from './workflow-diff'
 import { daysUntil } from './file-kinds'
 import { Avatar } from './avatar'
@@ -19,7 +16,7 @@ import { DateField, Picker } from './controls'
 import { TranslatedText } from './translatable'
 import { formatAmount, formatDay, formatTime } from '../format'
 import { stagger } from '../motion'
-import { useTranslatedMap } from '../translation'
+import { interfaceLanguage, useTranslatedMap } from '../translation'
 import { toast } from './liquid-glass/glass-toast'
 
 export function message(error: unknown): string {
@@ -37,7 +34,7 @@ export function agreed(definition: BoxDefinition, label: string): string | undef
   return definition.translations?.[lang]?.[label]
 }
 
-/** Every label a Box definition shows: stages, fields and their options, roles, actions, views, and its records. */
+/** Every label a Box definition shows: stages, fields and their options, roles, actions, its question and example, and its records. */
 function definitionLabels(definition: BoxDefinition): string[] {
   return [
     definition.title,
@@ -45,7 +42,8 @@ function definitionLabels(definition: BoxDefinition): string[] {
     ...definition.fields.flatMap((field) => [field.label, ...(field.options ?? [])]),
     ...definition.roles.map((role) => role.label),
     ...definition.actions.map((action) => action.label),
-    ...definition.views.map((view) => view.title),
+    ...(definition.dashboard?.question ? [definition.dashboard.question] : []),
+    ...(definition.dashboard?.example ? [definition.dashboard.example] : []),
     ...(definition.records ? [definition.records.label, ...definition.records.fields.flatMap((field) => [field.label, ...(field.options ?? [])])] : []),
   ]
 }
@@ -75,7 +73,15 @@ export function localized(state: BoxState, translate: (text: string) => string) 
       fields: definition.fields.map(field),
       roles: definition.roles.map((role) => ({ ...role, label: tr(role.label) })),
       actions: definition.actions.map((action) => ({ ...action, label: tr(action.label) })),
-      views: definition.views.map((view) => ({ ...view, title: tr(view.title) })),
+      ...(definition.dashboard
+        ? {
+            dashboard: {
+              ...definition.dashboard,
+              ...(definition.dashboard.question ? { question: tr(definition.dashboard.question) } : {}),
+              ...(definition.dashboard.example ? { example: tr(definition.dashboard.example) } : {}),
+            },
+          }
+        : {}),
       ...(definition.records ? { records: { ...definition.records, label: tr(definition.records.label), fields: definition.records.fields.map(field) } } : {}),
     },
     tasks: state.tasks.map((task) => ({
@@ -122,158 +128,6 @@ export const DAY = 24 * 60 * 60 * 1000
 /** The Box's dates are Vietnam days, like due dates. */
 export const vnDay = (time: number) => new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
-/** Horizontal bars with labels and values, plain CSS so the sidebar stays light. */
-export function Bars(props: {
-  rows: { key: string; label: string; value: number; tone?: string }[]
-  format?: (value: number) => string
-  selected?: string | null
-  onSelect?: (key: string | null) => void
-}) {
-  const max = Math.max(1, ...props.rows.map((row) => row.value))
-  return (
-    <ul className='grid grid-cols-[minmax(0,1fr)] gap-1.5'>
-      {props.rows.map((row) => {
-        const active = props.selected === row.key
-        const body = (
-          <>
-            <span className='w-24 shrink-0 truncate text-left text-[12px] text-neutral-600'>{row.label}</span>
-            <span className='h-5 min-w-0 flex-1 rounded-md bg-ink/[0.04]'>
-              <span
-                className={`box-bar block h-full rounded-md ${row.tone ?? 'bg-[#0a7cff]/70'} ${active ? 'ring-2 ring-[#0a7cff]' : ''}`}
-                style={{ transform: `scaleX(${row.value === 0 ? 0 : Math.max(0.04, row.value / max)})` }}
-              />
-            </span>
-            <span className='w-16 shrink-0 text-right text-[12px] text-neutral-800 tabular-nums'>
-              <SubtleNumber value={row.value} format={props.format ?? String} />
-            </span>
-          </>
-        )
-        return (
-          <li key={row.key}>
-            {props.onSelect ? (
-              <button
-                type='button'
-                aria-pressed={active}
-                className='flex w-full items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-ink/[0.03]'
-                onClick={() => props.onSelect!(active ? null : row.key)}
-              >
-                {body}
-              </button>
-            ) : (
-              <span className='flex items-center gap-2 px-1 py-0.5'>{body}</span>
-            )}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-type Pick = (id: string) => void
-
-/** A month of due dates; a day lists its tasks. */
-export function Calendar(props: { state: BoxState; onSelect: Pick }) {
-  const { t, i18n } = useTranslation()
-  const today = vnDay(Date.now())
-  const [month, setMonth] = useState(today.slice(0, 7))
-  const [day, setDay] = useState<string | null>(null)
-  const due = props.state.tasks.filter((task) => task.stage !== 'draft' && task.due_date)
-  const [year, monthNumber] = month.split('-').map(Number) as [number, number]
-  const first = new Date(Date.UTC(year, monthNumber - 1, 1))
-  const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
-  const lead = (first.getUTCDay() + 6) % 7
-  const shift = (by: number) => {
-    setMonth(new Date(Date.UTC(year, monthNumber - 1 + by, 1)).toISOString().slice(0, 7))
-    setDay(null)
-  }
-  const weekdays = Array.from({ length: 7 }, (_, i) =>
-    new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(i18n.language, { weekday: 'narrow', timeZone: 'UTC' })
-  )
-  const listed = day
-    ? due.filter((task) => task.due_date === day)
-    : due.filter((task) => task.due_date!.startsWith(month)).sort((a, b) => a.due_date!.localeCompare(b.due_date!))
-  return (
-    <div className='grid grid-cols-[minmax(0,1fr)] gap-2 px-3'>
-      <div className='flex items-center gap-2'>
-        <button type='button' aria-label={t('Previous month')} className='rounded-full p-1 text-neutral-500 hover:bg-ink/[0.05]' onClick={() => shift(-1)}>
-          <CaretLeft size={14} />
-        </button>
-        <span className='flex-1 text-center text-[13px] font-medium text-neutral-800'>
-          {first.toLocaleDateString(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' })}
-        </span>
-        <button type='button' aria-label={t('Next month')} className='rounded-full p-1 text-neutral-500 hover:bg-ink/[0.05]' onClick={() => shift(1)}>
-          <CaretRight size={14} />
-        </button>
-      </div>
-      <div className='grid grid-cols-7 gap-1 text-center text-[11px] text-neutral-400'>
-        {weekdays.map((name, i) => (
-          <span key={i}>{name}</span>
-        ))}
-        {Array.from({ length: lead }, (_, i) => (
-          <span key={`lead-${i}`} />
-        ))}
-        {Array.from({ length: days }, (_, i) => {
-          const date = `${month}-${String(i + 1).padStart(2, '0')}`
-          const on = due.filter((task) => task.due_date === date)
-          const late = on.some((task) => task.overdue)
-          return (
-            <button
-              key={date}
-              type='button'
-              aria-pressed={day === date}
-              aria-label={on.length ? `${date}: ${t('{{count}} due', { count: on.length })}` : date}
-              onClick={() => setDay(day === date ? null : date)}
-              className={`flex aspect-square flex-col items-center justify-center rounded-lg text-[12px] ${day === date ? 'bg-neutral-900 text-surface' : date === today ? 'bg-[#0a7cff]/10 text-[#0a7cff]' : 'text-neutral-700 hover:bg-ink/[0.04]'}`}
-            >
-              {i + 1}
-              <span className={`mt-0.5 h-1.5 w-1.5 rounded-full ${on.length === 0 ? 'bg-transparent' : late ? 'bg-rose-500' : 'bg-[#0a7cff]'}`} />
-            </button>
-          )
-        })}
-      </div>
-      <ul className='peer empty:hidden'>
-        <AnimatePresence>
-          {listed.map((task) => (
-            <TaskRow key={task.thread_id} task={task} definition={props.state.definition} selected={false} onSelect={() => props.onSelect(task.thread_id)} />
-          ))}
-        </AnimatePresence>
-      </ul>
-      <p className='hidden px-2 text-[13px] text-neutral-500 peer-empty:block'>{t('Nothing due.')}</p>
-    </div>
-  )
-}
-
-/** A number field summed, or tasks counted, by stage, month, or assignee. */
-export function Stats(props: { state: BoxState; view: BoxView }) {
-  const { t, i18n } = useTranslation()
-  const { definition } = props.state
-  const tasks = props.state.tasks.filter((task) => task.stage !== 'draft')
-  const field = definition.fields.find((item) => item.id === props.view.field)
-  const by = props.view.by ?? 'stage'
-  const totals = new Map<string, { label: string; value: number }>()
-  if (by === 'stage') for (const stage of definition.stages) totals.set(stage.id, { label: t(stage.label), value: 0 })
-  for (const task of tasks) {
-    const key = by === 'stage' ? task.stage : by === 'month' ? vnDay(task.created_at).slice(0, 7) : String(task.assignee_id ?? 0)
-    const label = by === 'stage' ? t(stageLabel(definition, task.stage)) : by === 'month' ? key : (task.assignee_name ?? t('Unassigned'))
-    const row = totals.get(key) ?? { label, value: 0 }
-    row.value += field ? Number(task.fields[field.id]) || 0 : 1
-    totals.set(key, row)
-  }
-  let rows = [...totals.entries()].map(([key, row]) => ({ key, ...row }))
-  if (by === 'month') rows = rows.sort((a, b) => a.key.localeCompare(b.key)).slice(-12)
-  if (by === 'assignee') rows = rows.sort((a, b) => b.value - a.value)
-  const total = rows.reduce((sum, row) => sum + row.value, 0)
-  const format = (number: number) => number.toLocaleString(i18n.language)
-  return (
-    <div className='grid grid-cols-[minmax(0,1fr)] gap-2 px-3'>
-      <p className='px-1 text-[12px] text-neutral-500'>
-        {field ? t('Total {{field}}: {{value}}', { field: field.label, value: format(total) }) : t('{{count}} tasks', { count: total })}
-      </p>
-      {rows.length === 0 ? <p className='px-1 text-[13px] text-neutral-500'>{t('Nothing here.')}</p> : <Bars rows={rows} format={format} />}
-    </div>
-  )
-}
-
 /** Replacements Ebox proposed when two documents disagree; a person confirms which applies. */
 export function SupersedeQueue(props: { spaceId: string; state: BoxState; onChanged: () => void }) {
   const { t } = useTranslation()
@@ -315,56 +169,12 @@ export function SupersedeQueue(props: { spaceId: string; state: BoxState; onChan
   )
 }
 
-/** Which tasks a view shows, in the order it shows them. */
-export function select(view: BoxView, state: BoxState, me: Me): BoxTask[] {
-  const now = Date.now()
-  let tasks = state.tasks.filter((task) => task.stage !== 'draft')
-  if (view.stages) tasks = tasks.filter((task) => view.stages!.includes(task.stage))
-  if (view.mine === 'assigned') tasks = tasks.filter((task) => task.assignee_id === me.id)
-  if (view.mine === 'requested') tasks = tasks.filter((task) => task.requester_id === me.id)
-  if (view.type === 'due') {
-    const until = now + (view.days ?? 14) * 24 * 60 * 60 * 1000
-    tasks = tasks
-      .filter((task) => task.due_at !== null && task.due_at < until && !isFinal(state.definition, task.stage))
-      .sort((a, b) => a.due_at! - b.due_at!)
-  }
-  return tasks
-}
-
-function TaskRow(props: { task: BoxTask; definition: BoxDefinition; selected: boolean; onSelect: () => void }) {
-  const { t } = useTranslation()
-  const { task } = props
-  return (
-    <TrackerRow>
-      <button
-        type='button'
-        onClick={props.onSelect}
-        className={`flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left ${props.selected ? 'bg-[#0a7cff]/[0.08]' : 'hover:bg-ink/[0.03]'}`}
-      >
-        <span className='mt-0.5 shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
-        <span className='min-w-0 flex-1'>
-          <span className='block truncate text-[14px] text-neutral-900'>{task.title || t('Untitled task')}</span>
-          <span className='flex flex-wrap items-center gap-x-2 text-[12px] text-neutral-500'>
-            <span>{t(stageLabel(props.definition, task.stage))}</span>
-            {props.definition.fields
-              .filter((field) => field.type === 'number' && typeof task.fields[field.id] === 'number')
-              .slice(0, 1)
-              .map((field) => (
-                <span key={field.id} className='tabular-nums'>· {formatAmount(task.fields[field.id] as number)}</span>
-              ))}
-            {task.assignee_name && <span>· {task.assignee_name}</span>}
-            {task.due_date && (
-              <span className={task.overdue ? 'font-medium text-rose-600' : ''}>
-                · {task.overdue ? t('Overdue {{date}}', { date: formatDay(task.due_date) }) : t('Due {{date}}', { date: formatDay(task.due_date) })}
-              </span>
-            )}
-          </span>
-        </span>
-        {task.suggestion && <Sparkle size={14} weight='fill' className='mt-1 shrink-0 text-violet-500' aria-label={t('Ebox suggests a change')} />}
-      </button>
-    </TrackerRow>
+/** Ebox's draft of the note a step asks for, in the reader's language; empty when it cannot write one. */
+export const noteDraft = (spaceId: string, threadId: string, action: string) =>
+  boxApi.reason(spaceId, threadId, action, interfaceLanguage()).then(
+    (draft) => draft.text,
+    () => ''
   )
-}
 
 /** One task: its fields, the agent's suggestion, the actions the viewer may take, and its trail. */
 export function TaskDetail(props: {
@@ -384,9 +194,11 @@ export function TaskDetail(props: {
   onBack?: () => void
   onOpenThread: (id: string) => void
   onChanged: () => void
+  /** Takes over a step, such as to hold it for undo; without it the step is sent at once. */
+  onTake?: (step: { key: string; title: string; label: string; to?: string; run: () => Promise<unknown> }) => void
 }) {
   const { t } = useTranslation()
-  const [task, setTask] = useState<(BoxTask & { events: BoxEvent[] }) | null>(null)
+  const [raw, setRaw] = useState<(BoxTask & { events: BoxEvent[] }) | null>(null)
   const [note, setNote] = useState('')
   const [noting, setNoting] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -396,7 +208,7 @@ export function TaskDetail(props: {
   const [team, setTeam] = useState<WorkspaceMember[]>([])
   const [folder, setFolder] = useState<SpaceFile[]>([])
   const load = useCallback(() => {
-    boxApi.task(props.spaceId, props.threadId).then(setTask, (error: unknown) => {
+    boxApi.task(props.spaceId, props.threadId).then(setRaw, (error: unknown) => {
       // Gone, or moved on with the Space being left: back to the list, nothing to report.
       if (error instanceof ApiError && error.status === 404) return back.current?.()
       toast.error(t(message(error)))
@@ -434,8 +246,17 @@ export function TaskDetail(props: {
     }
   }
 
-  if (!task) return <p className='px-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>
+  if (!raw) return <p className='px-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>
   const { definition } = props
+  // The task arrives in the desk's own words; the definition already has the reader's.
+  const task = {
+    ...raw,
+    actions: raw.actions.map((action) => ({
+      ...action,
+      label: definition.actions.find((item) => item.id === action.id)?.label ?? action.label,
+      missing: action.missing.map((label) => agreed(definition, label) ?? label),
+    })),
+  }
   const suggestion = task.suggestion
   const suggestedStep = suggestion?.action ? definition.actions.find((action) => action.id === suggestion.action) : undefined
   const suggestedAction = suggestedStep?.label
@@ -651,7 +472,20 @@ export function TaskDetail(props: {
                     disabled={busy || blocked || (action.note && noting === action.id && !note.trim())}
                     onClick={() => {
                       // A step that needs a reason asks for it first, so the note box is there only when it is needed.
-                      if (action.note && noting !== action.id) return setNoting(action.id)
+                      if (action.note && noting !== action.id) {
+                        setNoting(action.id)
+                        void noteDraft(props.spaceId, task.thread_id, action.id).then((text) => setNote((current) => current || text))
+                        return
+                      }
+                      if (props.onTake) {
+                        return props.onTake({
+                          key: task.thread_id,
+                          title: task.title,
+                          label: action.label,
+                          to: definition.actions.find((item) => item.id === action.id)?.to,
+                          run: () => boxApi.act(props.spaceId, task.thread_id, action.id, task.version, note),
+                        })
+                      }
                       void run(() => boxApi.act(props.spaceId, task.thread_id, action.id, task.version, note)).then(() => setNoting(null))
                     }}
                   >

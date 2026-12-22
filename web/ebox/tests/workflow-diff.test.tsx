@@ -12,7 +12,7 @@ const live: BoxDefinition = {
   fields: [{ id: 'cost', label: 'Amount', type: 'number' }, { id: 'proof', label: 'Receipt', type: 'file' }],
   roles: [{ id: 'finance', label: 'Finance' }],
   actions: [{ id: 'pay', label: 'Pay', from: ['review'], to: 'paid', by: ['manager', 'assignee'], if: { field: 'cost', op: 'gt', value: 0 } }],
-  views: [{ id: 'recent', title: 'Recent', type: 'list' }],
+  dashboard: { type: 'money', field: 'cost' },
 }
 
 test('only dropped stages move; final stages use the first final or fall back to the first stage', () => {
@@ -42,9 +42,9 @@ test('a single action can change its threshold, authority and evidence independe
     ...live,
     actions: [{ ...live.actions[0], if: { field: 'cost', op: 'gte', value: 5000000 }, by: ['role:finance'], requires: ['proof'], note: true }],
     fields: [...live.fields, { id: 'memo', label: 'Memo', type: 'text' }],
-    views: [], remind_days: [1],
+    dashboard: { type: 'progress' }, remind_days: [1],
   })
-  for (const fragment of ['Amount &gt; 0', 'Amount ≥ 5,000,000', 'Assignee / Manager', 'Finance', 'Receipt + Note', 'Memo · Text', 'Recent · List', 'On due date']) {
+  for (const fragment of ['Amount &gt; 0', 'Amount ≥ 5,000,000', 'Assignee / Manager', 'Finance', 'Receipt + Note', 'Memo · Text', 'Amounts by stage · Amount', 'Progress', 'On due date']) {
     expect(text).toContain(fragment)
   }
   expect(text).not.toContain('Stages')
