@@ -23,9 +23,11 @@ import type { Me } from '../api'
 import { agentApi } from '../api-agents'
 import type { Agent, AgentDirectory } from '../api-agents'
 import { DISTANCE, MOTION, ease, stagger } from '../motion'
+import { useTranslated } from '../translation'
 import { message } from './box'
 import { toast } from './liquid-glass/glass-toast'
 import { reduced } from './tracker-row'
+import { TranslatedText } from './translatable'
 
 /**
  * The team's agents on the home page, grouped by expert team: each a card
@@ -68,6 +70,7 @@ function Count(props: { icon: Icon; value: number; label: string; accent?: boole
 function AgentCard(props: { agent: Agent; index: number; onOpen: (spaceId: string) => void }) {
   const { t } = useTranslation()
   const { agent } = props
+  const name = useTranslated(agent.name).text
   const [open, setOpen] = useState(false)
   const look = AGENT_LOOKS[agent.icon] ?? FALLBACK
   const Glyph = look.icon
@@ -89,7 +92,7 @@ function AgentCard(props: { agent: Agent; index: number; onOpen: (spaceId: strin
         data-open
         disabled={!space}
         onClick={() => space && props.onOpen(space.id)}
-        aria-label={agent.name}
+        aria-label={name}
         className='absolute inset-0 rounded-[22px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a7cff] disabled:cursor-not-allowed'
       />
       <div className='pointer-events-none flex items-start gap-3'>
@@ -112,9 +115,9 @@ function AgentCard(props: { agent: Agent; index: number; onOpen: (spaceId: strin
         </span>
       </div>
       <div className='pointer-events-none min-w-0'>
-        <h3 className='text-[15px] leading-snug font-semibold tracking-[-0.01em] text-neutral-900'>{agent.name}</h3>
+        <h3 className='text-[15px] leading-snug font-semibold tracking-[-0.01em] text-neutral-900'>{name}</h3>
         <p title={agent.summary} className='mt-0.5 truncate text-[13px] text-neutral-500'>
-          {agent.summary}
+          <TranslatedText text={agent.summary} />
         </p>
       </div>
       <ul className='pointer-events-none mt-auto flex flex-wrap gap-1.5'>
@@ -127,7 +130,7 @@ function AgentCard(props: { agent: Agent; index: number; onOpen: (spaceId: strin
               exit={{ opacity: 0, scale: quiet ? 1 : 0.92, transition: ease(MOTION.listExit, quiet) }}
               className='rounded-full border border-ink/[0.06] bg-ink/[0.03] px-2.5 py-1 text-[12px] leading-none text-neutral-600'
             >
-              {chip}
+              <TranslatedText text={chip} />
             </motion.li>
           ))}
         </AnimatePresence>
@@ -162,7 +165,7 @@ function MissingCard(props: { agent: Agent; index: number; busy: boolean; onAdd:
         <Glyph size={22} weight='duotone' />
       </span>
       <span className='min-w-0 flex-1'>
-        <span className='block truncate text-[14px] font-medium text-neutral-500'>{props.agent.name}</span>
+        <span className='block truncate text-[14px] font-medium text-neutral-500'><TranslatedText text={props.agent.name} /></span>
         <span className='block truncate text-[12px] text-neutral-400'>{t('Removed from your team')}</span>
       </span>
       <button
@@ -203,7 +206,7 @@ export function AgentGallery(props: { me: Me; onOpenSpace: (spaceId: string) => 
       toast.success(t('{{name}} is back', { name: agent.name }))
       load()
     } catch (error) {
-      toast.error(message(error))
+      toast.error(t(message(error)))
     } finally {
       setAdding(null)
     }
@@ -241,7 +244,7 @@ export function AgentGallery(props: { me: Me; onOpenSpace: (spaceId: string) => 
           <section key={team.id} aria-labelledby={`agent-team-${team.id}`} className='min-w-0'>
             <header className='mb-2.5 flex items-baseline gap-2 px-1'>
               <h2 id={`agent-team-${team.id}`} className='text-[13px] font-semibold tracking-[-0.005em] text-neutral-900'>
-                {team.name}
+                <TranslatedText text={team.name} />
               </h2>
               <span className='text-[12px] text-neutral-400 tabular-nums'>{present.length}</span>
             </header>

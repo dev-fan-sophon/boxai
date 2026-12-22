@@ -1,5 +1,5 @@
 import { BoxProblem, boxOf, rolesIn, valueText } from './box.ts'
-import type { BoxField, FieldValue } from './box.ts'
+import type { BoxDefinition, BoxField, FieldValue } from './box.ts'
 import type { GatewayUser } from './gateway.ts'
 import { notifyUser } from './push.ts'
 import { changeRequests, findRecord, recordsOfUser, recordView, requestChange, spaceRecords } from './records.ts'
@@ -26,6 +26,8 @@ export type MyRecord = {
   label: string
   fields: BoxField[]
   private: string[]
+  /** The desk's agreed wording of its labels in other languages. */
+  translations?: BoxDefinition['translations']
   record: ReturnType<typeof recordView>
 }
 
@@ -66,9 +68,10 @@ export function myRecords(user: GatewayUser): MyRecord[] {
   if (!workspace || workspace.status !== 1) return []
   return recordsOfUser(workspace.id, user.id).flatMap((record) => {
     const space = spaceById(record.space_id)
-    const kind = space && boxOf(space.id).definition.records
+    const definition = space && boxOf(space.id).definition
+    const kind = definition?.records
     if (!space || !kind) return []
-    return [{ space_id: space.id, space_name: space.name, label: kind.label, fields: kind.fields, private: kind.private ?? [], record: recordView(user, space, record) }]
+    return [{ space_id: space.id, space_name: space.name, label: kind.label, fields: kind.fields, private: kind.private ?? [], translations: definition.translations, record: recordView(user, space, record) }]
   })
 }
 

@@ -29,9 +29,17 @@ export const stageLabel = (definition: BoxDefinition, stage: string) =>
 export const isFinal = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
 
 /** The Box's own wording of a label in the reader's language, agreed when the Box was made, if it has one. */
-export function agreed(definition: BoxDefinition, label: string): string | undefined {
+export function agreed(definition: Pick<BoxDefinition, 'translations'>, label: string): string | undefined {
   const lang = (i18n.resolvedLanguage ?? i18n.language ?? 'en').slice(0, 2)
   return definition.translations?.[lang]?.[label]
+}
+
+/** Reads a Box's labels and fields in the reader's words: the agreed wording first, then a built-in key, then `translate`. */
+export function wording(definition: Pick<BoxDefinition, 'translations'>, translate: (text: string) => string) {
+  const tr = (label: string) => agreed(definition, label) ?? (i18n.exists(label) ? label : translate(label))
+  // Options stay as stored, since they are the values; option_labels say them in the reader's words.
+  const field = <F extends { label: string; options?: string[] }>(item: F): F => ({ ...item, label: tr(item.label), ...(item.options ? { option_labels: item.options.map(tr) } : {}) })
+  return { tr, field }
 }
 
 /** Every label a Box definition shows: stages, fields and their options, roles, actions, its question and example, and its records. */
@@ -59,8 +67,7 @@ export function labelsOf(state: BoxState): string[] {
 
 export function localized(state: BoxState, translate: (text: string) => string) {
   const { definition } = state
-  const tr = (label: string) => agreed(definition, label) ?? (i18n.exists(label) ? label : translate(label))
-  const field = <F extends { label: string; options?: string[] }>(item: F): F => ({ ...item, label: tr(item.label), ...(item.options ? { option_labels: item.options.map(tr) } : {}) })
+  const { tr, field } = wording(definition, translate)
   return {
     ...state,
     // Review compares stored labels, never a translated live label against a raw draft.
@@ -69,7 +76,6 @@ export function localized(state: BoxState, translate: (text: string) => string) 
       ...definition,
       title: tr(definition.title),
       stages: definition.stages.map((stage) => ({ ...stage, label: tr(stage.label) })),
-      // Options stay as stored, since they are the values; option_labels say them in the reader's words.
       fields: definition.fields.map(field),
       roles: definition.roles.map((role) => ({ ...role, label: tr(role.label) })),
       actions: definition.actions.map((action) => ({ ...action, label: tr(action.label) })),
@@ -90,6 +96,8 @@ export function localized(state: BoxState, translate: (text: string) => string) 
       actions: task.actions.map((action) => ({ ...action, label: tr(action.label), missing: action.missing.map(tr) })),
       evidence: task.evidence.map((item) => ({ ...item, label: tr(item.label) })),
     })),
+    // Its labels are the record fields' own.
+    upcoming: state.upcoming.map((item) => ({ ...item, label: tr(item.label) })),
   }
 }
 
@@ -99,13 +107,16 @@ export function localized(state: BoxState, translate: (text: string) => string) 
  * Older notes were written with ids, so this reads them too.
  */
 /** An event's detail as readable parts; each translates on its own, so a model does not skip short stage names inside a long note. */
-function readableDetail(detail: string, definition: BoxDefinition, t: (key: string) => string): { before: string; text: string }[] {
+function readableDetail(detail: string, definition: BoxDefinition, t: (key: string, values?: { name: string }) => string): { before: string; text: string }[] {
   const stage = (id: string) => definition.stages.find((item) => item.id === id)?.label ?? id
   const keys: Record<string, string> = { assignee: t('Assignee'), due: t('Due'), title: t('Title') }
   for (const field of definition.fields) keys[field.id] = field.label
   return detail.split(' · ').flatMap((part) => {
       const move = /^([a-z][a-z0-9_]*) → ([a-z][a-z0-9_]*)$/.exec(part)
       if (move) return [{ before: ' · ', text: stage(move[1]!) }, { before: ' → ', text: stage(move[2]!) }]
+      // A stand-in's step names whom they acted for.
+      const standIn = /^for (.+)$/.exec(part)
+      if (standIn) return [{ before: ' · ', text: t('on behalf of {{name}}', { name: standIn[1]! }) }]
       const text = part
         .split(', ')
         .map((pair) => {
@@ -113,7 +124,7 @@ function readableDetail(detail: string, definition: BoxDefinition, t: (key: stri
           if (!match || !keys[match[1]!]) return pair
           const numeric = definition.fields.some((field) => field.id === match[1] && field.type === 'number') && /^-?\d+(\.\d+)?$/.test(match[2]!)
           // The server writes a field marked missing as "unknown" or "n/a".
-          const value = match[2] === 'unknown' ? t('Unknown') : match[2] === 'n/a' ? t('Not applicable') : numeric ? formatAmount(Number(match[2])) : match[2]
+          const value = match[2] === 'unknown' ? t('Unknown') : match[2] === 'n/a' ? t('Not applicable') : numeric ? formatAmount(Number(match[2])) : /^\d{4}-\d{2}-\d{2}$/.test(match[2]!) ? formatDay(match[2]!) : match[2]
           return `${keys[match[1]!]}: ${value}`
         })
         .join(', ')
@@ -153,7 +164,7 @@ export function SupersedeQueue(props: { spaceId: string; state: BoxState; onChan
             <Swap size={14} className='mt-0.5 shrink-0' />
             {t('Does {{new}} replace {{old}}?', { new: item.new_path, old: item.old_path })}
           </p>
-          {item.reason && <p className='mt-1 text-sky-800'>{item.reason}</p>}
+          {item.reason && <p className='mt-1 text-sky-800'><TranslatedText text={item.reason} /></p>}
           <p className='mt-1 text-[12px] text-sky-700'>{t('Until someone confirms, Ebox treats both as in force.')}</p>
           <div className='mt-2 flex gap-2'>
             <Button size='sm' variant='primary' disabled={busy} onClick={() => void decide(item.id, true)}>
@@ -679,7 +690,7 @@ function HistoryEntry(props: { event: BoxEvent; definition: BoxDefinition; last:
               {parts.map((part, index) => (
                 <span key={index}>
                   {index > 0 && part.before}
-                  <TranslatedText text={part.text} />
+                  <TranslatedText text={agreed(definition, part.text) ?? part.text} />
                 </span>
               ))}
             </span>

@@ -19,6 +19,7 @@ import { toast } from './liquid-glass/glass-toast'
 import { unsettled } from './payslip'
 import { SubtleNumber } from './subtle-number'
 import { reduced } from './tracker-row'
+import { useTranslatedMap } from '../translation'
 import { TranslatedText } from './translatable'
 
 /**
@@ -239,6 +240,7 @@ export function FunnelVisual(props: VisualProps & { own: boolean; projects: Proj
   const { definition, upcoming } = props.state
   const path = pathOf(definition)
   const rows = rowsOf(props.state, props.tasks, props.projects)
+  const tr = useTranslatedMap(rows.map((row) => row.label))
   // A phone fits four stage names in a row; a longer path takes rows of three.
   const columns = { '--path': path.length, '--path-phone': path.length > 4 ? 3 : path.length } as CSSProperties
   const track = 'grid grid-cols-[repeat(var(--path-phone),minmax(0,1fr))] gap-1.5 md:grid-cols-[repeat(var(--path),minmax(0,1fr))]'
@@ -257,7 +259,7 @@ export function FunnelVisual(props: VisualProps & { own: boolean; projects: Proj
           </div>
         </div>
         {rows.slice(0, 8).map((row) => {
-          const label = row.label ? <TranslatedText text={row.label} /> : t('No position yet')
+          const label = row.label ? tr(row.label) : t('No position yet')
           return (
             <div key={row.key} className='grid grid-cols-[minmax(0,1fr)] gap-1.5 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-2'>
               {row.project ? (
@@ -282,8 +284,8 @@ export function FunnelVisual(props: VisualProps & { own: boolean; projects: Proj
                       key={stage.id}
                       type='button'
                       disabled={here.length === 0}
-                      aria-label={`${row.label || t('No position yet')}, ${t(stage.label)}: ${count}`}
-                      onClick={() => (here.length === 1 ? props.onOpen(here[0]!.thread_id) : props.onList(`${row.label || t('No position yet')} · ${t(stage.label)}`, here))}
+                      aria-label={`${label}, ${t(stage.label)}: ${count}`}
+                      onClick={() => (here.length === 1 ? props.onOpen(here[0]!.thread_id) : props.onList(`${label} · ${t(stage.label)}`, here))}
                       className={`t-hover flex min-h-14 min-w-0 flex-col items-start justify-center gap-1 rounded-xl px-2 py-1.5 md:min-h-16 md:px-3 ${count === 0 ? 'bg-ink/[0.02]' : hot ? 'bg-[#0a7cff]/[0.1]' : 'bg-ink/[0.045]'} enabled:[@media(hover:hover)]:hover:bg-[#0a7cff]/[0.14]`}
                     >
                       <SubtleNumber value={count} className={`text-[18px] leading-none font-semibold ${count === 0 ? 'text-neutral-300' : hot ? 'text-[#0a6be0]' : 'text-neutral-900'}`} />

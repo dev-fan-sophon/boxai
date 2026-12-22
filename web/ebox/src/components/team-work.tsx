@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { teamWorkApi, workspaceApi } from '../api'
 import type { Delegation, Handover, HandoverItem, Me, WorkCalendar, WorkspaceMember } from '../api'
 import { formatDay } from '../format'
+import { useTranslatedMap } from '../translation'
 import { Avatar } from './avatar'
 import { Button } from './button'
 import { DateField, Picker, Toggle } from './controls'
@@ -153,7 +154,7 @@ function HandoverCard(props: { handover: Handover; me: Me; admin: boolean; team:
                           </p>
                           {(item.space_name || item.note) && (
                             <p className='truncate text-[11px] text-neutral-500'>
-                              {item.space_name}
+                              {item.space_name && <TranslatedText text={item.space_name} />}
                               {item.space_name && item.note && ' · '}
                               {item.note && <TranslatedText text={item.note} />}
                             </p>
@@ -389,6 +390,7 @@ export function WorkCalendarSection(props: { admin: boolean }) {
   useEffect(() => {
     teamWorkApi.calendar().then(setCalendar, () => undefined)
   }, [])
+  const tr = useTranslatedMap(calendar?.holidays.map((day) => day.name) ?? [])
   if (!calendar) return null
   const save = async (next: WorkCalendar) => {
     try {
@@ -397,7 +399,7 @@ export function WorkCalendarSection(props: { admin: boolean }) {
       toast.error(t(message(error)))
     }
   }
-  const holidays = new Map(calendar.holidays.map((day) => [day.date, day.name]))
+  const holidays = new Map(calendar.holidays.map((day) => [day.date, tr(day.name)]))
   const months = Array.from({ length: 12 }, (_, month) => month)
   const inYear = calendar.holidays.filter((day) => day.date.startsWith(String(year)))
   return (
@@ -454,7 +456,7 @@ export function WorkCalendarSection(props: { admin: boolean }) {
         {inYear.map((day) => (
           <li key={day.date} className='flex items-center gap-1 rounded-full bg-rose-50 py-0.5 pr-1 pl-2.5 text-[12px] text-rose-800'>
             <span className='tabular-nums'>{formatDay(day.date)}</span>
-            {day.name && <span className='text-rose-600'>· {day.name}</span>}
+            {day.name && <span className='text-rose-600'>· {tr(day.name)}</span>}
             {props.admin && (
               <button type='button' aria-label={t('Remove')} className='rounded-full p-0.5 hover:bg-rose-100' onClick={() => void save({ ...calendar, holidays: calendar.holidays.filter((item) => item.date !== day.date) })}>
                 <Trash size={12} />

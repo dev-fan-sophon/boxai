@@ -6,11 +6,13 @@ import { useTranslation } from 'react-i18next'
 import { mailboxApi, MailboxApiError } from '../api-mailbox'
 import type { MailboxCounts, MailboxError, MailboxInput, MailboxLogEntry, MailboxSecurity, MailboxStatus } from '../api-mailbox'
 import i18n from '../i18n'
+import { useTranslatedMap } from '../translation'
 import { Button } from './button'
 import { Segmented } from './controls'
 import { toast } from './liquid-glass/glass-toast'
 import { Sheet } from './sheet'
 import { SubtleNumber } from './subtle-number'
+import { TranslatedText } from './translatable'
 
 /**
  * A recruiting desk's mailbox: the company mailbox applications arrive in. Ebox reads it every
@@ -166,8 +168,8 @@ export function MailboxCard(props: { spaceId: string; canManage: boolean }) {
                     >
                       <Question size={16} weight='duotone' className='shrink-0 text-amber-500' />
                       <span className='shrink-0 text-neutral-400 tabular-nums'>#{item.number}</span>
-                      <span className='min-w-0 flex-1 truncate font-medium'>{item.title}</span>
-                      <span className='shrink-0 text-[12px] text-neutral-500'>{item.position || t('Position unsure')}</span>
+                      <span className='min-w-0 flex-1 truncate font-medium'><TranslatedText text={item.title} /></span>
+                      <span className='shrink-0 text-[12px] text-neutral-500'>{item.position ? <TranslatedText text={item.position} /> : t('Position unsure')}</span>
                     </a>
                   </li>
                 ))}
@@ -401,6 +403,7 @@ const OUTCOME: Record<MailboxLogEntry['outcome'], { icon: ReactNode; label: stri
 
 function LogSheet(props: { entries: MailboxLogEntry[]; onClose: () => void }) {
   const { t } = useTranslation()
+  const tr = useTranslatedMap(props.entries.flatMap((entry) => (entry.position ? [entry.position] : [])))
   return (
     <Sheet label={t('Recent mail')} onClose={props.onClose}>
       <div className='px-5 pb-6'>
@@ -416,7 +419,7 @@ function LogSheet(props: { entries: MailboxLogEntry[]; onClose: () => void }) {
                 <span className='min-w-0 flex-1'>
                   <span className='block truncate text-[13px] font-medium text-neutral-900'>{entry.subject || t('(no subject)')}</span>
                   <span className='block truncate text-[12px] text-neutral-500'>
-                    {[entry.sender, entry.position, why ? t(why) : t(outcome.label), ago(entry.at)].filter(Boolean).join(' · ')}
+                    {[entry.sender, entry.position && tr(entry.position), why ? t(why) : t(outcome.label), ago(entry.at)].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </>

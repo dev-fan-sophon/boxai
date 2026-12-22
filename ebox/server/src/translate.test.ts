@@ -43,6 +43,22 @@ test('the same words back in their own language are not a translation', async ()
   assert.equal(translated('付款后请上传回单', '付款后，请上传回单。', 'vi'), false, 'reworded but still Chinese')
   assert.equal(translated('付款后请上传回单', 'Sau khi thanh toán, vui lòng tải biên lai lên', 'vi'), true)
   assert.equal(translated('Dạ em xem rồi', '', 'en'), false)
+  assert.equal(translated('招聘5名本地籍销售', 'Tuyển 5 nhân viên销售 địa phương', 'vi'), false, 'one word was left in Chinese')
+  assert.equal(translated('请林岚付款后上传回单', 'Nhờ 林岚 tải biên lai lên sau khi thanh toán', 'vi'), true, 'a name stays as written')
+  assert.equal(translated('招聘', '採用', 'ja'), true, 'a Japanese label can be kanji only')
+  assert.equal(translated('付款后请上传回单', '付款之后请上传回单', 'ja'), false, 'a Chinese sentence is not Japanese')
+  assert.equal(translated('Administrative services', 'Services administratifs', 'fr'), true, 'French without accents')
+  assert.equal(translated('Local & foreign payroll and PIT', 'Local and foreign payroll, PIT', 'fr'), false, 'reworded but still English')
+})
+
+test('a built-in desk’s name reads as agreed in Vietnamese, English and Chinese without a model', async () => {
+  const { SPACE_TEMPLATES } = await import('./templates.ts')
+  const { name } = SPACE_TEMPLATES.find((template) => template.id === 'payroll')!
+  // The models set above cannot be reached, so any call would come back as failed.
+  assert.deepEqual(await translateTexts(1, [name.zh], 'vi'), { texts: [name.vi], failed: [], check: [] })
+  assert.deepEqual(await translateTexts(1, [name.vi], 'en'), { texts: [name.en], failed: [], check: [] })
+  // Asked only for what is known, a new text is left for later instead of holding the name back.
+  assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', name.vi], 'en', null, true), { texts: [null, name.en], failed: [], check: [], later: [0] })
 })
 
 test('a translation is marked only when an amount or reference number differs', async () => {

@@ -1,5 +1,5 @@
 import { ApiError } from './api'
-import type { BoxField, FieldValue, SpaceRecord } from './api'
+import type { BoxDefinition, BoxField, FieldValue, SpaceRecord } from './api'
 
 /** Clients for universal upload (intake), suggested member access, and the employee's own page. */
 
@@ -63,6 +63,7 @@ export type MyRecord = {
   label: string
   fields: BoxField[]
   private: string[]
+  translations?: BoxDefinition['translations']
   record: SpaceRecord & { user_id: number | null }
 }
 export type Learning = {

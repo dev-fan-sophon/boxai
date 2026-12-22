@@ -35,7 +35,7 @@ import { applyLook } from '../appearance'
 import { createPasskey } from '../passkey'
 import { disablePush, enablePush, pushState } from '../push'
 import type { PushState } from '../push'
-import { chooseLanguage } from '../translation'
+import { chooseLanguage, useTranslated } from '../translation'
 import { Group, Picker, Row, Segmented, Toggle } from './controls'
 import { toast } from './liquid-glass/glass-toast'
 import { DevicesCard } from './devices'
@@ -176,7 +176,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
     try {
       setPush(on ? await enablePush() : await disablePush())
     } catch (error) {
-      toast.error(t('Could not change notifications'), { description: message(error) })
+      toast.error(t('Could not change notifications'), { description: t(message(error)) })
     } finally {
       setPushBusy(false)
     }
@@ -210,7 +210,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
       setPasskey(true)
       toast.success(t('Passkey added'))
     } catch (error) {
-      toast.error(t('Could not add a Passkey'), { description: message(error) })
+      toast.error(t('Could not add a Passkey'), { description: t(message(error)) })
     }
   }
 
@@ -231,6 +231,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
   const lang = prefs.lang ?? 'en'
   const demo = props.me.demo !== null
   const defaultModel = prefs.model && props.models.includes(prefs.model) ? prefs.model : (props.models[0] ?? null)
+  const team = useTranslated(props.me.workspace?.name ?? '').text
   const deviceZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
   const pushOn = push === 'on'
   const dollars = (amount: number) => `$${amount.toFixed(2)}`
@@ -281,7 +282,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
               <h1 className='truncate text-[24px] font-semibold tracking-[-0.02em] text-neutral-950'>{t('Settings')}</h1>
               <p className='truncate text-[13px] text-neutral-500'>
                 {account?.display_name || props.me.username}
-                {props.me.workspace && ` · ${props.me.workspace.name} · ${props.me.workspace.role === 'admin' ? t('Admin') : t('Member')}`}
+                {props.me.workspace && ` · ${team} · ${props.me.workspace.role === 'admin' ? t('Admin') : t('Member')}`}
               </p>
             </div>
           </header>
@@ -321,7 +322,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                   onChange={(value) => {
                     if (!value) return
                     setPrefs({ ...prefs, lang: value as Language })
-                    void chooseLanguage(value as Language, prefs.translate).catch((error: unknown) => toast.error(t('Could not save your language'), { description: message(error) }))
+                    void chooseLanguage(value as Language, prefs.translate).catch((error: unknown) => toast.error(t('Could not save your language'), { description: t(message(error)) }))
                   }}
                   options={LANGUAGES.map((code) => ({ value: code, label: NATIVE[code] }))}
                   className='w-40'
@@ -333,7 +334,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                   checked={prefs.translate}
                   onChange={(on) => {
                     setPrefs({ ...prefs, translate: on })
-                    void chooseLanguage(lang, on).catch((error: unknown) => toast.error(t('Could not save your language'), { description: message(error) }))
+                    void chooseLanguage(lang, on).catch((error: unknown) => toast.error(t('Could not save your language'), { description: t(message(error)) }))
                   }}
                 />
               </Row>
@@ -446,7 +447,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
           </div>
 
           <div id='settings-usage' className='scroll-mt-4'>
-            <Group title={t('Usage')} description={props.me.workspace ? t('What your work in {{team}} cost this month.', { team: props.me.workspace.name }) : undefined}>
+            <Group title={t('Usage')} description={props.me.workspace ? t('What your work in {{team}} cost this month.', { team }) : undefined}>
               {usage ? (
                 <div className='flex flex-wrap items-center gap-6 px-4 py-4'>
                   <Ring share={limit > 0 ? Math.min(1, used / limit) : 0}>

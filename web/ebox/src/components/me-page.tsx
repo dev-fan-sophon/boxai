@@ -10,11 +10,14 @@ import { portalApi } from '../api-portal'
 import type { Celebration, ChangeRequest, Learning, MyRecord, Payslip, Portal } from '../api-portal'
 import { formatAmount, formatDay, formatTime } from '../format'
 import { DISTANCE, MOTION, ease, stagger } from '../motion'
+import { useTranslatedMap } from '../translation'
 import { Avatar } from './avatar'
+import { wording } from './box'
 import { Button } from './button'
-import { isMissing, valueWords } from './field-value'
+import { FieldWords, isMissing, valueWords } from './field-value'
 import { toast } from './liquid-glass/glass-toast'
 import { reduced } from './tracker-row'
+import { TranslatedText } from './translatable'
 
 /**
  * An employee's own page: this month's pay as a ring, their employee file with
@@ -128,7 +131,7 @@ function PayRing(props: { payslip: Payslip }) {
                 {lines(group).map((line) => (
                   <li key={`${group}-${line.label}`} className='flex gap-2'>
                     <span className='size-1.5 translate-y-1.5 rounded-full' style={{ background: GROUP_TONE[group] }} />
-                    <span className='flex-1'>{line.label}</span>
+                    <span className='flex-1'><TranslatedText text={line.label} /></span>
                     <span className='tabular-nums'>{money(line.amount)}</span>
                   </li>
                 ))}
@@ -242,7 +245,9 @@ function ProfileField(props: { mine: MyRecord; field: BoxField; request: ChangeR
         </form>
       ) : (
         <button type='button' className='group flex w-full items-center gap-1 text-left' onClick={() => setEditing(true)} aria-label={t('Ask to change {{field}}', { field: field.label })}>
-          <span className='min-w-0 flex-1 truncate text-[14px] text-neutral-900'>{words ?? <span className='text-neutral-400'>—</span>}</span>
+          <span className='min-w-0 flex-1 truncate text-[14px] text-neutral-900'>
+            {words === mine.record.title ? words : <FieldWords field={field} value={value} />}
+          </span>
           <PencilSimple size={13} className='shrink-0 text-neutral-400 opacity-0 transition-[opacity] duration-(--motion-hover-out) group-hover:opacity-100 group-hover:duration-(--motion-hover-in)' />
         </button>
       )}
@@ -284,7 +289,7 @@ function Profile(props: { me: Me; records: MyRecord[]; requests: ChangeRequest[]
               <div className='min-w-0 flex-1'>
                 <p className='truncate text-[17px] font-semibold text-neutral-900'>{mine.record.title || props.me.username}</p>
                 <button type='button' onClick={() => props.onOpenSpace(mine.space_id)} className='text-[12px] text-neutral-500 hover:text-[#0a7cff]'>
-                  {mine.label} · {mine.space_name} #{mine.record.number}
+                  {mine.label} · <TranslatedText text={mine.space_name} /> #{mine.record.number}
                 </button>
               </div>
             </div>
@@ -303,7 +308,7 @@ function Profile(props: { me: Me; records: MyRecord[]; requests: ChangeRequest[]
                     <li key={request.id} className='flex flex-wrap items-center gap-2 text-[12px] text-neutral-600'>
                       <span className={`rounded-md px-1.5 py-0.5 font-medium ${look.tone}`}>{t(look.label)}</span>
                       <span className='min-w-0 flex-1 truncate'>
-                        {field?.label ?? request.field}: {valueWords(field, request.value, t)}
+                        {field?.label ?? request.field}: <FieldWords field={field} value={request.value} />
                       </span>
                       <span className='text-neutral-400'>{formatTime(request.created_at)}</span>
                     </li>
@@ -340,8 +345,8 @@ function Shelf(props: { items: Learning[]; onOpenSpace: (id: string) => void }) 
                 </span>
               )}
             </div>
-            <p className='line-clamp-2 text-[13px] font-medium text-neutral-900'>{item.headline || item.name}</p>
-            <p className='truncate text-[11px] text-neutral-500'>{item.space_name} · {item.path}</p>
+            <p className='line-clamp-2 text-[13px] font-medium text-neutral-900'>{item.headline ? <TranslatedText text={item.headline} /> : item.name}</p>
+            <p className='truncate text-[11px] text-neutral-500'><TranslatedText text={item.space_name} /> · {item.path}</p>
             <div className='mt-auto flex gap-1.5'>
               <a href={spaceFileUrl(item.space_id, item.file_id)} target='_blank' rel='noopener' className='t-press inline-flex items-center gap-1 rounded-full bg-ink/[0.05] px-2.5 py-1 text-[12px] text-neutral-800 hover:bg-ink/[0.09]'>
                 {t('Open')}
@@ -393,6 +398,11 @@ export function MePage(props: { me: Me; onOpenSpace: (id: string) => void }) {
     portalApi.portal().then(setPortal, (error: unknown) => toast.error(t(message(error))))
   }, [t])
   useEffect(load, [load])
+  const translate = useTranslatedMap(portal?.records.flatMap((mine) => [mine.label, ...mine.fields.flatMap((field) => [field.label, ...(field.options ?? [])])]) ?? [])
+  const records = portal?.records.map((mine) => {
+    const { tr, field } = wording(mine, translate)
+    return { ...mine, label: tr(mine.label), fields: mine.fields.map(field) }
+  })
   const asked = (request: ChangeRequest) =>
     setPortal((current) => (current ? { ...current, requests: [request, ...current.requests.filter((item) => !(item.record_id === request.record_id && item.field === request.field && item.state === 'proposed'))] } : current))
 
@@ -408,7 +418,7 @@ export function MePage(props: { me: Me; onOpenSpace: (id: string) => void }) {
               <Pay />
             </Card>
             <Card index={1} title={t('My profile')} icon={<IdentificationCard size={18} weight='duotone' />}>
-              <Profile me={props.me} records={portal.records} requests={portal.requests} onAsked={asked} onOpenSpace={props.onOpenSpace} />
+              <Profile me={props.me} records={records ?? []} requests={portal.requests} onAsked={asked} onOpenSpace={props.onOpenSpace} />
             </Card>
             <Card index={2} title={t('Worth knowing')} icon={<BookOpenText size={18} weight='duotone' />}>
               <Shelf items={portal.learning} onOpenSpace={props.onOpenSpace} />

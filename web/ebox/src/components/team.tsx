@@ -26,7 +26,9 @@ import { SubtleNumber } from './subtle-number'
 import { TeamWork } from './team-work'
 import { Picker, Segmented } from './controls'
 import { formatTime } from '../format'
+import { useTranslated, useTranslatedMap } from '../translation'
 import { nameColor } from './name-color'
+import { TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
 
 const field =
@@ -543,8 +545,10 @@ function ServiceAccounts(props: { perUnit: number }) {
   )
 }
 
-/** Limits and top-ups are recorded in quota; show them in dollars. */
-function auditDetail(event: WorkspaceAuditEvent, perUnit: number): string {
+/** Limits and top-ups are recorded in quota and roles by their ids; show dollars and the roles' names. */
+function auditDetail(event: WorkspaceAuditEvent, perUnit: number, t: (key: string) => string): string {
+  if (event.action === 'member.role' || event.action === 'member.add' || event.action === 'member.join' || event.action === 'invite.create')
+    return event.detail.replace(/\b(admin|member)\b/g, (role) => t(role === 'admin' ? 'Admin' : 'Member'))
   if (event.action !== 'member.limit' && event.action !== 'billing.topup') return event.detail
   return event.detail.replace(/^([+-]?)(\d+)/, (_, sign: string, quota: string) => sign + usd(Number(quota), perUnit))
 }
@@ -565,9 +569,9 @@ function Audit(props: { perUnit: number }) {
             <li key={event.id} className='flex flex-wrap gap-x-3 py-2'>
               <span className='text-neutral-500 tabular-nums'>{date(event.created_at)}</span>
               <span className='text-neutral-900'>{event.actor_username || `#${event.actor_user_id}`}</span>
-              <span className='font-mono text-neutral-700'>{event.action}</span>
+              <span className='text-neutral-700'>{t(event.action)}</span>
               {event.target_username && <span className='text-neutral-900'>{event.target_username}</span>}
-              {event.detail && <span className='text-neutral-500'>{auditDetail(event, props.perUnit)}</span>}
+              {event.detail && <span className='text-neutral-500'>{auditDetail(event, props.perUnit, t)}</span>}
             </li>
           ))}
         </ul>
@@ -602,6 +606,7 @@ function TeamRoles(props: { admin: boolean }) {
       toast.error(t(message(error)))
     }
   }
+  const tr = useTranslatedMap([...(data?.roles ?? []), ...(data?.presets ?? [])].map((role) => role.label))
   if (!data) return null
   const defined = new Set(data.roles.map((role) => role.id))
   const presets = data.presets.filter((role) => !defined.has(role.id))
@@ -616,11 +621,11 @@ function TeamRoles(props: { admin: boolean }) {
         {data.roles.length === 0 && <p className='text-[13px] text-neutral-500'>{t('No roles yet.')}</p>}
         {data.roles.map((role) => (
           <span key={role.id} className='flex items-center gap-1 rounded-full bg-neutral-100 py-1 pr-1.5 pl-3 text-[13px] text-neutral-800'>
-            {role.label}
+            {tr(role.label)}
             {props.admin && (
               <button
                 type='button'
-                aria-label={t('Remove {{name}}', { name: role.label })}
+                aria-label={t('Remove {{name}}', { name: tr(role.label) })}
                 className='t-press t-press--icon rounded-full p-0.5 text-neutral-400 hover:bg-ink/[0.06] hover:text-neutral-700'
                 onClick={() => void run(() => teamRolesApi.set(data.roles.filter((item) => item.id !== role.id)))}
               >
@@ -642,7 +647,7 @@ function TeamRoles(props: { admin: boolean }) {
                   onClick={() => void run(() => teamRolesApi.set([...data.roles, role]))}
                   className='t-press rounded-full border border-dashed border-ink/[0.15] px-3 py-1 text-[13px] text-neutral-600 hover:border-[#0a7cff] hover:text-[#0a7cff]'
                 >
-                  + {role.label}
+                  + {tr(role.label)}
                 </button>
               ))}
             </div>
@@ -687,7 +692,7 @@ function TeamRoles(props: { admin: boolean }) {
                         }
                         className={`t-press rounded-full px-2.5 py-0.5 text-[12px] ${on ? 'bg-[#0a7cff] text-white' : 'border border-ink/[0.1] text-neutral-500 hover:text-neutral-800'}`}
                       >
-                        {role.label}
+                        {tr(role.label)}
                       </button>
                     )
                   })}
@@ -845,7 +850,7 @@ function ArchivedSpaces(props: { onChanged: () => void }) {
       <ul className='divide-y divide-ink/[0.06]'>
         {spaces.map((space) => (
           <li key={space.id} className='flex items-center gap-3 py-2'>
-            <span className='min-w-0 flex-1 truncate text-[14px] text-neutral-800'>{space.name}</span>
+            <span className='min-w-0 flex-1 truncate text-[14px] text-neutral-800'><TranslatedText text={space.name} /></span>
             <span className='shrink-0 text-[12px] text-neutral-500'>{formatTime(space.updated_at)}</span>
             <Button size='sm' className='shrink-0' onClick={() => void restore(space.id)}>
               {t('Restore')}
@@ -920,7 +925,6 @@ function AccessSuggest(props: { target: AccessTarget; perUnit: number; onDone: (
       setBusy(false)
     }
   }
-  const roleLabel = (id: string) => roles.find((role) => role.id === id)?.label ?? card?.new_roles.find((role) => role.id === id)?.label ?? id
   const allRoles = [...roles, ...(card?.new_roles ?? []).filter((role) => !roles.some((known) => known.id === role.id))]
   const roleOf = (spaceId: string) => card?.spaces.find((item) => item.space_id === spaceId)?.role ?? current?.spaces.find((item) => item.space_id === spaceId)?.role ?? null
   const setSpaceRole = (spaceId: string, role: SpaceRoleChoice) =>
@@ -949,7 +953,7 @@ function AccessSuggest(props: { target: AccessTarget; perUnit: number; onDone: (
       </form>
       {card && (
         <div className='grid gap-3 rounded-xl bg-surface p-3'>
-          {card.reason && <p className='text-[13px] text-neutral-600'>{card.reason}</p>}
+          {card.reason && <p className='text-[13px] text-neutral-600'><TranslatedText text={card.reason} /></p>}
           <div>
             <p className='mb-1.5 text-[12px] font-medium text-neutral-500'>{t('Team roles')}</p>
             <div className='flex flex-wrap gap-1.5'>
@@ -963,7 +967,7 @@ function AccessSuggest(props: { target: AccessTarget; perUnit: number; onDone: (
                     onClick={() => toggleRole(role.id)}
                     className={`t-press rounded-full px-3 py-1 text-[13px] ${on ? 'bg-[#0a7cff] text-white' : 'bg-ink/[0.05] text-neutral-600 hover:bg-ink/[0.09]'}`}
                   >
-                    {roleLabel(role.id)}
+                    <TranslatedText text={role.label} />
                     {fresh && <span className='ml-1 text-[10px] opacity-80'>{t('new')}</span>}
                   </button>
                 )
@@ -978,7 +982,7 @@ function AccessSuggest(props: { target: AccessTarget; perUnit: number; onDone: (
                 const before = current?.spaces.find((item) => item.space_id === space.id)?.role
                 return (
                   <li key={space.id} className='flex flex-wrap items-center gap-2'>
-                    <span className='min-w-0 flex-1 truncate text-[13px] text-neutral-800'>{space.name}</span>
+                    <span className='min-w-0 flex-1 truncate text-[13px] text-neutral-800'><TranslatedText text={space.name} /></span>
                     {before && role && before !== role && <span className='text-[11px] text-neutral-400 line-through'>{roleWords[before]}</span>}
                     <Segmented
                       label={space.name}
@@ -1109,7 +1113,7 @@ function RecordAccounts() {
               <Sparkle size={14} weight='fill' className='text-violet-600' />
               <span className='min-w-0 flex-1 truncate text-neutral-800'>
                 #{hint.number} {hint.title} → {nameOf(hint.user_id)}
-                <span className='ml-1 text-[11px] text-neutral-500'>({byWords[hint.by]} · {hint.space_name})</span>
+                <span className='ml-1 text-[11px] text-neutral-500'>({byWords[hint.by]} · <TranslatedText text={hint.space_name} />)</span>
               </span>
               <Button size='sm' variant='primary' onClick={() => void bind(hint.space_id, hint.record_id, hint.user_id)}>
                 {t('Link')}
@@ -1119,7 +1123,7 @@ function RecordAccounts() {
         </ul>
       )}
       <div className='flex flex-wrap items-center gap-2'>
-        <Picker label={t('Space')} className='w-40' placeholder={t('Space')} value={space} onChange={setSpace} options={spaces.map((item) => ({ value: item.id, label: item.name }))} />
+        <Picker label={t('Space')} className='w-40' placeholder={t('Space')} value={space} onChange={setSpace} options={spaces.map((item) => ({ value: item.id, label: <TranslatedText text={item.name} /> }))} />
         <Picker
           label={t('Record')}
           className='w-44'
@@ -1173,6 +1177,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
     props.onChanged()
   }
   const admin = role === 'admin'
+  const teamName = useTranslated(workspace?.name ?? '').text
 
   // Grants whose person has joined are applied as the page opens; their monthly limit is the gateway's to set.
   const loadGrants = useCallback(() => {
@@ -1220,7 +1225,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
           ))}
         {workspace && (
           <>
-            <Section title={workspace.name} description={`${workspace.short_name}.you-box.com`}>
+            <Section title={teamName} description={`${workspace.short_name}.you-box.com`}>
               {workspace.status !== 1 && (
                 <p className='mb-3 rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-700'>
                   {t('BoxAI has disabled this team. Contact BoxAI support.')}

@@ -184,7 +184,7 @@ export function DevicesCard() {
           </Button>
         </Row>
       )}
-      {error && <p role='alert' className='px-4 py-2.5 text-[12px] text-red-600'>{error}</p>}
+      {error && <p role='alert' className='px-4 py-2.5 text-[12px] text-red-600'>{t(error)}</p>}
     </Group>
   )
 }
@@ -286,7 +286,7 @@ export function ComputerTrail({ threadId }: { threadId: string }) {
               </div>
               {typeof step.args.step === 'string' && <p className='text-neutral-700'>{step.args.step}</p>}
               {stepDetail(step) && <p className='truncate text-[12px] text-neutral-500'>{stepDetail(step)}</p>}
-              {step.error && <p className='text-[12px] text-red-600'>{step.error}</p>}
+              {step.error && <p className='text-[12px] text-red-600'>{t(step.error)}</p>}
               <p className='text-[11px] text-neutral-400'>{step.device_name}</p>
             </div>
           </li>

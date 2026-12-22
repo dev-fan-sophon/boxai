@@ -16,6 +16,7 @@ import { toast } from './liquid-glass/glass-toast'
 import { Sheet } from './sheet'
 import { SubtleNumber } from './subtle-number'
 import { reduced, TrackerRow } from './tracker-row'
+import { Translatable, TranslatedText } from './translatable'
 
 /**
  * Projects under a desk's agent: work such as "Hire 5 local sales staff"
@@ -212,8 +213,8 @@ export function ProjectSheet(props: {
   const { spaceId, projectId } = props
 
   const load = useCallback(() => {
-    projectApi.get(spaceId, projectId).then(setProject, (error: unknown) => toast.error(message(error)))
-  }, [spaceId, projectId])
+    projectApi.get(spaceId, projectId).then(setProject, (error: unknown) => toast.error(t(message(error))))
+  }, [spaceId, projectId, t])
   useEffect(load, [load])
 
   const save = async (input: ProjectInput) => {
@@ -224,7 +225,7 @@ export function ProjectSheet(props: {
       load()
       props.onChanged()
     } catch (error) {
-      toast.error(message(error))
+      toast.error(t(message(error)))
     } finally {
       setBusy(false)
     }
@@ -242,7 +243,7 @@ export function ProjectSheet(props: {
       props.onChanged()
       props.onOpenThread(thread.id)
     } catch (error) {
-      toast.error(message(error))
+      toast.error(t(message(error)))
     } finally {
       setBusy(false)
     }
@@ -269,7 +270,7 @@ export function ProjectSheet(props: {
           <header className='flex items-start gap-4 px-5 pr-12'>
             <Ring project={project} size={72} />
             <div className='min-w-0 flex-1 pt-1'>
-              <h2 className='text-[19px] leading-tight font-semibold tracking-[-0.015em] text-neutral-950'>{project.title}</h2>
+              <h2 className='text-[19px] leading-tight font-semibold tracking-[-0.015em] text-neutral-950'><TranslatedText text={project.title} /></h2>
               <p className='mt-1 flex flex-wrap items-center gap-2 text-[12px] text-neutral-500'>
                 <span className={`rounded-full px-2 py-0.5 font-medium ${project.state === 'open' ? 'bg-emerald-50 text-emerald-700' : 'bg-neutral-100 text-neutral-500'}`}>
                   {project.state === 'open' ? t('Open') : t('Closed')}
@@ -279,7 +280,13 @@ export function ProjectSheet(props: {
             </div>
           </header>
 
-          {project.brief && <p className='mx-5 rounded-2xl bg-ink/[0.03] px-4 py-3 text-[13px] leading-relaxed whitespace-pre-wrap text-neutral-700'>{project.brief}</p>}
+          {project.brief && (
+            <div className='mx-5 rounded-2xl bg-ink/[0.03] px-4 py-3'>
+              <Translatable text={project.brief} className='-ml-1'>
+                {(text) => <p className='text-[13px] leading-relaxed whitespace-pre-wrap text-neutral-700'>{text}</p>}
+              </Translatable>
+            </div>
+          )}
 
           <section className='grid gap-2 px-5' aria-label={t('Stages')}>
             <StageBar project={project} labels={props.stages} />
@@ -322,7 +329,7 @@ export function ProjectSheet(props: {
                       >
                         <span className={`size-2 shrink-0 rounded-full ${task.actions.length > 0 ? 'bg-[#0a7cff]' : task.final ? 'bg-emerald-500' : 'bg-ink/[0.12]'}`} title={task.actions.length > 0 ? t('Your turn') : undefined} />
                         <span className='w-9 shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{task.number}</span>
-                        <span className={`min-w-0 flex-1 truncate text-[14px] ${task.final ? 'text-neutral-400' : 'text-neutral-900'}`}>{task.title || t('Untitled task')}</span>
+                        <span className={`min-w-0 flex-1 truncate text-[14px] ${task.final ? 'text-neutral-400' : 'text-neutral-900'}`}>{task.title ? <TranslatedText text={task.title} /> : t('Untitled task')}</span>
                         <span className='shrink-0 rounded-full bg-ink/[0.04] px-2 py-0.5 text-[11px] text-neutral-600'>{t(labelOf(props.stages, task.stage, task.stage_label))}</span>
                         {task.due_date && <span className={`shrink-0 text-[12px] tabular-nums ${task.overdue ? 'text-rose-600' : 'text-neutral-400'}`}>{formatDay(task.due_date)}</span>}
                         {task.assignee_id && <Avatar id={task.assignee_id} name={task.assignee_name ?? ''} size='xs' ring={false} />}
@@ -420,7 +427,7 @@ export function ProjectStrip(props: {
       load()
       setOpen(project.id)
     } catch (error) {
-      toast.error(message(error))
+      toast.error(t(message(error)))
     } finally {
       setBusy(false)
     }
@@ -482,7 +489,7 @@ export function ProjectStrip(props: {
                     <span className='flex items-center gap-3'>
                       <Ring project={project} />
                       <span className='min-w-0 flex-1'>
-                        <span className='line-clamp-2 text-[14px] leading-snug font-medium text-neutral-900'>{project.title}</span>
+                        <span className='line-clamp-2 text-[14px] leading-snug font-medium text-neutral-900'><TranslatedText text={project.title} /></span>
                       </span>
                     </span>
                     <StageBar project={project} labels={props.stages} />

@@ -308,6 +308,8 @@ function useHeadline(props: Pick<VisualProps, 'state' | 'tasks' | 'yours' | 'onO
   const { t, i18n } = useTranslation()
   const { state, tasks, waiting } = props
   const { definition } = state
+  const project = props.projects.filter((item) => item.state === 'open' && item.target).sort((a, b) => b.target! - b.progress.done - (a.target! - a.progress.done))[0]
+  const tr = useTranslatedMap(project ? [project.title] : [])
   const open = tasks.filter((task) => !isFinal(definition, task.stage))
   const standing = open.length === 0 ? t('Nothing in progress') : waiting > 0 ? t('{{count}} in progress, {{waiting}} waiting for you', { count: open.length, waiting }) : t('{{count}} in progress', { count: open.length })
   switch (definition.dashboard?.type) {
@@ -319,10 +321,9 @@ function useHeadline(props: Pick<VisualProps, 'state' | 'tasks' | 'yours' | 'onO
       return gaps > 0 ? t('{{period}}: {{stage}}, {{count}} to settle', { ...parts, count: gaps }) : t('{{period}}: {{stage}}', parts)
     }
     case 'funnel': {
-      const project = props.projects.filter((item) => item.state === 'open' && item.target).sort((a, b) => b.target! - b.progress.done - (a.target! - a.progress.done))[0]
       if (!project) return standing
       const left = Math.max(0, project.target! - project.progress.done)
-      return left === 0 ? t('{{title}}: all {{target}} found', { title: project.title, target: project.target }) : t('{{title}}: {{done}} found, {{left}} to go', { title: project.title, done: project.progress.done, left })
+      return left === 0 ? t('{{title}}: all {{target}} found', { title: tr(project.title), target: project.target }) : t('{{title}}: {{done}} found, {{left}} to go', { title: tr(project.title), done: project.progress.done, left })
     }
     case 'money': {
       const first = moneyGroups(state, tasks).find((group) => !group.stage.final && group.sum > 0)

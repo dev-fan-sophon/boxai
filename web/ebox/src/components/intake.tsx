@@ -8,10 +8,12 @@ import { api } from '../api'
 import type { Me } from '../api'
 import { portalApi } from '../api-portal'
 import type { IntakeItem, IntakeSuggestion } from '../api-portal'
+import { useTranslatedMap } from '../translation'
 import { Button } from './button'
 import { Picker } from './controls'
 import { toast } from './liquid-glass/glass-toast'
 import { TrackerRow, reduced } from './tracker-row'
+import { TranslatedText } from './translatable'
 
 /**
  * One place to drop any file. Ebox reads each one and files it into the Space and folder it
@@ -70,7 +72,7 @@ function PendingCard(props: { item: IntakeItem; places: Place[]; onDone: (item: 
   const chosen = props.places.find((place) => place.id === space)
   return (
     <div className='grid gap-3'>
-      {item.summary && <p className='text-[13px] text-neutral-600'>{item.summary}</p>}
+      {item.summary && <p className='text-[13px] text-neutral-600'><TranslatedText text={item.summary} /></p>}
       {top ? (
         <div className='flex flex-wrap items-center gap-2'>
           <Button variant='primary' disabled={busy} className='gap-1.5' onClick={() => void file(top.space_id, top.folder)}>
@@ -243,8 +245,12 @@ export function UploadInbox(props: { me: Me; onOpenSpace: (id: string) => void }
     void send([...event.dataTransfer.files])
   }
 
+  // Space names in the reader's words, wherever a card, chip or picker says one.
+  const tr = useTranslatedMap([...places.map((place) => place.name), ...items.flatMap((item) => [item.space_name ?? '', ...item.suggestions.map((suggestion) => suggestion.space_name)])])
+
   if (!team) return null
   const quiet = reduced()
+  const named = places.map((place) => ({ ...place, name: tr(place.name) }))
   const pending = items.filter((item) => item.status === 'pending' || item.status === 'failed').length
   return (
     <section className='grid gap-3'>
@@ -293,8 +299,12 @@ export function UploadInbox(props: { me: Me; onOpenSpace: (id: string) => void }
           {items.slice(0, 12).map((item) => (
             <TrackerRow key={item.id}>
               <ItemCard
-                item={item}
-                places={places}
+                item={{
+                  ...item,
+                  space_name: item.space_name && tr(item.space_name),
+                  suggestions: item.suggestions.map((suggestion) => ({ ...suggestion, space_name: tr(suggestion.space_name) })),
+                }}
+                places={named}
                 onOpenSpace={props.onOpenSpace}
                 onChanged={(next) => setItems((list) => (next ? list.map((entry) => (entry.id === item.id ? next : entry)) : list.filter((entry) => entry.id !== item.id)))}
               />

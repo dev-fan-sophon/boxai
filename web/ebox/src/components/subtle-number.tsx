@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 
+import { formatAmount } from '../format'
+
 type Slot = { char: string; old?: string; changed: boolean }
 
 /**
@@ -8,7 +10,7 @@ type Slot = { char: string; old?: string; changed: boolean }
  * when it shrinks. The first render and reduced motion show it at rest.
  */
 export function SubtleNumber(props: { value: number; format?: (value: number) => string; className?: string }) {
-  const format = props.format ?? ((value: number) => value.toLocaleString())
+  const format = props.format ?? formatAmount
   const text = format(props.value)
   const previous = useRef<{ value: number; text: string } | null>(null)
   const [state, setState] = useState<{ slots: Slot[]; dir: 1 | -1; key: number }>(() => ({

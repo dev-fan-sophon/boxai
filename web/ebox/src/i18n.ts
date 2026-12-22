@@ -9,6 +9,11 @@ import ru from './i18n/locales/ru.json'
 import vi from './i18n/locales/vi.json'
 import zh from './i18n/locales/zh.json'
 
+// The page names its language, so screen readers, hyphenation and the glass date picker follow a switch.
+i18n.on('languageChanged', (lang) => {
+  document.documentElement.lang = lang
+})
+
 /** Same languages and detection key as the main site, so the agent follows its language choice. */
 void i18n
   .use(LanguageDetector)

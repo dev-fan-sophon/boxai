@@ -58,36 +58,47 @@ async function flush(): Promise<void> {
   const lang = reader.lang
   const texts = queue
   queue = []
-  // Requests of about 6000 characters, side by side: each comes back as soon as it is done.
-  const requests: string[][] = []
+  /** Shows what a request answered; returns the texts that still need a model. */
+  const ask = async (batch: string[], known: boolean): Promise<string[]> => {
+    let later: number[] = []
+    try {
+      const answer = await api.translate(batch, lang, known)
+      if (!known) reportProblem(answer.problem)
+      if (started !== generation) return []
+      later = answer.later ?? []
+      batch.forEach((text, index) => {
+        if (later.includes(index)) return
+        results.set(
+          `${lang}\u0000${text}`,
+          answer.failed.includes(index) ? { state: 'failed' } : { state: 'done', text: answer.texts[index] ?? null, check: answer.check.includes(index) }
+        )
+      })
+    } catch {
+      if (started !== generation) return []
+      for (const text of batch) results.set(`${lang}\u0000${text}`, { state: 'failed' })
+    }
+    changed()
+    return later.map((index) => batch[index]!)
+  }
+  // What the server already has shows at once; new text follows, labels apart from longer text, so neither holds up the sidebar.
+  const rest = (await Promise.all(batches(texts, 40).map((batch) => ask(batch, true)))).flat()
+  const isLabel = (text: string) => text.length <= 60
+  await Promise.all([...batches(rest.filter(isLabel), 12), ...batches(rest.filter((text) => !isLabel(text)), 40)].map((batch) => ask(batch, false)))
+}
+
+/** Requests of about 6000 characters and at most `most` texts, to send side by side: each comes back as soon as it is done. */
+function batches(texts: string[], most: number): string[][] {
+  const result: string[][] = []
   let size = 0
   for (const text of texts) {
-    if (requests.length === 0 || size + text.length > limit || requests.at(-1)!.length >= 40) {
-      requests.push([])
+    if (result.length === 0 || size + text.length > limit || result.at(-1)!.length >= most) {
+      result.push([])
       size = 0
     }
-    requests.at(-1)!.push(text)
+    result.at(-1)!.push(text)
     size += text.length
   }
-  await Promise.all(
-    requests.map(async (batch) => {
-      try {
-        const answer = await api.translate(batch, lang)
-        reportProblem(answer.problem)
-        if (started !== generation) return
-        batch.forEach((text, index) =>
-          results.set(
-            `${lang}\u0000${text}`,
-            answer.failed.includes(index) ? { state: 'failed' } : { state: 'done', text: answer.texts[index] ?? null, check: answer.check.includes(index) }
-          )
-        )
-      } catch {
-        if (started !== generation) return
-        for (const text of batch) results.set(`${lang}\u0000${text}`, { state: 'failed' })
-      }
-      changed()
-    })
-  )
+  return result
 }
 
 type Piece = { text: string; literal?: boolean }

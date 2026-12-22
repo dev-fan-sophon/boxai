@@ -6,10 +6,10 @@ import { useTranslation } from 'react-i18next'
 
 import { api } from '../api'
 import type { ArtifactComment, ArtifactDetails, ArtifactDocument, ArtifactKind } from '../api'
-import { SPACE_CHANGED } from './box'
+import { SPACE_CHANGED, wording } from './box'
 import { Button } from './button'
 import { Translatable, TranslatedText } from './translatable'
-import { useTranslated } from '../translation'
+import { useTranslated, useTranslatedMap } from '../translation'
 import { toast } from './liquid-glass/glass-toast'
 
 /**
@@ -198,13 +198,15 @@ function DecisionActions({ decision, sending, take }: {
   sending: boolean
   take: (id: string, note?: string) => void
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [notes, setNotes] = useState<Record<string, string>>({})
-  const label = (text: string) => i18n.exists(text) ? t(text) : text
+  const translate = useTranslatedMap(decision.actions.flatMap((action) => [action.label, action.to, ...action.missing]))
+  const { tr } = wording(decision, translate)
+  const label = (text: string) => t(tr(text))
   return (
     <section className='mt-3 grid gap-2 rounded-xl border border-ink/[0.08] bg-surface p-3 text-[13px]'>
       <p className='font-semibold break-words text-neutral-900'>
-        {t('Box')} · #{decision.number} <bdi>{decision.title}</bdi> · v{decision.taskVersion}
+        {t('Box')} · #{decision.number} <bdi><TranslatedText text={decision.title} /></bdi> · v{decision.taskVersion}
       </p>
       {decision.stale ? (
         <p className='text-neutral-500'>{t('This decision is out of date. Check the task in Box.')}</p>
@@ -327,7 +329,7 @@ export function ArtifactCard({
       setComments([])
       if (answered.response?.boxAction) window.dispatchEvent(new Event(SPACE_CHANGED))
     } catch (error) {
-      toast.error(t('Could not send your answer'), { description: error instanceof Error ? error.message : '' })
+      toast.error(t('Could not send your answer'), { description: error instanceof Error ? t(error.message) : '' })
       if (boxAction) {
         const latest = await api.artifact(threadId, document.name, document.version).catch(() => null)
         if (latest) setDocument(latest)

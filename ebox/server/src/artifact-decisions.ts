@@ -1,4 +1,5 @@
 import { act, allowedActions, boxOf, canSeeTask, findTask, followUpSpace, missingFor } from './box.ts'
+import type { BoxDefinition } from './box.ts'
 import type { GatewayUser } from './gateway.ts'
 import { startHandover } from './handover.ts'
 import { getSpace } from './spaces.ts'
@@ -13,6 +14,8 @@ export type Decision = {
   taskVersion: number
   boxVersion: number
   stale?: boolean
+  /** The Box's agreed wording of its labels in other languages, added when a person reads the decision. */
+  translations?: BoxDefinition['translations']
   actions: {
     id: string
     label: string
@@ -72,7 +75,7 @@ export function decisionFor(threadId: string, decision: Decision, user: GatewayU
     const sameTarget = target?.id === item.then?.id && target?.name === item.then?.name
     return { ...item, allowed: !!action && sameTarget, for: action?.for }
   })
-  return { ...decision, actions }
+  return { ...decision, translations: definition.translations, actions }
 }
 
 /** Called under the artifact response transaction. act rechecks roles, conditions, fields and notes. */

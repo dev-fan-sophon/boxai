@@ -413,6 +413,7 @@ export type ArtifactRecord = {
     taskVersion: number
     boxVersion: number
     stale?: boolean
+    translations?: BoxDefinition['translations']
     actions: { id: string; label: string; to: string; note: boolean; missing: string[]; then?: { id: string; name: string } | null; handover?: string; allowed?: boolean; for?: string }[]
   }
   name: string
@@ -517,9 +518,9 @@ export const api = {
     request<Prefs>('/me/prefs', { method: 'PUT', body: JSON.stringify(prefs) }),
   /** One push to the caller's own devices; how many got it. */
   testPush: (body: string) => request<{ devices: number }>(`/push/test?body=${encodeURIComponent(body)}`, { method: 'POST' }),
-  /** Each text in `lang`; null where it already is, or where it failed (listed in `failed`). `check` lists translations whose figures differ from the original. */
-  translate: (texts: string[], lang: Language) =>
-    request<{ texts: (string | null)[]; failed: number[]; check: number[]; problem?: Problem }>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang }) }),
+  /** Each text in `lang`; null where it already is, or where it failed (listed in `failed`). `check` lists translations whose figures differ from the original. With `known`, only what needs no model comes back, and `later` lists the rest. */
+  translate: (texts: string[], lang: Language, known = false) =>
+    request<{ texts: (string | null)[]; failed: number[]; check: number[]; later?: number[]; problem?: Problem }>('/translate', { method: 'POST', body: JSON.stringify({ texts, lang, known }) }),
   /** Picks up the reader's work that waited for balance; the number of documents Ebox reads now. */
   resume: () => request<{ files: number }>('/resume', { method: 'POST' }),
   /** Runs a task again from where a failed turn left it. */

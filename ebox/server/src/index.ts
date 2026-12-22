@@ -592,16 +592,17 @@ api.delete('/push/subscriptions', async (c) => {
 /**
  * Texts in the reader's language: null where a text is already in it. New
  * translations are billed to the reader, through the gateway like any call.
+ * With `known: true` only what needs no model comes back, at once.
  */
 api.post('/translate', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { texts?: unknown; lang?: unknown } | null
+  const body = (await c.req.json().catch(() => null)) as { texts?: unknown; lang?: unknown; known?: unknown } | null
   const texts = body?.texts
   if (!isLanguage(body?.lang)) return c.json({ success: false, message: 'invalid language' }, 400)
   if (!Array.isArray(texts) || texts.length > MAX_TEXTS || !texts.every((text) => typeof text === 'string' && text.length <= MAX_TEXT_CHARS)) {
     return c.json({ success: false, message: `send at most ${MAX_TEXTS} texts of at most ${MAX_TEXT_CHARS} characters` }, 400)
   }
   // Texts whose batch failed are listed in `failed`; the rest still come back.
-  return c.json({ success: true, data: await translateTexts(c.get('user').id, texts as string[], body.lang, c.get('user').workspace?.id ?? null) })
+  return c.json({ success: true, data: await translateTexts(c.get('user').id, texts as string[], body.lang, c.get('user').workspace?.id ?? null, body.known === true) })
 })
 
 api.get('/threads', (c) => {

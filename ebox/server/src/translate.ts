@@ -5,7 +5,9 @@ import type { Term } from './glossary.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
 import { prefsOf } from './prefs.ts'
 import type { Language } from './prefs.ts'
+import { PRESET_ROLES } from './roles.ts'
 import { db } from './store.ts'
+import { SPACE_TEMPLATES } from './templates.ts'
 import { isFunding, problemOf } from './problems.ts'
 import type { Problem } from './problems.ts'
 
@@ -37,6 +39,13 @@ export function translateModel(): string {
   return process.env.EBOX_TRANSLATE_MODEL?.trim() || 'glm-5.3-flash'
 }
 
+
+/** Names, summaries and goals of the built-in desks, and the common roles, by any of their wordings: these need no model. */
+const builtIn = new Map(
+  [...SPACE_TEMPLATES.flatMap((template) => [template.name, template.summary, template.goal]), ...PRESET_ROLES.map((role) => role.label)].flatMap((words) =>
+    [words.vi, words.en, words.zh].map((text) => [text, words] as const)
+  )
+)
 
 let ready = false
 function store() {
@@ -116,16 +125,16 @@ export function sourceFor(text: string, lang: Language): Language | '' {
 const keyOf = (lang: Language, text: string, terms = '') =>
   createHash('sha256').update(terms ? `${lang}\u0000${text}\u0000${terms}` : `${lang}\u0000${text}`).digest('hex')
 
+/** How the model uses the glossary. It is part of the cache key, so a changed rule makes those translations again. */
+const glossaryRule = (lang: Language, terms: Term[]) =>
+  `- The team's glossary: when a string uses one of these terms, in any language, write the term's ${NAMES[lang]} form (${lang}) exactly. Translate a term that has forms in several languages but none in ${NAMES[lang]} by its meaning; a term with a single form stays as written.\n${glossaryLines(terms)}`
+
 const PROMPT = (lang: Language, terms: Term[]) => `You translate workplace messages for a team whose members read different languages.
 Translate each string of the JSON array the user sends into ${NAMES[lang]}. Reply with only a JSON array of the translations, the same length and order.
 - Keep Markdown, line breaks, and HTML-free structure as they are.
 - Keep exactly as written: people's names, @mentions, numbers, amounts and currencies, dates, times, codes, IDs, file names and paths, URLs, and text in backticks.
 - Translate meaning plainly and keep the tone. Do not add, explain, or leave anything out.
-- A string already in ${NAMES[lang]} comes back unchanged. In a string that mixes languages, translate every part that is not in ${NAMES[lang]}.${
-  terms.length > 0
-    ? `\n- The team's glossary: when a string uses one of these terms, in any language, write the term's ${NAMES[lang]} form (${lang}) exactly; a term without that form stays as written.\n${glossaryLines(terms)}`
-    : ''
-}`
+- A string already in ${NAMES[lang]} comes back unchanged. In a string that mixes languages, translate every part that is not in ${NAMES[lang]}.${terms.length > 0 ? `\n${glossaryRule(lang, terms)}` : ''}`
 
 /** Translations under way, so two readers asking at once share one call. */
 const pending = new Map<string, Promise<string | null>>()
@@ -220,11 +229,24 @@ export function sameFigures(text: string, output: string): boolean {
   return figures(text) === figures(output)
 }
 
+/** A Chinese character directly against a Latin or Cyrillic letter. */
+const GLUED = /[\p{Script=Latin}\p{Script=Cyrillic}]\p{Script=Han}|\p{Script=Han}[\p{Script=Latin}\p{Script=Cyrillic}]/u
+
 /** Whether `output` is `text` in `lang`, not the same words back in the language a reader of `lang` needed them translated from. */
 export function translated(text: string, output: string, lang: Language): boolean {
   if (!output.trim() || output.trim() === text.trim()) return false
   const source = sourceFor(text, lang)
   if (!source) return true
+  // A word left in Chinese characters inside a sentence in letters, as in "nhân viên销售 địa phương". A name kept as written stands apart from the words around it.
+  if (lang !== 'zh' && lang !== 'ja' && GLUED.test(output) && !GLUED.test(text)) return false
+  // A Japanese label is often kanji only, such as 採用 for 招聘; by its letters alone it reads as Chinese.
+  if (lang === 'ja' && source === 'zh' && /^\p{Script=Han}{1,8}$/u.test(output.trim())) return true
+  // Short French, such as "Services administratifs", has no letters to tell it from English: it counts when at least half of its words are new.
+  if (lang === 'fr' && source === 'en' && languageOf(output) === 'en') {
+    const before = new Set(scripts(text.toLowerCase()).words)
+    const words = scripts(output.toLowerCase()).words
+    return words.filter((word) => before.has(word)).length * 2 <= words.length
+  }
   // Most of the text was in the source language: the translation's main language is another.
   if (languageOf(text) === source) return languageOf(output) !== source
   // Only some lines were: none of them is left.
@@ -249,32 +271,44 @@ export function parseTranslations(raw: string, length: number): string[] | null 
  * Each text in `lang`, or null where it is already in `lang` or has nothing
  * to translate. New translations are billed to `userId`, the reader. `check`
  * lists the translations whose amounts or reference numbers differ from the
- * original, for the reader to compare.
+ * original, for the reader to compare. With `knownOnly` no model is called:
+ * the texts that need one come back in `later`, for the reader to ask again.
  */
 export async function translateTexts(
   userId: number,
   texts: string[],
   lang: Language,
-  workspaceId: number | null = null
-): Promise<{ texts: (string | null)[]; failed: number[]; check: number[]; problem?: Problem }> {
+  workspaceId: number | null = null,
+  knownOnly = false
+): Promise<{ texts: (string | null)[]; failed: number[]; check: number[]; later?: number[]; problem?: Problem }> {
   const database = store()
   const glossary = teamGlossary(workspaceId)
   const used = texts.map((text) => termsIn(glossary, text))
   const keys = texts.map((text, index) => {
     const terms = used[index]!
-    // A note also changes the instructions sent to the model.
-    return keyOf(lang, text, terms.length ? termsKey(terms) + glossaryLines(terms) : '')
+    return keyOf(lang, text, terms.length ? termsKey(terms) + glossaryRule(lang, terms) : '')
   })
   const result: (string | null)[] = texts.map(() => null)
   const todo: { index: number; text: string; key: string; terms: Term[] }[] = []
   const waits: Promise<void>[] = []
+  const later: number[] = []
   texts.forEach((text, index) => {
     if (!sourceFor(text, lang)) return
+    // The team's glossary goes before Ebox's own wording.
+    const own = used[index]!.length === 0 && (lang === 'vi' || lang === 'en' || lang === 'zh') && builtIn.get(text)?.[lang]
+    if (own) {
+      result[index] = own
+      return
+    }
     const key = keys[index]!
     const cached = database.prepare('SELECT text FROM translations WHERE key = ?').get(key) as { text: string } | undefined
     if (cached && (cached.text === text || translated(text, cached.text, lang))) {
       // A name cached as itself stays as written.
       if (cached.text !== text) result[index] = cached.text
+      return
+    }
+    if (knownOnly) {
+      later.push(index)
       return
     }
     const running = pending.get(key)
@@ -337,6 +371,7 @@ export async function translateTexts(
   })
   const failed = keys.flatMap((key, index) => (result[index] === null && failedKeys.has(key) ? [index] : []))
   const check = texts.flatMap((text, index) => (result[index] !== null && !sameFigures(text, result[index]!) ? [index] : []))
+  if (knownOnly) return { texts: result, failed, check, later }
   // Texts refused for lack of balance are in `failed`; `problem` says why, so the interface explains it once.
   return problem ? { texts: result, failed, check, problem } : { texts: result, failed, check }
 }

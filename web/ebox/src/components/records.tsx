@@ -8,7 +8,7 @@ import type { BoxField, BoxState, FieldValue, RecordDetail, RecordValue, SpaceFi
 import { formatDay, formatTime } from '../format'
 import { Avatar } from './avatar'
 import { Button } from './button'
-import { FieldEditor, valueWords, ValueChip } from './field-value'
+import { FieldEditor, FieldWords, valueWords, ValueChip } from './field-value'
 import { daysUntil } from './file-kinds'
 import { SourceLink } from './file-evidence'
 import { Sheet } from './sheet'
@@ -103,7 +103,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
                       <span className='flex flex-wrap gap-1 pt-0.5'>
                         {keys.map((item) => (
                           <span key={item.field?.id} className='max-w-full truncate rounded-md bg-ink/[0.05] px-1.5 py-px text-[11px] text-neutral-600 tabular-nums'>
-                            {valueWords(item.field, item.value, t)}
+                            <FieldWords field={item.field} value={item.value} />
                           </span>
                         ))}
                       </span>
@@ -177,9 +177,9 @@ function RecordField(props: {
       {confirmed?.source && <SourceLink key={confirmed.id} spaceId={props.spaceId} fileId={confirmed.source} target={props.field.id} />}
       {proposals.map((proposal) => (
         <div key={proposal.id} className='box-reveal mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl bg-surface p-2 ring-1 ring-amber-200'>
-          <span className='min-w-0 text-[12px] text-neutral-400 line-through decoration-neutral-300'>{valueWords(props.field, props.value, t) ?? '—'}</span>
+          <span className='min-w-0 text-[12px] text-neutral-400 line-through decoration-neutral-300'><FieldWords field={props.field} value={props.value} /></span>
           <ArrowRight size={12} className='text-amber-500' />
-          <span className='min-w-0 text-[13px] font-semibold text-neutral-900'>{valueWords(props.field, proposal.value, t)}</span>
+          <span className='min-w-0 text-[13px] font-semibold text-neutral-900'><FieldWords field={props.field} value={proposal.value} /></span>
           <span className='col-span-3 flex items-center gap-1 truncate text-[11px] text-amber-800'>
             <Sparkle size={12} weight='fill' />
             <span className='truncate'>{proposal.source_name || t('Ebox')}</span>

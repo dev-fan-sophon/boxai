@@ -35,6 +35,14 @@ export function valueWords(field: BoxField | undefined, value: FieldValue | unde
   return String(value)
 }
 
+/** A value as plain words in a page: free text is read in the reader's language. */
+export function FieldWords(props: { field: BoxField | undefined; value: FieldValue | undefined }) {
+  const { t } = useTranslation()
+  const words = valueWords(props.field, props.value, t)
+  if (words === undefined) return <>—</>
+  return props.field?.type === 'text' && typeof props.value === 'string' ? <TranslatedText text={words} /> : <>{words}</>
+}
+
 /** A value as a reader sees it: a person with their avatar, a file with its icon, unknown and n/a as quiet chips. */
 export function ValueChip(props: { field: BoxField; value: FieldValue | undefined; onOpenFile?: (id: string) => void }) {
   const { t } = useTranslation()

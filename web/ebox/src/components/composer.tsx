@@ -81,7 +81,7 @@ export function Composer({
         setFiles((list) =>
           list.map((file) =>
             file.attachment?.id === id
-              ? { ...file, attachment, error: attachment.status === 'failed' ? attachment.error || t('Could not read the file') : undefined }
+              ? { ...file, attachment, error: attachment.status === 'failed' ? t(attachment.error || 'Could not read the file') : undefined }
               : file
           )
         )
@@ -109,7 +109,7 @@ export function Composer({
         (error: unknown) =>
           setFiles((current) =>
             current.map((item) =>
-              item.key === key ? { ...item, error: error instanceof Error ? error.message : t('Upload failed') } : item
+              item.key === key ? { ...item, error: t(error instanceof Error ? error.message : 'Upload failed') } : item
             )
           )
       )
