@@ -210,6 +210,7 @@ export function TaskDetail(props: {
 }) {
   const { t } = useTranslation()
   const [raw, setRaw] = useState<(BoxTask & { events: BoxEvent[] }) | null>(null)
+  const translate = useTranslatedMap(raw?.actions.flatMap((action) => action.missing) ?? [])
   const [note, setNote] = useState('')
   const [noting, setNoting] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -259,13 +260,14 @@ export function TaskDetail(props: {
 
   if (!raw) return <p className='px-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>
   const { definition } = props
-  // The task arrives in the desk's own words; the definition already has the reader's.
+  // The task arrives in the desk's own words; the definition already has the reader's. The same wording marks the field that is missing.
+  const { tr } = wording(definition, translate)
   const task = {
     ...raw,
     actions: raw.actions.map((action) => ({
       ...action,
       label: definition.actions.find((item) => item.id === action.id)?.label ?? action.label,
-      missing: action.missing.map((label) => agreed(definition, label) ?? label),
+      missing: action.missing.map(tr),
     })),
   }
   const suggestion = task.suggestion
