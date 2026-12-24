@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/types"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -155,6 +157,84 @@ func TestRelayHTTPFailureDoesNotReplayExhaustedChannels(t *testing.T) {
 		} else {
 			assert.Equal(t, tc.status, w.Code)
 		}
+	}
+
+	// The first channel has two keys and always fails; the backup answers.
+	for i, tc := range []struct {
+		name   string
+		status int // 0 sends nothing until the first token timeout
+		backup bool
+		want   []string
+	}{
+		{"timeout leaves the channel", 0, true, []string{"main", "backup"}},
+		{"400 leaves the channel", 400, true, []string{"main", "backup"}},
+		{"503 tries the other key first", 503, true, []string{"main", "main", "backup"}},
+		{"timeout without a backup tries the other key", 0, false, []string{"main", "main"}},
+		{"400 without a backup tries the other key", 400, false, []string{"main", "main"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var served, keys []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+				name, _, _ := strings.Cut(key, "-")
+				mu.Lock()
+				served, keys = append(served, name), append(keys, key)
+				mu.Unlock()
+				switch {
+				case name == "backup":
+					w.Header().Set("Content-Type", "text/event-stream")
+					_, _ = w.Write([]byte("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"rescued\"}}]}\n\ndata: [DONE]\n\n"))
+				case tc.status == 0:
+					<-r.Context().Done()
+				default:
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(`{"error":{"message":"private provider failure","type":"upstream_error"}}`))
+				}
+			}))
+			defer server.Close()
+			require.NoError(t, db.Exec("DELETE FROM abilities").Error)
+			require.NoError(t, db.Exec("DELETE FROM channels").Error)
+			require.NoError(t, db.Exec("DELETE FROM route_groups").Error)
+			// Key health outlives a case, so every case has its own channels.
+			mainID, backupID := 7100+i*2, 7101+i*2
+			first := model.Channel{Id: mainID, Key: "main-1\nmain-2", ChannelInfo: model.ChannelInfo{IsMultiKey: true, MultiKeySize: 2, MultiKeyMode: constant.MultiKeyModePolling}}
+			channels, tiers := []*model.Channel{&first}, []model.RouteTier{{Members: []model.RouteMember{{ChannelID: mainID, Weight: 1}}}}
+			if tc.backup {
+				channels = append(channels, &model.Channel{Id: backupID, Key: "backup"})
+				tiers = append(tiers, model.RouteTier{Members: []model.RouteMember{{ChannelID: backupID, Weight: 1}}})
+			}
+			for _, channel := range channels {
+				channel.Name, channel.Type, channel.Status = "fixture", constant.ChannelTypeOpenAI, common.ChannelStatusEnabled
+				channel.BaseURL, channel.Group, channel.Models, channel.AutoBan = common.GetPointer(server.URL), "default", "retry-fixture", common.GetPointer(0)
+				require.NoError(t, db.Create(channel).Error)
+				require.NoError(t, db.Create(&model.Ability{ChannelId: channel.Id, Group: "default", Model: "retry-fixture", Enabled: true, Priority: common.GetPointer(int64(0))}).Error)
+			}
+			model.InitChannelCache()
+			require.NoError(t, model.SaveRouteGroup(&model.RouteGroup{Models: []string{"retry-fixture"}, Enabled: true, FirstTokenTimeoutSeconds: 1, Tiers: tiers}, 1))
+			oldStreaming := constant.StreamingTimeout
+			constant.StreamingTimeout = 30
+			defer func() { constant.StreamingTimeout = oldStreaming }()
+
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"retry-fixture","stream":true,"messages":[{"role":"user","content":"hello"}]}`))
+			c.Request.Header.Set("Content-Type", "application/json")
+			c.Set(common.RequestIdKey, "relay-leave-channel")
+			common.SetContextKey(c, constant.ContextKeyUserGroup, "default")
+			common.SetContextKey(c, constant.ContextKeyUsingGroup, "default")
+			common.SetContextKey(c, constant.ContextKeyFirstTokenTimeoutSeconds, 1)
+			require.Nil(t, middleware.SetupContextForSelectedChannel(c, &first, "retry-fixture"))
+			Relay(c, types.RelayFormatOpenAI)
+			common.CleanupBodyStorage(c)
+
+			mu.Lock()
+			defer mu.Unlock()
+			assert.Equal(t, tc.want, served)
+			assert.Len(t, lo.Uniq(keys), len(keys), "no key is tried twice")
+			assert.Equal(t, tc.backup, strings.Contains(w.Body.String(), "rescued"), w.Body.String())
+		})
 	}
 }
 

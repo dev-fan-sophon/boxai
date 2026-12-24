@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/dev-fan-sophon/boxai/constant"
+	"github.com/dev-fan-sophon/boxai/dto"
 	relaycommon "github.com/dev-fan-sophon/boxai/relay/common"
 	relayconstant "github.com/dev-fan-sophon/boxai/relay/constant"
 	"github.com/dev-fan-sophon/boxai/types"
@@ -35,6 +36,28 @@ func newImageTestContext(t *testing.T, body, contentType string, isStream bool) 
 		IsStream:    isStream,
 	}
 	return c, recorder, resp, info
+}
+
+func TestImageErrorInsideSuccessfulResponse(t *testing.T) {
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{`{"error":{"message":"The request could not be completed.","type":"server_error","code":"server_error"}}`, http.StatusBadGateway},
+		{`{"error":{"message":"The request could not be completed.","type":"server_error","code":null}}`, http.StatusBadGateway},
+		{`{"error":{"message":"Rejected by the safety system.","type":"image_generation_user_error","code":"moderation_blocked"}}`, http.StatusOK},
+	} {
+		for name, handler := range map[string]func(*gin.Context, *relaycommon.RelayInfo, *http.Response) (*dto.Usage, *types.NewAPIError){
+			"json": OpenaiImageHandler, "json as stream": openaiImageJSONAsStreamHandler,
+		} {
+			c, _, resp, info := newImageTestContext(t, tc.body, "application/json", false)
+			usage, apiErr := handler(c, info, resp)
+			require.NotNil(t, apiErr, name)
+			assert.Nil(t, usage, name)
+			assert.Equal(t, tc.status, apiErr.OriginalStatusCode(), "%s: %s", name, tc.body)
+			assert.False(t, c.Writer.Written(), name)
+		}
+	}
 }
 
 func TestImageResponseBudgetDoesNotRetryPaidGeneration(t *testing.T) {

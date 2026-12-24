@@ -42,6 +42,17 @@ func readImageResponseBody(body io.Reader) ([]byte, error) {
 	return data, nil
 }
 
+// imageBodyError is the failure an upstream reports in a response body. Some
+// answer 200 and then report their own server error: nothing was generated, so
+// it counts as a 502 and another channel may take the request. Other errors in
+// a 200, such as a refused prompt, keep the status and are not retried.
+func imageBodyError(upstreamErr types.OpenAIError, status int) *types.NewAPIError {
+	if status >= 200 && status < 300 && (upstreamErr.Type == "server_error" || upstreamErr.Code == "server_error") {
+		status = http.StatusBadGateway
+	}
+	return types.WithOpenAIError(upstreamErr, status)
+}
+
 // OpenaiResponsesImageHandler converts a synchronous Responses
 // image_generation tool result back to the OpenAI Images response contract.
 func OpenaiResponsesImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.NewAPIError) {
@@ -56,7 +67,7 @@ func OpenaiResponsesImageHandler(c *gin.Context, info *relaycommon.RelayInfo, re
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusBadGateway)
 	}
 	if oaiError := responsesResponse.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
-		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
+		return nil, imageBodyError(*oaiError, resp.StatusCode)
 	}
 	return writeResponsesImage(c, info, resp.Header, &responsesResponse)
 }
@@ -190,7 +201,7 @@ func OpenaiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 	}
 
 	if oaiError := usageResp.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
-		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
+		return nil, imageBodyError(*oaiError, resp.StatusCode)
 	}
 
 	updateOpenAIImageCount(info, countOpenAIImagePayloads(responseBody, requestedOpenAIImageCount(info)))
@@ -462,7 +473,7 @@ func openaiImageJSONAsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo,
 		return nil, types.NewOpenAIError(err, types.ErrorCodeBadResponseBody, http.StatusInternalServerError)
 	}
 	if oaiError := usageResp.GetOpenAIError(); oaiError != nil && oaiError.Type != "" {
-		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
+		return nil, imageBodyError(*oaiError, resp.StatusCode)
 	}
 	normalizeOpenAIUsage(info, &usageResp.Usage, responseBody)
 	applyUsagePostProcessing(info, &usageResp.Usage, responseBody)

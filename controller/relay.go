@@ -261,11 +261,13 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	relayInfo.LastError = nil
 
 	// sameChannel is set when the next attempt should use another key of the
-	// channel that just failed before moving to another channel.
+	// channel that just failed before moving to another channel. leaveChannel
+	// reverses that order: another channel first, the same one only without it.
 	var sameChannel *model.Channel
+	var leaveChannel bool
 	for attempt := 0; attempt <= common.RetryTimes; attempt++ {
 		relayInfo.RetryIndex = attempt
-		channel, channelErr := getChannel(c, relayInfo, retryParam, sameChannel)
+		channel, channelErr := getChannel(c, relayInfo, retryParam, sameChannel, leaveChannel)
 		sameChannel = nil
 		if channelErr != nil {
 			logger.LogError(c, channelErr.Error())
@@ -327,6 +329,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 		if cached, err := model.CacheGetChannel(channel.Id); err == nil && cached.Status == common.ChannelStatusEnabled && service.NextKeyOnSameChannel(c, cached) {
 			sameChannel = cached
+			leaveChannel = decision.Reason == retryReasonFirstTokenTimeout || decision.Reason == retryReasonUpstream400
 		}
 	}
 
@@ -386,9 +389,16 @@ func fastTokenCountMetaForPricing(request dto.Request) *types.TokenCountMeta {
 }
 
 // getChannel selects the channel of the next attempt. A non-nil sameChannel
-// keeps the request on that channel so another of its keys is tried.
-func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service.RetryParam, sameChannel *model.Channel) (*model.Channel, *types.NewAPIError) {
-	if sameChannel != nil {
+// keeps the request on that channel so another of its keys is tried; with
+// leaveChannel that happens only when no other channel can take the request.
+func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service.RetryParam, sameChannel *model.Channel, leaveChannel bool) (*model.Channel, *types.NewAPIError) {
+	var channel *model.Channel
+	var selectGroup string
+	var err error
+	if sameChannel != nil && leaveChannel {
+		channel, selectGroup, err = service.CacheGetRandomSatisfiedChannel(retryParam)
+	}
+	if sameChannel != nil && channel == nil {
 		previousKey := service.KeySelectionFor(c, sameChannel.Id).Attempted
 		service.RequestPolicy(c).BeginAttempt(sameChannel, info.UsingGroup)
 		if newAPIError := middleware.SetupContextForSelectedChannel(c, sameChannel, info.OriginModelName); newAPIError != nil {
@@ -416,7 +426,9 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 		service.RequestPolicy(c).BeginAttempt(channel, info.UsingGroup)
 		return channel, nil
 	}
-	channel, selectGroup, err := service.CacheGetRandomSatisfiedChannel(retryParam)
+	if channel == nil {
+		channel, selectGroup, err = service.CacheGetRandomSatisfiedChannel(retryParam)
+	}
 	if errors.Is(err, service.ErrModelRouteNotConfigured) {
 		return nil, types.NewErrorWithStatusCode(err, types.ErrorCodeGetChannelFailed, http.StatusServiceUnavailable, types.ErrOptionWithSkipRetry())
 	}
@@ -438,6 +450,14 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 }
 
 const relayUpstream400RetriedKey = "relay_upstream_400_retried"
+
+// Failures that belong to the whole channel rather than to one of its keys:
+// the retry leaves the channel. Two 30-second timeouts on keys of one slow
+// upstream would otherwise spend the failover time before a backup is tried.
+const (
+	retryReasonFirstTokenTimeout = "first_token_timeout"
+	retryReasonUpstream400       = "upstream_400_second_channel"
+)
 
 func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) bool {
 	return decideRelayRetry(c, openaiErr, retryTimes).Action == "retry"
@@ -479,7 +499,7 @@ func decideRelayRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes i
 		if !pinned && openaiErr.Diagnostic() != nil && openaiErr.OriginalStatusCode() == http.StatusBadRequest &&
 			openaiErr.PublicCode() == "invalid_request_error" && !c.GetBool(relayUpstream400RetriedKey) {
 			c.Set(relayUpstream400RetriedKey, true)
-			return retry("upstream_400_second_channel", "system")
+			return retry(retryReasonUpstream400, "system")
 		}
 		return stop("non_retryable_error", "system")
 	}
@@ -491,7 +511,7 @@ func decideRelayRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes i
 	}
 	if openaiErr.GetErrorCode() == types.ErrorCodeFirstTokenTimeout {
 		// Nothing reached the client, so another channel can still answer.
-		return retry("first_token_timeout", "system")
+		return retry(retryReasonFirstTokenTimeout, "system")
 	}
 	code := openaiErr.OriginalStatusCode()
 	// A bad payload, policy rejection or oversized body cannot be repaired by
@@ -697,7 +717,7 @@ func RelayTask(c *gin.Context) {
 			}
 		} else {
 			var channelErr *types.NewAPIError
-			channel, channelErr = getChannel(c, relayInfo, retryParam, nil)
+			channel, channelErr = getChannel(c, relayInfo, retryParam, nil, false)
 			if channelErr != nil {
 				logger.LogError(c, channelErr.Error())
 				if taskErr == nil {
