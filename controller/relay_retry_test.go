@@ -17,6 +17,7 @@ import (
 	"github.com/dev-fan-sophon/boxai/dto"
 	"github.com/dev-fan-sophon/boxai/middleware"
 	"github.com/dev-fan-sophon/boxai/model"
+	"github.com/dev-fan-sophon/boxai/pkg/keyhealth"
 	relaychannel "github.com/dev-fan-sophon/boxai/relay/channel"
 	"github.com/dev-fan-sophon/boxai/service"
 	"github.com/dev-fan-sophon/boxai/setting/operation_setting"
@@ -70,19 +71,19 @@ func TestRelayRetryUsesOriginalFailure(t *testing.T) {
 }
 
 func TestRelayHTTPFailureDoesNotReplayExhaustedChannels(t *testing.T) {
-	oldDB, oldCache, oldRetries := model.DB, common.MemoryCacheEnabled, common.RetryTimes
+	oldDB, oldLogDB, oldCache, oldRetries := model.DB, model.LOG_DB, common.MemoryCacheEnabled, common.RetryTimes
 	oldCount, oldLogs := constant.CountToken, constant.ErrorLogEnabled
 	oldRatios := ratio_setting.ModelRatio2JSONString()
 	oldFreePreconsume := operation_setting.GetQuotaSetting().EnableFreeModelPreConsume
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.RouteGroup{}, &model.RouteGroupRevision{}))
-	model.DB, common.MemoryCacheEnabled, common.RetryTimes = db, true, 3
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.RouteGroup{}, &model.RouteGroupRevision{}, &model.User{}, &model.Log{}))
+	model.DB, model.LOG_DB, common.MemoryCacheEnabled, common.RetryTimes = db, db, true, 3
 	constant.CountToken, constant.ErrorLogEnabled = false, false
 	operation_setting.GetQuotaSetting().EnableFreeModelPreConsume = false
 	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"retry-fixture":0}`))
 	t.Cleanup(func() {
-		model.DB, common.MemoryCacheEnabled, common.RetryTimes = oldDB, oldCache, oldRetries
+		model.DB, model.LOG_DB, common.MemoryCacheEnabled, common.RetryTimes = oldDB, oldLogDB, oldCache, oldRetries
 		constant.CountToken, constant.ErrorLogEnabled = oldCount, oldLogs
 		operation_setting.GetQuotaSetting().EnableFreeModelPreConsume = oldFreePreconsume
 		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(oldRatios))
@@ -160,7 +161,7 @@ func TestRelayHTTPFailureDoesNotReplayExhaustedChannels(t *testing.T) {
 	}
 
 	// The first channel has two keys and always fails; the backup answers.
-	for i, tc := range []struct {
+	for _, tc := range []struct {
 		name   string
 		status int // 0 sends nothing until the first token timeout
 		backup bool
@@ -197,8 +198,11 @@ func TestRelayHTTPFailureDoesNotReplayExhaustedChannels(t *testing.T) {
 			require.NoError(t, db.Exec("DELETE FROM abilities").Error)
 			require.NoError(t, db.Exec("DELETE FROM channels").Error)
 			require.NoError(t, db.Exec("DELETE FROM route_groups").Error)
-			// Key health outlives a case, so every case has its own channels.
-			mainID, backupID := 7100+i*2, 7101+i*2
+			// Failures of one case must not rest the keys of the next.
+			previousTracker := keyhealth.Default
+			keyhealth.Default = keyhealth.New(time.Now)
+			defer func() { keyhealth.Default = previousTracker }()
+			mainID, backupID := 7100, 7101
 			first := model.Channel{Id: mainID, Key: "main-1\nmain-2", ChannelInfo: model.ChannelInfo{IsMultiKey: true, MultiKeySize: 2, MultiKeyMode: constant.MultiKeyModePolling}}
 			channels, tiers := []*model.Channel{&first}, []model.RouteTier{{Members: []model.RouteMember{{ChannelID: mainID, Weight: 1}}}}
 			if tc.backup {
