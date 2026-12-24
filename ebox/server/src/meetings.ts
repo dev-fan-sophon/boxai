@@ -636,6 +636,17 @@ async function fileMinutes(host: GatewayUser, space: Space, meeting: Meeting, mi
   const transcript = [`# ${meeting.title}`, '', ...lines.map((line) => `[${time(line.at_ms)}] ${names.get(line.speaker) ?? '—'}: ${line.text}`)].join('\n')
   const recording = await addSpaceFile(host, space, markdown('transcript.md', transcript), folderOf(meeting))
   const written = await addSpaceFile(host, space, markdown('minutes.md', body), folderOf(meeting))
+  // The transcript keeps what was said in each language; people who follow only one read this copy.
+  const reading: Language = main === 'zh' || lines.some((line) => languageOf(line.text) === 'zh') ? 'zh' : main
+  if (lines.some((line) => (languageOf(line.text) || reading) !== reading)) {
+    try {
+      const whole = await translateTexts(host.id, lines.map((line) => line.text), reading, meeting.workspace_id)
+      const copy = [`# ${meeting.title}`, '', ...lines.map((line, index) => `[${time(line.at_ms)}] ${names.get(line.speaker) ?? '—'}: ${whole.texts[index] ?? line.text}`)].join('\n')
+      await addSpaceFile(host, space, markdown(`transcript.${reading}.md`, copy), folderOf(meeting))
+    } catch (error) {
+      console.error('ebox could not translate a transcript:', error instanceof Error ? error.message : error)
+    }
+  }
   let task = findTask(meeting.thread_id)
   if (!task) return stampOf(body)
   task = setFields(host, space, task, {

@@ -11,16 +11,16 @@ export type AgentSpace = { id: string; name: string; open_tasks: number; mine: n
 export type Agent = {
   id: string
   icon: string
-  team: string
   name: string
   summary: string
   capabilities: string[]
-  /** The team has this agent; `space` is null when the caller cannot open its desk. */
+  /** The team has this desk; `space` is null when the caller cannot open it. */
   present: boolean
   space: AgentSpace | null
 }
-export type AgentTeam = { id: string; name: string; agents: Agent[] }
-export type AgentDirectory = { can_manage: boolean; teams: AgentTeam[] }
+/** Three boards, each a few kinds of work, each with the ids of the desks that do it; a desk can be on two boards. */
+export type Board = { id: string; name: string; groups: { id: string; name: string; agents: string[] }[] }
+export type AgentDirectory = { can_manage: boolean; boards: Board[]; agents: Agent[] }
 
 export type ProjectPerson = { user_id: number; role: string }
 export type ProjectProgress = {

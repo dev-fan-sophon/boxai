@@ -1,5 +1,16 @@
 import {
   ArrowSquareOut,
+  Calculator,
+  CalendarDots,
+  GraduationCap,
+  IdentificationBadge,
+  MagicWand,
+  Money,
+  Repeat,
+  Scales,
+  Table,
+  Translate,
+  TrendUp,
   Link,
   Bell,
   ChatCircleText,
@@ -50,6 +61,7 @@ import type {
 } from '../api'
 import { ArtifactCard } from './artifact'
 import { Markdown } from './markdown'
+import { SaveTemplate } from './picture-templates'
 
 type Asset = { asset_id: number; url: string; name?: string; mime?: string }
 type Source = { url: string; title: string; domain: string }
@@ -64,6 +76,8 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   web_search: { icon: Globe, running: 'Searching the web', done: 'Searched the web', failed: 'Web search failed', arg: 'query' },
   generate_image: { icon: ImageSquare, running: 'Creating an image', done: 'Created an image', failed: 'Image creation failed', arg: 'prompt' },
   generate_video: { icon: FilmSlate, running: 'Creating a video', done: 'Created a video', failed: 'Video creation failed', arg: 'prompt' },
+  edit_image: { icon: MagicWand, running: 'Changing the picture', done: 'Changed the picture', failed: 'Could not change the picture', arg: 'prompt' },
+  id_photo: { icon: IdentificationBadge, running: 'Making the ID photo', done: 'Made the ID photo', failed: 'Could not make the ID photo', arg: 'size' },
   // Its request is a build spec meant for the model: the card shows the file, not the spec.
   generate_document: { icon: FileText, running: 'Building a file', done: 'Built a file', failed: 'File creation failed', arg: '' },
   list_files: { icon: Folder, running: 'Looking through the files', done: 'Looked through the files', failed: 'Could not list the files', arg: 'folder' },
@@ -79,6 +93,26 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   suggest_task_change: { icon: Sparkle, running: 'Suggesting a change', done: 'Suggested a change for a person to accept', failed: 'Could not suggest it', arg: 'reason' },
   draft_task: { icon: Sparkle, running: 'Drafting a task', done: 'Drafted a task for a person to keep', failed: 'Could not draft it', arg: 'title' },
   draft_box: { icon: Kanban, running: 'Drafting a change to the Box', done: 'Drafted a Box change for a manager', failed: 'Could not draft it', arg: 'note' },
+  request_leave: { icon: CalendarDots, running: 'Filing the leave request', done: 'Filed the leave request', failed: 'Could not file the leave request', arg: '' },
+  leave_days: { icon: CalendarDots, running: 'Counting leave', done: 'Counted leave', failed: 'Could not count leave', arg: 'name' },
+  import_records: { icon: Table, running: 'Reading the sheet', done: 'Read the sheet for a manager to confirm', failed: 'Could not read the sheet', arg: 'path' },
+  repeat_task: { icon: Repeat, running: 'Setting up repeating work', done: 'Proposed repeating work', failed: 'Could not set up repeating work', arg: 'title' },
+  training_progress: { icon: GraduationCap, running: 'Checking who finished', done: 'Checked who finished', failed: 'Could not check the course', arg: '' },
+  workforce_forecast: { icon: TrendUp, running: 'Working out headcount', done: 'Worked out headcount', failed: 'Could not work out headcount', arg: '' },
+  labor_law_search: { icon: Scales, running: 'Searching the law', done: 'Searched the law', failed: 'Could not search the law', arg: 'query' },
+  labor_law_article: { icon: Scales, running: 'Reading the article of law', done: 'Read the article of law', failed: 'Could not read the article of law', arg: '' },
+  vn_payroll_calc: { icon: Calculator, running: 'Calculating pay', done: 'Calculated pay', failed: 'Could not calculate pay', arg: '' },
+  payroll_import: { icon: Money, running: 'Reading the payroll', done: 'Read the payroll', failed: 'Could not read the payroll', arg: '' },
+  payroll_import_confirm: { icon: Money, running: 'Saving the payroll', done: 'Saved the payroll', failed: 'Could not save the payroll', arg: '' },
+  payroll_check: { icon: Money, running: 'Checking the payroll', done: 'Checked the payroll', failed: 'Could not check the payroll', arg: '' },
+  list_records: { icon: Table, running: 'Looking through the records', done: 'Looked through the records', failed: 'Could not read the records', arg: '' },
+  get_record: { icon: Table, running: 'Reading a record', done: 'Read a record', failed: 'Could not read the record', arg: '' },
+  propose_record: { icon: Table, running: 'Preparing a record', done: 'Prepared a record to confirm', failed: 'Could not prepare the record', arg: '' },
+  link_record: { icon: Table, running: 'Linking a record', done: 'Linked a record', failed: 'Could not link the record', arg: '' },
+  list_projects: { icon: Folder, running: 'Looking through the projects', done: 'Looked through the projects', failed: 'Could not read the projects', arg: '' },
+  create_project: { icon: Folder, running: 'Creating a project', done: 'Created a project', failed: 'Could not create the project', arg: 'name' },
+  save_translation: { icon: Translate, running: 'Saving the translation', done: 'Saved the translation', failed: 'Could not save the translation', arg: '' },
+  computer: { icon: Desktop, running: 'Using your computer', done: 'Used your computer', failed: 'Could not use your computer', arg: '' },
   propose_knowledge: { icon: Lightbulb, running: 'Writing down how it was handled', done: 'Proposed a note for a manager', failed: 'Could not propose it', arg: 'name' },
 }
 
@@ -199,9 +233,12 @@ function ToolCard({
             const url = threadId ? assetUrl(threadId, asset.asset_id) : asset.url
             if (asset.mime?.startsWith('image/') || call.name === 'generate_image') {
               return (
-                <a key={asset.asset_id} href={url} target='_blank' rel='noopener noreferrer'>
-                  <img src={url} alt={asset.name ?? ''} className='w-full rounded-xl bg-ink/5' />
-                </a>
+                <div key={asset.asset_id} className='grid justify-items-start gap-1'>
+                  <a href={url} target='_blank' rel='noopener noreferrer' className='w-full'>
+                    <img src={url} alt={asset.name ?? ''} className='w-full rounded-xl bg-ink/5' />
+                  </a>
+                  {call.name === 'generate_image' && threadId && typeof call.arguments.prompt === 'string' && <SaveTemplate threadId={threadId} assetId={asset.asset_id} prompt={call.arguments.prompt} />}
+                </div>
               )
             }
             if (asset.mime?.startsWith('video/') || call.name === 'generate_video') {

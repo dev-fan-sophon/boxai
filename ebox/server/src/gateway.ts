@@ -252,6 +252,14 @@ export async function relayJson<T>(
   return body as T
 }
 
+/** A billed multipart call through the relay, such as editing a picture. */
+export async function relayForm<T>(userId: number, path: string, form: FormData, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${config.gatewayBaseUrl}/pg${path}`, { method: 'POST', headers: actAsHeaders(userId), body: form, signal })
+  const body = await response.json().catch(() => null)
+  if (!response.ok) throw new GatewayError(gatewayFailureMessage(body) || `gateway /pg${path} failed`, response.status)
+  return body as T
+}
+
 /** Downloads a gateway-relative result (such as a finished video) as `userId`. */
 export async function relayBlob(
   userId: number,
@@ -337,10 +345,22 @@ export async function teamMembers(cookie: string, userId: number): Promise<TeamM
 const seenTeams = new Map<number, TeamMember[]>()
 export const knownTeam = (userId: number): TeamMember[] => seenTeams.get(userId) ?? []
 
+const teamsAsked = new Map<number, number>()
+const TEAM_MS = 10 * 60_000
+/** Keeps `knownTeam` filled for someone who only talks to Ebox and never opens a page that lists the team. */
+function seeTeam(cookie: string, userId: number): void {
+  if (Date.now() - (teamsAsked.get(userId) ?? 0) < TEAM_MS) return
+  teamsAsked.set(userId, Date.now())
+  teamMembers(cookie, userId).catch(() => teamsAsked.delete(userId))
+}
+
 /** Who each person was at their last request: the agent working for them sees what they may, and not on access read long ago. */
 const seenUsers = new Map<number, { user: GatewayUser; at: number }>()
 const ACCESS_MS = 30 * 60_000
-export const seeUser = (user: GatewayUser): void => void seenUsers.set(user.id, { user, at: Date.now() })
+export function seeUser(user: GatewayUser, cookie: string): void {
+  seenUsers.set(user.id, { user, at: Date.now() })
+  if (user.workspace?.status === 1) seeTeam(cookie, user.id)
+}
 export function knownUser(userId: number): GatewayUser | undefined {
   const seen = seenUsers.get(userId)
   return seen && Date.now() - seen.at < ACCESS_MS ? seen.user : undefined

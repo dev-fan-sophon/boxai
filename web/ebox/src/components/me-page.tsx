@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpenText, Cake, CheckCircle, Clock, Confetti, IdentificationCard, LockSimple, PencilSimple, Star, XCircle } from '@phosphor-icons/react'
+import { ArrowUpRight, BookOpenText, CalendarDots, GraduationCap, Cake, CheckCircle, Clock, Confetti, IdentificationCard, LockSimple, PencilSimple, Star, XCircle } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next'
 
 import { spaceFileUrl } from '../api'
 import type { BoxField, FieldValue, Me } from '../api'
+import { officeApi } from '../api-office'
+import type { Course, LeaveDays } from '../api-office'
 import { portalApi } from '../api-portal'
 import type { Celebration, ChangeRequest, Learning, MyRecord, Payslip, Portal } from '../api-portal'
 import { formatAmount, formatDay, formatTime } from '../format'
@@ -16,6 +18,7 @@ import { wording } from './box'
 import { Button } from './button'
 import { FieldWords, isMissing, valueWords } from './field-value'
 import { toast } from './liquid-glass/glass-toast'
+import { LeaveBalance } from './office-visuals'
 import { reduced } from './tracker-row'
 import { TranslatedText } from './translatable'
 
@@ -326,6 +329,56 @@ function Profile(props: { me: Me; records: MyRecord[]; requests: ChangeRequest[]
 // ---------------------------------------------------------------------------
 // Learning and celebrations
 
+/** Courses handed to this person: open one, then say it is done. */
+function Courses(props: { items: Course[]; onChanged: (course: Course) => void }) {
+  const { t } = useTranslation()
+  const mark = async (course: Course, finished: boolean) => {
+    try {
+      await officeApi.markCourse(course.thread_id, finished)
+      props.onChanged({ ...course, opened_at: course.opened_at ?? Date.now(), finished_at: finished ? Date.now() : course.finished_at })
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
+  return (
+    <ul className='grid gap-2'>
+      {props.items.map((course) => {
+        const step = course.finished_at ? 2 : course.opened_at ? 1 : 0
+        return (
+          <li key={course.thread_id} className={`flex flex-wrap items-center gap-3 rounded-2xl p-3 ${step === 2 ? 'bg-emerald-500/[0.07]' : 'bg-ink/[0.03]'}`}>
+            <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${step === 2 ? 'bg-emerald-500 text-white' : 'bg-violet-500/10 text-violet-700'}`}>
+              {step === 2 ? <CheckCircle size={18} weight='fill' /> : <GraduationCap size={18} weight='duotone' />}
+            </span>
+            <span className='min-w-0 flex-1 basis-40'>
+              <span className='block truncate text-[14px] font-medium text-neutral-900'>
+                <TranslatedText text={course.title} />
+              </span>
+              <span className='block truncate text-[12px] text-neutral-500'>
+                {step === 2 ? t('Finished {{day}}', { day: formatDay(new Date(course.finished_at!).toISOString().slice(0, 10)) }) : course.finish_by ? t('Finish by {{day}}', { day: formatDay(course.finish_by) }) : course.file_name}
+              </span>
+            </span>
+            <a
+              href={spaceFileUrl(course.space_id, course.file_id)}
+              target='_blank'
+              rel='noopener'
+              onClick={() => step === 0 && void mark(course, false)}
+              className='t-press inline-flex min-h-8 items-center gap-1 rounded-xl border border-ink/[0.1] bg-surface px-3 text-[13px] font-medium text-neutral-800 hover:bg-ink/[0.03]'
+            >
+              {t('Open')}
+              <ArrowUpRight size={12} />
+            </a>
+            {step === 1 && (
+              <Button size='sm' variant='primary' onClick={() => void mark(course, true)}>
+                {t('I finished it')}
+              </Button>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function Shelf(props: { items: Learning[]; onOpenSpace: (id: string) => void }) {
   const { t } = useTranslation()
   if (props.items.length === 0) return <p className='text-[13px] text-neutral-500'>{t('Policies and guides your team keeps in knowledge/ show here.')}</p>
@@ -391,8 +444,17 @@ function Celebrations(props: { items: Celebration[] }) {
   )
 }
 
-export function MePage(props: { me: Me; onOpenSpace: (id: string) => void }) {
+export function MePage(props: { me: Me; /** The team's leave desk, when this person can open it. */ leaveDesk: string | undefined; onOpenSpace: (id: string) => void }) {
   const { t } = useTranslation()
+  const { leaveDesk } = props
+  const [courses, setCourses] = useState<Course[]>([])
+  const [leave, setLeave] = useState<LeaveDays | null>(null)
+  useEffect(() => {
+    officeApi.myCourses().then(setCourses, () => undefined)
+  }, [])
+  useEffect(() => {
+    if (leaveDesk) officeApi.leave(leaveDesk).then((overview) => setLeave(overview.me), () => undefined)
+  }, [leaveDesk])
   const [portal, setPortal] = useState<Portal | null>(null)
   const load = useCallback(() => {
     portalApi.portal().then(setPortal, (error: unknown) => toast.error(t(message(error))))
@@ -417,6 +479,25 @@ export function MePage(props: { me: Me; onOpenSpace: (id: string) => void }) {
             <Card index={0} title={t('This month’s pay')} icon={<span className='text-[15px] font-semibold'>₫</span>}>
               <Pay />
             </Card>
+            {courses.length > 0 && (
+              <Card index={1} title={t('My courses')} icon={<GraduationCap size={18} weight='duotone' />} aside={<span className='text-[13px] text-neutral-500 tabular-nums'>{courses.filter((course) => course.finished_at).length} / {courses.length}</span>}>
+                <Courses items={courses} onChanged={(course) => setCourses((list) => list.map((item) => (item.thread_id === course.thread_id ? course : item)))} />
+              </Card>
+            )}
+            {leave && leaveDesk && (
+              <Card
+                index={1}
+                title={t('My leave')}
+                icon={<CalendarDots size={18} weight='duotone' />}
+                aside={
+                  <Button size='sm' onClick={() => props.onOpenSpace(leaveDesk)}>
+                    {t('Ask for leave')}
+                  </Button>
+                }
+              >
+                <LeaveBalance days={leave} />
+              </Card>
+            )}
             <Card index={1} title={t('My profile')} icon={<IdentificationCard size={18} weight='duotone' />}>
               <Profile me={props.me} records={records ?? []} requests={portal.requests} onAsked={asked} onOpenSpace={props.onOpenSpace} />
             </Card>

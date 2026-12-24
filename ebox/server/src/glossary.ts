@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 
+import { companyTerms } from './company.ts'
 import { db } from './store.ts'
 
 /**
@@ -38,8 +39,16 @@ function store() {
   return database
 }
 
+/** The words in force: the team's own, and the names on its company profile that they do not already cover. */
 export function teamGlossary(workspaceId: number | null | undefined): Term[] {
   if (!workspaceId) return []
+  const own = ownGlossary(workspaceId)
+  const known = new Set(own.flatMap((term) => Object.values(term.forms)).map((form) => normal(form)))
+  return [...own, ...companyTerms(workspaceId).filter((term) => !Object.values(term.forms).some((form) => known.has(normal(form))))]
+}
+
+/** The list the team's admins edit. */
+export function ownGlossary(workspaceId: number): Term[] {
   const row = store().prepare('SELECT terms FROM glossaries WHERE workspace_id = ?').get(workspaceId) as { terms: string } | undefined
   return row ? (JSON.parse(row.terms) as Term[]) : []
 }

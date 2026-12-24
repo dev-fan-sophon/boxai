@@ -15,10 +15,17 @@ import { workspaceHealth } from './workspace-health.ts'
 import type { AuthEnv } from './auth.ts'
 import { assertConfig, config } from './config.ts'
 import { demo, demoPeople } from './demo.ts'
-import { seedAgents } from './agents.ts'
+import { renameDesks, seedAgents } from './agents.ts'
 import { agentsRoutes } from './routes-agents.ts'
 import { portalRoutes } from './routes-portal.ts'
 import { payrollRoutes } from './routes-payroll.ts'
+import { companyRoutes } from './routes-company.ts'
+import { officeRoutes } from './routes-office.ts'
+import { imageTemplateRoutes } from './image-templates.ts'
+import { findProduced, producedIn } from './produced.ts'
+import { waitingImports } from './imports.ts'
+import { makeDueTasks, spaceRepeats } from './repeats.ts'
+import { checkAudience, handOut } from './training.ts'
 import { backfillPayrollTasks } from './payslips.ts'
 import { askFlash } from './intake.ts'
 import { mailboxRoutes } from './routes-mailbox.ts'
@@ -178,7 +185,7 @@ import type { Task } from './box.ts'
 import { notifyUser } from './push.ts'
 import { actAsHeaders, teamMembers } from './gateway.ts'
 import { addChat, callsAgent, mentionedHandles, onChat, threadChat } from './chat.ts'
-import { GlossaryProblem, setGlossary, teamGlossary, workspaceOfSpace } from './glossary.ts'
+import { GlossaryProblem, ownGlossary, setGlossary, workspaceOfSpace } from './glossary.ts'
 import { LANGUAGES, isLanguage, prefsOf, setPrefs } from './prefs.ts'
 import { forReader, MAX_TEXT_CHARS, MAX_TEXTS, translateTexts } from './translate.ts'
 import type { ChatAttachment } from './chat.ts'
@@ -555,6 +562,9 @@ api.use('*', async (c, next) => {
 api.route('/', agentsRoutes)
 api.route('/', portalRoutes)
 api.route('/', payrollRoutes)
+api.route('/', companyRoutes)
+api.route('/', officeRoutes)
+api.route('/', imageTemplateRoutes)
 api.route('/', mailboxRoutes)
 api.route('/', deviceUserRoutes)
 api.route('/', voiceRoutes({ submitAs, visibleThread, readOnly }))
@@ -760,27 +770,6 @@ api.get('/uploads/:id/content', async (c) => {
   })
 })
 
-type Produced = { asset_id: number; name: string; mime: string }
-
-/** The files tool results in one page of a conversation produced. */
-const producedIn = (page: Awaited<ReturnType<typeof entriesBefore>>): Produced[] =>
-  page.flatMap((entry) => {
-    const message = entry.model?.[0] as { role?: string; details?: { assets?: Produced[] } } | undefined
-    return message?.role === 'toolResult' ? (message.details?.assets ?? []) : []
-  })
-
-/** Looks back through a conversation, newest page first, for a file Ebox produced there. */
-async function findProduced(thread: Thread, pages: number, wanted: (asset: Produced) => boolean): Promise<Produced | undefined> {
-  for (let before = Number.MAX_SAFE_INTEGER; pages > 0; pages -= 1) {
-    const page = await entriesBefore(thread, before, 50)
-    if (page.length === 0) return undefined
-    const found = producedIn(page).find(wanted)
-    if (found) return found
-    before = page[0]!.id
-  }
-  return undefined
-}
-
 const assetContent = (thread: Thread, assetId: number, download = false) =>
   fetch(`${config.gatewayBaseUrl}/api/internal/playground/assets/${assetId}/content?download=${download ? 1 : 0}`, { headers: actAsHeaders(thread.user_id) })
 
@@ -913,7 +902,7 @@ api.get('/threads/:id/events', async (c) => {
 api.get('/team/glossary', (c) => {
   const workspace = c.get('user').workspace
   if (!workspace || workspace.status !== 1) return c.json({ success: false, message: 'join a team first' }, 403)
-  return c.json({ success: true, data: teamGlossary(workspace.id) })
+  return c.json({ success: true, data: ownGlossary(workspace.id) })
 })
 
 api.put('/team/glossary', async (c) => {
@@ -1311,6 +1300,8 @@ api.get('/spaces/:id/box', (c) => {
         files: recentFileVersions(space.id, 40).filter((file) => readable(file, readerFor(user, space))).slice(0, 15),
         records: definition.records ? spaceRecords(space.id).map((record) => recordView(user, space, record)) : [],
         upcoming: upcomingDates(space.id),
+        imports: manager ? waitingImports(space.id).map(({ rows, ...item }) => ({ ...item, count: rows.length, rows: rows.slice(0, 5) })) : [],
+        repeats: spaceRepeats(space.id).filter((repeat) => repeat.state === 'active' || manager || repeat.by_id === user.id),
       },
     })
   } catch (error) {
@@ -1390,7 +1381,13 @@ api.post('/spaces/:id/tasks/:threadId/actions', async (c) => {
     const user = c.get('user')
     const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
     const body = ((await c.req.json().catch(() => null)) ?? {}) as { action?: unknown; version?: unknown; note?: unknown }
+    // Handing out a course needs learners the team has; a name nobody answers to stops it before it moves on.
+    const course = boxOf(space.id).definition.template === 'training' && body.action === 'hand_out'
+    const learners = course ? checkAudience(space, task, await teamMembers(c.req.header('cookie') ?? '', user.id)) : []
     const next = act(user, space, task, String(body.action ?? ''), body.version, body.note)
+    for (const person of course ? handOut(next, learners) : []) {
+      if (person.user_id !== user.id) void notifyUser(person.user_id, { title: next.title, body: `📖 ${user.username}`, url: '/ebox/me', tag: `${next.thread_id}-course` }, 'mention')
+    }
     const action = boxOf(space.id).definition.actions.find((item) => item.id === body.action)
     announce(next, user, action?.label ?? String(body.action))
     // Confirmed minutes hand their to-dos to the people who said they would do them.
@@ -1927,6 +1924,7 @@ recoverMeetings()
 migrateSpaceIndex()
 summarizeMissing()
 backfillTasks()
+renameDesks()
 void backfillPayrollTasks()
 await recover()
 startMailboxPoller()
@@ -1950,6 +1948,9 @@ const remind = () => {
       }
     }
     const spaceById = (id: string) => db().prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ? AND archived = 0').get(id) as Space | undefined
+    for (const { task } of makeDueTasks(Date.now(), spaceById)) {
+      void notifyUser(task.assignee_id ?? task.requester_id, { title: `#${task.number} ${task.title}`, body: `🔁 ${dueDate(task.due_at)}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-due` }, 'due')
+    }
     for (const tracked of trackDates(Date.now(), spaceById)) {
       void notifyUser(
         tracked.record.created_by,

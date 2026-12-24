@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 
 import { api, ApiError, glossaryApi, setGatewayUser, spaceApi, watchThread } from './api'
 import type { ChatMessage, Entry, Me, Space, Thread, ThreadInfo, View } from './api'
+import { agentApi } from './api-agents'
+import type { AgentDirectory } from './api-agents'
 import { SPACE_CHANGED, TaskPanel } from './components/box'
 import { BoxPage } from './components/box-page'
 import { Button } from './components/button'
@@ -30,6 +32,7 @@ import { NameTeam } from './components/name-team'
 import { FundingNotice } from './components/problem'
 import { TeamPage } from './components/team'
 import { MePage } from './components/me-page'
+import { CompanyNudge, CompanyPage } from './components/company'
 import { UploadInbox } from './components/intake'
 import { AgentGallery } from './components/agents'
 import { VoiceCall } from './components/voice-call'
@@ -61,6 +64,7 @@ function joinCodeFromPath(): string | null {
 const onTeamPath = () => /^\/ebox\/team\/?$/.test(window.location.pathname)
 const onSettingsPath = () => /^\/ebox\/settings\/?$/.test(window.location.pathname)
 const onMePath = () => /^\/ebox\/me\/?$/.test(window.location.pathname)
+const onCompanyPath = () => /^\/ebox\/company\/?$/.test(window.location.pathname)
 
 /** The Space in the path: its ID, 'new' for the create form, or null. */
 function spaceIdFromPath(): string | null {
@@ -78,7 +82,7 @@ function message(error: unknown): string {
 type Access = 'checking' | 'ok' | 'login' | 'pilot'
 
 export function App() {
-  const { t } = useTranslation()
+  const { t, i18n: language } = useTranslation()
   const [access, setAccess] = useState<Access>('checking')
   const [threads, setThreads] = useState<Thread[]>([])
   const [models, setModels] = useState<string[]>([])
@@ -88,11 +92,13 @@ export function App() {
   const [team, setTeam] = useState(onTeamPath)
   const [settings, setSettings] = useState(onSettingsPath)
   const [mine, setMine] = useState(onMePath)
+  const [company, setCompany] = useState(onCompanyPath)
   const [spaceId, setSpaceId] = useState(spaceIdFromPath)
   const [meetingId, setMeetingId] = useState(meetingFromPath)
   // A call with Ebox: in a task, or on a desk where its first request starts one.
   const [call, setCall] = useState<{ thread?: string; space?: string } | null>(null)
   const [spaces, setSpaces] = useState<Space[]>([])
+  const [directory, setDirectory] = useState<AgentDirectory | 'failed' | null>(null)
   const [threadInfo, setThreadInfo] = useState<ThreadInfo | null>(null)
   const [joinCode] = useState(joinCodeFromPath)
   const [view, setView] = useState<View | null>(null)
@@ -136,9 +142,20 @@ export function App() {
     }
   }, [team, me?.allowed, me?.workspace?.id, me?.workspace?.status])
 
+  // The first visit of a team's admin makes its desks, so the list of desks follows the boards.
+  const teamId = me?.workspace?.status === 1 ? me.workspace.id : undefined
+  const lang = language.language
   const refreshSpaces = useCallback(() => {
-    spaceApi.list().then(setSpaces, () => setSpaces([]))
-  }, [])
+    const list = () => spaceApi.list().then(setSpaces, () => setSpaces([]))
+    if (!teamId) return void list()
+    agentApi
+      .list(lang)
+      .then(setDirectory, () => setDirectory((current) => current ?? 'failed'))
+      .then(list)
+  }, [teamId, lang])
+  useEffect(() => {
+    if (me?.allowed) refreshSpaces()
+  }, [me?.allowed, refreshSpaces])
 
   const refreshThreads = useCallback(async () => {
     try {
@@ -171,7 +188,6 @@ export function App() {
         setAccess('ok')
         const [list, available] = await Promise.all([api.threads(), api.models()])
         setThreads(list)
-        refreshSpaces()
         setModels(available)
         // The account's default model, then this device's last pick, then the first.
         const preferred = signedIn.prefs?.model
@@ -186,6 +202,7 @@ export function App() {
       setTeam(onTeamPath())
       setSettings(onSettingsPath())
       setMine(onMePath())
+      setCompany(onCompanyPath())
       setSpaceId(spaceIdFromPath())
       setMeetingId(meetingFromPath())
     }
@@ -199,6 +216,7 @@ export function App() {
       setTeam(false)
       setSettings(onSettingsPath())
       setMine(onMePath())
+      setCompany(onCompanyPath())
       setSpaceId(spaceIdFromPath())
       setMeetingId(meetingFromPath())
     }
@@ -216,6 +234,7 @@ export function App() {
     setSettings(false)
     setSpaceId(null)
     setMine(false)
+    setCompany(false)
     setDrawer(false)
   }, [])
 
@@ -227,6 +246,7 @@ export function App() {
     setSettings(false)
     setSpaceId(id)
     setMine(false)
+    setCompany(false)
     setDrawer(false)
   }, [])
 
@@ -237,6 +257,7 @@ export function App() {
     setSettings(false)
     setTeam(true)
     setMine(false)
+    setCompany(false)
     setDrawer(false)
   }, [])
 
@@ -247,6 +268,18 @@ export function App() {
     setTeam(false)
     setSettings(false)
     setMine(true)
+    setCompany(false)
+    setDrawer(false)
+  }, [])
+
+  const openCompany = useCallback(() => {
+    window.history.pushState(null, '', '/ebox/company')
+    setThreadId(null)
+    setSpaceId(null)
+    setTeam(false)
+    setSettings(false)
+    setMine(false)
+    setCompany(true)
     setDrawer(false)
   }, [])
 
@@ -257,6 +290,7 @@ export function App() {
     setTeam(false)
     setSettings(true)
     setMine(false)
+    setCompany(false)
     setDrawer(false)
   }, [])
 
@@ -461,6 +495,7 @@ export function App() {
     setSettings(false)
     setThreadId(id)
     setMine(false)
+    setCompany(false)
     setMobileBox(false)
   }
   const openMeeting = (id: string | null) => {
@@ -472,6 +507,7 @@ export function App() {
     space: place.space,
     onCall: me.voice.call && model ? () => setCall(place) : undefined,
   })
+  const leaveDesk = spaces.find((space) => space.template === 'leave')?.id
   const hasEarlier = view?.before !== null && view?.before !== undefined && !noMoreEarlier
 
   return (
@@ -485,12 +521,15 @@ export function App() {
           team={team}
           mine={mine}
           onMine={openMine}
+          company={company}
+          onCompany={openCompany}
           me={me}
           onOpen={open}
           onNew={() => open(null)}
           onTeam={openTeam}
           onSettings={openSettings}
           spaces={spaces}
+          directory={directory === 'failed' ? null : directory}
           currentSpace={spaceId}
           onSpace={openSpace}
         />
@@ -510,12 +549,15 @@ export function App() {
           team={team}
           mine={mine}
           onMine={openMine}
+          company={company}
+          onCompany={openCompany}
           me={me}
           onOpen={open}
           onNew={() => open(null)}
           onTeam={openTeam}
           onSettings={openSettings}
           spaces={spaces}
+          directory={directory === 'failed' ? null : directory}
           currentSpace={spaceId}
           onSpace={openSpace}
         />
@@ -544,7 +586,7 @@ export function App() {
                 <TranslatedText text={threadInfo.space.name} />
               </button>
             )}
-            {settings || mine ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
+            {settings || mine || company ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
           </h1>
           {taskSpace && (
             <button
@@ -601,8 +643,10 @@ export function App() {
               if (prefs.model && models.includes(prefs.model)) chooseModel(prefs.model)
             }}
           />
+        ) : company ? (
+          <CompanyPage me={me} first={new URLSearchParams(window.location.search).has('first')} onHome={() => open(null)} />
         ) : mine ? (
-          <MePage me={me} onOpenSpace={openSpace} />
+          <MePage me={me} leaveDesk={leaveDesk} onOpenSpace={openSpace} />
         ) : team ? (
           <TeamPage me={me} onBack={() => open(null)} onChanged={reload} onVoice={(voice) => setMe({ ...me, voice })} />
         ) : spaceId === 'new' ? (
@@ -610,6 +654,7 @@ export function App() {
             <div className='mx-auto w-full max-w-3xl px-4 pt-2 pb-8 md:px-6'>
               <SpaceForm
                 me={me}
+                directory={directory === 'failed' ? null : directory}
                 onSaved={(id) => {
                   refreshSpaces()
                   openSpace(id)
@@ -688,11 +733,12 @@ export function App() {
                 {t('Ask Ebox anything, or drop a file…')}
               </button>
             </div>
-            <MePage me={me} onOpenSpace={openSpace} />
+            <MePage me={me} leaveDesk={leaveDesk} onOpenSpace={openSpace} />
           </div>
         ) : (
           <div className='min-h-0 flex-1 overflow-y-auto px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]'>
             <div className='mx-auto w-full max-w-2xl pt-[12vh]'>
+              {me.workspace?.status === 1 && <CompanyNudge onOpen={openCompany} />}
               <h2 className='mb-6 text-center text-[26px] font-semibold tracking-tight text-neutral-900'>
                 {t('What should I work on?')}
               </h2>
@@ -714,13 +760,16 @@ export function App() {
               </div>
             </div>
             <div className='mx-auto mt-10 w-full max-w-5xl'>
-              <AgentGallery
-                me={me}
-                onOpenSpace={(id) => {
-                  refreshSpaces()
-                  openSpace(id)
-                }}
-              />
+              {me.workspace?.status === 1 && (
+                <AgentGallery
+                  directory={directory}
+                  onRetry={refreshSpaces}
+                  onOpenSpace={(id) => {
+                    refreshSpaces()
+                    openSpace(id)
+                  }}
+                />
+              )}
             </div>
           </div>
         )}

@@ -1,4 +1,4 @@
-import { ArrowSquareOut, ArrowsLeftRight, Buildings, CalendarCheck, Check, Copy, CurrencyCircleDollar, IdentificationCard, Lock, Paperclip, Timer, CheckCircle, CircleNotch, FileText, Handshake, ListChecks, Plus, Question, Receipt, Scales, UserPlus, WarningCircle } from '@phosphor-icons/react'
+import { ArrowSquareOut, ArrowsLeftRight, CalendarCheck, Check, Copy, CurrencyCircleDollar, IdentificationCard, Lock, Paperclip, Timer, CheckCircle, CircleNotch, FileText, ListChecks, Plus, Question, Scales, WarningCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties, FormEvent, ReactNode } from 'react'
@@ -18,23 +18,14 @@ import { Files } from './files'
 import { nameColor } from './name-color'
 import { Translatable, TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
-import { AGENT_LOOKS } from './agents'
+import { AGENT_LOOKS, BoardTabs, useBoard } from './agents'
+import type { AgentDirectory } from '../api-agents'
 
 const field =
   'h-10 w-full rounded-xl border border-ink/[0.1] bg-surface px-3 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff]'
 
 /** Each template's tile; a template the page does not know yet gets the blank one. */
-export const TEMPLATE_LOOKS: Record<string, { icon: Icon; tone: string }> = {
-  ...AGENT_LOOKS,
-  blank: { icon: Plus, tone: 'bg-neutral-100 text-neutral-600' },
-  admin: { icon: Buildings, tone: 'bg-sky-100 text-sky-700' },
-  recruiting: { icon: UserPlus, tone: 'bg-violet-100 text-violet-700' },
-  expenses: { icon: Receipt, tone: 'bg-amber-100 text-amber-700' },
-  purchasing: { icon: Receipt, tone: 'bg-amber-100 text-amber-700' },
-  onboarding: { icon: IdentificationCard, tone: 'bg-teal-100 text-teal-700' },
-  contracts: { icon: Handshake, tone: 'bg-emerald-100 text-emerald-700' },
-  relations: { icon: Scales, tone: 'bg-rose-100 text-rose-700' },
-}
+export const TEMPLATE_LOOKS: Record<string, { icon: Icon; tone: string }> = { ...AGENT_LOOKS, blank: { icon: Plus, tone: 'bg-neutral-100 text-neutral-600' } }
 
 /** What a template's Box enforces, as small icons with a tooltip, so the cards compare at a glance. */
 const FEATURE_LOOKS: Record<TemplateFeature, { icon: Icon; label: string }> = {
@@ -73,8 +64,86 @@ function Card(props: { title: ReactNode; description?: string; action?: ReactNod
   )
 }
 
+function TemplateTile(props: { icon: string; name: string; summary: string; selected: boolean; open: boolean; onClick: () => void }) {
+  const { t } = useTranslation()
+  const look = TEMPLATE_LOOKS[props.icon] ?? TEMPLATE_LOOKS.blank!
+  return (
+    <button
+      type='button'
+      aria-pressed={props.selected}
+      onClick={props.onClick}
+      className={`t-hover box-reveal relative flex items-center gap-3 rounded-2xl border p-3 text-left ${props.selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.04] shadow-[0_0_0_3px_rgba(10,124,255,0.12)]' : 'border-ink/[0.08] bg-surface [@media(hover:hover)]:hover:border-ink/[0.16]'}`}
+    >
+      <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${look.tone}`}>
+        <look.icon size={20} weight='duotone' />
+      </span>
+      <span className='min-w-0 flex-1'>
+        <span className='flex items-center gap-1.5'>
+          <span className='truncate text-[14px] font-semibold text-neutral-900'>{props.name}</span>
+          {props.open && <span className='shrink-0 rounded-full bg-ink/[0.05] px-1.5 py-px text-[11px] text-neutral-500'>{t('Already open')}</span>}
+        </span>
+        <span className='line-clamp-2 text-[12px] leading-snug text-neutral-500'>{props.summary}</span>
+      </span>
+      <span
+        className={`flex size-5 shrink-0 items-center justify-center rounded-full transition-[background-color,opacity,scale] motion-reduce:scale-100 ${props.selected ? 'scale-100 bg-[#0a7cff] text-white opacity-100 duration-(--motion-swap-icon) ease-spring' : 'scale-75 opacity-0 duration-(--motion-swap) ease-out'}`}
+        aria-hidden
+      >
+        <Check size={12} weight='bold' />
+      </span>
+    </button>
+  )
+}
+
+/** How work moves on the chosen template's desk, and what it watches over. */
+function TemplateFlow(props: { template: SpaceTemplate; shown: (text: string) => string }) {
+  const { t } = useTranslation()
+  const { template: item, shown } = props
+  return (
+    <div key={item.id} className='box-reveal grid gap-2.5 rounded-2xl bg-ink/[0.03] p-3'>
+      <span className='flex flex-wrap items-center gap-y-1.5 text-[12px] text-neutral-600'>
+        {item.stages
+          .filter((stage) => !stage.final)
+          .map((stage, at) => (
+            <span key={at} className='flex items-center'>
+              {at > 0 && <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />}
+              <span className='flex items-center gap-1 rounded-full bg-surface px-2 py-0.5'>
+                <span className={`size-1.5 rounded-full ${at === 0 ? 'bg-[#0a7cff]' : 'bg-neutral-400'}`} />
+                {shown(stage.label)}
+                {stage.sla_days && <span className='text-neutral-500 tabular-nums'>{t('{{count}}d', { count: stage.sla_days })}</span>}
+              </span>
+            </span>
+          ))}
+        <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />
+        <span className='flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700'>
+          <span className='size-1.5 rounded-full bg-emerald-500' />
+          {shown(item.stages.find((stage) => stage.final)?.label ?? '')}
+        </span>
+      </span>
+      {(item.features.length > 0 || item.record) && (
+        <span className='flex flex-wrap items-center gap-1.5'>
+          {item.record && (
+            <span className='flex items-center gap-1 rounded-full bg-[#0a7cff]/10 px-2 py-0.5 text-[12px] font-medium text-[#0a62cc]'>
+              <IdentificationCard size={12} weight='bold' />
+              {shown(item.record)}
+            </span>
+          )}
+          {item.features.map((feature) => {
+            const look = FEATURE_LOOKS[feature]
+            return (
+              <span key={feature} className='flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[12px] text-neutral-600'>
+                <look.icon size={13} />
+                {t(look.label)}
+              </span>
+            )
+          })}
+        </span>
+      )}
+    </div>
+  )
+}
+
 /** The Space's name, goal, and who can see it; used to create one and to edit it. */
-export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: string) => void; onCancel: () => void }) {
+export function SpaceForm(props: { me: Me; directory?: AgentDirectory | null; initial?: SpaceDetail; onSaved: (id: string) => void; onCancel: () => void }) {
   const { t, i18n } = useTranslation()
   const lang: TemplateLang = i18n.language.startsWith('vi') ? 'vi' : i18n.language.startsWith('zh') ? 'zh' : 'en'
   const [name, setName] = useState(props.initial?.name ?? '')
@@ -85,6 +154,7 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
   const [members, setMembers] = useState<number[]>(props.initial?.members ?? [props.me.id])
   const [team, setTeam] = useState<WorkspaceMember[]>([])
   const [busy, setBusy] = useState(false)
+  const [board, chooseBoard] = useBoard(props.directory?.boards ?? [])
   useEffect(() => {
     workspaceApi.members().then(setTeam, () => setTeam([]))
   }, [])
@@ -101,6 +171,13 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
         : []
   )
   const shown = (text: string) => (foreign || (lang === 'zh' && templates.some((item) => item.goal === text)) ? tr(text) : text)
+  const placed = new Set(props.directory?.boards.flatMap((item) => item.groups.flatMap((group) => group.agents)))
+  const pick = (ids: string[]) => ids.flatMap((id) => templates.find((item) => item.id === id) ?? [])
+  // Templates no board names yet come last, on every board, so none is out of reach.
+  const groups = [
+    ...(board?.groups ?? []).map((group) => ({ id: group.id, name: group.name, items: pick(group.agents) })),
+    { id: 'rest', name: '', items: templates.filter((item) => !placed.has(item.id)) },
+  ].filter((group) => group.items.length > 0)
   // A template fills in the name and goal, unless the person already changed them.
   const choose = (next: SpaceTemplate | null) => {
     if (!name.trim() || name === (template ? shown(template.name) : '')) setName(next ? shown(next.name) : '')
@@ -127,79 +204,35 @@ export function SpaceForm(props: { me: Me; initial?: SpaceDetail; onSaved: (id: 
     >
       <form className='grid gap-3' onSubmit={(event) => void submit(event)}>
         {templates.length > 0 && (
-          <fieldset className='grid gap-1.5'>
-            <legend className='mb-1.5 text-[13px] text-neutral-600'>{t('Start from')}</legend>
-            <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-2'>
-              {[null, ...templates].map((item, index) => {
-                const selected = (template?.id ?? null) === (item?.id ?? null)
-                const look = TEMPLATE_LOOKS[item?.id ?? 'blank'] ?? TEMPLATE_LOOKS.blank!
-                const Glyph = look.icon
-                return (
-                  <button
-                    key={item?.id ?? 'blank'}
-                    type='button'
-                    aria-pressed={selected}
-                    onClick={() => choose(item)}
-                    style={{ '--i': index } as CSSProperties}
-                    className={`t-hover box-reveal relative flex gap-3 rounded-2xl border p-3.5 text-left ${selected ? 'border-[#0a7cff] bg-[#0a7cff]/[0.04] shadow-[0_0_0_3px_rgba(10,124,255,0.12)]' : 'border-ink/[0.08] bg-surface [@media(hover:hover)]:hover:border-ink/[0.16]'}`}
-                  >
-                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${look.tone}`}>
-                      <Glyph size={20} weight='duotone' />
-                    </span>
-                    <span className='min-w-0 flex-1 pr-5'>
-                      <span className='block text-[14px] font-semibold text-neutral-900'>{item ? shown(item.name) : t('Blank space')}</span>
-                      <span className='mt-0.5 block text-[12px] leading-relaxed text-neutral-500'>
-                        {item ? shown(item.summary) : t('Your own goal, with the default Box. Ask Ebox later to shape it.')}
-                      </span>
-                      {item && (
-                        <span className='mt-2.5 flex flex-wrap items-center gap-y-1.5 text-[11px] text-neutral-600'>
-                          {item.stages.filter((stage) => !stage.final).map((stage, at) => (
-                            <span key={at} className='flex items-center'>
-                              {at > 0 && <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />}
-                              <span className='flex items-center gap-1 rounded-full bg-ink/[0.04] px-1.5 py-0.5'>
-                                <span className={`size-1.5 rounded-full ${at === 0 ? 'bg-[#0a7cff]' : 'bg-neutral-400'}`} />
-                                {shown(stage.label)}
-                                {stage.sla_days && <span className='text-neutral-400 tabular-nums'>{t('{{count}}d', { count: stage.sla_days })}</span>}
-                              </span>
-                            </span>
-                          ))}
-                          <span className='mx-0.5 h-px w-2.5 bg-ink/[0.15]' aria-hidden />
-                          <span className='flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-emerald-700'>
-                            <span className='size-1.5 rounded-full bg-emerald-500' />
-                            {shown(item.stages.find((stage) => stage.final)?.label ?? '')}
-                          </span>
-                        </span>
-                      )}
-                      {item && (item.features.length > 0 || item.record) && (
-                        <span className='mt-2.5 flex flex-wrap items-center gap-1.5'>
-                          {item.record && (
-                            <span className='flex items-center gap-1 rounded-full bg-[#0a7cff]/10 px-2 py-0.5 text-[11px] font-medium text-[#0a62cc]'>
-                              <IdentificationCard size={12} weight='bold' />
-                              {shown(item.record)}
-                            </span>
-                          )}
-                          {item.features.map((feature) => {
-                            const look = FEATURE_LOOKS[feature]
-                            const FeatureIcon = look.icon
-                            return (
-                              <span key={feature} title={t(look.label)} aria-label={t(look.label)} className='flex size-6 items-center justify-center rounded-full bg-ink/[0.04] text-neutral-600'>
-                                <FeatureIcon size={14} />
-                              </span>
-                            )
-                          })}
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      className={`absolute top-3 right-3 flex size-5 items-center justify-center rounded-full transition-[background-color,opacity,scale] motion-reduce:scale-100 ${selected ? 'scale-100 bg-[#0a7cff] text-white opacity-100 duration-(--motion-swap-icon) ease-spring' : 'scale-75 opacity-0 duration-(--motion-swap) ease-out'}`}
-                      aria-hidden
-                    >
-                      <Check size={12} weight='bold' />
-                    </span>
-                  </button>
-                )
-              })}
+          <fieldset className='grid min-w-0 gap-3'>
+            <legend className='sr-only'>{t('Start from')}</legend>
+            {board && <BoardTabs boards={props.directory!.boards} value={board.id} onChange={chooseBoard} className='w-fit max-w-full' />}
+            <div key={board?.id} className='grid gap-3'>
+              {groups.map((group) => (
+                <div key={group.id} className='grid gap-1.5'>
+                  {group.name && (
+                    <p className='px-1 text-[12px] text-neutral-500'>
+                      <TranslatedText text={group.name} />
+                    </p>
+                  )}
+                  <div className='grid grid-cols-1 gap-2 sm:grid-cols-2'>
+                    {group.items.map((item) => (
+                      <TemplateTile
+                        key={item.id}
+                        icon={item.id}
+                        name={shown(item.name)}
+                        summary={shown(item.summary)}
+                        selected={template?.id === item.id}
+                        open={props.directory?.agents.some((agent) => agent.id === item.id && agent.present) ?? false}
+                        onClick={() => choose(item)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <TemplateTile icon='blank' name={t('Blank space')} summary={t('Your own goal, with the default Box. Ask Ebox later to shape it.')} selected={template === null} open={false} onClick={() => choose(null)} />
             </div>
+            {template && <TemplateFlow template={template} shown={shown} />}
           </fieldset>
         )}
         <label className='grid gap-1 text-[13px] text-neutral-600'>

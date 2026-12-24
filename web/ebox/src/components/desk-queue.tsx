@@ -5,7 +5,8 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, boxApi } from '../api'
-import type { BoxDefinition, BoxState, BoxTask, Me } from '../api'
+import type { BoxDefinition, BoxState, BoxTask, Me, RecordImport, Repeat, Rhythm } from '../api'
+import { officeApi } from '../api-office'
 import { payrollApi } from '../api-payroll'
 import type { PayrollBatch, SpacePayslip } from '../api-payroll'
 import { formatAmount, formatDay } from '../format'
@@ -217,6 +218,8 @@ export function DeskQueue(props: {
 
   const items: { key: string; body: ReactNode }[] = [
     ...(props.payroll?.proposed ?? []).map((batch) => ({ key: `import:${batch.id}`, body: <ImportAsk batch={batch} onChanged={changed} /> })),
+    ...(manager ? state.imports.map((item) => ({ key: `records:${item.id}`, body: <RecordsAsk spaceId={props.spaceId} definition={definition} item={item} onChanged={changed} /> })) : []),
+    ...(manager ? state.repeats.filter((item) => item.state === 'proposed').map((item) => ({ key: `repeat:${item.id}`, body: <RepeatAsk spaceId={props.spaceId} repeat={item} onChanged={changed} /> })) : []),
     ...(props.payroll?.slips ?? [])
       .filter((slip) => unsettled(slip) && slip.id !== props.held?.key)
       .map((slip) => ({ key: `slip:${slip.id}`, body: <SlipAsk slip={slip} onOpen={() => props.onOpenSlip(slip.id)} onTake={props.onTake} /> })),
@@ -577,6 +580,103 @@ function ImportAsk(props: { batch: PayrollBatch; onChanged: () => void }) {
           </li>
         ))}
       </ul>
+    </Ask>
+  )
+}
+
+/** A sheet of records Ebox read: its first rows under the desk's own words, taken in with one press. */
+function RecordsAsk(props: { spaceId: string; definition: BoxDefinition; item: RecordImport; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const { item } = props
+  const [busy, answer] = useAnswer(props.onChanged)
+  const fields = (props.definition.records?.fields ?? []).filter((field) => field.id in item.columns)
+  const decide = (accept: boolean) =>
+    answer(async () => {
+      const { added, updated } = await officeApi.decideImport(props.spaceId, item.id, accept)
+      if (accept) toast.success(t('{{added}} added, {{updated}} updated', { added, updated }))
+    })
+  return (
+    <Ask
+      title={t('Take in these {{count}} rows?', { count: item.count })}
+      actions={
+        <>
+          <Button disabled={busy} onClick={() => decide(false)}>
+            {t('Discard')}
+          </Button>
+          <Button variant='primary' disabled={busy} onClick={() => decide(true)}>
+            {t('Yes, take them in')}
+          </Button>
+        </>
+      }
+    >
+      <p className='truncate'>{item.file}</p>
+      {item.left_out.length > 0 && (
+        <p className='text-amber-700'>
+          {t('Not taken in: {{columns}}', { columns: item.left_out.join(' · ') })}
+        </p>
+      )}
+      <div className='overflow-x-auto rounded-xl border border-ink/[0.07]'>
+        <table className='w-full text-left text-[12px] whitespace-nowrap'>
+          <thead className='bg-ink/[0.03] text-neutral-500'>
+            <tr>
+              {fields.map((field) => (
+                <th key={field.id} title={item.columns[field.id]} className='px-2.5 py-1.5 font-medium'>
+                  {field.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className='text-neutral-900 tabular-nums'>
+            {item.rows.map((row, index) => (
+              <tr key={index} className='border-t border-ink/[0.05]'>
+                {fields.map((field) => (
+                  <td key={field.id} className='max-w-48 truncate px-2.5 py-1.5'>
+                    {valueWords(field, row[field.id], t) ?? '—'}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {item.skipped > 0 && <p className='text-amber-700'>{t('{{count}} cells could not be read and stay empty', { count: item.skipped })}</p>}
+    </Ask>
+  )
+}
+
+export const RHYTHM_WORDS: Record<Rhythm, string> = { day: 'Every day', week: 'Every week', month: 'Every month', quarter: 'Every quarter', year: 'Every year' }
+
+/** Work that would come back by itself: how often, from when, and for whom. */
+function RepeatAsk(props: { spaceId: string; repeat: Repeat; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const { repeat } = props
+  const [busy, answer] = useAnswer(props.onChanged)
+  const title = useTranslated(repeat.title).text
+  const decide = (keep: boolean) => answer(() => officeApi.decideRepeat(props.spaceId, repeat.id, keep))
+  return (
+    <Ask
+      title={t('{{rhythm}}: “{{title}}”?', { rhythm: t(RHYTHM_WORDS[repeat.every]), title })}
+      actions={
+        <>
+          <Button disabled={busy} onClick={() => decide(false)}>
+            {t('Discard')}
+          </Button>
+          <Button variant='primary' disabled={busy} onClick={() => decide(true)}>
+            {t('Yes, repeat it')}
+          </Button>
+        </>
+      }
+    >
+      <p className='flex flex-wrap gap-x-3 gap-y-1 tabular-nums'>
+        <span>{t('First on {{date}}', { date: formatDay(repeat.next_on) })}</span>
+        <span>{t('{{count}} days to do it', { count: repeat.due_days })}</span>
+        <span>{repeat.assignee_name ?? t('Nobody assigned yet')}</span>
+      </p>
+      {repeat.reason && (
+        <p className='line-clamp-2'>
+          <TranslatedText text={repeat.reason} />
+        </p>
+      )}
     </Ask>
   )
 }

@@ -215,6 +215,19 @@ function saveValues(record: SpaceRecord, values: Record<string, FieldValue>, act
   }
 }
 
+/** The number after the highest one used, archived records and waiting readings included, so none is given twice. */
+function nextNumber(spaceId: string, rule: NonNullable<RecordType['number']>): string {
+  const used = store()
+    .prepare('SELECT v.value FROM record_values v JOIN records r ON r.id = v.record_id WHERE r.space_id = ? AND v.field = ?')
+    .all(spaceId, rule.field) as { value: string }[]
+  const last = used.reduce((most, row) => {
+    const text = String(JSON.parse(row.value))
+    const digits = text.startsWith(rule.prefix) ? text.slice(rule.prefix.length) : ''
+    return /^\d{1,9}$/.test(digits) ? Math.max(most, Number(digits)) : most
+  }, 0)
+  return `${rule.prefix}${String(last + 1).padStart(4, '0')}`
+}
+
 export type NewRecord = { record: SpaceRecord; duplicate?: undefined } | { record?: undefined; duplicate: SpaceRecord }
 
 /**
@@ -233,6 +246,7 @@ export function createRecord(
   const kind = kindOf(space.id)
   const values = readValues(kind, input, actor.private || actor.via === 'agent')
   if (Object.keys(values).length === 0) throw new BoxProblem('give at least one value')
+  if (kind.number && !filled(values[kind.number.field])) values[kind.number.field] = nextNumber(space.id, kind.number)
   const duplicate = sameKey(space.id, kind, values)
   if (duplicate && !force) return { duplicate }
   const database = store()

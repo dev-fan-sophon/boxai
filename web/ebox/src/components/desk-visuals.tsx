@@ -47,7 +47,7 @@ const fieldOf = (state: BoxState): BoxField | undefined => state.definition.fiel
 /** An amount in the field's own currency; the field's label names it, as in "Amount (VND)". */
 export const moneyIn = (field: BoxField | undefined) => (value: number) => `${formatAmount(Math.round(value))}${field && /VND|₫|đ\b/.test(field.label) ? '\u00a0₫' : ''}`
 
-function Quiet(props: { children: ReactNode; onClick?: () => void }) {
+export function Quiet(props: { children: ReactNode; onClick?: () => void }) {
   return props.onClick ? (
     <button type='button' onClick={props.onClick} className='t-hover min-h-8 rounded-lg px-2 text-[13px] text-neutral-500 [@media(hover:hover)]:hover:bg-ink/[0.05] [@media(hover:hover)]:hover:text-neutral-800'>
       {props.children}

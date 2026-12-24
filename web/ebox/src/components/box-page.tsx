@@ -1,4 +1,4 @@
-import { CaretDown, CircleNotch, Copy, DotsThree, EnvelopeSimple, FileText, FolderSimple, GearSix, IdentificationCard, MagnifyingGlass, Question, Sparkle, Target, UploadSimple, UsersThree } from '@phosphor-icons/react'
+import { ArrowsClockwise, CaretDown, CircleNotch, Copy, DotsThree, EnvelopeSimple, FileText, FolderSimple, GearSix, IdentificationCard, MagnifyingGlass, Question, Sparkle, Target, UploadSimple, UsersThree } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { AnimatePresence, motion } from 'motion/react'
@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { api, ApiError, boxApi, spaceApi } from '../api'
 import type { BoxDefinition, BoxState, BoxTask, Me, SpaceDetail, SpacePerson } from '../api'
 import { projectApi } from '../api-agents'
+import { officeApi } from '../api-office'
 import type { Project } from '../api-agents'
 import { mailboxApi } from '../api-mailbox'
 import type { MailboxStatus } from '../api-mailbox'
@@ -22,7 +23,7 @@ import { isFinal, labelsOf, localized, message, SPACE_CHANGED, stageLabel, TaskD
 import { Button } from './button'
 import { Composer } from './composer'
 import { Picker } from './controls'
-import { acceptStep, DeskQueue, useHeldStep, yourTurn } from './desk-queue'
+import { acceptStep, DeskQueue, RHYTHM_WORDS, useHeldStep, yourTurn } from './desk-queue'
 import type { Step } from './desk-queue'
 import { DatesVisual, duesOf, FunnelVisual, moneyGroups, moneyIn, MoneyVisual, monthWords, periodKey, PeriodVisual, ProgressVisual, ResultsVisual, runsOf } from './desk-visuals'
 import type { VisualProps } from './desk-visuals'
@@ -31,6 +32,9 @@ import { toast } from './liquid-glass/glass-toast'
 import { MailboxCard } from './mailbox'
 import { Payslip, SlipGap, unsettled } from './payslip'
 import { MeetingCard, MeetingStart, MeetingView } from './meeting'
+import { AssetsVisual, assetsOf, AwayVisual, budgetOf, BudgetVisual, LearningVisual, offToday, useOffice } from './office-visuals'
+import type { OfficeData } from './office-visuals'
+import { PictureTemplates } from './picture-templates'
 import { ProjectSheet, ProjectStrip } from './projects'
 import { RecordGallery, RecordSheet } from './records'
 import { Sheet } from './sheet'
@@ -306,7 +310,7 @@ function OwnPay(props: { spaceId: string }) {
 }
 
 /** The one line that says where the desk stands. */
-function useHeadline(props: Pick<VisualProps, 'state' | 'tasks' | 'yours' | 'onOpen'> & { waiting: number; projects: Project[]; run?: BoxTask; slips: SpacePayslip[] }): string {
+function useHeadline(props: Pick<VisualProps, 'state' | 'tasks' | 'yours' | 'onOpen'> & { waiting: number; projects: Project[]; run?: BoxTask; slips: SpacePayslip[]; office: OfficeData }): string {
   const { t, i18n } = useTranslation()
   const { state, tasks, waiting } = props
   const { definition } = state
@@ -339,6 +343,29 @@ function useHeadline(props: Pick<VisualProps, 'state' | 'tasks' | 'yours' | 'onO
       if (next.days < 0) return t('{{title}} is {{count}} days late', { title: next.title, count: -next.days })
       return next.days === 0 ? t('{{title}} is due today', { title: next.title }) : t('{{title}} is due in {{count}} days', { title: next.title, count: next.days })
     }
+    case 'away': {
+      const { leave } = props.office
+      if (!leave) return standing
+      if (leave.people.length === 0) return leave.me?.left != null ? t('You have {{count}} days of annual leave left', { count: leave.me.left }) : standing
+      const off = offToday(leave)
+      return off.length === 0 ? t('Everyone is in today') : off.length === 1 ? t('{{name}} is off today', { name: off[0]!.name }) : t('{{count}} people are off today', { count: off.length })
+    }
+    case 'learning': {
+      const learners = (props.office.courses ?? []).filter((course) => tasks.some((task) => task.thread_id === course.thread_id && !isFinal(definition, task.stage))).flatMap((course) => course.learners)
+      return learners.length === 0 ? standing : t('{{done}} of {{total}} have finished', { done: learners.filter((person) => person.finished_at).length, total: learners.length })
+    }
+    case 'assets': {
+      const { owned, missing } = assetsOf(state)
+      if (owned.length === 0) return standing
+      return missing.length > 0 ? t('{{count}} assets, {{missing}} missing', { count: owned.length, missing: missing.length }) : t('{{count}} assets, all accounted for', { count: owned.length })
+    }
+    case 'budget': {
+      const { lines, budget, actual } = budgetOf(state)
+      const over = lines.filter((line) => line.actual > line.budget).length
+      if (lines.length === 0) return standing
+      if (over > 0) return t('{{count}} items over budget', { count: over })
+      return budget > 0 ? t('{{percent}} of the budget spent', { percent: new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 0 }).format(actual / budget) }) : standing
+    }
     default:
       return standing
   }
@@ -348,10 +375,23 @@ type Panel =
   | { kind: 'task' | 'record' | 'project' | 'slip'; id: string }
   | { kind: 'list'; title: string; ids: string[] }
   | { kind: 'section'; section: SpaceSectionId }
-  | { kind: 'records' | 'projects' | 'mailbox' }
+  | { kind: 'records' | 'projects' | 'mailbox' | 'repeats' }
   | { kind: 'import'; file: File }
 
 const PAYROLL_FILES = '.xlsx,.csv'
+const isSheet = (file: File) => /\.(xlsx|csv)$/i.test(file.name)
+
+/** Uploads a file for a conversation and waits until Ebox can read it. */
+async function readyUpload(file: File): Promise<string> {
+  const { id } = await api.upload(file)
+  for (let tries = 0; tries < 90; tries += 1) {
+    const attachment = await api.attachment(id)
+    if (attachment.status === 'ready') return id
+    if (attachment.status === 'failed') throw new Error(attachment.error || 'Could not read the file')
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+  }
+  throw new Error('Could not read the file')
+}
 
 export function BoxPage(props: {
   me: Me
@@ -379,6 +419,8 @@ export function BoxPage(props: {
   // How many things the queue holds, so the headline and the queue say the same number.
   const [waiting, setWaiting] = useState(0)
   const [dropping, setDropping] = useState(false)
+  // Files just handed over, until Ebox has read them.
+  const [dropped, setDropped] = useState(false)
   const [face, setFace] = useState(false)
   // The meeting this person just started here, which their device records.
   const [started, setStarted] = useState<string | null>(null)
@@ -439,7 +481,10 @@ export function BoxPage(props: {
   // A step just taken shows at once, while it can still be undone.
   const state = full && held?.to ? { ...full, tasks: full.tasks.map((task) => (task.thread_id === held.key ? { ...task, stage: held.to!, actions: [], suggestion: null, overdue: false } : task)) } : full
   const definition = state?.definition
-  const yours = new Set(state?.tasks.filter((task) => task.stage !== 'draft' && yourTurn(state.definition, task)).map((task) => task.thread_id))
+  const office = useOffice(spaceId, type, stamp)
+  // Closing a course asks for nobody's decision while people still have time to finish it.
+  const studying = new Set((office.courses ?? []).filter((course) => course.learners.some((person) => !person.finished_at)).map((course) => course.thread_id))
+  const yours = new Set(state?.tasks.filter((task) => task.stage !== 'draft' && yourTurn(state.definition, task) && (task.overdue || !studying.has(task.thread_id))).map((task) => task.thread_id))
   // Someone who neither manages the desk nor holds a role on it sees their own work.
   const own = state?.role === 'member' && state.my_roles.length === 0
   const tasks = (state?.tasks ?? []).filter((task) => task.stage !== 'draft' && (!own || task.requester_id === props.me.id || task.assignee_id === props.me.id || yours.has(task.thread_id)))
@@ -452,7 +497,7 @@ export function BoxPage(props: {
   const batch = imports?.batches.find((item) => item.state === 'confirmed' && item.period === imports.period)
   const previous = batch && imports?.batches.filter((item) => item.state === 'confirmed' && item.period < batch.period).sort((a, b) => b.period.localeCompare(a.period))[0]
   const openTask = (id: string) => setPanel({ kind: 'task', id })
-  const headline = useHeadline({ state: state ?? EMPTY, tasks, yours, waiting, onOpen: openTask, projects, run, slips })
+  const headline = useHeadline({ state: state ?? EMPTY, tasks, yours, waiting, onOpen: openTask, projects, run, slips, office })
 
   const start = async (text: string, attachments: string[], mentions: number[]) => {
     if (!props.model.value) {
@@ -483,9 +528,12 @@ export function BoxPage(props: {
   const writer = state.role !== 'viewer'
   const manager = state.role === 'manager'
   const denied = payroll === 'denied'
-  const takesFiles = writer && !denied && (type === 'period' || type === 'dates')
-  const empty = tasks.length === 0 && projects.length === 0 && state.upcoming.length === 0 && !denied
+  // A leave desk's sheet holds everyone's balance, so its managers bring it.
+  const takesFiles = writer && !denied && (['period', 'dates', 'assets', 'budget', 'learning'].includes(type) || (type === 'away' && manager))
+  const kept = type === 'assets' || type === 'budget' ? state.records.length : (office.leave?.me?.entitlement ?? office.leave?.people.length ?? 0)
+  const empty = tasks.length === 0 && projects.length === 0 && state.upcoming.length === 0 && kept === 0 && !denied
   const meetings = definition.template === 'meetings'
+  const studio = definition.template === 'studio'
   const open = state.meetings ?? []
   if (meetings && props.meeting) {
     return <MeetingView key={props.meeting} id={props.meeting} me={props.me} people={people} record={props.meeting === started} onClose={() => props.onMeeting(null)} onChanged={refresh} />
@@ -498,6 +546,30 @@ export function BoxPage(props: {
   const receive = async (list: File[]) => {
     if (list.length === 0) return
     if (type === 'period') return setPanel({ kind: 'import', file: list[0]! })
+    if (type === 'learning') {
+      setDropped(true)
+      try {
+        await start(t('Improve this training material, and suggest who should learn it and by when.'), await Promise.all(list.slice(0, 10).map(readyUpload)), [])
+      } catch (error) {
+        toast.error(t(message(error)))
+      }
+      return setDropped(false)
+    }
+    // A list, such as the assets or the leave balances, becomes records once a manager confirms it.
+    const sheets = definition.records ? list.filter(isSheet) : []
+    if (sheets.length > 0) setDropped(true)
+    const read = await Promise.allSettled(
+      sheets.map(async (file) => {
+        const stored = await spaceApi.upload(spaceId, file, '')
+        await officeApi.importRecords(spaceId, stored.id)
+      })
+    )
+    setDropped(false)
+    const unread = read.find((result) => result.status === 'rejected')
+    if (unread) toast.error(t(message(unread.reason)))
+    else if (sheets.length > 0 && !manager) toast.success(t('Ebox read it. The desk’s manager confirms it.'))
+    list = list.filter((file) => !sheets.includes(file))
+    if (list.length === 0) return window.dispatchEvent(new Event(SPACE_CHANGED))
     const results = await Promise.allSettled(list.map((file) => spaceApi.upload(spaceId, file, '')))
     const lost = results.find((result) => result.status === 'rejected')
     if (lost) toast.error(t(message(lost.reason)))
@@ -512,6 +584,7 @@ export function BoxPage(props: {
     { label: t('People'), icon: UsersThree, panel: { kind: 'section', section: 'people' } },
     { label: t('Results'), icon: FileText, panel: { kind: 'section', section: 'results' } },
     ...(definition.records ? [{ label: definition.records.label, icon: IdentificationCard, panel: { kind: 'records' as const } }] : []),
+    ...(state.repeats.some((item) => item.state === 'active') ? [{ label: t('Repeating work'), icon: ArrowsClockwise, panel: { kind: 'repeats' as const } }] : []),
     { label: t('Projects'), icon: Target, panel: { kind: 'projects' } },
     ...(mailbox?.eligible ? [{ label: t('Application mailbox'), icon: EnvelopeSimple, panel: { kind: 'mailbox' as const } }] : []),
     { label: t('Goal and settings'), icon: GearSix, panel: { kind: 'section', section: 'about' } },
@@ -612,6 +685,12 @@ export function BoxPage(props: {
             </Reveal>
           )}
 
+          {studio && writer && (
+            <Reveal index={1}>
+              <PictureTemplates onStart={(text, attachments) => start(text, attachments, [])} />
+            </Reveal>
+          )}
+
           {open.length > 0 && (
             <Reveal index={1}>
               <div className='grid gap-3'>
@@ -623,18 +702,18 @@ export function BoxPage(props: {
           )}
 
           <Reveal index={1}>
-            {meetings && pictured.length === 0 && writer ? null : empty ? (
+            {(meetings || studio) && pictured.length === 0 && writer ? null : empty ? (
               <section className={`grid justify-items-center gap-2 rounded-[20px] border-2 border-dashed px-6 py-14 text-center transition-colors ${dropping ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-ink/[0.1]'}`}>
                 <h1 className='text-[24px] leading-snug font-semibold tracking-[-0.02em] text-balance text-neutral-950'>{definition.dashboard?.question ? t(definition.dashboard.question) : t('What needs doing here?')}</h1>
                 <p className='max-w-md text-[14px] text-neutral-500'>
-                  {!writer ? t('Nothing has started here yet.') : type === 'period' ? t('Excel or CSV. Ebox finds the columns and checks everyone.') : type === 'dates' ? t('Drop them here, or just say it. Ebox finds the dates.') : t('One sentence is enough. Ebox prepares the rest.')}
+                  {!writer ? t('Nothing has started here yet.') : type === 'period' ? t('Excel or CSV. Ebox finds the columns and checks everyone.') : type === 'dates' ? t('Drop them here, or just say it. Ebox finds the dates.') : type === 'assets' || type === 'budget' ? t('Excel or CSV. Ebox finds the columns, you confirm once.') : type === 'learning' ? t('Slides, documents, or photos of a manual. Ebox improves them, you hand them out.') : type === 'away' && manager ? t('Say it in one sentence. To count days left, bring the balances from Excel.') : t('One sentence is enough. Ebox prepares the rest.')}
                 </p>
                 {writer && (
                   <div className='mt-4 flex flex-wrap justify-center gap-2'>
                     {takesFiles && (
-                      <Button variant='primary' onClick={pick}>
-                        <UploadSimple size={16} className='mr-1.5' />
-                        {type === 'period' ? t('Choose the payroll sheet') : t('Choose files')}
+                      <Button variant='primary' disabled={dropped} onClick={pick}>
+                        {dropped ? <CircleNotch size={16} className='t-spinner mr-1.5 animate-spin' /> : <UploadSimple size={16} className='mr-1.5' />}
+                        {type === 'period' ? t('Choose the payroll sheet') : type === 'away' ? t('Bring the balances') : t('Choose files')}
                       </Button>
                     )}
                     <Button variant={takesFiles ? 'secondary' : 'primary'} onClick={say}>
@@ -658,6 +737,14 @@ export function BoxPage(props: {
                   <DatesVisual {...visual} onRecord={openRecord} />
                 ) : type === 'results' ? (
                   <ResultsVisual {...visual} tasks={pictured} spaceId={spaceId} stamp={stamp} onChanged={refresh} />
+                ) : type === 'away' ? (
+                  <AwayVisual {...visual} leave={office.leave} meId={props.me.id} />
+                ) : type === 'learning' ? (
+                  <LearningVisual {...visual} courses={office.courses} />
+                ) : type === 'assets' ? (
+                  <AssetsVisual {...visual} spaceId={spaceId} canCount={writer} onRecord={openRecord} onRecords={() => setPanel({ kind: 'records' })} onChanged={refresh} />
+                ) : type === 'budget' ? (
+                  <BudgetVisual {...visual} onRecord={openRecord} onRecords={() => setPanel({ kind: 'records' })} />
                 ) : (
                   <ProgressVisual {...visual} />
                 )}
@@ -754,6 +841,8 @@ const EMPTY: BoxState = {
   files: [],
   records: [],
   upcoming: [],
+  imports: [],
+  repeats: [],
 }
 
 /** Where the picture's figures come from, and whether that still works. */
@@ -856,6 +945,33 @@ function DeskPanel(props: {
           <div className='px-3 pt-8 pb-6'>
             <RecordGallery state={state} canWrite={writer} onOpen={(id) => props.onPanel({ kind: 'record', id })} onAdd={() => props.onPanel({ kind: 'record', id: 'new' })} />
           </div>
+        </Sheet>
+      )
+    case 'repeats':
+      return (
+        <Sheet label={t('Repeating work')} onClose={onClose}>
+          <h2 className='px-5 pr-12 pb-2 text-[17px] font-semibold text-neutral-950'>{t('Repeating work')}</h2>
+          <ul className='px-5 pb-6'>
+            {state.repeats
+              .filter((item) => item.state === 'active')
+              .map((item) => (
+                <li key={item.id} className='flex items-center gap-3 border-t border-ink/[0.06] py-3 first:border-t-0'>
+                  <span className='min-w-0 flex-1'>
+                    <span className='block text-[14px] font-medium text-neutral-900'>
+                      <TranslatedText text={item.title} />
+                    </span>
+                    <span className='block text-[12px] text-neutral-500 tabular-nums'>
+                      {t(RHYTHM_WORDS[item.every])} · {t('next on {{date}}', { date: formatDay(item.next_on) })} · {item.assignee_name ?? t('Nobody assigned yet')}
+                    </span>
+                  </span>
+                  {props.manager && (
+                    <Button size='sm' onClick={() => void officeApi.decideRepeat(space, item.id, false).then(props.onChanged, (error: unknown) => toast.error(t(message(error))))}>
+                      {t('Stop')}
+                    </Button>
+                  )}
+                </li>
+              ))}
+          </ul>
         </Sheet>
       )
     case 'projects':

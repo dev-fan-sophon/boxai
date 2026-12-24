@@ -237,16 +237,18 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     if?: { field, op: "gt"|"gte"|"lt"|"lte", value } (number field) or { field, op: "in"|"not_in", values: [options] } (select field),
     requires?: [field ids that must be filled first, such as the invoice file],
     then?: { template } or { space } (afterwards draft the task in that Space, such as onboarding after a hire),
-    handover?: a person field (afterwards hand over that person's work) }],
+    handover?: a person field (afterwards hand over that person's work),
+    not_own?: a person field (neither whoever asked nor that person may take it, as for approving leave) }],
   dashboard: { type, field?, question?, example? } (the one picture that leads the desk's page; keep it unless someone wants the desk to show something else:
     "period" one run at a time, field: the text field naming the month as YYYY-MM; "funnel" people by stage, field: the text or select field they group by, such as the position;
     "money" amounts by stage, field: a number field; "dates" what falls due next, no field; "results" finished images or documents, field: the file field that holds them;
-    "progress" each matter's way through the stages, field: optionally a select field whose last option is the most urgent.
+    "progress" each matter's way through the stages, field: optionally a select field whose last option is the most urgent;
+    "away", "learning", "assets", and "budget" belong to the leave, training, asset, and budget templates: keep them there and choose them nowhere else, no field.
     question: what the desk asks while it is empty; example: something people say to you here; both at most 80 characters),
   remind_days: [days before due],
   dedupe?: [field ids, or "requester"] (open tasks equal in all of them are flagged as duplicates),
   due_from?: { field: a date field, days } (the due date follows it),
-  records?: { label, fields: [as above], title: a text field, key: [identifying fields], track?: [{ field: a date field, days before }], private?: [fields only managers see] },
+  records?: { label, fields: [as above], title: a text field, key: [identifying fields], track?: [{ field: a date field, days before }], private?: [fields only managers see], number?: { field: a text field, prefix } (numbers new records, such as TS-0007) },
   translations?: { zh|vi|en|fr|ru|ja: { label: that label in the language } } (keep the existing ones and add your new labels),
   draft_from_files?: true (deadlines in uploaded files, such as contract expiries, become draft tasks),
   self_approve?: true (staff file and work the tasks themselves, such as candidates or contracts; without it nobody approves their own request, as for purchases) }

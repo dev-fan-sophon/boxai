@@ -59,15 +59,21 @@ export type BoxAction = {
   then?: { space?: string; template?: string }
   /** Afterwards, start handing over the work of the person in this person field, as when someone leaves. */
   handover?: string
+  /**
+   * Never taken by whoever asked, nor by the person in this person field, even as the assignee: leave is
+   * approved by someone else.
+   */
+  not_own?: string
 }
 /**
  * The picture that leads the desk's page, and the field it reads: `period` one run at a time (the text field
  * naming the period), `funnel` people by stage (the text or select field they group by), `money` amounts by
- * stage (a number field), `dates` what falls due next (no field), `results` finished work (a file field), and
- * `progress` every matter's way through the stages (optionally a select field whose last option is most urgent).
+ * stage (a number field), `dates` what falls due next (no field), `results` finished work (a file field),
+ * `away` who is off when, `learning` who finished each course, `assets` things by condition, `budget` planned
+ * against spent (these four read their template's own records), and `progress` every matter's way through the stages (optionally a select field whose last option is most urgent).
  */
 export type Dashboard = {
-  type: 'period' | 'funnel' | 'money' | 'dates' | 'results' | 'progress'
+  type: (typeof DASHBOARD_TYPES)[number]
   field?: string
   /** What a desk with nothing in it yet asks, such as "Who do you want to hire?". */
   question?: string
@@ -82,7 +88,7 @@ const DASHBOARD_FIELDS: Partial<Record<Dashboard['type'], FieldType[]>> = {
   results: ['file'],
   progress: ['select'],
 }
-const DASHBOARD_TYPES: Dashboard['type'][] = ['period', 'funnel', 'money', 'dates', 'results', 'progress']
+const DASHBOARD_TYPES = ['period', 'funnel', 'money', 'dates', 'results', 'progress', 'away', 'learning', 'assets', 'budget'] as const
 export type BoxStage = {
   id: string
   label: string
@@ -134,6 +140,8 @@ export type RecordType = {
   track?: { field: string; days: number }[]
   /** Fields only the Space's managers see, such as salary or ID numbers. */
   private?: string[]
+  /** A text field that gets the next number when left empty, such as TS-0007. */
+  number?: { field: string; prefix: string }
 }
 
 export const DEFAULT_BOX: BoxDefinition = {
@@ -402,6 +410,7 @@ export function validateBox(input: unknown): BoxDefinition {
       action.then = space ? { space } : { template }
     }
     if (item.handover !== undefined) action.handover = fieldOf(item.handover, `action ${action.id}: handover`, ['person']).id
+    if (item.not_own !== undefined) action.not_own = fieldOf(item.not_own, `action ${action.id}: not_own`, ['person']).id
     return action
   })
   const dedupe = Array.isArray(raw.dedupe)
@@ -451,6 +460,12 @@ export function validateBox(input: unknown): BoxDefinition {
       key,
       ...(track.length > 0 ? { track } : {}),
       ...(hidden.length > 0 ? { private: hidden } : {}),
+    }
+    const number = kind.number as Record<string, unknown> | undefined
+    if (number) {
+      const prefix = String(number.prefix ?? '')
+      if (!/^[\p{L}\d_-]{1,8}$/u.test(prefix)) throw new BoxProblem('records.number.prefix is 1 to 8 letters, digits, - or _')
+      records.number = { field: recordField(number.field, 'number.field', ['text']), prefix }
     }
   }
   let dashboard: Dashboard | undefined
@@ -884,13 +899,20 @@ function ownActions(user: GatewayUser, space: Space, task: Task, definition: Box
   return definition.actions.filter((action) => action.from.includes(task.stage) && action.by.some((who) => mine.has(who)) && meets(task, action.if))
 }
 
+/** An action kept from the person it is about: whoever asked, or whom the action's person field names. */
+function isOwn(user: { id: number }, task: Task, action: BoxAction): boolean {
+  if (!action.not_own) return false
+  const about = task.fields[action.not_own]
+  return task.requester_id === user.id || (typeof about === 'object' && 'id' in about && about.id === user.id)
+}
+
 /** The actions `user` may take on `task` now, for the buttons the Box shows; `for` names whom a stand-in acts for. */
 export function allowedActions(user: GatewayUser, space: Space, task: Task, definition = boxOf(space.id).definition): (BoxAction & { for?: string })[] {
   if (task.stage === DRAFT) return []
-  const own = ownActions(user, space, task, definition)
+  const own = ownActions(user, space, task, definition).filter((action) => !isOwn(user, task, action))
   const standIn = delegated(user, space, task)
   const extra = definition.actions
-    .filter((action) => !own.includes(action) && action.from.includes(task.stage) && meets(task, action.if))
+    .filter((action) => !own.includes(action) && !isOwn(user, task, action) && action.from.includes(task.stage) && meets(task, action.if))
     .flatMap((action) => {
       const part = action.by.find((who) => standIn.has(who))
       return part ? [{ ...action, for: standIn.get(part)! }] : []
@@ -1181,7 +1203,9 @@ export function editTask(user: GatewayUser, space: Space, task: Task, change: Ta
   const changes: Record<string, unknown> = {}
   const said: string[] = []
   if (change.assignee !== undefined) {
-    const claiming = change.assignee?.id === user.id && task.assignee_id === null
+    // Whoever takes a request may decide it, so one that is kept from its own people is only ever given out.
+    const guarded = boxOf(space.id).definition.actions.some((action) => action.not_own)
+    const claiming = change.assignee?.id === user.id && task.assignee_id === null && !guarded
     if (role !== 'manager' && !claiming) throw new BoxProblem('only the space’s managers assign tasks', 403)
     changes.assignee_id = change.assignee?.id ?? null
     changes.assignee_name = change.assignee?.name ?? null

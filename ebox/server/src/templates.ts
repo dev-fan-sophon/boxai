@@ -1,5 +1,6 @@
 import type { BoxDefinition, Dashboard, FieldType, Principal } from './box.ts'
 import type { Language } from './prefs.ts'
+import { OFFICE_SPECS } from './templates-office.ts'
 
 /**
  * Spaces a team starts from: a business domain with how its work is done
@@ -33,6 +34,7 @@ type Spec = {
     requires?: string[]
     then?: { template: string }
     handover?: string
+    not_own?: string
   }[]
   /**
    * The desk's leading picture, the question it asks while empty, and something people say there. The example
@@ -44,9 +46,9 @@ type Spec = {
   self_approve?: true
   dedupe?: string[]
   due_from?: { field: string; days: number }
-  records?: { label: T3; fields: FieldSpec[]; title: string; key: string[]; track?: { field: string; days: number }[]; private?: string[] }
+  records?: { label: T3; fields: FieldSpec[]; title: string; key: string[]; track?: { field: string; days: number }[]; private?: string[]; number?: { field: string; prefix: string } }
 }
-type TemplateSpec = { id: string; icon: string; name: T3; summary: T3; goal: T3; spec: Spec }
+export type TemplateSpec = { id: string; icon: string; name: T3; summary: T3; goal: T3; spec: Spec }
 export type Template = TemplateSpec & { box: (lang: Lang) => BoxDefinition }
 
 /** A template's Box in one language, with the other languages' labels as its translations. */
@@ -245,7 +247,7 @@ const SPECS: TemplateSpec[] = [
   {
     id: 'recruiting',
     icon: 'recruiting',
-    name: t('Tuyển dụng nhân viên Việt Nam', 'Local hiring (Vietnam)', '越南招聘本地籍员工'),
+    name: t('Tuyển nhân viên Việt Nam', 'Hiring Vietnamese staff', '招聘越南籍员工'),
     summary: t(
       'Ứng viên từ hồ sơ đến ngày nhận việc: đánh giá có dẫn chứng, không trùng ứng viên, nhận việc chuyển sang nhập môn.',
       'Candidates from CV to first day: evidence-based reviews, no duplicate candidates, and hires handed to onboarding.',
@@ -683,7 +685,7 @@ const SPECS: TemplateSpec[] = [
   {
     id: 'compliance',
     icon: 'compliance',
-    name: t('Tuân thủ lao động Việt Nam', 'Vietnam labour compliance', '越南劳动合规'),
+    name: t('Chuyên gia pháp lý Việt Nam', 'Vietnam legal expert', '越南法务专家'),
     summary: t(
       'Hỏi đáp luật lao động, rà soát rủi ro và mô phỏng vụ việc: mỗi câu trả lời dẫn đúng điều luật, pháp chế xác nhận.',
       'Labour-law questions, risk reviews, and case simulations: every answer cites the article, and legal signs off.',
@@ -746,7 +748,7 @@ const SPECS: TemplateSpec[] = [
   {
     id: 'recruiting_foreign',
     icon: 'recruiting_foreign',
-    name: t('Tuyển dụng người nước ngoài', 'Foreign hiring (Vietnam)', '越南招聘外籍员工'),
+    name: t('Tuyển nhân viên nước ngoài', 'Hiring foreign staff', '招聘非越南籍员工'),
     summary: t(
       'Ứng viên nước ngoài từ CV đến thẻ tạm trú: phỏng vấn, giấy phép lao động, TRC, đủ giấy tờ mới nhận việc.',
       'Foreign candidates from CV to residence card: interviews, work permit, TRC, and no start without the papers.',
@@ -851,7 +853,7 @@ const SPECS: TemplateSpec[] = [
   {
     id: 'studio',
     icon: 'studio',
-    name: t('Thiết kế hình ảnh', 'Image studio', '越南生成图片'),
+    name: t('Thiết kế hình ảnh', 'Image studio', '生成图片'),
     summary: t(
       'Poster, bài đăng, ảnh trình chiếu: gửi yêu cầu, Ebox tạo vài phương án, người yêu cầu chọn và xác nhận.',
       'Posters, social posts, slides: send a brief, Ebox generates options, and the requester picks and confirms.',
@@ -860,19 +862,22 @@ const SPECS: TemplateSpec[] = [
     goal: {
       vi: `Biến yêu cầu thiết kế thành hình ảnh dùng được ngay, đúng nhận diện của công ty.
 - Mỗi yêu cầu là một công việc: mục đích, kích thước, nội dung chữ, hạn. Thiếu thì hỏi bằng ask_user, một câu.
-- Đọc hướng dẫn nhận diện (logo, màu, phông) trong thư mục trước khi tạo. Chữ tiếng Việt phải đúng dấu; kiểm tra lại từng chữ trên ảnh.
+- Tên, màu và logo công ty lấy từ hồ sơ công ty; đặt logo: true để dán logo thật, không vẽ lại. Đọc thêm hướng dẫn nhận diện trong thư mục nếu có. Chữ tiếng Việt phải đúng dấu; kiểm tra lại từng chữ trên ảnh.
 - Dùng generate_image để tạo 2–3 phương án khác nhau rõ ràng, nói ngắn gọn khác nhau ở đâu, rồi đề xuất đính kèm phương án được chọn vào trường Thành phẩm.
-- Không dùng ảnh người thật, logo hay thương hiệu khác khi chưa được phép. Người yêu cầu xác nhận mới là xong.`,
+- Ảnh thẻ dùng id_photo với ảnh do chính người đó gửi; không bao giờ sửa khuôn mặt.
+- Không dùng ảnh người khác hay thương hiệu khác khi chưa được phép. Người yêu cầu xác nhận mới là xong.`,
       en: `Turn design requests into images ready to use, on the company's brand.
 - Each request is a task: purpose, size, the words on it, and the deadline. Ask with ask_user, one question, when something is missing.
-- Read the brand guide (logo, colours, fonts) in the folder before generating. Vietnamese text must carry correct diacritics; check every word on the image.
+- Take the company's name, colours, and logo from its profile; set logo: true to paste the real logo, never redraw it. Read the brand guide in the folder too, if there is one. Vietnamese text must carry correct diacritics; check every word on the image.
 - Use generate_image to make 2–3 clearly different options, say briefly how they differ, then suggest attaching the chosen one to the Final image field.
-- Never use real people's likeness or other brands without permission. It is done only when the requester confirms.`,
+- For ID photos use id_photo on a portrait the person sent; never change the face.
+- Never use other people's likeness or other brands without permission. It is done only when the requester confirms.`,
       zh: `把设计需求变成可以直接使用、符合公司形象的图片。
 - 每个需求是一个任务：用途、尺寸、图上文字和截止日期。缺信息时用 ask_user 问一个问题。
-- 生成前先读文件夹里的品牌规范（标志、颜色、字体）。越南语文字必须带对声调符号；逐字检查图上的文字。
+- 公司名称、颜色和标志取自公司资料；设 logo: true 贴上真实标志，绝不重画。文件夹里有品牌规范时也要读。越南语文字必须带对声调符号；逐字检查图上的文字。
 - 用 generate_image 生成 2–3 个明显不同的方案，简要说明区别，再建议把选中的方案放进“成品”字段。
-- 未经许可不使用真人肖像或其他品牌。需求人确认后才算完成。`,
+- 证件照用 id_photo 处理本人上传的照片，绝不改动五官。
+- 未经许可不使用他人肖像或其他品牌。需求人确认后才算完成。`,
     },
     spec: {
       title: t('Yêu cầu thiết kế', 'Design requests', '设计需求'),
@@ -955,7 +960,7 @@ const SPECS: TemplateSpec[] = [
           options: [
             t('Giải mã chiến lược', 'Strategy decoding', '战略解码'),
             t('Năng lực vị trí', 'Role competencies', '岗位胜任力'),
-            t('Giá trị vị trí & định biên', 'Role value & headcount', '岗位价值与编制规划'),
+            t('Giá trị vị trí', 'Role value', '岗位价值'),
             t('Chọn người nội bộ', 'Internal selection', '内部选人'),
             t('Đánh giá nhân tài', 'Talent review', '人才盘点'),
             t('Đánh giá quản lý cấp cao', 'Executive assessment', '高管评估'),
@@ -985,7 +990,7 @@ const SPECS: TemplateSpec[] = [
   {
     id: 'meetings',
     icon: 'meetings',
-    name: t('Biên bản cuộc họp', 'Meeting minutes', '越南会议纪要'),
+    name: t('Biên bản cuộc họp', 'Meeting minutes', '会议纪要'),
     summary: t(
       'Ghi âm thành biên bản, chủ trì xác nhận rồi gửi; mỗi việc cần làm trong biên bản thành một công việc nháp.',
       'Recordings become minutes, the chair confirms and publishes them, and every action item becomes a draft task.',
@@ -1127,7 +1132,16 @@ const SPECS: TemplateSpec[] = [
   },
 ]
 
-export const SPACE_TEMPLATES: Template[] = SPECS.map((spec) => ({ ...spec, box: (lang: Lang) => compile(spec.id, spec.spec, lang) }))
+export const SPACE_TEMPLATES: Template[] = [...SPECS, ...OFFICE_SPECS].map((spec) => ({ ...spec, box: (lang: Lang) => compile(spec.id, spec.spec, lang) }))
+
+/** Names built-in desks had before, so a desk still carrying one takes the current name (agents.ts). */
+export const FORMER_NAMES: Record<string, string[]> = {
+  studio: ['Thiết kế hình ảnh', 'Image studio', '越南生成图片'],
+  meetings: ['Biên bản cuộc họp', 'Meeting minutes', '越南会议纪要'],
+  recruiting: ['Tuyển dụng nhân viên Việt Nam', 'Local hiring (Vietnam)', '越南招聘本地籍员工'],
+  recruiting_foreign: ['Tuyển dụng người nước ngoài', 'Foreign hiring (Vietnam)', '越南招聘外籍员工'],
+  compliance: ['Tuân thủ lao động Việt Nam', 'Vietnam labour compliance', '越南劳动合规'],
+}
 
 /** What the picker shows in one language: names, summaries, the goal it fills in, and the shape of its Box. */
 export function templateList(lang: Lang) {

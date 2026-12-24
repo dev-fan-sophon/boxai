@@ -70,6 +70,8 @@ export type BoxAction = {
   requires?: string[]
   then?: { space?: string; template?: string }
   handover?: string
+  /** A person field naming who may not take this step, such as the employee whose leave it is. */
+  not_own?: string
 }
 export type BoxFieldType = 'text' | 'number' | 'date' | 'select' | 'person' | 'file'
 /** `option_labels` are the options in the reader's words, set when the Box is localized; `options` stay the stored values. */
@@ -84,10 +86,12 @@ export type RecordType = {
   key: string[]
   track?: { field: string; days: number }[]
   private?: string[]
+  /** Records without this field get the next number, such as TS-0012. */
+  number?: { field: string; prefix: string }
 }
 /** The one picture that leads a desk's page and the field it reads; a desk without one shows progress. */
 export type Dashboard = {
-  type: 'period' | 'funnel' | 'money' | 'dates' | 'results' | 'progress'
+  type: 'period' | 'funnel' | 'money' | 'dates' | 'results' | 'progress' | 'away' | 'learning' | 'assets' | 'budget'
   field?: string
   /** What the desk asks while it is empty. */
   question?: string
@@ -190,7 +194,15 @@ export type BoxState = {
   meetings?: OpenMeeting[]
   /** Tracked record dates coming up, such as permits expiring. */
   upcoming: { record_id: string; number: number; title: string; field: string; label: string; date: string }[]
+  /** Sheets of records Ebox read, waiting for a manager. */
+  imports: RecordImport[]
+  repeats: Repeat[]
 }
+/** `columns` names the sheet's column behind each field; `rows` holds the first few of `count`. */
+export type RecordImport = { id: string; file: string; by_name: string; columns: Record<string, string>; left_out: string[]; rows: Record<string, FieldValue>[]; count: number; skipped: number; created_at: number }
+export type Rhythm = 'day' | 'week' | 'month' | 'quarter' | 'year'
+/** Work that comes back by itself once a manager confirmed it. */
+export type Repeat = { id: string; title: string; every: Rhythm; next_on: string; due_days: number; assignee_id: number | null; assignee_name: string | null; state: 'proposed' | 'active'; reason: string; by_id: number; by_name: string }
 export type SpaceRecord = {
   id: string
   space_id: string

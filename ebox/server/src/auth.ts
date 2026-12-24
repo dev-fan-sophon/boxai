@@ -30,7 +30,7 @@ export const sessionAuth = createMiddleware<AuthEnv>(async (c, next) => {
   if (config.demoCode) {
     if (!hasDemoAccess(c.req.header('cookie'))) return c.json({ success: false, message: 'the demo needs its access code' }, 401)
     const visitor = demoPerson(c.req.header('cookie'))
-    seeUser(visitor)
+    seeUser(visitor, '')
     c.set('user', visitor)
     return next()
   }
@@ -44,7 +44,7 @@ export const sessionAuth = createMiddleware<AuthEnv>(async (c, next) => {
   // on the next page load instead of after the cache expires.
   const cached = c.req.path.endsWith('/me') ? undefined : cache.get(cookie)
   if (cached && cached.expires > Date.now()) {
-    seeUser(cached.user)
+    seeUser(cached.user, cookie)
     c.set('user', cached.user)
     return next()
   }
@@ -60,7 +60,7 @@ export const sessionAuth = createMiddleware<AuthEnv>(async (c, next) => {
   }
   if (cache.size > 10_000) cache.clear()
   cache.set(cookie, { user, expires: Date.now() + TTL_MS })
-  seeUser(user)
+  seeUser(user, cookie)
   c.set('user', user)
   return next()
 })

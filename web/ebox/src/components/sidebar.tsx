@@ -1,4 +1,4 @@
-import { CaretRight, CircleNotch, GearSix, Plus, NotePencil, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
+import { Buildings, CaretRight, CircleNotch, GearSix, Plus, NotePencil, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -7,6 +7,7 @@ import type { Me } from '../api'
 import { nameColor } from './name-color'
 
 import type { Space, Thread } from '../api'
+import type { AgentDirectory } from '../api-agents'
 import { GlassButton } from './liquid-glass/glass-button'
 import { TranslatedText } from './translatable'
 import { TEMPLATE_LOOKS } from './space'
@@ -118,6 +119,71 @@ function StatusCard(props: { me: Me; threads: Thread[]; team: boolean; onTeam: (
   )
 }
 
+const FOLDED = 'ebox-boards-folded'
+function foldedBoards(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(FOLDED) ?? '[]')
+    return Array.isArray(stored) ? stored.map(String) : []
+  } catch {
+    return []
+  }
+}
+
+/** The team's desks under the same boards as the home page; a desk on two boards shows on both. */
+function Desks(props: { spaces: Space[]; directory: AgentDirectory | null; current: string | null; onSpace: (id: string) => void }) {
+  const { t } = useTranslation()
+  const [folded, setFolded] = useState(foldedBoards)
+  const fold = (id: string) => {
+    const next = folded.includes(id) ? folded.filter((item) => item !== id) : [...folded, id]
+    localStorage.setItem(FOLDED, JSON.stringify(next))
+    setFolded(next)
+  }
+  const boards = (props.directory?.boards ?? []).map((board) => ({
+    id: board.id,
+    name: board.name,
+    spaces: board.groups.flatMap((group) => group.agents).flatMap((agent) => props.spaces.filter((space) => space.template === agent)),
+  }))
+  const placed = new Set(boards.flatMap((board) => board.spaces.map((space) => space.id)))
+  const sections = [...boards, { id: 'other', name: '', spaces: props.spaces.filter((space) => !placed.has(space.id)) }].filter((section) => section.spaces.length > 0)
+  return sections.map((section) => {
+    // The desk being read stays in sight, even on a folded board.
+    const open = !folded.includes(section.id)
+    const shown = open ? section.spaces : section.spaces.filter((space) => space.id === props.current)
+    return (
+      <div key={section.id} className='mb-1'>
+        {sections.length > 1 && (
+          <button type='button' aria-expanded={open} onClick={() => fold(section.id)} className='t-hover flex w-full items-center gap-1 rounded-lg px-3 py-1 text-left text-[12px] text-neutral-500 hover:text-neutral-900'>
+            <span className='min-w-0 truncate'>{section.name ? <TranslatedText text={section.name} /> : t('Other desks')}</span>
+            <CaretRight size={10} weight='bold' className={`shrink-0 transition-[rotate] duration-(--motion-collapse) ease-out ${open ? 'rotate-90' : ''}`} />
+          </button>
+        )}
+        <ul>
+          {shown.map((space) => {
+            // A blank desk gets a plain tile: the template picker's plus would read as an add button here.
+            const look = (space.template && TEMPLATE_LOOKS[space.template]) || { icon: SquaresFour, tone: 'bg-ink/[0.05] text-neutral-500' }
+            const current = space.id === props.current
+            return (
+              <li key={space.id}>
+                <button
+                  type='button'
+                  onClick={() => props.onSpace(space.id)}
+                  aria-current={current ? 'page' : undefined}
+                  className='t-hover flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
+                >
+                  <span className={`flex size-6 shrink-0 items-center justify-center rounded-lg ${look.tone}`}>
+                    <look.icon size={14} weight={current ? 'fill' : 'regular'} />
+                  </span>
+                  <span className='min-w-0 flex-1 truncate'><TranslatedText text={space.name} /></span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    )
+  })
+}
+
 /** Threads grouped by what needs attention: running work first, then by recency. */
 export function Sidebar({
   me,
@@ -126,15 +192,20 @@ export function Sidebar({
   team,
   mine,
   onMine,
+  company,
+  onCompany,
   onOpen,
   onNew,
   onTeam,
   onSettings,
   spaces,
+  directory,
   currentSpace,
   onSpace,
 }: {
   spaces: Space[]
+  /** The boards the desks sit on; null until they load. */
+  directory: AgentDirectory | null
   currentSpace: string | null
   onSpace: (id: string) => void
   threads: Thread[]
@@ -144,6 +215,9 @@ export function Sidebar({
   /** Whether My page is open. */
   mine: boolean
   onMine: () => void
+  /** Whether the company profile is open. */
+  company: boolean
+  onCompany: () => void
   onOpen: (id: string) => void
   onNew: () => void
   onTeam: () => void
@@ -189,6 +263,19 @@ export function Sidebar({
           </button>
         )}
         {teamName && (
+          <button
+            type='button'
+            onClick={onCompany}
+            aria-current={company ? 'page' : undefined}
+            className='t-hover mb-1 flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
+          >
+            <span className='flex size-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700'>
+              <Buildings size={15} weight={company ? 'fill' : 'regular'} />
+            </span>
+            <span className='min-w-0 flex-1 truncate'>{t('Company profile')}</span>
+          </button>
+        )}
+        {teamName && (
           <section className='mt-1'>
             <div className='flex items-center justify-between pr-1'>
               <h2 className='px-3 pb-1 text-[12px] font-medium text-neutral-500'>{t('Spaces')}</h2>
@@ -202,28 +289,7 @@ export function Sidebar({
               </button>
             </div>
             {spaces.length === 0 && <p className='px-3 pb-2 text-[12px] text-neutral-500'>{t('Create a space to work on a goal with your team.')}</p>}
-            <ul>
-              {spaces.map((space) => {
-                // A blank desk gets a plain tile: the template picker's plus would read as an add button here.
-                const look = (space.template && TEMPLATE_LOOKS[space.template]) || { icon: SquaresFour, tone: 'bg-ink/[0.05] text-neutral-500' }
-                const current = space.id === currentSpace
-                return (
-                <li key={space.id}>
-                  <button
-                    type='button'
-                    onClick={() => onSpace(space.id)}
-                    aria-current={current ? 'page' : undefined}
-                    className='t-hover flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
-                  >
-                    <span className={`flex size-6 shrink-0 items-center justify-center rounded-lg ${look.tone}`}>
-                      <look.icon size={14} weight={current ? 'fill' : 'regular'} />
-                    </span>
-                    <span className='min-w-0 flex-1 truncate'><TranslatedText text={space.name} /></span>
-                  </button>
-                </li>
-                )
-              })}
-            </ul>
+            <Desks spaces={spaces} directory={directory} current={currentSpace} onSpace={onSpace} />
           </section>
         )}
         {threads.length === 0 && (

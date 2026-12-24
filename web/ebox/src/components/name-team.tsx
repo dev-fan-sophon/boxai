@@ -1,4 +1,4 @@
-import { ArrowRight, ChatCircleDots, CircleNotch, SquaresFour, UsersThree } from '@phosphor-icons/react'
+import { ArrowRight, Buildings, ChatCircleDots, CircleNotch, UsersThree } from '@phosphor-icons/react'
 import { Fragment, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,13 +10,13 @@ import { toast } from './liquid-glass/glass-toast'
 
 const STEPS = [
   { label: 'Team', icon: UsersThree },
-  { label: 'Space', icon: SquaresFour },
+  { label: 'Company', icon: Buildings },
   { label: 'First task', icon: ChatCircleDots },
 ]
 
 /**
  * Home for someone without a team: desks live in a team, so the first thing
- * Ebox asks for is the team's name, and then it opens the desk templates.
+ * Ebox asks for is the team's name, and then it gets to know the company.
  */
 export function NameTeam(props: { onLater: () => void }) {
   const { t } = useTranslation()
@@ -30,8 +30,8 @@ export function NameTeam(props: { onLater: () => void }) {
     setBusy(true)
     try {
       await createTeam(name.trim())
-      // Being in a team changes what the whole app shows: start over, on the desk templates.
-      window.location.assign('/ebox/s/new')
+      // Being in a team changes what the whole app shows: start over, on the company profile.
+      window.location.assign('/ebox/company?first=1')
     } catch (error) {
       setBusy(false)
       toast.error(t('Could not create the team'), { description: t(error instanceof Error ? error.message : String(error)) })

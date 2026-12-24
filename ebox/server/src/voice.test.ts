@@ -330,8 +330,8 @@ test('outside a desk Ebox lists only the open tasks this person may see, and say
     return result.output[0]!.text
   }
   assert.match(await read(82), /could not be checked/)
-  seeUser(hoa)
-  seeUser(boss)
+  seeUser(hoa, '')
+  seeUser(boss, '')
   const hers = await read(82)
   assert.match(hers, /Mua giấy in/)
   assert.doesNotMatch(hers, /Tăng lương|Ban giám đốc|Mua ghế/)

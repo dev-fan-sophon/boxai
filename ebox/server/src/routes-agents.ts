@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 
-import { addAgent, AGENT_PRESETS, AGENT_TEAMS, AgentProblem, agentLang, seedAgents, teamAgents } from './agents.ts'
+import { addAgent, AGENT_PRESETS, AgentProblem, BOARDS, agentLang, seedAgents, teamAgents } from './agents.ts'
 import type { AuthEnv } from './auth.ts'
 import { allowedActions, BoxProblem, boxOf, canSeeTask, DRAFT, dueDate, rolesIn, spaceTasks, startTask } from './box.ts'
 import type { BoxDefinition, Task } from './box.ts'
@@ -17,7 +17,7 @@ import { nameThread } from './title.ts'
 import type { Lang } from './templates.ts'
 
 /**
- * Agents and their projects. GET /agents lists the team's agents by expert team (seeding them on an
+ * Agents and their projects. GET /agents lists the boards and their agents (seeding them on an
  * admin's first visit); a project lives under one agent's desk and reuses its tracker's flow.
  */
 
@@ -57,7 +57,7 @@ function langOf(value: string | undefined, user: GatewayUser): Lang {
 
 export const agentsRoutes = new Hono<AuthEnv>()
 
-/** The team's agents grouped by expert team, with which presets it has and their live counts. */
+/** The boards with their kinds of work, and every agent once, with whether the team has it and its live counts. */
 agentsRoutes.get('/agents', (c) => {
   const user = c.get('user')
   const workspace = user.workspace
@@ -87,7 +87,6 @@ agentsRoutes.get('/agents', (c) => {
     return {
       id: agent.id,
       icon: agent.icon,
-      team: agent.team,
       name: agent.name[lang],
       summary: agent.summary[lang],
       capabilities: agent.capabilities.map((item) => item[lang]),
@@ -95,11 +94,15 @@ agentsRoutes.get('/agents', (c) => {
       space,
     }
   })
-  const teams = AGENT_TEAMS.map((team) => ({ id: team.id, name: team.name[lang], agents: agents.filter((agent) => agent.team === team.id) }))
-  return c.json({ success: true, data: { can_manage: workspace.role === 'admin', teams } })
+  const boards = BOARDS.map((board) => ({
+    id: board.id,
+    name: board.name[lang],
+    groups: board.groups.map((group) => ({ id: group.id, name: group.name[lang], agents: group.agents })),
+  }))
+  return c.json({ success: true, data: { can_manage: workspace.role === 'admin', boards, agents } })
 })
 
-/** An admin adds back an agent the team no longer has. */
+/** An admin opens a desk the team does not have. */
 agentsRoutes.post('/agents/:id', (c) => {
   try {
     const space = addAgent(c.get('user'), c.req.param('id'))

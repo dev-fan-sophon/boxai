@@ -18,6 +18,8 @@ import { projectContext } from './tools/box.ts'
 import { unseenChat } from './chat.ts'
 import { forReader } from './translate.ts'
 import { teamGlossary, workspaceOfSpace } from './glossary.ts'
+import { companyContext } from './company.ts'
+import { knownUser } from './gateway.ts'
 
 /**
  * One open pi-durable Harness per active conversation. A conversation's file
@@ -34,6 +36,8 @@ type Runtime = {
   /** Who the gateway bills for this conversation's model calls. */
   billedUser: number
   model: string
+  /** What the conversation was last told; undefined after a restart, until its next message. */
+  instructions?: string
   running: boolean
   watchers: number
   lastUsed: number
@@ -53,6 +57,29 @@ function spaceOf(thread: Thread) {
     | undefined
   // Projects: a task in a project under the desk's agent also tells the agent about that project.
   return space && { ...space, glossary: teamGlossary(space.workspace_id), project: projectContext(thread.id, thread.space_id, thread.user_id) }
+}
+
+/**
+ * What a conversation is told now: the day, its desk, and the company. In a desk others read along, so what
+ * only admins may see stays out; an admin's own private conversation has it.
+ */
+function instructionsNow(thread: Thread): string {
+  const team = knownUser(thread.user_id)?.workspace
+  const workspaceId = thread.space_id ? workspaceOfSpace(thread.space_id) : team?.status === 1 ? team.id : null
+  const company = companyContext(workspaceId, !thread.space_id && team?.role === 'admin')
+  const today = new Date(Date.now() + 7 * 60 * 60 * 1000)
+  const day = `Today is ${today.toISOString().slice(0, 10)}, ${today.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}, in Vietnam.`
+  return [instructionsFor(spaceOf(thread)), company, day].filter(Boolean).join('\n\n')
+}
+
+/** A conversation opened before a profile, glossary, or date changed hears about it with its next message. */
+async function refreshInstructions(runtime: Runtime): Promise<void> {
+  // Without the starter's access their company is unknown; what the conversation has stays.
+  if (!runtime.thread.space_id && !knownUser(runtime.thread.user_id)) return
+  const instructions = instructionsNow(runtime.thread)
+  if (instructions === runtime.instructions) return
+  await runtime.root.configure({ instructions }, ctx)
+  runtime.instructions = instructions
 }
 
 /** Everyone who should hear about a thread: its starter and whoever wrote in it. */
@@ -83,7 +110,7 @@ async function open(thread: Thread): Promise<Runtime> {
   runtime.root = await runtime.harness.root(ctx, {
     agent: {
       model: { provider: PROVIDER_ID, modelId: thread.model },
-      instructions: instructionsFor(spaceOf(thread)),
+      instructions: instructionsNow(thread),
       maxTurns: MAX_TURNS,
     },
   })
@@ -211,6 +238,7 @@ export async function submit(thread: Thread, input: SubmitInput, authorId = thre
   }
   billTo(runtime, authorId)
   if (input.model) await useModel(runtime, input.model)
+  await refreshInstructions(runtime)
   await runtime.root.submit(
     {
       type: 'input',
