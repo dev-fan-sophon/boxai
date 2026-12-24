@@ -181,6 +181,45 @@ PY
   systemctl reload nginx
 fi
 
+# Hosts routed before voice existed lack the WebSocket headers on the Ebox API
+# and on the demo host.
+add_websocket_headers() {
+  local conf="$1" location="$2" backup
+  [[ -f "$conf" ]] || return 0
+  backup="/opt/boxai/nginx-backups/$(basename "$conf").$(date +%Y%m%d%H%M%S)"
+  mkdir -p /opt/boxai/nginx-backups
+  cp -p "$conf" "$backup"
+  python3 - "$conf" "$location" <<'PY'
+import sys
+path, location = sys.argv[1:]
+text = open(path).read()
+start = text.index(location + " {\n        proxy_pass")
+end = text.index("\n    }", start)
+block = text[start:end]
+if "proxy_set_header Upgrade" not in block:
+    version = "        proxy_http_version 1.1;\n"
+    headers = (
+        "        proxy_set_header Upgrade $http_upgrade;\n"
+        "        proxy_set_header Connection $connection_upgrade;\n"
+    )
+    assert version in block
+    open(path, "w").write(text[:start] + block.replace(version, version + headers, 1) + text[end:])
+PY
+  if cmp -s "$conf" "$backup"; then
+    rm -f "$backup"
+    return 0
+  fi
+  if ! nginx -t; then
+    cp -p "$backup" "$conf"
+    echo "NGINX_TEST_FAIL (restored $backup)" >&2
+    exit 1
+  fi
+  systemctl reload nginx
+  echo "NGINX_WEBSOCKET_OK $conf"
+}
+add_websocket_headers "$CONF" "location ^~ /ebox-api/"
+add_websocket_headers /etc/nginx/conf.d/ebox-demo.conf "    location /"
+
 # BoxAI Agent's leftovers, once Ebox serves in its place.
 if [[ -f /etc/systemd/system/boxai-agent.service ]]; then
   rm -f /etc/systemd/system/boxai-agent.service /opt/boxai/agent
