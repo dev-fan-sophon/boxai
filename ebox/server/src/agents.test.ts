@@ -67,9 +67,14 @@ test('every desk is on a board, and a desk someone made by hand counts as that a
 
 test('desks with a former built-in name take the new one; a name the team chose stays', () => {
   const admin = person(1, 40, 'admin')
-  const old = spaces.createSpace(admin, { name: FORMER_NAMES.compliance![2]! })
-  const own = spaces.createSpace(admin, { name: '法务小组' })
+  const former = Object.entries(FORMER_NAMES).flatMap(([template, all]) => all.map((names) => ({ template, name: names.zh })))
+  const desks = former.map(({ template, name }) => {
+    const desk = spaces.createSpace(admin, { name })
+    box.decideBox(admin, desk, box.draftBox(desk.id, findTemplate(template)!.box('zh'), { name: 'u1', via: 'user' }).version, true)
+    return { id: desk.id, template }
+  })
+  const own = spaces.createSpace(admin, { name: '招聘' })
   agents.renameDesks()
-  assert.equal(spaces.getSpace(admin, old.id).name, findTemplate('compliance')!.name.zh)
-  assert.equal(spaces.getSpace(admin, own.id).name, '法务小组')
+  for (const desk of desks) assert.equal(spaces.getSpace(admin, desk.id).name, findTemplate(desk.template)!.name.zh)
+  assert.equal(spaces.getSpace(admin, own.id).name, '招聘', 'made by hand, not from the template')
 })

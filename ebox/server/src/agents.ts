@@ -329,13 +329,22 @@ export function seedAgents(user: GatewayUser): string[] {
   })
 }
 
-/** Desks still carrying a built-in name we have since changed take the new one, in the language they were named in. */
+/**
+ * Desks still carrying a built-in name we have since changed take the new one, in the language they
+ * were named in. Only a desk made from that template: a team may call its own desk "Recruiting".
+ */
 export function renameDesks(): void {
   const database = store()
   for (const [template, former] of Object.entries(FORMER_NAMES)) {
-    const names = findTemplate(template)!.name
-    const current = [names.vi, names.en, names.zh]
-    former.forEach((old, index) => database.prepare('UPDATE spaces SET name = ? WHERE name = ?').run(current[index]!, old))
+    const current = findTemplate(template)!.name
+    for (const names of former) {
+      for (const lang of ['vi', 'en', 'zh'] as const) {
+        const desks = database.prepare('SELECT id FROM spaces WHERE name = ?').all(names[lang]) as { id: string }[]
+        for (const { id } of desks) {
+          if (boxOf(id).definition.template === template) database.prepare('UPDATE spaces SET name = ? WHERE id = ?').run(current[lang], id)
+        }
+      }
+    }
   }
 }
 

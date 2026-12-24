@@ -1135,12 +1135,12 @@ const SPECS: TemplateSpec[] = [
 export const SPACE_TEMPLATES: Template[] = [...SPECS, ...OFFICE_SPECS].map((spec) => ({ ...spec, box: (lang: Lang) => compile(spec.id, spec.spec, lang) }))
 
 /** Names built-in desks had before, so a desk still carrying one takes the current name (agents.ts). */
-export const FORMER_NAMES: Record<string, string[]> = {
-  studio: ['Thiết kế hình ảnh', 'Image studio', '越南生成图片'],
-  meetings: ['Biên bản cuộc họp', 'Meeting minutes', '越南会议纪要'],
-  recruiting: ['Tuyển dụng nhân viên Việt Nam', 'Local hiring (Vietnam)', '越南招聘本地籍员工'],
-  recruiting_foreign: ['Tuyển dụng người nước ngoài', 'Foreign hiring (Vietnam)', '越南招聘外籍员工'],
-  compliance: ['Tuân thủ lao động Việt Nam', 'Vietnam labour compliance', '越南劳动合规'],
+export const FORMER_NAMES: Record<string, T3[]> = {
+  studio: [t('Thiết kế hình ảnh', 'Image studio', '越南生成图片')],
+  meetings: [t('Biên bản cuộc họp', 'Meeting minutes', '越南会议纪要')],
+  recruiting: [t('Tuyển dụng nhân viên Việt Nam', 'Local hiring (Vietnam)', '越南招聘本地籍员工'), t('Tuyển dụng', 'Recruiting', '招聘')],
+  recruiting_foreign: [t('Tuyển dụng người nước ngoài', 'Foreign hiring (Vietnam)', '越南招聘外籍员工')],
+  compliance: [t('Tuân thủ lao động Việt Nam', 'Vietnam labour compliance', '越南劳动合规')],
 }
 
 /** What the picker shows in one language: names, summaries, the goal it fills in, and the shape of its Box. */
