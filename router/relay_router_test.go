@@ -40,6 +40,17 @@ func TestElevenLabsRoutesAreRegisteredWithoutClaimingOpenAIAudio(t *testing.T) {
 	}
 }
 
+func TestSonioxCannotBypassModelLimitWithQuery(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	engine := gin.New()
+	SetRelayRouter(engine)
+	request := httptest.NewRequest(http.MethodGet, "/v1/soniox/realtime?model=gemini-2.0-flash", nil)
+	request.Header.Set("Authorization", "Bearer sk-"+relayModelsTestKey)
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+}
+
 func TestModelRoutesSupportOpenAIAndGeminiAuthentication(t *testing.T) {
 	setupRelayRouterTestDB(t)
 

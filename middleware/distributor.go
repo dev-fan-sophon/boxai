@@ -254,6 +254,9 @@ func getJSONStringValue(result gjson.Result, field string) (string, error) {
 func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 	var modelRequest ModelRequest
 	shouldSelectChannel := true
+	if c.Request.URL.Path == "/v1/soniox/realtime" {
+		return &ModelRequest{Model: "soniox-stt-rt-v5"}, true, nil
+	}
 	if elevenlabs.IsNativeProxyPath(c.Request.URL.Path) {
 		upstreamPath := elevenlabs.UpstreamPathFromProxyPath(c.Request.URL.Path)
 		endpoint, ok := elevenlabs.MatchNativeEndpoint(c.Request.Method, upstreamPath)
