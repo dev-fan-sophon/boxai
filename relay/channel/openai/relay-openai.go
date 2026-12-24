@@ -127,8 +127,20 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	isAudioModel := strings.Contains(strings.ToLower(model), "audio")
 
 	helper.StreamScannerHandler(c, resp, info, func(data string, sr *helper.StreamResult) {
-		var chunk dto.ChatCompletionsStreamResponse
+		var chunk struct {
+			dto.ChatCompletionsStreamResponse
+			Error any `json:"error"`
+		}
 		if common.UnmarshalJsonStr(data, &chunk) == nil {
+			// Some upstreams answer 200 and then report the failure as an event.
+			if upstreamErr := dto.GetOpenAIError(chunk.Error); upstreamErr != nil && (upstreamErr.Message != "" || upstreamErr.Type != "") {
+				streamErr = types.WithOpenAIError(*upstreamErr, http.StatusBadGateway)
+				if c.Writer.Written() {
+					types.ErrOptionWithSkipRetry()(streamErr)
+				}
+				sr.Stop(streamErr)
+				return
+			}
 			for _, choice := range chunk.Choices {
 				if choice.FinishReason != nil && *choice.FinishReason == "error" {
 					streamErr = types.NewOpenAIError(fmt.Errorf("upstream returned finish_reason=error"), types.ErrorCodeBadResponse, http.StatusBadGateway)
@@ -165,6 +177,10 @@ func OaiStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Re
 	// and do not finalize the stream or return successful, billable usage.
 	if streamErr != nil {
 		return nil, streamErr
+	}
+	// A stream that closed without a single event answered nothing.
+	if lastStreamData == "" && info.StreamStatus.IsNormalEnd() {
+		return nil, types.NewOpenAIError(fmt.Errorf("upstream closed the stream without a response"), types.ErrorCodeEmptyResponse, http.StatusBadGateway)
 	}
 
 	// 对音频模型，从倒数第二个stream data中提取usage信息

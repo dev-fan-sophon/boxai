@@ -78,6 +78,47 @@ func TestOaiStreamHandlerFinishReason(t *testing.T) {
 	}
 }
 
+func TestOaiStreamHandlerFailedStream(t *testing.T) {
+	oldTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = oldTimeout })
+
+	const (
+		role    = `data: {"choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}` + "\n\n"
+		text    = `data: {"choices":[{"index":0,"delta":{"content":"partial"}}]}` + "\n\n"
+		failure = `data: {"error":{"message":"The request could not be completed.","type":"server_error","code":null}}` + "\n\n"
+	)
+	tests := []struct {
+		name      string
+		body      string
+		message   string
+		retryable bool
+	}{
+		{name: "error event first", body: failure, message: "could not be completed", retryable: true},
+		{name: "error event after a held role chunk", body: role + failure, message: "could not be completed", retryable: true},
+		{name: "error event after emitted text", body: role + text + failure, message: "could not be completed", retryable: false},
+		{name: "closed without any event", body: ": ping\n\n", message: "without a response", retryable: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c, recorder, resp, info := newImageTestContext(t, tc.body, "text/event-stream", true)
+			info.RelayFormat = types.RelayFormatOpenAI
+			info.RelayMode = relayconstant.RelayModeChatCompletions
+			info.DisablePing = true
+
+			usage, apiErr := OaiStreamHandler(c, info, resp)
+
+			require.NotNil(t, apiErr)
+			assert.Nil(t, usage, "a failed stream must not be billed")
+			assert.Equal(t, http.StatusBadGateway, apiErr.StatusCode)
+			assert.Contains(t, apiErr.Error(), tc.message)
+			assert.Equal(t, tc.retryable, !types.IsSkipRetryError(apiErr))
+			assert.Equal(t, tc.retryable, !c.Writer.Written())
+			assert.NotContains(t, recorder.Body.String(), "[DONE]")
+		})
+	}
+}
+
 func TestHasOpenAIStreamOutput(t *testing.T) {
 	tests := []struct {
 		name string
@@ -130,4 +171,3 @@ func TestOaiStreamHandler_ZeroOutputDoesNotSetFirstResponseTime(t *testing.T) {
 	assert.False(t, info.HasSendResponse())
 	assert.True(t, info.IsFirstResponsePending())
 }
-
