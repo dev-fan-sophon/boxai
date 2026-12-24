@@ -5,9 +5,13 @@ import { expandQuery, findLaw, lawArticle, lawDocuments, searchLaw } from '../la
 const text = (value: string, isError = false) => ({ output: [{ type: 'text' as const, text: value }], isError })
 
 /**
- * Search and read Vietnam's labour, social-insurance, employment and PIT
- * laws, article by article, from the public texts kept with Ebox. Answers
- * about the law cite the article and its source link.
+ * Search and read the Vietnamese laws kept with Ebox, article by article:
+ * labour, social insurance, employment, PIT, civil and commercial law,
+ * enterprises, VAT, corporate income tax, tax administration, workplace
+ * safety, trade unions, fire safety, foreigners' entry and residence, and
+ * personal data. The names say labor_law_* because stored conversations
+ * already call them so. Answers cite the article and its source link, and
+ * a question the texts do not cover is said to be not covered.
  */
 export function laborLawTools() {
   const documents = () =>
@@ -18,9 +22,10 @@ export function laborLawTools() {
   const search = defineTool({
     name: 'labor_law_search',
     description:
-      'Search Vietnamese labour law by keywords: the Labour Code 2019, Social Insurance Law 2024, Employment Law 2025 (unemployment insurance), Decree 145/2020, the decree on foreign workers, and the PIT law. ' +
-      'Search in Vietnamese with the words the law uses ("thời gian thử việc", "trợ cấp thôi việc"); accents are optional. Common English and Chinese HR terms are mapped to Vietnamese, others are not. ' +
-      'Returns matching articles with a snippet; read the full article with labor_law_article before relying on it, and cite law, article, and source link.',
+      'Search the Vietnamese laws Ebox keeps, by keywords: labour (Labour Code 2019, Decree 145/2020, the decree on foreign workers, Employment Law 2025 on unemployment insurance), Social Insurance Law 2024, PIT, Civil Code 2015 (contracts, deposits, penalties, power of attorney, limitation periods), Commercial Law, Enterprise Law, VAT, corporate income tax, Tax Administration Law, Occupational Safety and Health Law, Trade Union Law, fire prevention, foreigners\' entry, exit and residence (visas, temporary residence cards), and Personal Data Protection Law. ' +
+      'Search in Vietnamese with the words the law uses ("thời gian thử việc", "phạt vi phạm hợp đồng", "vốn điều lệ"); accents are optional. Common English and Chinese terms are mapped to Vietnamese, others are not. ' +
+      'Returns matching articles with a snippet; read the full article with labor_law_article before relying on it, and cite law, article, and source link. ' +
+      'Other laws, decrees and circulars are not kept: when nothing here answers, say the texts Ebox keeps do not cover it instead of answering from memory.',
     parameters: {
       type: 'object',
       properties: {
@@ -39,13 +44,22 @@ export function laborLawTools() {
       const { expanded } = expandQuery(wanted)
       const searched = expanded.length > 0 ? `Searched also for: ${expanded.join('; ')}.\n` : ''
       if (hits.length === 0) {
-        return text(`${searched}No article matches. Try the Vietnamese legal wording. Documents: ${documents()}`)
+        return text(
+          `${searched}No article in the texts Ebox keeps matches. Try once more with the Vietnamese legal wording; if that finds nothing either, tell the person the texts Ebox keeps do not cover this. Do not answer from memory or guess. Documents: ${documents()}`
+        )
       }
+      // Below 0.4 in every hit, the articles share a word or two with the question but are not about it;
+      // questions the texts cover scored 0.45 or more when this was tuned on about 45 queries.
+      const weak = Math.max(...hits.map((hit) => hit.coverage)) < 0.4
       return text(
         searched +
+          (weak
+            ? 'Only weak matches: these articles share few of the query\'s words and probably do not answer it. Unless one clearly does once read in full, tell the person the texts Ebox keeps do not cover this; do not guess.\n\n'
+            : '') +
           hits
             .map((hit) => `[${hit.law_id} · Điều ${hit.number}] ${hit.title} — ${hit.law_title}${hit.chapter ? `, ${hit.chapter}` : ''}\n${hit.snippet}\nSource: ${hit.source_url}`)
-            .join('\n\n')
+            .join('\n\n') +
+          (weak ? '' : '\n\nIf none of these articles answers the question, say the texts Ebox keeps do not cover it; do not answer from memory.')
       )
     },
   })
@@ -53,7 +67,7 @@ export function laborLawTools() {
   const article = defineTool({
     name: 'labor_law_article',
     description:
-      'Read one article in full: law is a document id from labor_law_search (such as blld-2019), its number (45/2019/QH14), or its name; article is the article number.',
+      'Read one article in full from the Vietnamese laws Ebox keeps: law is a document id from labor_law_search (such as blld-2019 or ldn-2020), its number (45/2019/QH14), or its name; article is the article number (such as 36 or 16a).',
     parameters: {
       type: 'object',
       properties: { law: { type: 'string' }, article: { type: 'string' } },
