@@ -26,8 +26,8 @@ const COLUMNS = 'id, workspace_id, name, goal, visibility, created_by, created_a
 export const MAX_SPACE_MEMBERS = 200
 
 export class SpaceProblem extends Error {
-  readonly status: 400 | 403 | 404
-  constructor(message: string, status: 400 | 403 | 404 = 400) {
+  readonly status: 400 | 403 | 404 | 409
+  constructor(message: string, status: 400 | 403 | 404 | 409 = 400) {
     super(message)
     this.status = status
   }

@@ -1,3 +1,5 @@
+import type { Server } from 'node:http'
+
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import type { ConversationView } from '@earendil-works/pi-durable'
@@ -21,6 +23,9 @@ import { backfillPayrollTasks } from './payslips.ts'
 import { askFlash } from './intake.ts'
 import { mailboxRoutes } from './routes-mailbox.ts'
 import { startMailboxPoller, stopMailboxPoller } from './mailbox.ts'
+import { isRecording, meetingOfThread, openMeetings, publishMeeting, recoverMeetings } from './meetings.ts'
+import { voiceRoutes } from './routes-voice.ts'
+import { attachSockets, voiceFeatures } from './voice.ts'
 import { deviceRoutes, deviceUserRoutes } from './routes-devices.ts'
 import { clearComputerStop, stopComputer } from './devices.ts'
 import { problemOf } from './problems.ts'
@@ -138,6 +143,8 @@ import {
   acceptSuggestion,
   act,
   allowedActions,
+  isFinalStage,
+  waitsFor,
   backfillTasks,
   boxDraft,
   boxHistory,
@@ -447,7 +454,6 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
   }
 }
 
-const isFinalStage = (definition: BoxDefinition, stage: string) => definition.stages.find((item) => item.id === stage)?.final === true
 
 /** Tells a task's people what someone did in the Box, except the one who did it. */
 function announce(task: Task, who: GatewayUser, body: string): void {
@@ -527,6 +533,7 @@ api.get('/me', (c) => {
       // The people a demo visitor can be, for the web app's switcher.
       demo: config.demoCode ? { people: demoPeople() } : null,
       prefs: prefsOf(user.id),
+      voice: voiceFeatures(user.workspace?.id),
     },
   })
 })
@@ -550,6 +557,7 @@ api.route('/', portalRoutes)
 api.route('/', payrollRoutes)
 api.route('/', mailboxRoutes)
 api.route('/', deviceUserRoutes)
+api.route('/', voiceRoutes({ submitAs, visibleThread, readOnly }))
 
 api.get('/models', async (c) => {
   return c.json({ success: true, data: await agentModels(c.req.header('cookie') ?? '', c.get('user').id) })
@@ -1292,6 +1300,7 @@ api.get('/spaces/:id/box', (c) => {
       data: {
         version,
         definition,
+        meetings: definition.template === 'meetings' ? openMeetings(space.id).map(({ id, title, host_id, host_name, state }) => ({ id, title, host_id, host_name, state, recording: isRecording(id) })) : [],
         role: spaceRole(user, space),
         my_roles: rolesIn(space, user.id),
         tasks,
@@ -1384,6 +1393,8 @@ api.post('/spaces/:id/tasks/:threadId/actions', async (c) => {
     const next = act(user, space, task, String(body.action ?? ''), body.version, body.note)
     const action = boxOf(space.id).definition.actions.find((item) => item.id === body.action)
     announce(next, user, action?.label ?? String(body.action))
+    // Confirmed minutes hand their to-dos to the people who said they would do them.
+    if (action?.id === 'publish' && meetingOfThread(next.thread_id)) publishMeeting(user, space, next.thread_id, await teamMembers(c.req.header('cookie') ?? '', user.id))
     // Closing a leaving case starts handing over the person's work; a team admin or the person themselves runs it.
     const leaving = action?.handover ? next.fields[action.handover] : undefined
     if (leaving && typeof leaving === 'object' && 'id' in leaving && typeof leaving.id === 'number') {
@@ -1841,13 +1852,8 @@ api.get('/inbox', (c) => {
     const definition = boxOf(space.id).definition
     return spaceTasks(space.id)
       .filter((task) => canSeeTask(user, space, task, definition))
-      .map((task) => ({ space, view: taskView(user, space, task) }))
-      .filter(({ view }) => {
-        if (view.stage === DRAFT) return view.requester_id === user.id
-        if (definition.stages.find((stage) => stage.id === view.stage)?.final) return false
-        return view.assignee_id === user.id || view.actions.some((action) => action.id !== 'cancel') || view.suggestion !== null
-      })
-      .map(({ space: from, view }) => ({ ...view, space_name: from.name }))
+      .filter((task) => waitsFor(user, space, task, definition))
+      .map((task) => ({ ...taskView(user, space, task), space_name: space.name }))
   })
   items.sort((a, b) => (a.due_at ?? Infinity) - (b.due_at ?? Infinity))
   return c.json({ success: true, data: items.slice(0, 200) })
@@ -1862,7 +1868,7 @@ const tooLarge = (c: Context) => c.json({ success: false, message: 'request body
 const uploadLimit = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024, onError: tooLarge })
 const messageLimit = bodyLimit({ maxSize: 1024 * 1024, onError: tooLarge })
 const isUpload = (c: Context) =>
-  c.req.path === '/ebox-api/uploads' || (c.req.method === 'POST' && /^\/ebox-api\/spaces\/[\w-]+\/files$/.test(c.req.path))
+  c.req.path === '/ebox-api/uploads' || (c.req.method === 'POST' && /^\/ebox-api\/(spaces\/[\w-]+\/files|meetings\/[\w-]+\/gap)$/.test(c.req.path))
 app.use('*', (c, next) => (isUpload(c) ? uploadLimit(c, next) : messageLimit(c, next)))
 app.get('/healthz', (c) => c.json({ status: 'ok' }))
 app.route('/', workspaceHealth)
@@ -1914,7 +1920,10 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
   console.log(`ebox listening on ${config.host}:${config.port}`)
 })
 
+attachSockets(server as Server, app)
+
 failInterrupted()
+recoverMeetings()
 migrateSpaceIndex()
 summarizeMissing()
 backfillTasks()

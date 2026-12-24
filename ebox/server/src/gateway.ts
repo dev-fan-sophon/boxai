@@ -336,3 +336,12 @@ export async function teamMembers(cookie: string, userId: number): Promise<TeamM
 /** The team each person last saw, so the agent working for them can name people (it has no session to ask with). */
 const seenTeams = new Map<number, TeamMember[]>()
 export const knownTeam = (userId: number): TeamMember[] => seenTeams.get(userId) ?? []
+
+/** Who each person was at their last request: the agent working for them sees what they may, and not on access read long ago. */
+const seenUsers = new Map<number, { user: GatewayUser; at: number }>()
+const ACCESS_MS = 30 * 60_000
+export const seeUser = (user: GatewayUser): void => void seenUsers.set(user.id, { user, at: Date.now() })
+export function knownUser(userId: number): GatewayUser | undefined {
+  const seen = seenUsers.get(userId)
+  return seen && Date.now() - seen.at < ACCESS_MS ? seen.user : undefined
+}

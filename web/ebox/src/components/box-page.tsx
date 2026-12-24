@@ -26,9 +26,11 @@ import { acceptStep, DeskQueue, useHeldStep, yourTurn } from './desk-queue'
 import type { Step } from './desk-queue'
 import { DatesVisual, duesOf, FunnelVisual, moneyGroups, moneyIn, MoneyVisual, monthWords, periodKey, PeriodVisual, ProgressVisual, ResultsVisual, runsOf } from './desk-visuals'
 import type { VisualProps } from './desk-visuals'
+import { FaceToFace } from './face-to-face'
 import { toast } from './liquid-glass/glass-toast'
 import { MailboxCard } from './mailbox'
 import { Payslip, SlipGap, unsettled } from './payslip'
+import { MeetingCard, MeetingStart, MeetingView } from './meeting'
 import { ProjectSheet, ProjectStrip } from './projects'
 import { RecordGallery, RecordSheet } from './records'
 import { Sheet } from './sheet'
@@ -356,6 +358,10 @@ export function BoxPage(props: {
   spaceId: string
   model: { value: string; options: string[]; onChange: (value: string) => void }
   onOpenThread: (id: string) => void
+  /** The meeting open on this desk, and whether its host just started it here. */
+  meeting: string | null
+  onMeeting: (id: string | null) => void
+  onCall?: () => void
   /** The Space's results, folder, people, and goal, opened from the menu. */
   sections: (section: SpaceSectionId) => ReactNode
 }) {
@@ -373,6 +379,9 @@ export function BoxPage(props: {
   // How many things the queue holds, so the headline and the queue say the same number.
   const [waiting, setWaiting] = useState(0)
   const [dropping, setDropping] = useState(false)
+  const [face, setFace] = useState(false)
+  // The meeting this person just started here, which their device records.
+  const [started, setStarted] = useState<string | null>(null)
   // The composer floats over the page and grows with its text and attachments; the page ends below it.
   const [composerEl, composerRef] = useState<HTMLDivElement | null>(null)
   const [composerHeight, setComposerHeight] = useState(160)
@@ -476,6 +485,13 @@ export function BoxPage(props: {
   const denied = payroll === 'denied'
   const takesFiles = writer && !denied && (type === 'period' || type === 'dates')
   const empty = tasks.length === 0 && projects.length === 0 && state.upcoming.length === 0 && !denied
+  const meetings = definition.template === 'meetings'
+  const open = state.meetings ?? []
+  if (meetings && props.meeting) {
+    return <MeetingView key={props.meeting} id={props.meeting} me={props.me} people={people} record={props.meeting === started} onClose={() => props.onMeeting(null)} onChanged={refresh} />
+  }
+  // To-dos a meeting handed out have no document to picture: they wait in the queue and the records.
+  const pictured = meetings ? tasks.filter((task) => task.stage !== 'scheduled' || running.has(task.thread_id)) : tasks
   const visual: VisualProps = { state, tasks, yours, running, onOpen: openTask, onList: (title, list) => setPanel({ kind: 'list', title, ids: list.map((task) => task.thread_id) }) }
   const openRecord = (id: string) => setPanel({ kind: 'record', id })
 
@@ -579,8 +595,35 @@ export function BoxPage(props: {
             </header>
           </Reveal>
 
+          {meetings && writer && !open.some((meeting) => meeting.state === 'live') && (
+            <Reveal index={1}>
+              <MeetingStart
+                spaceId={spaceId}
+                me={props.me}
+                model={props.model.value}
+                features={props.me.voice}
+                onOpen={(id, record) => {
+                  if (record) setStarted(id)
+                  props.onMeeting(id)
+                }}
+                onFace={() => setFace(true)}
+                onOpenThread={props.onOpenThread}
+              />
+            </Reveal>
+          )}
+
+          {open.length > 0 && (
+            <Reveal index={1}>
+              <div className='grid gap-3'>
+                {open.map((meeting) => (
+                  <MeetingCard key={meeting.id} meeting={meeting} onOpen={props.onMeeting} />
+                ))}
+              </div>
+            </Reveal>
+          )}
+
           <Reveal index={1}>
-            {empty ? (
+            {meetings && pictured.length === 0 && writer ? null : empty ? (
               <section className={`grid justify-items-center gap-2 rounded-[20px] border-2 border-dashed px-6 py-14 text-center transition-colors ${dropping ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-ink/[0.1]'}`}>
                 <h1 className='text-[24px] leading-snug font-semibold tracking-[-0.02em] text-balance text-neutral-950'>{definition.dashboard?.question ? t(definition.dashboard.question) : t('What needs doing here?')}</h1>
                 <p className='max-w-md text-[14px] text-neutral-500'>
@@ -614,7 +657,7 @@ export function BoxPage(props: {
                 ) : type === 'dates' ? (
                   <DatesVisual {...visual} onRecord={openRecord} />
                 ) : type === 'results' ? (
-                  <ResultsVisual {...visual} spaceId={spaceId} stamp={stamp} onChanged={refresh} />
+                  <ResultsVisual {...visual} tasks={pictured} spaceId={spaceId} stamp={stamp} onChanged={refresh} />
                 ) : (
                   <ProgressVisual {...visual} />
                 )}
@@ -662,6 +705,7 @@ export function BoxPage(props: {
               onSend={start}
               onStop={() => undefined}
               model={props.model}
+              voice={{ dictation: props.me.voice.dictation, space: spaceId, onCall: props.onCall }}
               people={people.filter((person) => person.user_id !== props.me.id).map((person) => ({ id: person.user_id, name: person.name, handle: person.username }))}
               placeholder={definition.dashboard?.example ? t('For example: {{example}}', { example: t(definition.dashboard.example) }) : t('Describe a task…')}
             />
@@ -669,6 +713,7 @@ export function BoxPage(props: {
         </div>
       </div>
 
+      {face && <FaceToFace spaceId={spaceId} onClose={() => setFace(false)} onSaved={refresh} />}
       {panel && (
         <DeskPanel
           panel={panel}

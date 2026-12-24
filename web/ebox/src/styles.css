@@ -302,6 +302,10 @@ input {
 .box-live {
   animation: box-live 2.4s ease-in-out infinite;
 }
+/* A full-screen voice view: it fades in over the page. */
+.voice-stage {
+  animation: box-fade var(--motion-overlay-enter) var(--motion-ease) both;
+}
 .box-scrim {
   transition: opacity var(--motion-sheet-enter) var(--motion-ease);
   @starting-style {

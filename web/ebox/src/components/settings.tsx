@@ -29,7 +29,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { accountApi, api, LANGUAGES, workspaceApi } from '../api'
+import { accountApi, api, LANGUAGE_NAMES, LANGUAGES, workspaceApi } from '../api'
 import type { Account, Language, Me, Prefs, PushKind } from '../api'
 import { applyLook } from '../appearance'
 import { createPasskey } from '../passkey'
@@ -42,7 +42,6 @@ import { DevicesCard } from './devices'
 import { nameColor } from './name-color'
 import { SubtleNumber } from './subtle-number'
 
-const NATIVE: Record<Language, string> = { en: 'English', vi: 'Tiếng Việt', zh: '中文', fr: 'Français', ru: 'Русский', ja: '日本語' }
 const ZONES = ['Asia/Ho_Chi_Minh', 'Asia/Shanghai', 'Asia/Tokyo', 'Asia/Singapore', 'Europe/Paris', 'Europe/Moscow', 'America/New_York', 'UTC']
 const HOURS = Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: `${String(hour).padStart(2, '0')}:00` }))
 const MODEL_HINTS: Record<string, string> = {
@@ -324,7 +323,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                     setPrefs({ ...prefs, lang: value as Language })
                     void chooseLanguage(value as Language, prefs.translate).catch((error: unknown) => toast.error(t('Could not save your language'), { description: t(message(error)) }))
                   }}
-                  options={LANGUAGES.map((code) => ({ value: code, label: NATIVE[code] }))}
+                  options={LANGUAGES.map((code) => ({ value: code, label: LANGUAGE_NAMES[code] }))}
                   className='w-40'
                 />
               </Row>

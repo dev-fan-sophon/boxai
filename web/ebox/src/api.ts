@@ -3,6 +3,9 @@
  * under /api/workspace, both with the site's session cookie.
  */
 
+import type { MeetingState } from './api-voice'
+import type { VoiceFeatures } from './voice'
+
 export type ThreadStatus = 'idle' | 'running' | 'error'
 
 export type Thread = {
@@ -51,6 +54,8 @@ export type TaskCard = {
 }
 export type SpaceRole = 'manager' | 'member' | 'viewer'
 export type SpaceDetail = Space & { can_manage: boolean; role: SpaceRole | null; members: number[]; threads: TaskCard[] }
+
+export type OpenMeeting = { id: string; title: string; host_id: number; host_name: string; state: MeetingState; recording: boolean }
 
 export type BoxPrincipal = string
 export type BoxCondition = { field: string; op: 'gt' | 'gte' | 'lt' | 'lte'; value: number } | { field: string; op: 'in' | 'not_in'; values: string[] }
@@ -181,6 +186,8 @@ export type BoxState = {
   /** The Space folder's newest uploads, any version. */
   files: SpaceFile[]
   records: SpaceRecord[]
+  /** On a meetings desk: the meeting going on, then those whose minutes are being written or wait for the chair. */
+  meetings?: OpenMeeting[]
   /** Tracked record dates coming up, such as permits expiring. */
   upcoming: { record_id: string; number: number; title: string; field: string; label: string; date: string }[]
 }
@@ -462,7 +469,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/ebox-api${path}`, {
     credentials: 'same-origin',
     ...init,
@@ -485,6 +492,8 @@ export type WorkspaceRole = 'admin' | 'member'
 export type SessionWorkspace = { id: number; name: string; short_name: string; status: number; role: WorkspaceRole }
 export type Language = 'en' | 'vi' | 'zh' | 'fr' | 'ru' | 'ja'
 export const LANGUAGES: Language[] = ['en', 'vi', 'zh', 'fr', 'ru', 'ja']
+/** Each language as its own speakers write it. */
+export const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', vi: 'Tiếng Việt', zh: '中文', fr: 'Français', ru: 'Русский', ja: '日本語' }
 /** `lang` is null until the reader picks one; others' writing is translated into it while `translate` is on. */
 export type Prefs = { lang: Language | null; translate: boolean } & Settings
 export type Theme = 'system' | 'light' | 'dark'
@@ -506,6 +515,8 @@ export type Me = {
   allowed: boolean
   can_create_workspace: boolean
   workspace: SessionWorkspace | null
+  /** The voice features the team's admin has left on. */
+  voice: VoiceFeatures
   /** Set on the public demo: the people a visitor can be. */
   demo: { people: { id: number; username: string }[] } | null
 }

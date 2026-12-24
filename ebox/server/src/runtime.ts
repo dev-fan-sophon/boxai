@@ -263,6 +263,26 @@ export async function entriesBefore(thread: Thread, before: number, limit: numbe
   return [...page.items].reverse()
 }
 
+/** Waits until the conversation has nothing left to do and returns its last answer, or why it has none. */
+export async function finalAnswer(thread: Thread): Promise<{ text: string; error: string | null }> {
+  const runtime = await runtimeFor(thread)
+  // Whoever waits hears the answer, so no push tells them it is there.
+  runtime.watchers += 1
+  try {
+    await runtime.root.waitForIdle(ctx)
+  } finally {
+    runtime.watchers -= 1
+  }
+  for (const entry of (await entriesBefore(thread, Number.MAX_SAFE_INTEGER, 10)).reverse()) {
+    const message = entry.model?.[0]
+    if (message?.role !== 'assistant') continue
+    if (message.stopReason === 'error') return { text: '', error: message.errorMessage ?? 'failed' }
+    const text = message.content.map((part) => (part.type === 'text' ? part.text : '')).join('\n').trim()
+    if (text) return { text, error: null }
+  }
+  return { text: '', error: null }
+}
+
 export async function closeThread(thread: Thread): Promise<void> {
   const runtime = runtimes.get(thread.id)
   if (!runtime) return

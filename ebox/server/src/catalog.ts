@@ -20,7 +20,7 @@ const VERIFIED = new Set([
   'claude-haiku-4-5',
   'grok-4.7',
 ])
-const NOT_CHAT = /realtime|transcribe|tts|embedding|image|video/i
+const NOT_CHAT = /realtime|gpt-live|soniox|transcribe|tts|embedding|image|video/i
 
 type PricingModel = {
   model_name: string

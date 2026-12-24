@@ -1,10 +1,12 @@
-import { ArrowLeft, Check, CheckCircle, Clock, Copy, Key, Sparkle, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Check, CheckCircle, Clock, Copy, Key, Microphone, Sparkle, Subtitles, Trash, UsersThree, Waveform } from '@phosphor-icons/react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { boxApi, glossaryApi, inviteLink, spaceApi, teamRolesApi, workspaceApi } from '../api'
+import { voiceApi } from '../api-voice'
+import type { VoiceFeatures } from '../voice'
 import { portalApi } from '../api-portal'
 import type { AccessSuggestion, BindingHint, Grant, SpaceAccess, SpaceRoleChoice, WaitingGrant } from '../api-portal'
 import type {
@@ -24,7 +26,7 @@ import type {
 import { Button } from './button'
 import { SubtleNumber } from './subtle-number'
 import { TeamWork } from './team-work'
-import { Picker, Segmented } from './controls'
+import { Picker, Row, Segmented, Toggle } from './controls'
 import { formatTime } from '../format'
 import { useTranslated, useTranslatedMap } from '../translation'
 import { nameColor } from './name-color'
@@ -1149,7 +1151,40 @@ function RecordAccounts() {
   )
 }
 
-export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => void }) {
+const VOICE = [
+  { id: 'dictation', icon: Microphone, label: 'Speak instead of typing', hint: 'Words appear in the message box, to read before sending' },
+  { id: 'meeting', icon: Subtitles, label: 'Meetings with live captions', hint: 'Everyone reads their own language; Ebox writes the minutes' },
+  { id: 'face', icon: UsersThree, label: 'Face to face', hint: 'One phone between two people' },
+  { id: 'call', icon: Waveform, label: 'Talk with Ebox', hint: 'Ask aloud and hear the answer' },
+] as const
+
+/** Which ways of speaking the team uses. */
+function Voice(props: { features: VoiceFeatures; onChange: (features: VoiceFeatures) => void }) {
+  const { t } = useTranslation()
+  const set = async (id: keyof VoiceFeatures, on: boolean) => {
+    const before = props.features
+    props.onChange({ ...before, [id]: on })
+    try {
+      props.onChange(await voiceApi.setFeatures({ [id]: on }))
+    } catch (error) {
+      props.onChange(before)
+      toast.error(t(message(error)))
+    }
+  }
+  return (
+    <Section title={t('Voice')} description={t('Sound is never saved, only what was said. The team’s balance pays for it.')}>
+      <div className='-mx-4 -my-2 divide-y divide-ink/[0.06] md:-mx-1'>
+        {VOICE.map((item) => (
+          <Row key={item.id} icon={<item.icon size={16} />} label={t(item.label)} hint={t(item.hint)}>
+            <Toggle label={t(item.label)} checked={props.features[item.id]} onChange={(on) => void set(item.id, on)} />
+          </Row>
+        ))}
+      </div>
+    </Section>
+  )
+}
+
+export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => void; onVoice: (features: VoiceFeatures) => void }) {
   const { t } = useTranslation()
   const [workspace, setWorkspace] = useState<Workspace | null | undefined>(undefined)
   const [role, setRole] = useState<WorkspaceRole | ''>('')
@@ -1263,6 +1298,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
             <Members me={props.me} admin={admin} perUnit={perUnit} onLeft={changed} />
             <TeamRoles admin={admin} />
             <Glossary admin={admin} />
+            {admin && <Voice features={props.me.voice} onChange={props.onVoice} />}
             <TeamWork me={props.me} admin={admin} />
             <ArchivedSpaces onChanged={props.onChanged} />
             {admin && <Invites perUnit={perUnit} grants={grants} onGranted={loadGrants} />}

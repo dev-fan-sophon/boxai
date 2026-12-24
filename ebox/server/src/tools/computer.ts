@@ -38,7 +38,7 @@ function ownerOnly(thread: { id: string; user_id: number }): string | undefined 
 export function computerTools(thread: { id: string; user_id: number; model: string }) {
   const status = defineTool({
     name: 'computer_status',
-    description: 'List the person’s computers paired through BoxAI Connect and whether each is online now. Use before computer when unsure which computer to use.',
+    description: 'List the person’s computers paired through BoxAI Connect and whether each is online now. Only for something they ask to be done on their own computer, never to look up company tasks; use before computer when unsure which one to use.',
     parameters: { type: 'object', properties: {} } as const,
     replay: 'safe',
     execute: async () => {

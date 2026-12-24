@@ -32,6 +32,7 @@ import { TeamPage } from './components/team'
 import { MePage } from './components/me-page'
 import { UploadInbox } from './components/intake'
 import { AgentGallery } from './components/agents'
+import { VoiceCall } from './components/voice-call'
 import { ComputerTrail } from './components/devices'
 import { Transcript } from './components/transcript'
 import { TranslatedText } from './components/translatable'
@@ -67,6 +68,9 @@ function spaceIdFromPath(): string | null {
   return match?.[1] ?? null
 }
 
+/** The meeting open on the desk in the path. */
+const meetingFromPath = () => (spaceIdFromPath() ? new URLSearchParams(window.location.search).get('meeting') : null)
+
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -85,6 +89,9 @@ export function App() {
   const [settings, setSettings] = useState(onSettingsPath)
   const [mine, setMine] = useState(onMePath)
   const [spaceId, setSpaceId] = useState(spaceIdFromPath)
+  const [meetingId, setMeetingId] = useState(meetingFromPath)
+  // A call with Ebox: in a task, or on a desk where its first request starts one.
+  const [call, setCall] = useState<{ thread?: string; space?: string } | null>(null)
   const [spaces, setSpaces] = useState<Space[]>([])
   const [threadInfo, setThreadInfo] = useState<ThreadInfo | null>(null)
   const [joinCode] = useState(joinCodeFromPath)
@@ -180,18 +187,20 @@ export function App() {
       setSettings(onSettingsPath())
       setMine(onMePath())
       setSpaceId(spaceIdFromPath())
+      setMeetingId(meetingFromPath())
     }
     window.addEventListener('popstate', onPop)
-    // A tapped notification opens its task in this window.
+    // A tapped notification opens its task, or the meeting whose minutes are ready, in this window.
     const onWorker = (event: MessageEvent<{ type?: string; url?: string }>) => {
       if (event.data?.type !== 'open' || !event.data.url) return
       const url = new URL(event.data.url, window.location.origin)
-      window.history.pushState(null, '', url.pathname)
+      window.history.pushState(null, '', url.pathname + url.search)
       setThreadId(threadIdFromPath())
       setTeam(false)
       setSettings(onSettingsPath())
       setMine(onMePath())
-      setSpaceId(null)
+      setSpaceId(spaceIdFromPath())
+      setMeetingId(meetingFromPath())
     }
     navigator.serviceWorker?.addEventListener('message', onWorker)
     return () => {
@@ -212,6 +221,7 @@ export function App() {
 
   const openSpace = useCallback((id: string) => {
     window.history.pushState(null, '', `/ebox/s/${id}`)
+    setMeetingId(null)
     setThreadId(null)
     setTeam(false)
     setSettings(false)
@@ -453,6 +463,15 @@ export function App() {
     setMine(false)
     setMobileBox(false)
   }
+  const openMeeting = (id: string | null) => {
+    window.history.pushState(null, '', `/ebox/s/${spaceId}${id ? `?meeting=${id}` : ''}`)
+    setMeetingId(id)
+  }
+  const voiceIn = (place: { thread?: string; space?: string }) => ({
+    dictation: me.voice.dictation,
+    space: place.space,
+    onCall: me.voice.call && model ? () => setCall(place) : undefined,
+  })
   const hasEarlier = view?.before !== null && view?.before !== undefined && !noMoreEarlier
 
   return (
@@ -585,7 +604,7 @@ export function App() {
         ) : mine ? (
           <MePage me={me} onOpenSpace={openSpace} />
         ) : team ? (
-          <TeamPage me={me} onBack={() => open(null)} onChanged={reload} />
+          <TeamPage me={me} onBack={() => open(null)} onChanged={reload} onVoice={(voice) => setMe({ ...me, voice })} />
         ) : spaceId === 'new' ? (
           <div className='min-h-0 flex-1 overflow-y-auto'>
             <div className='mx-auto w-full max-w-3xl px-4 pt-2 pb-8 md:px-6'>
@@ -600,7 +619,7 @@ export function App() {
             </div>
           </div>
         ) : spaceId ? (
-          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} sections={spaceSections} />
+          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} meeting={meetingId} onMeeting={openMeeting} onCall={voiceIn({ space: spaceId }).onCall} sections={spaceSections} />
         ) : threadId ? (
           <>
             <div
@@ -648,6 +667,7 @@ export function App() {
                     onStop={() => void stop()}
                     model={modelPicker}
                     people={taskSpace ? people : undefined}
+                    voice={voiceIn({ thread: threadId, space: taskSpace })}
                     placeholder={taskSpace ? t('Message the team; @Ebox asks the agent') : undefined}
                   />
                 )}
@@ -676,7 +696,7 @@ export function App() {
               <h2 className='mb-6 text-center text-[26px] font-semibold tracking-tight text-neutral-900'>
                 {t('What should I work on?')}
               </h2>
-              <Composer running={false} autoFocus onSend={send} onStop={() => undefined} model={modelPicker} />
+              <Composer running={false} autoFocus onSend={send} onStop={() => undefined} model={modelPicker} voice={voiceIn({})} />
               <div className='mt-4 flex flex-wrap justify-center gap-2'>
                 {SUGGESTIONS.map((suggestion) => (
                   <button
@@ -720,6 +740,19 @@ export function App() {
         </aside>
       )}
 
+      {call && (
+        <VoiceCall
+          me={me}
+          model={model}
+          thread={call.thread}
+          space={call.space}
+          onClose={(used) => {
+            setCall(null)
+            void refreshThreads()
+            if (used && used !== threadId) openTask(used)
+          }}
+        />
+      )}
       <GlassDialog alert controller={confirmDelete.controller}>
         <GlassDialogContent>
           <GlassDialogTitle>{t('Delete this task?')}</GlassDialogTitle>

@@ -8,6 +8,7 @@ import { boxTools } from './box.ts'
 import { fetchUrlTool } from './fetch-url.ts'
 import { spaceFileTools } from './files.ts'
 import { mcpTools } from './mcp.ts'
+import { myTasksTool } from './my-tasks.ts'
 import { recordTools } from './records.ts'
 import { threadHidden } from '../space-files.ts'
 import type { Space } from '../spaces.ts'
@@ -55,7 +56,7 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
     // Payslips are private: only the payroll desk's conversations import and check them.
     if (boxOf(spaceId).definition.template === 'payroll') tools.push(...payrollTools({ ...thread, space_id: spaceId }))
   } else {
-    tools.push(transcribeTool(thread.user_id, { threadId: thread.id }))
+    tools.push(myTasksTool(thread.user_id), transcribeTool(thread.user_id, { threadId: thread.id }))
   }
   registry.install(defineExtension({ name: 'boxai', tools }))
   return registry

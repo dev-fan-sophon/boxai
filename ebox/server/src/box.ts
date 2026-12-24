@@ -503,7 +503,7 @@ function versionRow(row: Record<string, unknown> | undefined): BoxVersion | unde
   if (!row) return undefined
   // Definitions stored before desks had one leading picture listed `views`, which no page shows any more.
   const { views: _views, ...definition } = JSON.parse(String(row.definition)) as BoxDefinition & { views?: unknown }
-  return { ...(row as unknown as BoxVersion), definition: withDashboard(definition) }
+  return { ...(row as unknown as BoxVersion), definition: withToDos(withDashboard(definition)) }
 }
 
 /**
@@ -524,6 +524,20 @@ function withDashboard(definition: BoxDefinition): BoxDefinition {
     translations[lang] = { ...wording, ...translations[lang] }
   }
   return { ...definition, dashboard: readable ? source.dashboard : { ...words, type: 'progress' }, translations }
+}
+
+/** A meetings desk stored before meetings gave out to-dos gains the step that finishes one. */
+function withToDos(definition: BoxDefinition): BoxDefinition {
+  if (definition.template !== 'meetings' || definition.actions.some((action) => action.id === 'finish') || definition.stages.some((stage) => stage.id === 'done')) return definition
+  if (!definition.stages.some((stage) => stage.id === 'scheduled')) return definition
+  const source = findTemplate('meetings')!.box(TEMPLATE_LANGS.find((lang) => !definition.translations?.[lang]) ?? 'en')
+  const stage = source.stages.find((item) => item.id === 'done')!
+  const action = source.actions.find((item) => item.id === 'finish')!
+  const translations = { ...definition.translations }
+  for (const [lang, table] of Object.entries(source.translations ?? {}) as [LabelLang, Record<string, string>][]) {
+    translations[lang] = { [stage.label]: table[stage.label]!, [action.label]: table[action.label]!, ...translations[lang] }
+  }
+  return { ...definition, stages: [...definition.stages, stage], actions: [...definition.actions, action], translations }
 }
 
 /** The definition in force before `version` was published. */
@@ -884,6 +898,17 @@ export function allowedActions(user: GatewayUser, space: Space, task: Task, defi
   return [...own, ...extra]
 }
 
+export const isFinalStage = (definition: BoxDefinition, stage: string): boolean => definition.stages.find((item) => item.id === stage)?.final === true
+
+/** Whether an open task waits for `user`: theirs to do, to decide, or a draft of theirs to keep. */
+export function waitsFor(user: GatewayUser, space: Space, task: Task, definition = boxOf(space.id).definition): boolean {
+  if (task.stage === DRAFT) return task.requester_id === user.id
+  if (isFinalStage(definition, task.stage)) return false
+  return task.assignee_id === user.id || task.suggestion !== null || waitingActions(user, space, task, definition).length > 0
+}
+export const waitingActions = (user: GatewayUser, space: Space, task: Task, definition = boxOf(space.id).definition) =>
+  allowedActions(user, space, task, definition).filter((action) => action.id !== 'cancel')
+
 /**
  * Whether `user` may edit the task's due date and fields. The requester edits
  * only while the task is in its first stage, so an approved amount cannot
@@ -931,6 +956,12 @@ function bump(task: Task, changes: Record<string, unknown>): Task {
   if (result.changes !== 1) throw new BoxProblem('the task changed since you opened it; reload it', 409)
   store().prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now(), task.thread_id)
   return findTask(task.thread_id)!
+}
+
+/** What Ebox itself files on a task, whatever its stage; fields the desk no longer has are left out. */
+export function fileFields(task: Task, fields: Task['fields']): Task {
+  const has = new Set(boxOf(task.space_id).definition.fields.map((field) => field.id))
+  return bump(task, { fields: JSON.stringify({ ...task.fields, ...Object.fromEntries(Object.entries(fields).filter(([id]) => has.has(id))) }) })
 }
 
 /** A person moves a task through one of the Box's actions. */

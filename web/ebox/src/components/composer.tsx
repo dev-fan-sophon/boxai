@@ -1,4 +1,4 @@
-import { ArrowUp, CaretDown, CircleNotch, Paperclip, Stop, WarningCircle, X } from '@phosphor-icons/react'
+import { ArrowUp, CaretDown, CircleNotch, Microphone, Paperclip, Stop, Waveform, WarningCircle, X } from '@phosphor-icons/react'
 import { Select, SelectContent, SelectItem, SelectList, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -8,6 +8,8 @@ import { useTranslation } from 'react-i18next'
 import { api, attachmentUrl } from '../api'
 import type { Attachment } from '../api'
 import { EASE, MOTION, ease, reduced } from '../motion'
+import { joinSpeech } from '../voice'
+import { DictationBar, DictationTip, DictationWords, useDictation } from './dictation'
 import { nameColor } from './name-color'
 import { GlassButton } from './liquid-glass/glass-button'
 import { GlassCard } from './liquid-glass/glass-card'
@@ -26,6 +28,8 @@ type Pending = { key: string; name: string; mime: string; attachment?: Attachmen
  * The message box. Sending while the agent works steers the current run;
  * on touch screens Enter adds a line and the button sends. Files attach by
  * the clip button, paste, or drop; a message waits until documents are read.
+ * The microphone writes what is said into the box, and while the box is empty
+ * the send button starts a call with Ebox instead.
  */
 export function Composer({
   running,
@@ -36,6 +40,7 @@ export function Composer({
   model,
   people,
   placeholder,
+  voice,
 }: {
   running: boolean
   disabled?: boolean
@@ -47,6 +52,8 @@ export function Composer({
   /** In a Space: people to @mention, offered with Ebox as you type @. */
   people?: { id: number; name: string; handle: string }[]
   placeholder?: string
+  /** Speaking: whether the microphone shows, the desk whose names it should know, and how to call Ebox. */
+  voice?: { dictation: boolean; space?: string; onCall?: () => void }
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
@@ -58,13 +65,29 @@ export function Composer({
   const [query, setQuery] = useState<string | null>(null)
   const [highlight, setHighlight] = useState(0)
   const [mentioned, setMentioned] = useState<{ id: number; handle: string }[]>([])
+  // Names Ebox knew when it wrote down what was said, underlined so they are checked first.
+  const [terms, setTerms] = useState<string[]>([])
   const box = useRef<HTMLTextAreaElement>(null)
+  const mirror = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
   const busy = files.some((file) => !file.error && file.attachment?.status !== 'ready')
   const ready = files.filter((file) => file.attachment?.status === 'ready')
   const canSend = (text.trim().length > 0 || ready.length > 0) && !busy && !sending && !disabled
   const stoppable = running && !canSend
+  const dictation = useDictation(voice?.space, (said, known) => {
+    setText((current) => joinSpeech(current, said))
+    setTerms((current) => [...new Set([...current, ...known])])
+    requestAnimationFrame(() => {
+      const element = box.current
+      element?.focus()
+      element?.setSelectionRange(element.value.length, element.value.length)
+    })
+  })
+  const speaking = dictation.phase !== 'off'
+  // An empty box has nothing to send: the same button calls Ebox.
+  const callable = Boolean(voice?.onCall) && !running && !text.trim() && files.length === 0
+  const face = stoppable ? 'stop' : callable ? 'call' : 'send'
   const quiet = reduced()
   const swapShown = { opacity: 1, scale: 1, filter: 'blur(0px)' }
   const swapHidden = quiet ? { opacity: 0, scale: 1, filter: 'blur(0px)' } : { opacity: 0, scale: 0.25, filter: 'blur(2px)' }
@@ -163,6 +186,7 @@ export function Composer({
     setText('')
     setFiles([])
     setMentioned([])
+    setTerms([])
     box.current?.focus()
   }
 
@@ -211,7 +235,12 @@ export function Composer({
       onDragLeave={() => setDragging(false)}
       onDrop={onDrop}
     >
-      <GlassCard className={`rounded-[26px] p-2 pl-2 ${dragging ? 'ring-2 ring-[#0a7cff]/50' : ''}`}>
+      {(dictation.problem || dictation.offline || dictation.hush) && (
+        <div className='mb-2'>
+          <DictationTip dictation={dictation} />
+        </div>
+      )}
+      <GlassCard className={`rounded-[26px] p-2 pl-2 ${dragging || speaking ? 'ring-2 ring-[#0a7cff]/50' : ''}`}>
         {/* Chips (transitions.dev chip add and remove): a new one blurs in after its gap opens; a removed one fades, then its gap folds. The list hides once the last has left. */}
         <ul className='flex flex-wrap gap-y-1.5 px-1 pt-1 pb-1.5 empty:hidden' aria-label={t('Attachments')}>
           <AnimatePresence initial={false}>
@@ -282,100 +311,137 @@ export function Composer({
         <label className='sr-only' htmlFor='agent-message'>
           {t('Message')}
         </label>
-        <textarea
-          id='agent-message'
-          ref={box}
-          value={text}
-          rows={1}
-          autoFocus={autoFocus}
-          onChange={(event) => typed(event.target.value, event.target.selectionStart)}
-          onBlur={() => setQuery(null)}
-          onKeyDown={onKeyDown}
-          onPaste={onPaste}
-          placeholder={placeholder ?? (running ? t('Add to the current task…') : t('Describe a task…'))}
-          className='field-sizing-content block max-h-48 min-h-11 w-full resize-none bg-transparent px-2.5 py-2 leading-6 text-neutral-900 outline-none placeholder:text-neutral-400'
-        />
-        <div className='flex items-center gap-1'>
-          <input
-            ref={picker}
-            type='file'
-            multiple
-            accept={ACCEPT}
-            className='hidden'
-            onChange={(event) => {
-              if (event.target.files) add(event.target.files)
-              event.target.value = ''
-            }}
-          />
-          <button
-            type='button'
-            aria-label={t('Attach files')}
-            disabled={disabled}
-            onClick={() => picker.current?.click()}
-            className='t-press t-press--icon flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
-          >
-            <Paperclip size={20} />
-          </button>
-          {model && model.options.length > 0 && (
-            <Select value={model.value} onValueChange={(next: unknown) => typeof next === 'string' && next && model.onChange(next)}>
-              <SelectTrigger
-                aria-label={t('Model')}
-                className='t-press flex h-8 max-w-[min(14rem,55vw)] min-w-0 cursor-pointer items-center gap-1 rounded-lg border border-ink/[0.07] bg-surface/50 pr-2 pl-2.5 text-[13px] font-medium text-neutral-700 backdrop-blur-xl outline-none select-none hover:bg-surface/80 focus-visible:ring-2 focus-visible:ring-[#0a7cff] aria-expanded:bg-surface/80'
+        {speaking ? (
+          <>
+            <DictationWords dictation={dictation} before={text} />
+            <DictationBar dictation={dictation} />
+          </>
+        ) : (
+          <>
+            <div className='relative'>
+              {terms.length > 0 && (
+                <div ref={mirror} aria-hidden className='pointer-events-none absolute inset-0 overflow-hidden px-2.5 py-2 text-[16px] leading-6 whitespace-pre-wrap text-transparent [overflow-wrap:break-word]'>
+                  <Underlined text={text} terms={terms} />
+                </div>
+              )}
+              <textarea
+                id='agent-message'
+                ref={box}
+                value={text}
+                rows={1}
+                autoFocus={autoFocus}
+                onChange={(event) => typed(event.target.value, event.target.selectionStart)}
+                onBlur={() => setQuery(null)}
+                onKeyDown={onKeyDown}
+                onPaste={onPaste}
+                placeholder={placeholder ?? (running ? t('Add to the current task…') : t('Describe a task…'))}
+                onScroll={(event) => mirror.current && (mirror.current.scrollTop = event.currentTarget.scrollTop)}
+                className='field-sizing-content relative block max-h-48 min-h-11 w-full resize-none bg-transparent px-2.5 py-2 leading-6 text-neutral-900 outline-none placeholder:text-neutral-400'
+              />
+            </div>
+            <div className='flex items-center gap-1'>
+              <input
+                ref={picker}
+                type='file'
+                multiple
+                accept={ACCEPT}
+                className='hidden'
+                onChange={(event) => {
+                  if (event.target.files) add(event.target.files)
+                  event.target.value = ''
+                }}
+              />
+              <button
+                type='button'
+                aria-label={t('Attach files')}
+                disabled={disabled}
+                onClick={() => picker.current?.click()}
+                className='t-press t-press--icon flex size-9 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
               >
-                <span className='min-w-0 flex-1 truncate text-left'>
-                  <SelectValue />
-                </span>
-                <CaretDown size={12} className='shrink-0 opacity-60' />
-              </SelectTrigger>
-              <SelectContent
-                sideOffset={6}
-                className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-ink/[0.08] bg-surface/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,translate] duration-(--motion-overlay-enter) ease-out data-[ending-style]:translate-y-1 data-[ending-style]:duration-(--motion-overlay-exit) data-[ending-style]:opacity-0 data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0'
+                <Paperclip size={20} />
+              </button>
+              {model && model.options.length > 0 && (
+                <Select value={model.value} onValueChange={(next: unknown) => typeof next === 'string' && next && model.onChange(next)}>
+                  <SelectTrigger
+                    aria-label={t('Model')}
+                    className='t-press flex h-8 max-w-[min(14rem,55vw)] min-w-0 cursor-pointer items-center gap-1 rounded-lg border border-ink/[0.07] bg-surface/50 pr-2 pl-2.5 text-[13px] font-medium text-neutral-700 backdrop-blur-xl outline-none select-none hover:bg-surface/80 focus-visible:ring-2 focus-visible:ring-[#0a7cff] aria-expanded:bg-surface/80'
+                  >
+                    <span className='min-w-0 flex-1 truncate text-left'>
+                      <SelectValue />
+                    </span>
+                    <CaretDown size={12} className='shrink-0 opacity-60' />
+                  </SelectTrigger>
+                  <SelectContent
+                    sideOffset={6}
+                    className='z-50 min-w-[var(--anchor-width)] rounded-2xl border border-ink/[0.08] bg-surface/80 p-1 text-[14px] text-neutral-900 shadow-[0_12px_32px_rgb(0_0_0/0.12)] backdrop-blur-2xl backdrop-saturate-150 outline-none transition-[opacity,translate] duration-(--motion-overlay-enter) ease-out data-[ending-style]:translate-y-1 data-[ending-style]:duration-(--motion-overlay-exit) data-[ending-style]:opacity-0 data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0'
+                  >
+                    <SelectList className='max-h-72 overflow-y-auto outline-none'>
+                      {model.options.map((option) => (
+                        <SelectItem
+                          key={option}
+                          value={option}
+                          className='flex h-9 cursor-pointer items-center rounded-lg px-3 outline-none select-none data-[highlighted]:bg-ink/[0.05] data-[selected]:font-semibold'
+                        >
+                          {option}
+                        </SelectItem>
+                      ))}
+                    </SelectList>
+                  </SelectContent>
+                </Select>
+              )}
+              <span className='flex-1' />
+              {voice?.dictation && (
+                <button
+                  type='button'
+                  aria-label={t('Speak instead of typing')}
+                  disabled={disabled}
+                  onClick={dictation.start}
+                  className='t-press t-press--icon flex size-10 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-ink/[0.05] hover:text-neutral-900'
+                >
+                  <Microphone size={20} />
+                </button>
+              )}
+              {/* One button whose icon swaps (transitions.dev icon swap): the icons cross-fade in place with a small scale and blur. */}
+              <GlassButton
+                size='md'
+                material='tinted'
+                aria-label={face === 'stop' ? t('Stop') : face === 'call' ? t('Talk with Ebox') : t('Send')}
+                disabled={face === 'send' && !canSend}
+                className={`w-10 shrink-0 !px-0 ${stoppable ? 'bg-neutral-900 text-surface' : 'bg-[#0a7cff] text-white disabled:opacity-40'}`}
+                onClick={face === 'stop' ? onStop : face === 'call' ? voice?.onCall : () => void send()}
               >
-                <SelectList className='max-h-72 overflow-y-auto outline-none'>
-                  {model.options.map((option) => (
-                    <SelectItem
-                      key={option}
-                      value={option}
-                      className='flex h-9 cursor-pointer items-center rounded-lg px-3 outline-none select-none data-[highlighted]:bg-ink/[0.05] data-[selected]:font-semibold'
+                <span className='grid'>
+                  {(['send', 'call', 'stop'] as const).map((name) => (
+                    <motion.span
+                      key={name}
+                      className='col-start-1 row-start-1 flex'
+                      initial={false}
+                      animate={face === name ? swapShown : swapHidden}
+                      transition={ease(MOTION.swapIcon, quiet, EASE.swap)}
                     >
-                      {option}
-                    </SelectItem>
+                      {name === 'send' ? <ArrowUp size={16} weight='bold' /> : name === 'call' ? <Waveform size={18} weight='bold' /> : <Stop size={16} weight='fill' />}
+                    </motion.span>
                   ))}
-                </SelectList>
-              </SelectContent>
-            </Select>
-          )}
-          <span className='flex-1' />
-          {/* One button whose icon swaps (transitions.dev icon swap): the icons cross-fade in place with a small scale and blur. */}
-          <GlassButton
-            size='md'
-            material='tinted'
-            aria-label={stoppable ? t('Stop') : t('Send')}
-            disabled={!stoppable && !canSend}
-            className={`w-10 shrink-0 !px-0 ${stoppable ? 'bg-neutral-900 text-surface' : 'bg-[#0a7cff] text-white disabled:opacity-40'}`}
-            onClick={stoppable ? onStop : () => void send()}
-          >
-            <span className='grid'>
-              <motion.span
-                className='col-start-1 row-start-1 flex'
-                initial={false}
-                animate={stoppable ? swapHidden : swapShown}
-                transition={ease(MOTION.swapIcon, quiet, EASE.swap)}
-              >
-                <ArrowUp size={16} weight='bold' />
-              </motion.span>
-              <motion.span
-                className='col-start-1 row-start-1 flex'
-                initial={false}
-                animate={stoppable ? swapShown : swapHidden}
-                transition={ease(MOTION.swapIcon, quiet, EASE.swap)}
-              >
-                <Stop size={16} weight='fill' />
-              </motion.span>
-            </span>
-          </GlassButton>
-        </div>
+                </span>
+              </GlassButton>
+            </div>
+          </>
+        )}
       </GlassCard>
     </div>
+  )
+}
+
+/** `text` with the names in it underlined by dots; it lies behind the box, whose own letters show. */
+function Underlined({ text, terms }: { text: string; terms: string[] }) {
+  const pattern = new RegExp(`(${terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'i')
+  return text.split(pattern).map((part, index) =>
+    index % 2 === 1 ? (
+      <span key={index} className='underline decoration-[#0a7cff] decoration-dotted decoration-2 underline-offset-4'>
+        {part}
+      </span>
+    ) : (
+      part
+    )
   )
 }

@@ -7,6 +7,7 @@ import {
   Question,
   CaretRight,
   CheckCircle,
+  Desktop,
   CircleNotch,
   FileText,
   FilmSlate,
@@ -18,6 +19,7 @@ import {
   MagnifyingGlass,
   Sparkle,
   WarningCircle,
+  Waveform,
   Wrench,
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
@@ -70,6 +72,9 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   propose_supersede: { icon: FileText, running: 'Proposing a newer document', done: 'Proposed a newer document', failed: 'Could not propose it', arg: 'new_path' },
   get_task: { icon: Kanban, running: 'Checking the task', done: 'Checked the task', failed: 'Could not read the task', arg: '' },
   list_tasks: { icon: Kanban, running: 'Checking the Box', done: 'Checked the Box', failed: 'Could not read the Box', arg: '' },
+  list_my_tasks: { icon: Kanban, running: 'Checking your desks', done: 'Checked your desks', failed: 'Could not check your desks', arg: '' },
+  transcribe_audio: { icon: Waveform, running: 'Listening to the recording', done: 'Listened to the recording', failed: 'Could not hear the recording', arg: '' },
+  computer_status: { icon: Desktop, running: 'Checking your computer', done: 'Checked your computer', failed: 'Could not check your computer', arg: '' },
   read_box: { icon: Kanban, running: 'Reading how the Box works', done: 'Read how the Box works', failed: 'Could not read the Box', arg: '' },
   suggest_task_change: { icon: Sparkle, running: 'Suggesting a change', done: 'Suggested a change for a person to accept', failed: 'Could not suggest it', arg: 'reason' },
   draft_task: { icon: Sparkle, running: 'Drafting a task', done: 'Drafted a task for a person to keep', failed: 'Could not draft it', arg: 'title' },

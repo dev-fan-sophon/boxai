@@ -29,7 +29,7 @@ function problem(error: unknown) {
   throw error
 }
 
-function line(task: Task): string {
+export function taskLine(task: Task): string {
   const due = task.due_at ? ` due ${dueDate(task.due_at)}` : ''
   const who = task.assignee_name ? ` → ${task.assignee_name}` : ' (unassigned)'
   const fields = Object.keys(task.fields).length > 0 ? ` {${Object.entries(task.fields).map(([key, value]) => `${key}: ${valueText(value)}`).join(', ')}}` : ''
@@ -72,7 +72,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
         })
         .join('\n')
       return text(
-        `${line(task)}\nStages: ${definition.stages.map((stage) => stage.id).join(', ')}\nFields: ${definition.fields.map((field) => `${field.id} (${field.type})`).join(', ') || 'none'}\nActions now: ${actions || 'none'}\nPending suggestion: ${task.suggestion ? JSON.stringify(task.suggestion) : 'none'}\n\nHistory:\n${history}`
+        `${taskLine(task)}\nStages: ${definition.stages.map((stage) => stage.id).join(', ')}\nFields: ${definition.fields.map((field) => `${field.id} (${field.type})`).join(', ') || 'none'}\nActions now: ${actions || 'none'}\nPending suggestion: ${task.suggestion ? JSON.stringify(task.suggestion) : 'none'}\n\nHistory:\n${history}`
       )
     },
   })
@@ -93,13 +93,13 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
       // A Box that keeps tasks to their own people never shows others' tasks in a shared conversation.
       if (definition.privacy === 'own') {
         const task = findTask(thread.id)
-        return text(task ? `This Box keeps tasks private to their people. This task:\n${line(task)}` : 'This Box keeps tasks private.')
+        return text(task ? `This Box keeps tasks private to their people. This task:\n${taskLine(task)}` : 'This Box keeps tasks private.')
       }
       const final = new Set(definition.stages.filter((item) => item.final).map((item) => item.id))
       const tasks = spaceTasks(thread.space_id, 300).filter(
         (task) => (!stage || task.stage === stage) && (!open || !final.has(task.stage))
       )
-      return text(tasks.length === 0 ? 'No tasks match.' : tasks.slice(0, 100).map(line).join('\n'))
+      return text(tasks.length === 0 ? 'No tasks match.' : tasks.slice(0, 100).map(taskLine).join('\n'))
     },
   })
 
