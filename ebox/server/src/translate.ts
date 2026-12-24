@@ -132,7 +132,8 @@ const glossaryRule = (lang: Language, terms: Term[]) =>
 const PROMPT = (lang: Language, terms: Term[]) => `You translate workplace messages for a team whose members read different languages.
 Translate each string of the JSON array the user sends into ${NAMES[lang]}. Reply with only a JSON array of the translations, the same length and order.
 - Keep Markdown, line breaks, and HTML-free structure as they are.
-- Keep exactly as written: people's names, @mentions, numbers, amounts and currencies, dates, times, codes, IDs, file names and paths, URLs, and text in backticks.
+- Keep exactly as written: people's names, @mentions, numbers, amounts and currencies, times, codes, IDs, file names and paths, URLs, and text in backticks.
+- Write a date the way ${NAMES[lang]} does, with only the parts it was given: a day given without its month stays without one. Never work out a month or a year.
 - Translate meaning plainly and keep the tone. Do not add, explain, or leave anything out.
 - A string already in ${NAMES[lang]} comes back unchanged. In a string that mixes languages, translate every part that is not in ${NAMES[lang]}.${terms.length > 0 ? `\n${glossaryRule(lang, terms)}` : ''}`
 
@@ -146,7 +147,7 @@ export function fallbackModel(): string {
 
 /**
  * Each text's translation, or null where no model translated it. The fallback model retries
- * the texts the first one failed, left untranslated, or gave other figures. A translation
+ * the texts the first one failed, left untranslated, gave a month they lack, or gave other figures. A translation
  * whose figures no model kept still comes back; `translateTexts` marks it for the reader.
  * A text both models give back unchanged comes back as itself when it is short, such as a
  * company name, or mostly in the reader's language already: it needs no translation.
@@ -188,7 +189,7 @@ async function callModel(userId: number, lang: Language, texts: string[], terms:
       })
       if (rest.length === 0) break
       // Counts only: message text stays out of the log.
-      console.error(`translation with ${id}: ${rest.length} of ${sent} texts stayed untranslated or changed a figure`)
+      console.error(`translation with ${id}: ${rest.length} of ${sent} texts stayed untranslated, changed a figure or added a month`)
     } catch (error) {
       console.error(`translation with ${id} failed:`, error instanceof Error ? error.message : error)
       // Without balance the second model is refused as well.
@@ -229,12 +230,62 @@ export function sameFigures(text: string, output: string): boolean {
   return figures(text) === figures(output)
 }
 
+const HAN_MONTHS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
+const VI_MONTHS = ['một', 'hai', 'ba', 'tư', 'năm', 'sáu', 'bảy', 'tám', 'chín', 'mười', 'mười một', 'mười hai']
+/** The names of each month, January first, in English, French and Russian; "May", "March" and "mars" are also words, so they count only in a date. */
+const NAMED_MONTHS = [
+  /(?<!\p{L})(?:january|jan|janvier|январ[ьяюе]|январем|янв)(?!\p{L})/iu,
+  /(?<!\p{L})(?:february|feb|février|феврал[ьяюе]|февралём|фев)(?!\p{L})/iu,
+  /(?<!\p{L})(?:(?:\d(?:st|nd|rd|th)?|in|of|by|since|until|from|to|before|after|en|de|le|du|fin|début) (?:March|mars)|(?:March|mars) \d|март[ауе]?|мартом)(?!\p{L})/u,
+  /(?<!\p{L})(?:april|apr|avril|апрел[ьяюе]|апрелем)(?!\p{L})/iu,
+  /(?<!\p{L})(?:(?:\d(?:st|nd|rd|th)?|in|of|by|since|until|from|to|before|after|en|de|le|du|fin|début) (?:May|mai)|(?:May|mai) \d|ма[йяюе]|маем)(?!\p{L})/u,
+  /(?<!\p{L})(?:june|jun|juin|июн[ьяюе]|июнем)(?!\p{L})/iu,
+  /(?<!\p{L})(?:july|jul|juillet|июл[ьяюе]|июлем)(?!\p{L})/iu,
+  /(?<!\p{L})(?:august|aug|août|август[ауе]?|августом)(?!\p{L})/iu,
+  /(?<!\p{L})(?:september|sept?|septembre|сентябр[ьяюе]|сентябрём)(?!\p{L})/iu,
+  /(?<!\p{L})(?:october|oct|octobre|октябр[ьяюе]|октябрём)(?!\p{L})/iu,
+  /(?<!\p{L})(?:november|nov|novembre|ноябр[ьяюе]|ноябрём)(?!\p{L})/iu,
+  /(?<!\p{L})(?:december|dec|décembre|декабр[ьяюе]|декабрём)(?!\p{L})/iu,
+]
+
+/** The calendar months a text names, 1 to 12: "12月", "十二月", "tháng 12", "ngày 28/12", "December", "декабря". */
+function monthsIn(text: string): Set<number> {
+  const plain = text.normalize('NFC')
+  const found = new Set<number>()
+  for (const [, digits] of plain.matchAll(/(?<!\d)(\d{1,2}) ?月/g)) found.add(Number(digits))
+  // Both ends of a span: "十到十二月".
+  for (const [, from, month] of plain.matchAll(/(?:(十[一二]?|[一二三四五六七八九])[到至、和])?(?<![二三四五六七八九十])(十[一二]?|[一二三四五六七八九])月/g)) {
+    for (const name of [from, month]) if (name) found.add(HAN_MONTHS.indexOf(name) + 1)
+  }
+  if (plain.includes('正月')) found.add(1)
+  if (plain.includes('腊月')) found.add(12)
+  // "Mỗi tháng 2 lần" counts times, not February.
+  for (const [, month] of plain.matchAll(/(?<!(?:mỗi|hàng|hằng|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|vài|mấy|nhiều) )(?<!\p{L})tháng (\d{1,2}|mười (?:một|hai)|\p{L}+)(?![\d\p{L}])(?! (?:lần|ngày|buổi|giờ|triệu|người))/giu)) {
+    const word = month!.toLowerCase()
+    found.add(/^\d/.test(word) ? Number(word) : word === 'giêng' ? 1 : word === 'chạp' ? 12 : VI_MONTHS.indexOf(word) + 1)
+  }
+  for (const [, month] of plain.matchAll(/(?<!\p{L})ngày \d{1,2}[/-](\d{1,2})(?!\d)/giu)) found.add(Number(month))
+  NAMED_MONTHS.forEach((name, index) => name.test(plain) && found.add(index + 1))
+  return new Set([...found].filter((month) => month >= 1 && month <= 12))
+}
+
+/**
+ * Whether a translation names a month its original does not: a model turned "ngày 28" into
+ * "1月28日", and a wrong month reads as a fact. Any number from 1 to 12 in the original counts as
+ * its month, since a date can be written "28/12", "T12" or "10-12月".
+ */
+export function addsMonth(text: string, output: string): boolean {
+  const given = monthsIn(text)
+  for (const digits of text.match(/\d+/g) ?? []) given.add(Number(digits))
+  return [...monthsIn(output)].some((month) => !given.has(month))
+}
+
 /** A Chinese character directly against a Latin or Cyrillic letter. */
 const GLUED = /[\p{Script=Latin}\p{Script=Cyrillic}]\p{Script=Han}|\p{Script=Han}[\p{Script=Latin}\p{Script=Cyrillic}]/u
 
-/** Whether `output` is `text` in `lang`, not the same words back in the language a reader of `lang` needed them translated from. */
+/** Whether `output` is `text` in `lang`, with no month of its own, and not the same words back in the language a reader of `lang` needed them translated from. */
 export function translated(text: string, output: string, lang: Language): boolean {
-  if (!output.trim() || output.trim() === text.trim()) return false
+  if (!output.trim() || output.trim() === text.trim() || addsMonth(text, output)) return false
   const source = sourceFor(text, lang)
   if (!source) return true
   // A word left in Chinese characters inside a sentence in letters, as in "nhân viên销售 địa phương". A name kept as written stands apart from the words around it.

@@ -341,3 +341,17 @@ test('outside a desk Ebox lists only the open tasks this person may see, and say
   assert.match(his, /Mua giấy in.*WAITS FOR THEM/)
   assert.match(his, /Tăng lương quản lý(?!.*WAITS)/)
 })
+
+test('an instant translation that adds a month is left out, so Ebox’s own takes its place', () => {
+  const lines: { text: string; translated: string }[] = []
+  const segments = new Segments({ line: (line) => lines.push(line), live: () => undefined })
+  const say = (text: string, translated: string) =>
+    segments.take([
+      { text, is_final: true, speaker: '1', language: 'vi' },
+      { text: translated, is_final: true, speaker: '1', language: 'zh', translation_status: 'translation' },
+      { text: '<end>', is_final: true },
+    ])
+  say('Hạn chót là ngày 28.', '1月28日截止。')
+  say('Hạn chót là ngày 28.', '28号截止。')
+  assert.deepEqual(lines.map((line) => line.translated), ['', '28号截止。'])
+})

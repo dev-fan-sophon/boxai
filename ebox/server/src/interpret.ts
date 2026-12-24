@@ -4,7 +4,7 @@ import { teamGlossary } from './glossary.ts'
 import { isLanguage, LANGUAGES } from './prefs.ts'
 import type { Language } from './prefs.ts'
 import type { Problem } from './problems.ts'
-import { translateTexts } from './translate.ts'
+import { addsMonth, translateTexts } from './translate.ts'
 import { gatewaySocket, listen, tell, voiceProblem } from './voice.ts'
 
 /**
@@ -56,6 +56,8 @@ export class Segments {
   private close(count: number): void {
     for (const segment of this.open.splice(0, count)) {
       const line = { ...segment, text: segment.text.trim(), translated: segment.translated.trim() }
+      // Without one, Ebox translates the line itself.
+      if (addsMonth(line.text, line.translated)) line.translated = ''
       if (line.text) this.on.line(line)
     }
   }

@@ -75,6 +75,28 @@ test('a translation is marked only when an amount or reference number differs', 
   assert.equal(sameFigures('500 VND và 500 VND', '500 VND'), false, 'a repeated amount that went missing')
 })
 
+test('a translation may not name a month the original does not', async (t) => {
+  const { addsMonth } = await import('./translate.ts')
+  const day = 'Dạ, em sẽ thu đủ phiếu tăng ca trước thứ Hai ngày 28.'
+  for (const [text, output] of [
+    [day, '好的，我会在1月28日星期一之前收齐加班单。'], [day, '好的，我会在十二月二十八日之前收齐。'], [day, 'I will collect them before Monday, December 28.'],
+    [day, 'Je les aurai avant le 28 mars.'], [day, 'Соберу до 28 мая.'], ['28号之前收齐', 'Thu đủ trước ngày 28/12'], ['12月的单子28号前收齐', 'Thu đủ phiếu tháng 12 trước 28 tháng 1'],
+  ] as const) assert.equal(addsMonth(text, output), true, output)
+  for (const [text, output] of [
+    [day, '好的，我会在28号星期一之前收齐加班单。'], [day, 'I may collect them by Monday the 28th.'], ['Hạn 28/12', '截止12月28日'], ['Bắt đầu từ T3', 'Starting in March'],
+    ['Họp tháng mười hai', '十二月开会'], ['十到十二月', 'từ tháng 10 đến tháng 12'], ['2026-03-15 到期', 'Expires on 15 March 2026'], ['每月开会两次', 'Họp mỗi tháng hai lần'],
+    ['试用期三个月', 'Thử việc ba tháng'], ['Tháng Giêng nghỉ Tết', '正月放假'], ['崔月俊的报价', 'Báo giá của 崔月俊'], ['五月', 'May 2026'], ['这个月 28 号', 'Ngày 28 tháng này'], ['请上前', 'March forward'],
+  ] as const) assert.equal(addsMonth(text, output), false, output)
+
+  const good = '好的，我会在28号星期一之前收齐加班单。'
+  let replies = [['好的，我会在1月28日星期一之前收齐加班单。'], [good]]
+  const fetch = t.mock.method(globalThis, 'fetch', async () => modelResponse(replies.length > 1 ? replies.shift()! : replies[0]!))
+  assert.deepEqual(await translateTexts(1, [day], 'zh'), { texts: [good], failed: [], check: [] })
+  assert.equal(fetch.mock.callCount(), 2, 'the fallback model is asked')
+  replies = [['1月30日截止。']]
+  assert.deepEqual(await translateTexts(1, ['Hạn chót là ngày 30.'], 'zh'), { texts: [null], failed: [0], check: [] }, 'the original shows rather than a wrong date')
+})
+
 function modelResponse(outputs: string[]) {
   const chunk = { choices: [{ index: 0, delta: { role: 'assistant', content: JSON.stringify(outputs) }, finish_reason: 'stop' }] }
   return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { 'Content-Type': 'text/event-stream' } })
