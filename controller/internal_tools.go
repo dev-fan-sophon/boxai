@@ -2,7 +2,9 @@ package controller
 
 import (
 	"net/url"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -95,48 +97,72 @@ func InternalPlaygroundTaskStatus(c *gin.Context) {
 	common.ApiSuccess(c, response)
 }
 
+var gptImageModel = regexp.MustCompile(`^gpt-image-(\d{1,3})(?:\.(\d{1,3}))?(?:-(.+))?$`)
+
+// imageToolRank orders image models: family, then newer versions, then variant.
+type imageToolRank struct {
+	family, major, minor, variant int
+}
+
+func (r imageToolRank) before(other imageToolRank) bool {
+	if r.family != other.family {
+		return r.family < other.family
+	}
+	if r.major != other.major {
+		return r.major > other.major
+	}
+	if r.minor != other.minor {
+		return r.minor > other.minor
+	}
+	return r.variant < other.variant
+}
+
+func rankImageToolModel(name string) (imageToolRank, bool) {
+	bare := strings.ToLower(strings.TrimSpace(name[strings.LastIndex(name, "/")+1:]))
+	if match := gptImageModel.FindStringSubmatch(bare); match != nil {
+		major, _ := strconv.Atoi(match[1])
+		minor, _ := strconv.Atoi(match[2])
+		if major < 2 {
+			return imageToolRank{}, false
+		}
+		variant := 3
+		switch match[3] {
+		case "":
+			variant = 0
+		case "flare":
+			variant = 1
+		case "sunburst":
+			variant = 2
+		}
+		return imageToolRank{major: major, minor: minor, variant: variant}, true
+	}
+	switch {
+	case bare == "grok-imagine-image-pro":
+		return imageToolRank{family: 1}, true
+	case bare == "grok-imagine-image" || strings.HasPrefix(bare, "grok-imagine-image-"):
+		return imageToolRank{family: 2}, true
+	case strings.HasPrefix(bare, "grok-2-image"):
+		return imageToolRank{family: 3}, true
+	}
+	return imageToolRank{}, false
+}
+
 func selectToolModel(models []string, action string) string {
 	// Image tools only pick models that speak the OpenAI Images request shape
-	// used by the playground (gpt-image-2* and grok-imagine-image*).
+	// used by the playground: GPT Image from version 2 on, newest version first,
+	// then grok-imagine-image*.
 	if action == service.PlaygroundToolImage {
-		type rankMatch struct {
-			model string
-			rank  int
-		}
-		var matches []rankMatch
+		best, bestRank := "", imageToolRank{}
 		for _, enabled := range models {
-			bare := enabled
-			if i := strings.LastIndex(enabled, "/"); i >= 0 {
-				bare = enabled[i+1:]
+			rank, ok := rankImageToolModel(enabled)
+			if !ok {
+				continue
 			}
-			lower := strings.ToLower(strings.TrimSpace(bare))
-			rank := -1
-			switch {
-			case lower == "gpt-image-2":
-				rank = 0
-			case strings.HasPrefix(lower, "gpt-image-2-"):
-				rank = 1
-			case lower == "grok-imagine-image-pro":
-				rank = 2
-			case lower == "grok-imagine-image" || strings.HasPrefix(lower, "grok-imagine-image-"):
-				rank = 3
-			case strings.HasPrefix(lower, "grok-2-image"):
-				rank = 4
-			}
-			if rank >= 0 {
-				matches = append(matches, rankMatch{model: enabled, rank: rank})
+			if best == "" || rank.before(bestRank) || rank == bestRank && strings.ToLower(enabled) < strings.ToLower(best) {
+				best, bestRank = enabled, rank
 			}
 		}
-		if len(matches) == 0 {
-			return ""
-		}
-		sort.Slice(matches, func(i, j int) bool {
-			if matches[i].rank != matches[j].rank {
-				return matches[i].rank < matches[j].rank
-			}
-			return strings.ToLower(matches[i].model) < strings.ToLower(matches[j].model)
-		})
-		return matches[0].model
+		return best
 	}
 
 	priorities := []string{}

@@ -16,6 +16,9 @@ func TestInternalSelectToolModelUsesEnabledDeterministicPriority(t *testing.T) {
 	}{
 		{"image prefers gpt-image-2 over grok", []string{"grok-imagine-image", "gpt-image-2"}, service.PlaygroundToolImage, "gpt-image-2"},
 		{"image prefers bare gpt-image-2 over suffix", []string{"gpt-image-2-mini", "gpt-image-2"}, service.PlaygroundToolImage, "gpt-image-2"},
+		{"image takes the newest version's flare", []string{"gpt-image-2.5-flare", "gpt-image-2.6-1k", "gpt-image-2.6-sunburst", "gpt-image-2.6-flare"}, service.PlaygroundToolImage, "gpt-image-2.6-flare"},
+		{"image compares versions as numbers", []string{"gpt-image-2.9-flare", "gpt-image-2.10-1k", "gpt-image-2"}, service.PlaygroundToolImage, "gpt-image-2.10-1k"},
+		{"image keeps rejecting version 1.5", []string{"gpt-image-1.5", "grok-imagine-image"}, service.PlaygroundToolImage, "grok-imagine-image"},
 		{"image accepts vendor-prefixed gpt-image-2", []string{"openai/gpt-image-2"}, service.PlaygroundToolImage, "openai/gpt-image-2"},
 		{"image falls back to grok-imagine-image", []string{"flux-pro", "grok-imagine-image", "dall-e-3"}, service.PlaygroundToolImage, "grok-imagine-image"},
 		{"image prefers grok pro over base", []string{"grok-imagine-image", "grok-imagine-image-pro"}, service.PlaygroundToolImage, "grok-imagine-image-pro"},
