@@ -48,6 +48,24 @@ func PlaygroundElevenLabs(c *gin.Context) {
 	RelayElevenLabs(c)
 }
 
+// PlaygroundRealtime, PlaygroundSoniox and PlaygroundLive serve the live voice
+// WebSockets to a session or a sibling service acting as a user.
+func PlaygroundRealtime(c *gin.Context) {
+	playgroundRelay(c, types.RelayFormatOpenAIRealtime, false)
+}
+
+func PlaygroundSoniox(c *gin.Context) {
+	if preparePlaygroundRelay(c) {
+		RelaySoniox(c)
+	}
+}
+
+func PlaygroundLive(c *gin.Context) {
+	if preparePlaygroundRelay(c) {
+		RelayLive(c)
+	}
+}
+
 func PlaygroundVideo(c *gin.Context) {
 	_ = playgroundNormalizeVideoBody(c)
 	playgroundRelay(c, types.RelayFormatTask, true)

@@ -118,6 +118,10 @@ func SetRelayRouter(router *gin.Engine) {
 		// Native ElevenLabs tools for the audio studio; same allow-list and
 		// billing as /elevenlabs/*path, authenticated by the user session.
 		playgroundRouter.Any("/elevenlabs/*path", middleware.Distribute(), controller.PlaygroundElevenLabs)
+		// Live voice for sibling services acting as a user.
+		playgroundRouter.GET("/realtime", middleware.Distribute(), controller.PlaygroundRealtime)
+		playgroundRouter.GET("/soniox/realtime", middleware.Distribute(), controller.PlaygroundSoniox)
+		playgroundRouter.GET("/live/sessions", middleware.Distribute(), controller.PlaygroundLive)
 	}
 	relayV1Router := router.Group("/v1")
 	relayV1Router.Use(rejectGeminiCountTokens)
@@ -147,6 +151,7 @@ func SetRelayRouter(router *gin.Engine) {
 		wsRouter := relayV1Router.Group("")
 		wsRouter.Use(middleware.Distribute())
 		wsRouter.GET("/soniox/realtime", controller.RelaySoniox)
+		wsRouter.GET("/live/sessions", controller.RelayLive)
 		wsRouter.GET("/realtime", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatOpenAIRealtime)
 		})

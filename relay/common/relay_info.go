@@ -402,9 +402,9 @@ func GenRelayInfoWs(c *gin.Context, ws *websocket.Conn) *RelayInfo {
 	if c.Query("intent") == "transcription" {
 		query := c.Request.URL.Query()
 		query.Del("model")
-		upstreamURL := *c.Request.URL
-		upstreamURL.RawQuery = query.Encode()
-		info.RequestURLPath = upstreamURL.String()
+		// RequestURLPath already has /pg mapped to /v1.
+		path, _, _ := strings.Cut(info.RequestURLPath, "?")
+		info.RequestURLPath = path + "?" + query.Encode()
 	}
 	return info
 }

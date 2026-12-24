@@ -254,8 +254,12 @@ func getJSONStringValue(result gjson.Result, field string) (string, error) {
 func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 	var modelRequest ModelRequest
 	shouldSelectChannel := true
-	if c.Request.URL.Path == "/v1/soniox/realtime" {
+	switch c.Request.URL.Path {
+	case "/v1/soniox/realtime", "/pg/soniox/realtime":
 		return &ModelRequest{Model: "soniox-stt-rt-v5"}, true, nil
+	case "/v1/live/sessions", "/pg/live/sessions", "/pg/realtime":
+		// WebSocket handshakes carry no body: the model is in the query.
+		return &ModelRequest{Model: c.Query("model")}, true, nil
 	}
 	if elevenlabs.IsNativeProxyPath(c.Request.URL.Path) {
 		upstreamPath := elevenlabs.UpstreamPathFromProxyPath(c.Request.URL.Path)

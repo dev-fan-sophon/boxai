@@ -40,6 +40,17 @@ func TestElevenLabsRoutesAreRegisteredWithoutClaimingOpenAIAudio(t *testing.T) {
 	}
 }
 
+func TestLiveVoiceHonorsTokenModelLimit(t *testing.T) {
+	setupRelayRouterTestDB(t)
+	engine := gin.New()
+	SetRelayRouter(engine)
+	request := httptest.NewRequest(http.MethodGet, "/v1/live/sessions?model=gpt-live-1.2", nil)
+	request.Header.Set("Authorization", "Bearer sk-"+relayModelsTestKey)
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, request)
+	assert.Equal(t, http.StatusForbidden, recorder.Code)
+}
+
 func TestSonioxCannotBypassModelLimitWithQuery(t *testing.T) {
 	setupRelayRouterTestDB(t)
 	engine := gin.New()
