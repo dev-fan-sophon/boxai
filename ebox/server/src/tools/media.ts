@@ -129,8 +129,9 @@ export function imageTools(thread: { id: string; user_id: number }) {
         ...(shape && SHAPES[shape] && model.startsWith('gpt-image') ? { size: SHAPES[shape] } : {}),
       }
       const pictures = await picturesOf(userId, await relayJson<ImageAnswer>(userId, '/images/generations', { body, signal }), signal)
-      const assets = await Promise.all(pictures.map(async (picture) => keep(userId, mark ? await placeLogo(picture, mark, place) : picture, 'png', signal)))
-      const about = mark ? ` The company’s logo is in the ${place} corner.` : logo ? ' No logo is on file, so none was added; an admin adds it to the company profile.' : ''
+      const placed = await Promise.all(pictures.map((picture) => (mark ? placeLogo(picture, mark, place) : { picture, place })))
+      const assets = await Promise.all(placed.map(({ picture }) => keep(userId, picture, 'png', signal)))
+      const about = mark ? ` The company’s logo is at: ${placed.map((one) => one.place).join(', ')}.` : logo ? ' No logo is on file, so none was added; an admin adds it to the company profile.' : ''
       return { output: [{ type: 'text', text: `Generated ${assets.length} image(s) with ${model}; the user can see them.${about}` }], details: { model, assets } }
     },
   })
@@ -154,7 +155,7 @@ export function imageTools(thread: { id: string; user_id: number }) {
       const place = LOGO_PLACES.includes(logo_corner!) ? logo_corner! : 'top-left'
       const mark = logo ? await logoOf(own()) : undefined
       const picture = await edited(userId, model, mark ? `${prompt}\n\n${LOGO_RULE.replace('%s', place)}` : prompt, source, signal)
-      const asset = await keep(userId, mark ? await placeLogo(picture, mark, place) : picture, 'png', signal)
+      const asset = await keep(userId, mark ? (await placeLogo(picture, mark, place)).picture : picture, 'png', signal)
       return { output: [{ type: 'text', text: `Edited ${JSON.stringify(source.name)} with ${model}; the user can see the new picture.${logo && !mark ? ' No logo is on file, so none was added.' : ''}` }], details: { model, assets: [asset] } }
     },
   })

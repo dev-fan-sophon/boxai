@@ -5,8 +5,29 @@ import sharp from 'sharp'
 export const LOGO_PLACES = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 export type LogoPlace = (typeof LOGO_PLACES)[number]
 
-/** The real logo, untouched, on a white plate in a corner of the picture. */
-export async function placeLogo(picture: Uint8Array, logo: Uint8Array, place: LogoPlace = 'top-left'): Promise<Buffer> {
+/** The share of sharp edges a patch may have and still count as empty: gradients stay under it, a line of text does not. */
+const CALM = 0.025
+
+/** How much of a patch is sharp edges, from 0 for an empty background. */
+async function detail(picture: Uint8Array, patch: { left: number; top: number; width: number; height: number }): Promise<number> {
+  const cut = await sharp(picture).extract(patch).png().toBuffer()
+  const { data, info } = await sharp(cut).resize({ width: 200 }).greyscale().raw().toBuffer({ resolveWithObject: true })
+  let edges = 0
+  for (let y = 1; y < info.height; y++) {
+    for (let x = 1; x < info.width; x++) {
+      const at = (y * info.width + x) * info.channels
+      if (Math.abs(data[at]! - data[at - info.channels]!) + Math.abs(data[at]! - data[at - info.width * info.channels]!) > 40) edges++
+    }
+  }
+  return edges / ((info.width - 1) * (info.height - 1))
+}
+
+/**
+ * The real logo, untouched, on a white plate in a corner of the picture. The image model does not
+ * always leave the corner empty, so the logo goes to an empty one, the asked one first; when
+ * something is drawn in all four, it goes on a white band above the picture and covers nothing.
+ */
+export async function placeLogo(picture: Uint8Array, logo: Uint8Array, asked: LogoPlace = 'top-left'): Promise<{ picture: Buffer; place: LogoPlace | 'above' }> {
   const base = sharp(picture)
   const { width = 1024, height = 1024 } = await base.metadata()
   const short = Math.min(width, height)
@@ -19,15 +40,18 @@ export async function placeLogo(picture: Uint8Array, logo: Uint8Array, place: Lo
   const [w, h] = [fitted.info.width + pad * 2, fitted.info.height + pad * 2]
   const plate = Buffer.from(`<svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="${pad}" fill="#fff"/></svg>`)
   const margin = Math.round(short * 0.035)
-  const left = place.endsWith('left') ? margin : width - margin - w
-  const top = place.startsWith('top') ? margin : height - margin - h
-  return base
-    .composite([
+  const corner = (place: LogoPlace) => ({ left: place.endsWith('left') ? margin : width - margin - w, top: place.startsWith('top') ? margin : height - margin - h })
+  for (const place of [asked, ...LOGO_PLACES.filter((other) => other !== asked)]) {
+    const { left, top } = corner(place)
+    if ((await detail(picture, { left, top, width: w, height: h })) > CALM) continue
+    const layers = [
       { input: plate, left, top },
       { input: fitted.data, left: left + pad, top: top + pad },
-    ])
-    .png()
-    .toBuffer()
+    ]
+    return { picture: await base.composite(layers).png().toBuffer(), place }
+  }
+  const band = await base.extend({ top: h + pad, background: '#fff' }).composite([{ input: fitted.data, left: corner(asked).left + pad, top: Math.round(pad * 1.5) }]).png().toBuffer()
+  return { picture: band, place: 'above' }
 }
 
 /** Printed sizes in centimetres, as Vietnamese offices and consulates ask for them. */
