@@ -33,7 +33,7 @@ const BUILT_IN: BuiltIn[] = [
     example: '5 sewing workers, Hai Phong plant',
     more: 'What should people know?',
     moreExample: 'Pay from 9 million, shuttle bus, call 0912…',
-    request: 'Make a portrait hiring poster with our company name and logo. Job: {{what}}. {{more}} Words on the picture in {{language}}.',
+    request: 'Make a portrait hiring poster with our company name and logo. Job: {{what}}. {{more}} Words on the picture in {{language}}. Make one finished picture now; ask nothing first.',
   },
   { kind: 'id-photo', name: 'ID photo', request: 'Make a {{size}} cm ID photo with a {{background}} background from the attached portrait. Do not change the face.' },
   {
@@ -43,7 +43,7 @@ const BUILT_IN: BuiltIn[] = [
     example: 'Lunar New Year 2027',
     more: 'Who is it from, and to whom?',
     moreExample: 'From the board to all staff',
-    request: 'Make a portrait greeting picture with our company name and logo. Holiday: {{what}}. {{more}} Words on the picture in {{language}}.',
+    request: 'Make a portrait greeting picture with our company name and logo. Holiday: {{what}}. {{more}} Words on the picture in {{language}}. Make one finished picture now; ask nothing first.',
   },
   {
     kind: 'event',
@@ -52,14 +52,14 @@ const BUILT_IN: BuiltIn[] = [
     example: 'Year-end party for all staff',
     more: 'When and where?',
     moreExample: 'Friday 18:00, canteen',
-    request: 'Make a portrait event notice with our logo. Event: {{what}}. {{more}} Words on the picture in {{language}}.',
+    request: 'Make a portrait event notice with our logo. Event: {{what}}. {{more}} Words on the picture in {{language}}. Make one finished picture now; ask nothing first.',
   },
   {
     kind: 'social',
     name: 'Social post picture',
     ask: 'What is the post about?',
     example: 'Our new workshop opened',
-    request: 'Make a square picture for a social post with our logo. About: {{what}}. {{more}} Words on the picture in {{language}}.',
+    request: 'Make a square picture for a social post with our logo. About: {{what}}. {{more}} Words on the picture in {{language}}. Make one finished picture now; ask nothing first.',
   },
 ]
 const SIZES = ['3x4', '4x6', '3.5x4.5', '5x5'] as const
@@ -149,7 +149,7 @@ function TemplateSheet(props: { item: BuiltIn | ImageTemplate; onStart: Start; o
     try {
       const attachments = photo ? [(await api.upload(photo.file)).id] : []
       const text = own
-        ? [t('Make a picture from my template “{{name}}”.', { name: own.name }), what.trim() && t('This time: {{what}}', { what: what.trim() }), own.prompt].filter(Boolean).join('\n\n')
+        ? [t('Make a picture from my template “{{name}}”.', { name: own.name }), what.trim() && t('This time: {{what}}', { what: what.trim() }), t('Make one finished picture now; ask nothing first.'), own.prompt].filter(Boolean).join('\n\n')
         : t(builtIn!.request, { what: what.trim(), more: more.trim() && `${more.trim().replace(/[.。]$/, '')}.`, language: LANGUAGE_NAMES[language], size, background: background === 'blue' ? t('blue') : t('white') }).replace(/ {2,}/g, ' ')
       // Once it started, the page has moved on to the conversation.
       if (await props.onStart(text, attachments)) return
