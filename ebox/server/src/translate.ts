@@ -18,7 +18,7 @@ import type { Problem } from './problems.ts'
  * translated once per language. The original stays what counts.
  */
 
-const NAMES: Record<Language, string> = {
+export const NAMES: Record<Language, string> = {
   en: 'English',
   vi: 'Vietnamese',
   zh: 'Simplified Chinese',
