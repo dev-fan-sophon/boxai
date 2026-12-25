@@ -143,6 +143,11 @@ func IncreaseWorkspaceReservation(workspaceId, userId int, modelName string, del
 	})
 }
 
+// eboxSmallModels run Ebox's background work (titles, translations, filing),
+// which no member picks, so a team's model allowlist does not apply to them.
+// Keep in step with the defaults in ebox/server/src/small-model.ts.
+var eboxSmallModels = []string{"glm-5.3-flash", "deepseek-v4.1-flash"}
+
 func reserveWorkspaceQuotaTx(tx *gorm.DB, workspaceId int, userId int, modelName string, amount int64, initial bool) error {
 	workspace, member, err := lockWorkspaceBilling(tx, workspaceId, userId)
 	if err != nil {
@@ -153,7 +158,7 @@ func reserveWorkspaceQuotaTx(tx *gorm.DB, workspaceId int, userId int, modelName
 	if err != nil {
 		return err
 	}
-	if len(workspace.AllowedModels) > 0 && !slices.Contains(workspace.AllowedModels, modelName) {
+	if len(workspace.AllowedModels) > 0 && !slices.Contains(workspace.AllowedModels, modelName) && !slices.Contains(eboxSmallModels, modelName) {
 		return fmt.Errorf("model not allowed by team policy: %w", ErrWorkspaceDisabled)
 	}
 	if available < amount {

@@ -75,6 +75,10 @@ func TestWorkspaceEnterpriseBilling(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(20), available)
 	assert.ErrorIs(t, ReserveWorkspaceQuota(team.Id, 9101, "before", 0), ErrWorkspaceDisabled)
+	// Ebox's background models pass the allowlist, but not the budget.
+	for _, small := range []string{"glm-5.3-flash", "deepseek-v4.1-flash"} {
+		assert.ErrorIs(t, ReserveWorkspaceQuota(team.Id, 9101, small, 21), ErrWorkspaceQuotaInsufficient)
+	}
 	assert.ErrorIs(t, ReserveWorkspaceQuota(team.Id, 9101, "chat", 21), ErrWorkspaceQuotaInsufficient)
 	require.NoError(t, ReserveWorkspaceQuota(team.Id, 9101, "chat", 20))
 	_, err = WorkspaceAvailableQuota(team.Id, 9101)

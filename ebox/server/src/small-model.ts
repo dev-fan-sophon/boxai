@@ -6,6 +6,8 @@ import { isFunding, problemOf } from './problems.ts'
  * where a file belongs, whose email it is, which column is which. People never
  * pick it and it is billed to them like any call. Work that needs judgment
  * (reviewing a document, writing minutes, the agent itself) uses a stronger one.
+ * The gateway lets both defaults past a team's model allowlist: change them in
+ * model/workspace_billing.go (eboxSmallModels) as well.
  */
 export const smallModel = (): string => process.env.EBOX_SMALL_MODEL?.trim() || 'glm-5.3-flash'
 
