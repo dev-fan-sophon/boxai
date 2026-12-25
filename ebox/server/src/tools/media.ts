@@ -28,7 +28,8 @@ export type MediaAsset = {
   url: string
   name: string
   mime: string
-  /** What sets this picture apart, when it is one of several options drawn together. */
+  /** When it is one of several options drawn together: its short name for people, and what was asked of the drawing. */
+  label?: string
   look?: string
 }
 
@@ -46,6 +47,7 @@ const promptParameters = (description: string) =>
     required: ['prompt'],
   }) as const
 
+type Look = { label: string; look: string }
 type ImageAnswer = { data?: { url?: string; b64_json?: string }[] }
 
 /** More options than this are hard to choose between, and each one is paid for. */
@@ -110,12 +112,24 @@ export function imageTools(thread: { id: string; user_id: number }) {
       'Generate an image from a text prompt: drawings, photos, posters, or any visual the user asks you to create. The user sees the image. ' +
       'For the company’s own material (posters, notices, social pictures) set logo: true: the real logo from the company profile is pasted on afterwards, unchanged. Never describe or draw the logo in the prompt. ' +
       'Put the exact words to show in quotes in the prompt, with the company’s real name, and use its brand colours. ' +
-      'To give several options, make one call with a line per option in looks: they are drawn at the same time, so three take as long as one. Never make them in separate calls, and do not make one first to check it.',
+      'To give several options, make one call with an entry per option in looks: they are drawn at the same time, so three take as long as one. Never make them in separate calls, and do not make one first to check it.',
     parameters: {
       type: 'object',
       properties: {
         prompt: { type: 'string', description: 'What the image shows and the exact words on it, in up to about 120 words; every option in looks shares it' },
-        looks: { type: 'array', items: { type: 'string' }, maxItems: MAX_LOOKS, description: 'One short line per option on what makes it look different: layout, background, mood. Leave out for a single image' },
+        looks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string', description: 'Its name under the picture, 2 to 5 plain words in the language the user writes in, such as “Bold blue” or “蓝色大字版”' },
+              look: { type: 'string', description: 'One short line for the drawing on what makes it look different: layout, background, mood' },
+            },
+            required: ['label', 'look'],
+          },
+          maxItems: MAX_LOOKS,
+          description: 'One entry per option. Leave out for a single image',
+        },
         shape: { type: 'string', enum: Object.keys(SHAPES), description: 'portrait for posters and stories, landscape for slides and covers' },
         logo: { type: 'boolean' },
         logo_corner: corner,
@@ -124,15 +138,15 @@ export function imageTools(thread: { id: string; user_id: number }) {
     } as const,
     replay: 'unsafe',
     execute: async (input, _api, context) => {
-      const { prompt, looks, shape, logo, logo_corner } = input as { prompt: string; looks?: string[]; shape?: keyof typeof SHAPES; logo?: boolean; logo_corner?: LogoPlace }
+      const { prompt, looks, shape, logo, logo_corner } = input as { prompt: string; looks?: Look[]; shape?: keyof typeof SHAPES; logo?: boolean; logo_corner?: LogoPlace }
       const signal = context.abortSignal
       const model = await imageModel(userId, signal)
       const place = LOGO_PLACES.includes(logo_corner!) ? logo_corner! : 'top-left'
       const mark = logo ? await logoOf(own()) : undefined
-      const draw = async (look?: string) => {
+      const draw = async (option?: Look) => {
         const body = {
           model,
-          prompt: [prompt, look && `Look: ${look}`, mark && LOGO_RULE.replace('%s', place)].filter(Boolean).join('\n\n'),
+          prompt: [prompt, option && `Look: ${option.look}`, mark && LOGO_RULE.replace('%s', place)].filter(Boolean).join('\n\n'),
           n: 1,
           // Other makers' models name their sizes differently.
           ...(shape && SHAPES[shape] && model.startsWith('gpt-image') ? { size: SHAPES[shape] } : {}),
@@ -141,18 +155,18 @@ export function imageTools(thread: { id: string; user_id: number }) {
         return Promise.all(
           pictures.map(async (picture) => {
             const placed = mark ? await placeLogo(picture, mark, place) : { picture, place }
-            return { place: placed.place, asset: { ...(await keep(userId, placed.picture, 'png', signal)), ...(look ? { look } : {}) } }
+            return { place: placed.place, asset: { ...(await keep(userId, placed.picture, 'png', signal)), ...option } }
           })
         )
       }
-      const wanted = (looks ?? []).map((look) => look.trim()).filter(Boolean).slice(0, MAX_LOOKS)
-      const drawn = await Promise.allSettled(wanted.length > 0 ? wanted.map(draw) : [draw()])
+      const wanted = (looks ?? []).map(({ label, look }) => ({ label: label.trim(), look: look.trim() })).filter(({ look }) => look).slice(0, MAX_LOOKS)
+      const drawn = await Promise.allSettled(wanted.length > 0 ? wanted.map((option) => draw(option)) : [draw()])
       const made = drawn.flatMap((one) => (one.status === 'fulfilled' ? one.value : []))
       const failures = drawn.filter((one) => one.status === 'rejected')
       // The pictures that worked are paid for and shown, whatever happened to the others.
       if (made.length === 0) throw failures[0]!.reason
       const assets = made.map((one) => one.asset)
-      const which = wanted.length > 0 ? ` In order: ${assets.map((asset) => asset.look).join(' | ')}.` : ''
+      const which = wanted.length > 0 ? ` In order: ${assets.map((asset) => asset.label).join(' | ')}.` : ''
       const missing = failures.length > 0 ? ` ${failures.length} more could not be made; tell the user, and do not retry unless they ask.` : ''
       const about = mark ? ` The company’s logo is at: ${made.map((one) => one.place).join(', ')}.` : logo ? ' No logo is on file, so none was added; an admin adds it to the company profile.' : ''
       return { output: [{ type: 'text', text: `Generated ${assets.length} image(s) with ${model}; the user can see them.${which}${missing}${about}` }], details: { model, assets } }

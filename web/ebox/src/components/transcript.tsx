@@ -63,7 +63,7 @@ import { ArtifactCard } from './artifact'
 import { Markdown } from './markdown'
 import { SaveTemplate } from './picture-templates'
 
-type Asset = { asset_id: number; url: string; name?: string; mime?: string; look?: string }
+type Asset = { asset_id: number; url: string; name?: string; mime?: string; label?: string; look?: string }
 type Source = { url: string; title: string; domain: string }
 
 const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed: string; arg: string }> = {
@@ -74,11 +74,11 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   ask_user: { icon: Question, running: 'Asking you', done: 'Asked you', failed: 'Could not ask', arg: 'prompt' },
   fetch_url: { icon: Link, running: 'Reading a web page', done: 'Read a web page', failed: 'Could not read the page', arg: 'urls' },
   web_search: { icon: Globe, running: 'Searching the web', done: 'Searched the web', failed: 'Web search failed', arg: 'query' },
-  generate_image: { icon: ImageSquare, running: 'Creating an image', done: 'Created an image', failed: 'Image creation failed', arg: 'prompt' },
-  generate_video: { icon: FilmSlate, running: 'Creating a video', done: 'Created a video', failed: 'Video creation failed', arg: 'prompt' },
-  edit_image: { icon: MagicWand, running: 'Changing the picture', done: 'Changed the picture', failed: 'Could not change the picture', arg: 'prompt' },
+  // What pictures, videos and files are made from is written for the model: their cards show the result, not the request.
+  generate_image: { icon: ImageSquare, running: 'Creating an image', done: 'Created an image', failed: 'Image creation failed', arg: '' },
+  generate_video: { icon: FilmSlate, running: 'Creating a video', done: 'Created a video', failed: 'Video creation failed', arg: '' },
+  edit_image: { icon: MagicWand, running: 'Changing the picture', done: 'Changed the picture', failed: 'Could not change the picture', arg: '' },
   id_photo: { icon: IdentificationBadge, running: 'Making the ID photo', done: 'Made the ID photo', failed: 'Could not make the ID photo', arg: 'size' },
-  // Its request is a build spec meant for the model: the card shows the file, not the spec.
   generate_document: { icon: FileText, running: 'Building a file', done: 'Built a file', failed: 'File creation failed', arg: '' },
   list_files: { icon: Folder, running: 'Looking through the files', done: 'Looked through the files', failed: 'Could not list the files', arg: 'folder' },
   search_files: { icon: MagnifyingGlass, running: 'Searching the files', done: 'Searched the files', failed: 'File search failed', arg: 'query' },
@@ -208,7 +208,7 @@ function ToolCard({
           {failed && <WarningCircle size={14} weight='fill' className='text-rose-500' />}
         </span>
       </div>
-      {errorText && <p className='mt-1.5 text-[13px] text-rose-600'>{errorText}</p>}
+      {errorText && <p className='mt-1.5 text-[13px] text-rose-600'><TranslatedText text={t(errorText)} /></p>}
       {sources.length > 0 && (
         <div className='mt-2 flex flex-wrap gap-1.5'>
           {sources.slice(0, 8).map((source) => (
@@ -237,9 +237,9 @@ function ToolCard({
                   <a href={url} target='_blank' rel='noopener noreferrer' className='w-full'>
                     <img src={url} alt={asset.name ?? ''} className='w-full rounded-xl bg-ink/5' />
                   </a>
-                  {asset.look && (
-                    <p className='line-clamp-2 px-0.5 text-[12px] text-neutral-500'>
-                      <TranslatedText text={asset.look} />
+                  {(asset.label || asset.look) && (
+                    <p className='line-clamp-2 px-0.5 text-[13px] font-medium text-neutral-800'>
+                      <TranslatedText text={asset.label || asset.look!} />
                     </p>
                   )}
                   {call.name === 'generate_image' && threadId && typeof call.arguments.prompt === 'string' && <SaveTemplate threadId={threadId} assetId={asset.asset_id} prompt={asset.look ? `${call.arguments.prompt}\n\nLook: ${asset.look}` : call.arguments.prompt} />}
@@ -505,6 +505,21 @@ export function Transcript({
     })
   )
 
+  // Likewise a tool call that failed and that the agent then made again: only its last attempt is told.
+  const redone = new Set<string>()
+  const failures = new Map<string, string[]>()
+  for (const message of [...entries.map((entry) => entry.model?.[0]), partial]) {
+    if (message?.role === 'user') failures.clear()
+    if (message?.role !== 'assistant') continue
+    const calls = message.content.filter((part) => part.type === 'toolCall')
+    for (const call of calls) {
+      failures.get(call.name)?.forEach((id) => redone.add(id))
+      failures.delete(call.name)
+    }
+    // Added after the loop: calls made side by side are not attempts at the same thing.
+    for (const call of calls) if (results.get(call.id)?.isError) failures.set(call.name, [...(failures.get(call.name) ?? []), call.id])
+  }
+
   const entryNode = (entry: Entry) => {
     const message = entry.model?.[0]
     if (!message || retried.has(entry.id)) return null
@@ -545,7 +560,9 @@ export function Transcript({
     }
     if (message.role === 'user') return <UserBubble text={userText(message)} attachments={[]} />
     if (message.role === 'assistant') {
-      return <Assistant message={message} results={results} live={liveTools} streaming={running} last={!running && entry.id === entries.at(-1)?.id} />
+      const content = message.content.filter((part) => part.type !== 'toolCall' || !redone.has(part.id))
+      if (content.length === 0 && message.content.length > 0 && message.stopReason !== 'error' && message.stopReason !== 'aborted') return null
+      return <Assistant message={{ ...message, content }} results={results} live={liveTools} streaming={running} last={!running && entry.id === entries.at(-1)?.id} />
     }
     return null
   }

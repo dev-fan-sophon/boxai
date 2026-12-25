@@ -10,7 +10,7 @@ process.env.EBOX_DEV_API_KEY = 'test'
 process.env.INTERNAL_SERVICE_SECRET = 'test'
 const { imageTools } = await import('./tools/media.ts')
 
-type Tool = { name: string; execute: (input: unknown, api: unknown, context: unknown) => Promise<{ output: { text: string }[]; details: { assets: { name: string; look?: string }[] } }> }
+type Tool = { name: string; execute: (input: unknown, api: unknown, context: unknown) => Promise<{ output: { text: string }[]; details: { assets: { name: string; label?: string }[] } }> }
 const generate = (imageTools({ id: 't', user_id: 1 }) as unknown as Tool[]).find((tool) => tool.name === 'generate_image')!
 const context = { abortSignal: new AbortController().signal }
 
@@ -33,9 +33,10 @@ test('options are drawn at the same time, and one that fails does not cost the o
     const file = (init!.body as FormData).get('file') as File
     return Response.json({ success: true, data: { id: ++id, url: `/a/${id}`, name: file.name, mime: 'image/png', kind: 'image' } })
   })
-  const { output, details } = await generate.execute({ prompt: 'A poster', looks: ['light', 'dark', 'flat'] }, undefined, context)
+  const { output, details } = await generate.execute({ prompt: 'A poster', looks: ['light', 'dark', 'flat'].map((look) => ({ label: `${look} name`, look })) }, undefined, context)
   assert.ok(prompts.every((prompt) => prompt.startsWith('A poster')))
-  assert.deepEqual(details.assets.map((asset) => asset.look), ['light', 'flat'])
+  assert.ok(prompts.every((prompt) => !prompt.includes('name')), 'the label is for people and never drawn')
+  assert.deepEqual(details.assets.map((asset) => asset.label), ['light name', 'flat name'])
   assert.equal(new Set(details.assets.map((asset) => asset.name)).size, 2, 'edit_image finds a picture by its name')
   assert.match(output[0]!.text, /1 more could not be made/)
 })
