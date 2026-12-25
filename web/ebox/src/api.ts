@@ -91,7 +91,7 @@ export type RecordType = {
 }
 /** The one picture that leads a desk's page and the field it reads; a desk without one shows progress. */
 export type Dashboard = {
-  type: 'period' | 'funnel' | 'money' | 'dates' | 'results' | 'progress' | 'away' | 'learning' | 'assets' | 'budget'
+  type: 'period' | 'funnel' | 'money' | 'dates' | 'results' | 'progress' | 'away' | 'learning' | 'assets' | 'budget' | 'production'
   field?: string
   /** What the desk asks while it is empty. */
   question?: string

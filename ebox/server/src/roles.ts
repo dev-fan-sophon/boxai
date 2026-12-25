@@ -69,6 +69,7 @@ export const PRESET_ROLES: { id: string; label: { vi: string; en: string; zh: st
   { id: 'trainer', label: { vi: 'Đào tạo', en: 'Trainer', zh: '培训' } },
   { id: 'gate', label: { vi: 'Bảo vệ / lễ tân', en: 'Gate or reception', zh: '门卫前台' } },
   { id: 'safety', label: { vi: 'An toàn', en: 'Safety officer', zh: '安全员' } },
+  { id: 'planner', label: { vi: 'Kế hoạch sản xuất', en: 'Production planner', zh: '生产计划' } },
 ]
 
 export function teamRoles(workspaceId: number): TeamRole[] {

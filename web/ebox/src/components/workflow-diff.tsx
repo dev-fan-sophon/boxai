@@ -75,7 +75,7 @@ export function WorkflowDiff({ state, before, draft }: { state: Pick<BoxState, '
     compare(FlowArrow, t('Stages'), before.stages, after.stages, (items, n) => items.map((stage) => n.stage(stage.id)).join(' → '), t('Order'))
   }
 
-  const pictures = { period: t('One run at a time'), funnel: t('People by stage'), money: t('Amounts by stage'), dates: t('What falls due'), results: t('Finished work'), progress: t('Progress'), away: t('Who is off'), learning: t('Who has finished'), assets: t('What the company owns'), budget: t('Budget and actual') }
+  const pictures = { period: t('One run at a time'), funnel: t('People by stage'), money: t('Amounts by stage'), dates: t('What falls due'), results: t('Finished work'), progress: t('Progress'), away: t('Who is off'), learning: t('Who has finished'), assets: t('What the company owns'), budget: t('Budget and actual'), production: t('Orders against time') }
   compare(SquaresFour, t('Main picture'), before.dashboard, after.dashboard, (item, n) =>
     [pictures[item.type], item.field && n.field(item.field), item.question && n.word(item.question)].filter(Boolean).join(' · '))
   compare(Bell, t('Reminders'), before.remind_days, after.remind_days, (days) => days.map((day) => day === 0 ? t('On due date') : t('{{count}} days before', { count: day })).join(' · ') || t('None'))

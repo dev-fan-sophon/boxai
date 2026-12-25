@@ -7,6 +7,7 @@ import {
   ChartPieSlice,
   CircleNotch,
   Coins,
+  Factory,
   Confetti,
   Gift,
   GlobeHemisphereEast,
@@ -72,6 +73,7 @@ export const AGENT_LOOKS: Record<string, { icon: Icon; tone: string }> = {
   safety: { icon: ShieldCheck, tone: 'bg-emerald-100 text-emerald-700' },
   culture: { icon: Confetti, tone: 'bg-rose-100 text-rose-700' },
   costs: { icon: ChartPieSlice, tone: 'bg-teal-100 text-teal-700' },
+  production: { icon: Factory, tone: 'bg-sky-100 text-sky-700' },
   studio: { icon: PaintBrush, tone: 'bg-emerald-100 text-emerald-700' },
   compliance: { icon: Scales, tone: 'bg-rose-100 text-rose-700' },
 }

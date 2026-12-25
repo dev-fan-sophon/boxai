@@ -10,6 +10,7 @@ import { api, ApiError, boxApi, spaceApi } from '../api'
 import type { BoxDefinition, BoxState, BoxTask, Me, SpaceDetail, SpacePerson } from '../api'
 import { projectApi } from '../api-agents'
 import { officeApi } from '../api-office'
+import { productionApi } from '../api-production'
 import type { Project } from '../api-agents'
 import { mailboxApi } from '../api-mailbox'
 import type { MailboxStatus } from '../api-mailbox'
@@ -35,6 +36,8 @@ import { MeetingCard, MeetingStart, MeetingView } from './meeting'
 import { AssetsVisual, assetsOf, AwayVisual, budgetOf, BudgetVisual, LearningVisual, offToday, useOffice } from './office-visuals'
 import type { OfficeData } from './office-visuals'
 import { PictureTemplates } from './picture-templates'
+import { ProductionDesk, useProduction, useProductionHeadline } from './production'
+import { ProductionSources, sourceOf } from './production-sources'
 import { ProjectSheet, ProjectStrip } from './projects'
 import { RecordGallery, RecordSheet } from './records'
 import { Sheet } from './sheet'
@@ -375,7 +378,7 @@ type Panel =
   | { kind: 'task' | 'record' | 'project' | 'slip'; id: string }
   | { kind: 'list'; title: string; ids: string[] }
   | { kind: 'section'; section: SpaceSectionId }
-  | { kind: 'records' | 'projects' | 'mailbox' | 'repeats' }
+  | { kind: 'records' | 'projects' | 'mailbox' | 'repeats' | 'sources' }
   | { kind: 'import'; file: File }
 
 const PAYROLL_FILES = '.xlsx,.csv'
@@ -484,7 +487,9 @@ export function BoxPage(props: {
   const office = useOffice(spaceId, type, stamp)
   // Closing a course asks for nobody's decision while people still have time to finish it.
   const studying = new Set((office.courses ?? []).filter((course) => course.learners.some((person) => !person.finished_at)).map((course) => course.thread_id))
-  const yours = new Set(state?.tasks.filter((task) => task.stage !== 'draft' && yourTurn(state.definition, task) && (task.overdue || !studying.has(task.thread_id))).map((task) => task.thread_id))
+  // On the production desk most conversations are questions about the plan; one is a problem to handle once it says what, where, or who.
+  const question = (task: BoxTask) => type === 'production' && !task.assignee_id && Object.keys(task.fields).length === 0
+  const yours = new Set(state?.tasks.filter((task) => task.stage !== 'draft' && !question(task) && yourTurn(state.definition, task) && (task.overdue || !studying.has(task.thread_id))).map((task) => task.thread_id))
   // Someone who neither manages the desk nor holds a role on it sees their own work.
   const own = state?.role === 'member' && state.my_roles.length === 0
   const tasks = (state?.tasks ?? []).filter((task) => task.stage !== 'draft' && (!own || task.requester_id === props.me.id || task.assignee_id === props.me.id || yours.has(task.thread_id)))
@@ -497,7 +502,10 @@ export function BoxPage(props: {
   const batch = imports?.batches.find((item) => item.state === 'confirmed' && item.period === imports.period)
   const previous = batch && imports?.batches.filter((item) => item.state === 'confirmed' && item.period < batch.period).sort((a, b) => b.period.localeCompare(a.period))[0]
   const openTask = (id: string) => setPanel({ kind: 'task', id })
-  const headline = useHeadline({ state: state ?? EMPTY, tasks, yours, waiting, onOpen: openTask, projects, run, slips, office })
+  const production = useProduction(spaceId, type === 'production', stamp)
+  const planned = useProductionHeadline(production.view)
+  const standing = useHeadline({ state: state ?? EMPTY, tasks, yours, waiting, onOpen: openTask, projects, run, slips, office })
+  const headline = type === 'production' ? planned : standing
 
   const start = async (text: string, attachments: string[], mentions: number[]) => {
     if (!props.model.value) {
@@ -514,8 +522,9 @@ export function BoxPage(props: {
     }
   }
 
+  if (production.failed && !production.view) return <p className='px-6 pt-6 text-[13px] text-rose-600'>{t(production.failed)}</p>
   if (failed && !state) return <p className='px-6 pt-6 text-[13px] text-rose-600'>{t(failed)}</p>
-  if (!state || !definition || !space || (type === 'period' && payroll === null)) {
+  if (!state || !definition || !space || (type === 'period' && payroll === null) || (type === 'production' && !production.view)) {
     return (
       <div className='mx-auto grid w-full max-w-5xl gap-4 px-4 pt-6 md:px-8' aria-busy>
         <div className='h-10 w-72 max-w-full animate-pulse rounded-xl bg-ink/[0.04]' />
@@ -529,9 +538,9 @@ export function BoxPage(props: {
   const manager = state.role === 'manager'
   const denied = payroll === 'denied'
   // A leave desk's sheet holds everyone's balance, so its managers bring it.
-  const takesFiles = writer && !denied && (['period', 'dates', 'assets', 'budget', 'learning'].includes(type) || (type === 'away' && manager))
+  const takesFiles = writer && !denied && (['period', 'dates', 'assets', 'budget', 'learning'].includes(type) || (type === 'away' && manager) || (type === 'production' && production.view?.rights.plan))
   const kept = type === 'assets' || type === 'budget' ? state.records.length : (office.leave?.me?.entitlement ?? office.leave?.people.length ?? 0)
-  const empty = tasks.length === 0 && projects.length === 0 && state.upcoming.length === 0 && kept === 0 && !denied
+  const empty = production.view ? production.view.lists.length === 0 : tasks.length === 0 && projects.length === 0 && state.upcoming.length === 0 && kept === 0 && !denied
   const meetings = definition.template === 'meetings'
   const studio = definition.template === 'studio'
   const open = state.meetings ?? []
@@ -546,6 +555,21 @@ export function BoxPage(props: {
   const receive = async (list: File[]) => {
     if (list.length === 0) return
     if (type === 'period') return setPanel({ kind: 'import', file: list[0]! })
+    if (type === 'production') {
+      const sheets = list.filter(isSheet)
+      if (sheets.length < list.length) toast.error(t('Only .xlsx and .csv files can go into the plan.'))
+      setDropped(true)
+      // One after another: each list lands on the plan the one before it left.
+      for (const file of sheets) {
+        try {
+          const stored = await spaceApi.upload(spaceId, file, '')
+          production.setView(await productionApi.importLists(spaceId, stored.id))
+        } catch (error) {
+          toast.error(file.name, { description: t(message(error)) })
+        }
+      }
+      return setDropped(false)
+    }
     if (type === 'learning') {
       setDropped(true)
       try {
@@ -601,6 +625,8 @@ export function BoxPage(props: {
       />
     ) : type === 'funnel' && mailbox?.eligible && manager ? (
       <Source tone='bg-neutral-300' label={t('Connect the résumé mailbox')} onClick={() => setPanel({ kind: 'mailbox' })} />
+    ) : production.view ? (
+      <Source {...sourceOf(production.view, t)} onClick={() => setPanel({ kind: 'sources' })} />
     ) : (
       <Source label={t('Live')} />
     )
@@ -627,7 +653,7 @@ export function BoxPage(props: {
         type='file'
         className='hidden'
         multiple={type !== 'period'}
-        accept={type === 'period' ? PAYROLL_FILES : undefined}
+        accept={type === 'period' || type === 'production' ? PAYROLL_FILES : undefined}
         onChange={(event) => {
           void receive([...(event.target.files ?? [])])
           event.target.value = ''
@@ -706,7 +732,7 @@ export function BoxPage(props: {
               <section className={`grid justify-items-center gap-2 rounded-[20px] border-2 border-dashed px-6 py-14 text-center transition-colors ${dropping ? 'border-[#0a7cff] bg-[#0a7cff]/[0.05]' : 'border-ink/[0.1]'}`}>
                 <h1 className='text-[24px] leading-snug font-semibold tracking-[-0.02em] text-balance text-neutral-950'>{definition.dashboard?.question ? t(definition.dashboard.question) : t('What needs doing here?')}</h1>
                 <p className='max-w-md text-[14px] text-neutral-500'>
-                  {!writer ? t('Nothing has started here yet.') : type === 'period' ? t('Excel or CSV. Ebox finds the columns and checks everyone.') : type === 'dates' ? t('Drop them here, or just say it. Ebox finds the dates.') : type === 'assets' || type === 'budget' ? t('Excel or CSV. Ebox finds the columns, you confirm once.') : type === 'learning' ? t('Slides, documents, or photos of a manual. Ebox improves them, you hand them out.') : type === 'away' && manager ? t('Say it in one sentence. To count days left, bring the balances from Excel.') : t('One sentence is enough. Ebox prepares the rest.')}
+                  {!writer ? t('Nothing has started here yet.') : type === 'period' ? t('Excel or CSV. Ebox finds the columns and checks everyone.') : type === 'dates' ? t('Drop them here, or just say it. Ebox finds the dates.') : type === 'assets' || type === 'budget' ? t('Excel or CSV. Ebox finds the columns, you confirm once.') : type === 'production' ? t('Drop your Excel sheets of orders, parts lists, and stock. Ebox finds the columns and asks only what they do not say.') : type === 'learning' ? t('Slides, documents, or photos of a manual. Ebox improves them, you hand them out.') : type === 'away' && manager ? t('Say it in one sentence. To count days left, bring the balances from Excel.') : t('One sentence is enough. Ebox prepares the rest.')}
                 </p>
                 {writer && (
                   <div className='mt-4 flex flex-wrap justify-center gap-2'>
@@ -719,12 +745,15 @@ export function BoxPage(props: {
                     <Button variant={takesFiles ? 'secondary' : 'primary'} onClick={say}>
                       {t('Tell Ebox')}
                     </Button>
+                    {type === 'production' && manager && <Button onClick={() => setPanel({ kind: 'sources' })}>{t('Connect Kingdee or Yonyou')}</Button>}
                     {mailbox?.eligible && !mailbox.mailbox && manager && <Button onClick={() => setPanel({ kind: 'mailbox' })}>{t('Connect the résumé mailbox')}</Button>}
                   </div>
                 )}
               </section>
             ) : denied ? (
               <OwnPay spaceId={spaceId} />
+            ) : production.view ? (
+              <ProductionDesk spaceId={spaceId} meId={props.me.id} view={production.view} onView={production.setView} onPick={pick} onSources={() => setPanel({ kind: 'sources' })} />
             ) : (
               <section className={`${CARD} p-5 transition-colors md:p-6 ${dropping ? 'border-[#0a7cff] bg-[#0a7cff]/[0.04]' : ''}`}>
                 {type === 'period' && run ? (
@@ -801,7 +830,12 @@ export function BoxPage(props: {
       </div>
 
       {face && <FaceToFace spaceId={spaceId} onClose={() => setFace(false)} onSaved={refresh} />}
-      {panel && (
+      {panel?.kind === 'sources' && production.view && (
+        <Sheet label={t('Where the numbers come from')} onClose={closePanel} wide>
+          <ProductionSources spaceId={spaceId} view={production.view} onView={production.setView} reading={dropped} onPick={pick} />
+        </Sheet>
+      )}
+      {panel && panel.kind !== 'sources' && (
         <DeskPanel
           panel={panel}
           state={state}
@@ -865,7 +899,7 @@ function Source(props: { label: string; tone?: string; title?: string; onClick?:
 
 /** Whatever the reader opened, beside the page. */
 function DeskPanel(props: {
-  panel: Panel
+  panel: Exclude<Panel, { kind: 'sources' }>
   state: BoxState
   tasks: BoxTask[]
   statuses: Statuses

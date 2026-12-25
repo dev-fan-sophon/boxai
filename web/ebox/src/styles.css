@@ -280,6 +280,10 @@ input {
     stroke-dashoffset: 999;
   }
 }
+/* Time a line stands free because an order waits for its parts. */
+.production-hold {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 24%, transparent) 0 2px, transparent 2px 7px);
+}
 /* The seconds left to undo a step, running out. */
 .desk-hold {
   transform-origin: left center;

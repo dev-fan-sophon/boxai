@@ -53,6 +53,11 @@ export const BOARDS: { id: string; name: T3; groups: { id: string; name: T3; age
     ],
   },
   {
+    id: 'production',
+    name: t('Sản xuất', 'Production', '生产'),
+    groups: [{ id: 'planning', name: t('Kế hoạch & vật tư', 'Planning & materials', '计划与物料'), agents: ['production'] }],
+  },
+  {
     id: 'skills',
     name: t('Kỹ năng chung', 'Everyday skills', '通用技能'),
     groups: [{ id: 'skills', name: t('Ai cũng dùng được', 'For everyone', '人人可用'), agents: ['studio', 'meetings', 'compliance'] }],
@@ -196,6 +201,12 @@ export const AGENT_PRESETS: AgentPreset[] = [
     t('Ngân sách và thực chi', 'Budget vs actual', '预算对比'),
     t('Báo vượt chi', 'Overrun alerts', '超支提醒'),
     t('Gợi ý tiết kiệm', 'Ways to save', '降本建议'),
+  ]),
+  preset('production', false, [
+    t('Đơn nào sẽ trễ', 'Which order will be late', '哪单会晚'),
+    t('Thiếu vật tư gì', 'What is short', '缺什么料'),
+    t('Nhận đơn gấp được không', 'Can we take a rush order', '能不能插单'),
+    t('Nối Kingdee, Yonyou U8', 'Connects Kingdee and Yonyou U8', '连接金蝶、用友 U8'),
   ]),
 ]
 

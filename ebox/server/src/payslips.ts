@@ -151,7 +151,7 @@ export function headerRow(rows: string[][]): number {
 // Reading CSV and XLSX
 
 /** Text from a CSV's bytes: UTF-8 (with or without BOM), UTF-16 from Excel's "Unicode text", else Windows-1258. */
-function decodeText(bytes: Uint8Array): string {
+export function decodeText(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2))
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2))
   try {
@@ -245,23 +245,38 @@ const xmlText = (value: string) =>
 
 const columnIndex = (letters: string) => [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1
 
-/** The first worksheet of an XLSX workbook as rows of cell text; numbers keep their stored value. */
-export function parseXlsx(bytes: Uint8Array): string[][] {
+/** One worksheet as rows of cell text; `numbers` marks the cells ("row:column") the file stores as numbers, which keep their stored value. */
+export type Worksheet = { name: string; rows: string[][]; numbers: Set<string> }
+
+/** The worksheets of an XLSX workbook in the order people see them, up to `sheets` of them and `limit` rows each. */
+export function xlsxSheets(bytes: Uint8Array, sheets = 1, limit = MAX_ROWS + 50): Worksheet[] {
   const files = unzip(bytes, (name) => name === 'xl/workbook.xml' || name === 'xl/_rels/workbook.xml.rels' || name === 'xl/sharedStrings.xml' || name.startsWith('xl/worksheets/'))
   const workbook = files.get('xl/workbook.xml')?.toString('utf8') ?? ''
   const relations = files.get('xl/_rels/workbook.xml.rels')?.toString('utf8') ?? ''
-  const sheetId = /<sheet\b[^>]*\br:id="([^"]+)"/.exec(workbook)?.[1]
-  const target = sheetId ? new RegExp(`<Relationship\\b[^>]*Id="${sheetId}"[^>]*Target="([^"]+)"`).exec(relations)?.[1] ?? new RegExp(`<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="${sheetId}"`).exec(relations)?.[1] : undefined
-  const path = target ? (target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`) : 'xl/worksheets/sheet1.xml'
-  const sheet = (files.get(path) ?? [...files.entries()].find(([name]) => name.startsWith('xl/worksheets/sheet'))?.[1])?.toString('utf8')
-  if (!sheet) throw new PayrollProblem('the XLSX workbook has no worksheet')
+  const targetOf = (id: string) => new RegExp(`<Relationship\\b[^>]*Id="${id}"[^>]*Target="([^"]+)"`).exec(relations)?.[1] ?? new RegExp(`<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="${id}"`).exec(relations)?.[1]
+  const listed = [...workbook.matchAll(/<sheet\b[^>]*>/g)].slice(0, sheets).flatMap((match) => {
+    const id = /\br:id="([^"]+)"/.exec(match[0])?.[1]
+    const target = id && targetOf(id)
+    const xml = target && files.get(target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`)
+    return xml ? [{ name: xmlText(/\bname="([^"]*)"/.exec(match[0])?.[1] ?? ''), xml: xml.toString('utf8') }] : []
+  })
+  if (listed.length === 0) {
+    const xml = files.get('xl/worksheets/sheet1.xml') ?? [...files.entries()].find(([name]) => name.startsWith('xl/worksheets/sheet'))?.[1]
+    if (!xml) throw new PayrollProblem('the XLSX workbook has no worksheet')
+    listed.push({ name: '', xml: xml.toString('utf8') })
+  }
   const shared = [...(files.get('xl/sharedStrings.xml')?.toString('utf8') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((match) =>
     [...match[1]!.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((part) => xmlText(part[1]!)).join('')
   )
+  return listed.map(({ name, xml }) => ({ name, ...worksheetRows(xml, shared, limit) }))
+}
+
+function worksheetRows(sheet: string, shared: string[], limit: number): Pick<Worksheet, 'rows' | 'numbers'> {
   const rows: string[][] = []
+  const numbers = new Set<string>()
   for (const rowMatch of sheet.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
     const number = Number(/\br="(\d+)"/.exec(rowMatch[1]!)?.[1] ?? rows.length + 1)
-    if (number > MAX_ROWS + 50) break
+    if (number > limit) break
     const cells: string[] = []
     for (const cell of rowMatch[2]!.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attributes = cell[1]!
@@ -274,15 +289,21 @@ export function parseXlsx(bytes: Uint8Array): string[][] {
       if (type === 's' && value !== undefined) text = shared[Number(value)] ?? ''
       else if (type === 'inlineStr') text = [...inner.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((part) => xmlText(part[1]!)).join('')
       else if (type === 'b') text = value === '1' ? 'TRUE' : 'FALSE'
-      else if (value !== undefined) text = xmlText(value)
+      else if (value !== undefined) {
+        text = xmlText(value)
+        if (type === 'n') numbers.add(`${number - 1}:${column}`)
+      }
       while (cells.length < column) cells.push('')
       cells[column] = text.trim()
     }
     while (rows.length < number - 1) rows.push([])
     rows.push(cells)
   }
-  return rows
+  return { rows, numbers }
 }
+
+/** The first worksheet of an XLSX workbook as rows of cell text. */
+export const parseXlsx = (bytes: Uint8Array): string[][] => xlsxSheets(bytes)[0]!.rows
 
 /** A spreadsheet's rows from its bytes and name. */
 export function readSheet(bytes: Uint8Array, name: string): string[][] {

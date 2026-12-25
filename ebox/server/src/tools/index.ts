@@ -21,8 +21,10 @@ import { laborLawTools } from './labor-law.ts'
 import { leaveTools } from './leave.ts'
 import { officeTools } from './office.ts'
 import { payrollTools } from './payroll.ts'
+import { productionTools } from './production.ts'
 import { transcribeTool } from './transcribe.ts'
 import { boxOf } from '../box.ts'
+import { isProductionDesk } from '../pmc/desk.ts'
 
 /**
  * Chat mode's tools: platform capabilities only, no shell and no files on a
@@ -58,6 +60,7 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
     )
     // Payslips are private: only the payroll desk's conversations import and check them.
     if (boxOf(spaceId).definition.template === 'payroll') tools.push(...payrollTools({ ...thread, space_id: spaceId }))
+    if (isProductionDesk(spaceId)) tools.push(...productionTools({ ...thread, space_id: spaceId }))
   } else {
     tools.push(myTasksTool(thread.user_id), transcribeTool(thread.user_id, { threadId: thread.id }))
   }

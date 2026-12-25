@@ -246,16 +246,16 @@ function privateAddress(address: string): boolean {
   return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224
 }
 
-/** A company mail server is on the internet; an address inside Ebox's own network is refused. */
-async function checkHost(host: string): Promise<void> {
+/** A company server is on the internet; an address inside Ebox's own network is refused. */
+export async function checkHost(host: string, problem = 'the mail server address could not be found'): Promise<void> {
   if (allowPrivate()) return
   let addresses: { address: string }[]
   try {
     addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true })
   } catch {
-    throw new MailboxProblem('the mail server address could not be found', 400, 'host')
+    throw new MailboxProblem(problem, 400, 'host')
   }
-  if (addresses.length === 0 || addresses.some((item) => privateAddress(item.address))) throw new MailboxProblem('the mail server address could not be found', 400, 'host')
+  if (addresses.length === 0 || addresses.some((item) => privateAddress(item.address))) throw new MailboxProblem(problem, 400, 'host')
 }
 
 /** The plain reason a connection failed. */

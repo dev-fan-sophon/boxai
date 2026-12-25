@@ -21,6 +21,8 @@ import { portalRoutes } from './routes-portal.ts'
 import { payrollRoutes } from './routes-payroll.ts'
 import { companyRoutes } from './routes-company.ts'
 import { officeRoutes } from './routes-office.ts'
+import { productionRoutes } from './routes-production.ts'
+import { startSystemPoller } from './pmc/connection.ts'
 import { imageTemplateRoutes } from './image-templates.ts'
 import { findProduced, producedIn } from './produced.ts'
 import { waitingImports } from './imports.ts'
@@ -564,6 +566,7 @@ api.route('/', portalRoutes)
 api.route('/', payrollRoutes)
 api.route('/', companyRoutes)
 api.route('/', officeRoutes)
+api.route('/', productionRoutes)
 api.route('/', imageTemplateRoutes)
 api.route('/', mailboxRoutes)
 api.route('/', deviceUserRoutes)
@@ -1930,6 +1933,7 @@ renameDesks()
 void backfillPayrollTasks()
 await recover()
 startMailboxPoller()
+startSystemPoller()
 
 // Due-date reminders: the Box's remind_days for the assignee, and overdue to the Space's managers.
 const managersOf = (spaceId: string) => {

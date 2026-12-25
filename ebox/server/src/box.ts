@@ -88,7 +88,7 @@ const DASHBOARD_FIELDS: Partial<Record<Dashboard['type'], FieldType[]>> = {
   results: ['file'],
   progress: ['select'],
 }
-const DASHBOARD_TYPES = ['period', 'funnel', 'money', 'dates', 'results', 'progress', 'away', 'learning', 'assets', 'budget'] as const
+const DASHBOARD_TYPES = ['period', 'funnel', 'money', 'dates', 'results', 'progress', 'away', 'learning', 'assets', 'budget', 'production'] as const
 export type BoxStage = {
   id: string
   label: string

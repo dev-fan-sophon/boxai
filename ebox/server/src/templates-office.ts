@@ -723,4 +723,62 @@ export const OFFICE_SPECS: TemplateSpec[] = [
       },
     },
   },
+  {
+    id: 'production',
+    icon: 'production',
+    name: t('Kế hoạch & vật tư', 'Planning & materials', '计划与物料'),
+    summary: t(
+      'Biết ngay đơn nào sẽ trễ, thiếu vật tư gì và có nhận thêm đơn gấp được không. Đọc từ Excel, Kingdee hoặc Yonyou U8.',
+      'See at once which order will be late, what is short, and whether a rush order fits. Reads Excel, Kingdee, or Yonyou U8.',
+      '一眼看到哪单会晚、缺什么料、能不能插单。数据来自 Excel、金蝶或用友 U8。'
+    ),
+    goal: {
+      vi: `Giao đúng hẹn: biết sớm đơn nào trễ, vì sao, và làm gì.
+- Ngày giao, thiếu hụt và số lượng mua do chương trình tính. Luôn lấy bằng production_plan; không tự nhẩm và không đoán ngày.
+- Hỏi nhận đơn gấp thì dùng try_rush_order. Nói rõ đơn nào bị ảnh hưởng, cần mua thêm gì; người lập kế hoạch bấm nhận trên trang.
+- Có tệp đơn hàng, định mức, tồn kho hoặc hàng đang về trong thư mục thì đọc bằng import_production_lists.
+- Còn câu hỏi chưa trả lời thì hỏi từng câu, và nói rõ kế hoạch chưa biết điều gì.
+- Khi khuyên, nêu kết quả đã tính, lần trước bên đó có đồng ý không, và điều chưa biết. Quyết định thuộc về người.
+- Sự cố ở xưởng (máy hỏng, thiếu người, lỗi hàng) là một công việc: xảy ra ở đâu, ảnh hưởng đơn nào, ai xử lý.`,
+      en: `Deliver on time: know early which order is late, why, and what to do.
+- Dates, shortages, and quantities to buy are calculated. Always take them from production_plan; never work them out in your head or guess a date.
+- For a rush order use try_rush_order. Say which orders it affects and what more must be bought; a planner takes it on the page.
+- When the folder holds a sheet of orders, parts, stock, or purchases, read it with import_production_lists.
+- Ask open questions one at a time, and say what the plan does not know yet.
+- When you recommend, give the calculated result, whether that party agreed before, and what is unknown. People decide.
+- A problem on the floor (machine, people, defects) is a task: where, which orders it touches, who handles it.`,
+      zh: `按时交货：提前知道哪单会晚、为什么、怎么办。
+- 交期、缺料和采购数量由程序计算。一律用 production_plan 取，不心算，不猜日期。
+- 问能不能插单时用 try_rush_order。说清影响哪些订单、要多买什么；由计划员在页面上点接单。
+- 文件夹里有订单、用料清单、库存或在途采购表时，用 import_production_lists 读入。
+- 还没回答的问题一次问一个，并说明计划还不知道什么。
+- 给建议时说明计算结果、对方以前是否同意过、还有什么不知道。由人决定。
+- 车间的异常（机器、人手、不良）是一个任务：在哪里、影响哪些订单、谁处理。`,
+    },
+    spec: {
+      title: t('Sự cố sản xuất', 'Production problems', '生产异常'),
+      privacy: 'space',
+      self_approve: true,
+      stages: [
+        { id: 'open', label: t('Mới báo', 'Reported', '新上报') },
+        { id: 'handling', label: t('Đang xử lý', 'Handling', '处理中'), sla_days: 2 },
+        done,
+        cancelled,
+      ],
+      fields: [
+        { id: 'kind', label: t('Loại', 'Kind', '类型'), type: 'select', options: [t('Vật tư', 'Material', '物料'), t('Máy móc', 'Machine', '机器'), t('Nhân lực', 'People', '人手'), t('Hàng lỗi', 'Defects', '不良'), other] },
+        { id: 'where', label: t('Chuyền / vị trí', 'Line or place', '产线/位置'), type: 'text' },
+        { id: 'orders', label: t('Đơn bị ảnh hưởng', 'Orders affected', '受影响订单'), type: 'text' },
+        { id: 'evidence', label: t('Ảnh / tài liệu', 'Photo or document', '照片/资料'), type: 'file' },
+      ],
+      roles: [{ id: 'planner', label: t('Kế hoạch sản xuất', 'Production planner', '生产计划') }, director],
+      actions: [
+        { id: 'handle', label: t('Bắt đầu xử lý', 'Start handling', '开始处理'), from: ['open'], to: 'handling', by: ['assignee', 'manager', 'role:planner'] },
+        { id: 'close', label: t('Đã xử lý xong', 'Solved', '已解决'), from: ['open', 'handling'], to: 'done', by: ['assignee', 'manager', 'role:planner'], note: true },
+        { id: 'cancel', label: cancel, from: ['open', 'handling'], to: 'cancelled', by: ['manager', 'requester'], note: true },
+      ],
+      dashboard: { type: 'production', question: t('Đơn hàng và tồn kho của bạn ở đâu?', 'Where are your orders and stock?', '订单和库存在哪里？'), example: { ...t('Đơn nào sắp trễ, vì sao?', 'Which orders will be late, and why?', '哪些单会晚，为什么？'), fr: 'Quelles commandes seront en retard, et pourquoi ?', ja: '遅れそうな注文はどれ？理由は？', ru: 'Какие заказы опоздают и почему?' } },
+      remind_days: [1, 0],
+    },
+  },
 ]
