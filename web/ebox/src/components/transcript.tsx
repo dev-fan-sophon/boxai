@@ -63,7 +63,7 @@ import { ArtifactCard } from './artifact'
 import { Markdown } from './markdown'
 import { SaveTemplate } from './picture-templates'
 
-type Asset = { asset_id: number; url: string; name?: string; mime?: string }
+type Asset = { asset_id: number; url: string; name?: string; mime?: string; look?: string }
 type Source = { url: string; title: string; domain: string }
 
 const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed: string; arg: string }> = {
@@ -227,7 +227,7 @@ function ToolCard({
         </div>
       )}
       {assets.length > 0 && (
-        <div className='mt-2.5 grid gap-2 sm:grid-cols-2'>
+        <div className={`mt-2.5 grid gap-2 ${assets.length > 2 ? 'grid-cols-2 sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           {assets.map((asset) => {
             // Through Ebox, so everyone in the task opens it, not only the person whose run made it.
             const url = threadId ? assetUrl(threadId, asset.asset_id) : asset.url
@@ -237,7 +237,12 @@ function ToolCard({
                   <a href={url} target='_blank' rel='noopener noreferrer' className='w-full'>
                     <img src={url} alt={asset.name ?? ''} className='w-full rounded-xl bg-ink/5' />
                   </a>
-                  {call.name === 'generate_image' && threadId && typeof call.arguments.prompt === 'string' && <SaveTemplate threadId={threadId} assetId={asset.asset_id} prompt={call.arguments.prompt} />}
+                  {asset.look && (
+                    <p className='line-clamp-2 px-0.5 text-[12px] text-neutral-500'>
+                      <TranslatedText text={asset.look} />
+                    </p>
+                  )}
+                  {call.name === 'generate_image' && threadId && typeof call.arguments.prompt === 'string' && <SaveTemplate threadId={threadId} assetId={asset.asset_id} prompt={asset.look ? `${call.arguments.prompt}\n\nLook: ${asset.look}` : call.arguments.prompt} />}
                 </div>
               )
             }

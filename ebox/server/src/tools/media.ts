@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto'
+
 import { defineTool } from '@earendil-works/pi-durable'
 import sharp from 'sharp'
 
@@ -26,6 +28,8 @@ export type MediaAsset = {
   url: string
   name: string
   mime: string
+  /** What sets this picture apart, when it is one of several options drawn together. */
+  look?: string
 }
 
 const asMedia = (asset: ImportedAsset): MediaAsset => ({
@@ -44,6 +48,8 @@ const promptParameters = (description: string) =>
 
 type ImageAnswer = { data?: { url?: string; b64_json?: string }[] }
 
+/** More options than this are hard to choose between, and each one is paid for. */
+const MAX_LOOKS = 4
 const SHAPES = { square: '1024x1024', portrait: '1024x1536', landscape: '1536x1024' } as const
 const LOGO_RULE = 'Do not draw any logo, emblem, or watermark. Leave the %s corner calm and empty: the real logo is placed there afterwards.'
 
@@ -69,7 +75,7 @@ async function imageModel(userId: number, signal?: AbortSignal): Promise<string>
 }
 
 const keep = async (userId: number, bytes: Uint8Array, type: 'png' | 'jpg', signal?: AbortSignal) =>
-  asMedia(await uploadAsset(userId, new Blob([Buffer.from(bytes)], { type: type === 'png' ? 'image/png' : 'image/jpeg' }), `generated-${Date.now()}.${type}`, signal))
+  asMedia(await uploadAsset(userId, new Blob([Buffer.from(bytes)], { type: type === 'png' ? 'image/png' : 'image/jpeg' }), `generated-${Date.now()}-${randomInt(1000, 10000)}.${type}`, signal))
 
 /** The company's confirmed logo as this conversation's team has it. */
 async function logoOf(thread: Thread): Promise<Uint8Array | undefined> {
@@ -103,11 +109,13 @@ export function imageTools(thread: { id: string; user_id: number }) {
     description:
       'Generate an image from a text prompt: drawings, photos, posters, or any visual the user asks you to create. The user sees the image. ' +
       'For the company’s own material (posters, notices, social pictures) set logo: true: the real logo from the company profile is pasted on afterwards, unchanged. Never describe or draw the logo in the prompt. ' +
-      'Put the exact words to show in quotes in the prompt, with the company’s real name, and use its brand colours.',
+      'Put the exact words to show in quotes in the prompt, with the company’s real name, and use its brand colours. ' +
+      'To give several options, make one call with a line per option in looks: they are drawn at the same time, so three take as long as one. Never make them in separate calls, and do not make one first to check it.',
     parameters: {
       type: 'object',
       properties: {
-        prompt: { type: 'string', description: 'A detailed visual description of the image' },
+        prompt: { type: 'string', description: 'What the image shows and the exact words on it, in up to about 120 words; every option in looks shares it' },
+        looks: { type: 'array', items: { type: 'string' }, maxItems: MAX_LOOKS, description: 'One short line per option on what makes it look different: layout, background, mood. Leave out for a single image' },
         shape: { type: 'string', enum: Object.keys(SHAPES), description: 'portrait for posters and stories, landscape for slides and covers' },
         logo: { type: 'boolean' },
         logo_corner: corner,
@@ -116,23 +124,38 @@ export function imageTools(thread: { id: string; user_id: number }) {
     } as const,
     replay: 'unsafe',
     execute: async (input, _api, context) => {
-      const { prompt, shape, logo, logo_corner } = input as { prompt: string; shape?: keyof typeof SHAPES; logo?: boolean; logo_corner?: LogoPlace }
+      const { prompt, looks, shape, logo, logo_corner } = input as { prompt: string; looks?: string[]; shape?: keyof typeof SHAPES; logo?: boolean; logo_corner?: LogoPlace }
       const signal = context.abortSignal
       const model = await imageModel(userId, signal)
       const place = LOGO_PLACES.includes(logo_corner!) ? logo_corner! : 'top-left'
       const mark = logo ? await logoOf(own()) : undefined
-      const body = {
-        model,
-        prompt: mark ? `${prompt}\n\n${LOGO_RULE.replace('%s', place)}` : prompt,
-        n: 1,
-        // Other makers' models name their sizes differently.
-        ...(shape && SHAPES[shape] && model.startsWith('gpt-image') ? { size: SHAPES[shape] } : {}),
+      const draw = async (look?: string) => {
+        const body = {
+          model,
+          prompt: [prompt, look && `Look: ${look}`, mark && LOGO_RULE.replace('%s', place)].filter(Boolean).join('\n\n'),
+          n: 1,
+          // Other makers' models name their sizes differently.
+          ...(shape && SHAPES[shape] && model.startsWith('gpt-image') ? { size: SHAPES[shape] } : {}),
+        }
+        const pictures = await picturesOf(userId, await relayJson<ImageAnswer>(userId, '/images/generations', { body, signal }), signal)
+        return Promise.all(
+          pictures.map(async (picture) => {
+            const placed = mark ? await placeLogo(picture, mark, place) : { picture, place }
+            return { place: placed.place, asset: { ...(await keep(userId, placed.picture, 'png', signal)), ...(look ? { look } : {}) } }
+          })
+        )
       }
-      const pictures = await picturesOf(userId, await relayJson<ImageAnswer>(userId, '/images/generations', { body, signal }), signal)
-      const placed = await Promise.all(pictures.map((picture) => (mark ? placeLogo(picture, mark, place) : { picture, place })))
-      const assets = await Promise.all(placed.map(({ picture }) => keep(userId, picture, 'png', signal)))
-      const about = mark ? ` The company’s logo is at: ${placed.map((one) => one.place).join(', ')}.` : logo ? ' No logo is on file, so none was added; an admin adds it to the company profile.' : ''
-      return { output: [{ type: 'text', text: `Generated ${assets.length} image(s) with ${model}; the user can see them.${about}` }], details: { model, assets } }
+      const wanted = (looks ?? []).map((look) => look.trim()).filter(Boolean).slice(0, MAX_LOOKS)
+      const drawn = await Promise.allSettled(wanted.length > 0 ? wanted.map(draw) : [draw()])
+      const made = drawn.flatMap((one) => (one.status === 'fulfilled' ? one.value : []))
+      const failures = drawn.filter((one) => one.status === 'rejected')
+      // The pictures that worked are paid for and shown, whatever happened to the others.
+      if (made.length === 0) throw failures[0]!.reason
+      const assets = made.map((one) => one.asset)
+      const which = wanted.length > 0 ? ` In order: ${assets.map((asset) => asset.look).join(' | ')}.` : ''
+      const missing = failures.length > 0 ? ` ${failures.length} more could not be made; tell the user, and do not retry unless they ask.` : ''
+      const about = mark ? ` The company’s logo is at: ${made.map((one) => one.place).join(', ')}.` : logo ? ' No logo is on file, so none was added; an admin adds it to the company profile.' : ''
+      return { output: [{ type: 'text', text: `Generated ${assets.length} image(s) with ${model}; the user can see them.${which}${missing}${about}` }], details: { model, assets } }
     },
   })
 
