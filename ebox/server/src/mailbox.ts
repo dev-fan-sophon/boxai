@@ -13,7 +13,6 @@ import type { FieldValue, Task } from './box.ts'
 import { DEFAULT_MODEL } from './catalog.ts'
 import { GatewayError } from './gateway.ts'
 import type { GatewayUser } from './gateway.ts'
-import { PROVIDER_ID, userModels } from './models.ts'
 import { problemOf } from './problems.ts'
 import { listProjects, projectOwners, setTaskProject } from './projects.ts'
 import type { Project } from './projects.ts'
@@ -24,7 +23,8 @@ import type { SpaceFile } from './space-files.ts'
 import { spaceManagers, SpaceProblem } from './spaces.ts'
 import type { Space } from './spaces.ts'
 import { addParticipant, createThread, db } from './store.ts'
-import { forReader, translateModel } from './translate.ts'
+import { askSmall } from './small-model.ts'
+import { forReader } from './translate.ts'
 
 /**
  * A recruiting desk's mailbox. A manager connects the company mailbox that
@@ -506,10 +506,6 @@ export function guessPosition(positions: Position[], text: string): Position | n
   return scored[0]!.position
 }
 
-export function mailboxModel(): string {
-  return process.env.EBOX_MAILBOX_MODEL?.trim() || translateModel()
-}
-
 async function classify(billTo: number, positions: Position[], email: { from: string; subject: string; body: string; files: string[] }): Promise<Classification> {
   const fallback: Classification = {
     application: true,
@@ -518,26 +514,14 @@ async function classify(billTo: number, positions: Position[], email: { from: st
     name: '',
     phone: phoneIn(email.body),
   }
-  const id = mailboxModel()
+  const content = JSON.stringify({
+    positions: positions.map(({ id, title, brief }) => ({ id, title, brief })),
+    email: { from: email.from, subject: email.subject, attachments: email.files, body: email.body.slice(0, 4000) },
+  })
   try {
-    const models = userModels(billTo, [id])
-    const model = models.getModel(PROVIDER_ID, id)
-    if (!model) return fallback
-    const content = JSON.stringify({
-      positions: positions.map(({ id, title, brief }) => ({ id, title, brief })),
-      email: { from: email.from, subject: email.subject, attachments: email.files, body: email.body.slice(0, 4000) },
-    })
-    const answer = await models.complete(
-      model,
-      { systemPrompt: CLASSIFY_PROMPT, messages: [{ role: 'user', content, timestamp: Date.now() }] },
-      { maxTokens: 1200, signal: AbortSignal.timeout(60_000) }
-    )
-    if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
-    const parsed = parseClassification(answer.content.map((part) => (part.type === 'text' ? part.text : '')).join(''), positions)
-    if (!parsed) throw new Error('the answer was not a classification')
+    const parsed = await askSmall('mailbox classification', billTo, CLASSIFY_PROMPT, content, (raw) => parseClassification(raw, positions))
     return { ...parsed, name: parsed.name || fallback.name, phone: parsed.phone || fallback.phone }
-  } catch (error) {
-    console.error(`ebox mailbox classification with ${id} failed:`, error instanceof Error ? error.message : error)
+  } catch {
     return fallback
   }
 }

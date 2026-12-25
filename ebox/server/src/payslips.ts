@@ -4,14 +4,13 @@ import { boxOf, DRAFT, filled, findTask, rolesIn, spaceTasks, startTask, syncTas
 import type { BoxDefinition, FieldType, FieldValue, Task } from './box.ts'
 import { DEFAULT_MODEL } from './catalog.ts'
 import type { GatewayUser } from './gateway.ts'
-import { PROVIDER_ID, userModels } from './models.ts'
 import { phoneKey, recordsOfUser } from './records.ts'
 import type { SpaceRecord } from './records.ts'
 import { addSpaceFile, getSpaceFile, setAudience } from './space-files.ts'
 import { spaceManagers, spaceRole } from './spaces.ts'
 import type { Space } from './spaces.ts'
 import { addParticipant, createThread, db } from './store.ts'
-import { translateModel } from './translate.ts'
+import { askSmall } from './small-model.ts'
 import { netFromGross, pit, PayrollInputError } from './vn/payroll.ts'
 import type { Nationality } from './vn/payroll.ts'
 import { PolicyGap } from './vn/policy.ts'
@@ -728,22 +727,14 @@ export function parseMapping(raw: string, columns: number): Mapping {
 export async function proposeMapping(userId: number, headers: string[], samples: string[][]): Promise<{ mapping: Mapping; source: 'model' | 'aliases' }> {
   const fallback = aliasMapping(headers)
   try {
-    const id = translateModel()
-    const models = userModels(userId, [id])
-    const model = models.getModel(PROVIDER_ID, id)
-    if (!model) return { mapping: fallback, source: 'aliases' }
     const content = JSON.stringify({
       headers: headers.map((header, index) => ({ index, header })),
       samples: samples.slice(0, 3).map((row) => row.slice(0, headers.length)),
     })
-    const answer = await models.complete(
-      model,
-      { systemPrompt: MAPPING_PROMPT, messages: [{ role: 'user', content: content.slice(0, 12_000), timestamp: Date.now() }] },
-      { maxTokens: 800, signal: AbortSignal.timeout(30_000) }
-    )
-    if (answer.stopReason === 'error' || answer.stopReason === 'aborted') return { mapping: fallback, source: 'aliases' }
-    const proposed = parseMapping(answer.content.map((part) => (part.type === 'text' ? part.text : '')).join(''), headers.length)
-    if (Object.keys(proposed).length === 0) return { mapping: fallback, source: 'aliases' }
+    const proposed = await askSmall('payroll columns', userId, MAPPING_PROMPT, content.slice(0, 12_000), (raw) => {
+      const mapping = parseMapping(raw, headers.length)
+      return Object.keys(mapping).length > 0 ? mapping : null
+    })
     const used = new Set(Object.values(proposed))
     for (const [field, column] of Object.entries(fallback) as [FieldId, number][]) {
       if (proposed[field] === undefined && !used.has(column)) {
@@ -752,8 +743,7 @@ export async function proposeMapping(userId: number, headers: string[], samples:
       }
     }
     return { mapping: proposed, source: 'model' }
-  } catch (error) {
-    console.error('payroll mapping model failed:', error)
+  } catch {
     return { mapping: fallback, source: 'aliases' }
   }
 }

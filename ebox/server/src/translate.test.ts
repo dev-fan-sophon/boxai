@@ -33,7 +33,7 @@ test('a text’s language comes from its letters, so text already in the reader�
   // Same language or nothing to translate: answered without any model call (none is reachable here).
   assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026', '@an'], 'vi'), { texts: [null, null, null], failed: [], check: [] })
   // A text that needs a model nobody can reach is reported as failed, so the reader can retry; it is not cached as "no translation".
-  process.env.EBOX_TRANSLATE_MODEL = process.env.EBOX_TRANSLATE_FALLBACK = 'nonexistent'
+  process.env.EBOX_SMALL_MODEL = process.env.EBOX_SMALL_MODEL_BACKUP = 'nonexistent'
   assert.deepEqual(await translateTexts(1, ['Dạ em xem rồi', '12/12/2026'], 'en'), { texts: [null, null], failed: [0], check: [] })
 })
 
@@ -216,8 +216,8 @@ test('the glossary: one form per language, found in any form, and a changed term
 })
 
 test('a translation refused for lack of balance says why and does not try the second model', async (t) => {
-  process.env.EBOX_TRANSLATE_MODEL = 'first'
-  process.env.EBOX_TRANSLATE_FALLBACK = 'second'
+  process.env.EBOX_SMALL_MODEL = 'first'
+  process.env.EBOX_SMALL_MODEL_BACKUP = 'second'
   const fetch = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ error: { message: 'You have reached your monthly limit in this team.', type: 'boxai_error', code: 'team_member_limit_exceeded' } }, { status: 403 })
   )

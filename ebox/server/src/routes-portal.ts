@@ -5,7 +5,8 @@ import type { AuthEnv } from './auth.ts'
 import { BoxProblem } from './box.ts'
 import { config } from './config.ts'
 import { teamMembers } from './gateway.ts'
-import { askFlash, confirmIntake, dismissIntake, intakePlaces, listIntake, startIntake } from './intake.ts'
+import { confirmIntake, dismissIntake, intakePlaces, listIntake, startIntake } from './intake.ts'
+import { askForJson } from './small-model.ts'
 import {
   applyGrant,
   cancelGrant,
@@ -103,7 +104,7 @@ portalRoutes.post('/team/suggest-access', async (c) => {
   try {
     const user = c.get('user')
     const input = await body(c)
-    const suggestion = await suggestAccess(user, input.text, askFlash)
+    const suggestion = await suggestAccess(user, input.text, askForJson)
     const userId = Number(input.user_id)
     const current = Number.isSafeInteger(userId) && userId > 0 && user.workspace ? currentAccess(user.workspace.id, userId) : null
     return c.json({ success: true, data: { suggestion, current } })

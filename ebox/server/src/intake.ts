@@ -2,12 +2,12 @@ import { attachmentBytes, excerpts, findAttachment, getAttachment, isImage } fro
 import type { Attachment } from './attachments.ts'
 import { boxOf } from './box.ts'
 import type { GatewayUser } from './gateway.ts'
-import { PROVIDER_ID, userModels } from './models.ts'
+import { askForJson } from './small-model.ts'
+import type { Ask } from './small-model.ts'
 import { addSpaceFile, listSpaceFiles, normalizeFolder } from './space-files.ts'
 import { canWrite, getSpace, listSpaces, SpaceProblem, touchSpace } from './spaces.ts'
 import type { Space } from './spaces.ts'
 import { db } from './store.ts'
-import { translateModel } from './translate.ts'
 
 /**
  * One place to drop any file. Ebox reads it, asks a small model which of the
@@ -47,9 +47,6 @@ export type IntakeItem = {
   created_at: number
   updated_at: number
 }
-
-/** Asks the model: a system prompt and a user message in, its text out. Tests pass their own. */
-export type Ask = (userId: number, system: string, message: string) => Promise<string>
 
 let ready = false
 function store() {
@@ -99,21 +96,6 @@ function update(id: string, change: Partial<Omit<Row, 'id'>>): void {
   store()
     .prepare(`UPDATE intake_items SET ${fields.map(([key]) => `${key} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
     .run(...fields.map(([, value]) => value as string | number | null), Date.now(), id)
-}
-
-/** The flash model through the gateway, billed to the uploader. */
-export const askFlash: Ask = async (userId, system, message) => {
-  const id = translateModel()
-  const models = userModels(userId, [id])
-  const model = models.getModel(PROVIDER_ID, id)
-  if (!model) throw new Error(`model ${id} is not available`)
-  const answer = await models.complete(
-    model,
-    { systemPrompt: system, messages: [{ role: 'user', content: message, timestamp: Date.now() }] },
-    { maxTokens: 1500, signal: AbortSignal.timeout(60_000) }
-  )
-  if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
-  return answer.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
 }
 
 /** The Spaces a person may file into: the ones they can write in. */
@@ -182,7 +164,7 @@ export function readSuggestions(raw: string, spaces: Space[]): { summary: string
 }
 
 /** Starts routing a file the person already uploaded with /uploads. */
-export function startIntake(user: GatewayUser, attachmentId: unknown, ask: Ask = askFlash): IntakeItem {
+export function startIntake(user: GatewayUser, attachmentId: unknown, ask: Ask = askForJson): IntakeItem {
   const workspace = user.workspace
   if (!workspace || workspace.status !== 1) throw new SpaceProblem('join a team to file documents', 403)
   const attachment = typeof attachmentId === 'string' ? getAttachment(user.id, attachmentId) : undefined
@@ -202,7 +184,7 @@ const running = new Set<string>()
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Waits for the document's text, asks where it goes, and files it when the model is sure. */
-export async function processIntake(user: GatewayUser, id: string, ask: Ask = askFlash): Promise<IntakeItem> {
+export async function processIntake(user: GatewayUser, id: string, ask: Ask = askForJson): Promise<IntakeItem> {
   if (running.has(id)) return toItem(row(id)!)
   running.add(id)
   try {
@@ -286,7 +268,7 @@ export function dismissIntake(user: GatewayUser, id: string): void {
 }
 
 /** The person's recent uploads, newest first; ones a restart interrupted start again. */
-export function listIntake(user: GatewayUser, ask: Ask = askFlash): IntakeItem[] {
+export function listIntake(user: GatewayUser, ask: Ask = askForJson): IntakeItem[] {
   if (!user.workspace) return []
   const rows = store()
     .prepare(`SELECT * FROM intake_items WHERE workspace_id = ? AND user_id = ? AND status != 'dismissed' ORDER BY created_at DESC LIMIT 40`)

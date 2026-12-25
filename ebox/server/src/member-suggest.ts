@@ -1,5 +1,5 @@
 import type { GatewayUser } from './gateway.ts'
-import type { Ask } from './intake.ts'
+import type { Ask } from './small-model.ts'
 import { memberTeamRoles, PRESET_ROLES, roleId, RoleProblem, setMemberTeamRoles, setTeamRoles, teamRoles } from './roles.ts'
 import type { TeamRole } from './roles.ts'
 import { boxOf } from './box.ts'

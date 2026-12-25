@@ -5,8 +5,8 @@ import { COMPANY_FIELDS, companyFacts, CompanyProblem, markMissing, proposeFact,
 import type { CompanyField } from './company.ts'
 import { config } from './config.ts'
 import type { GatewayUser } from './gateway.ts'
-import { askFlash } from './intake.ts'
-import type { Ask } from './intake.ts'
+import { askForJson } from './small-model.ts'
+import type { Ask } from './small-model.ts'
 import { problemOf } from './problems.ts'
 import { db } from './store.ts'
 
@@ -140,7 +140,7 @@ export async function brandColors(image: Uint8Array): Promise<string[]> {
 }
 
 /** Looks for a public ranking once the company has a name; without a page that says it, it is not found. */
-export async function findRanking(user: GatewayUser, workspaceId: number, lang: string, ask: Ask = askFlash, from: Web = web): Promise<void> {
+export async function findRanking(user: GatewayUser, workspaceId: number, lang: string, ask: Ask = askForJson, from: Web = web): Promise<void> {
   const facts = companyFacts(workspaceId)
   if (facts.some((fact) => fact.field === 'ranking' && fact.state !== 'missing')) return
   const text = (field: CompanyField) => facts.find((fact) => fact.field === field && (fact.state === 'confirmed' || fact.state === 'proposed'))?.value as string | undefined
@@ -182,7 +182,7 @@ async function readable(id: string) {
 }
 
 /** Starts reading a website or an uploaded file; `done` resolves when its facts are proposed. */
-export function startRead(user: GatewayUser, workspaceId: number, input: { url?: unknown; attachment_id?: unknown }, lang: string, ask: Ask = askFlash, from: Web = web): { read: CompanyRead; done: Promise<void> } {
+export function startRead(user: GatewayUser, workspaceId: number, input: { url?: unknown; attachment_id?: unknown }, lang: string, ask: Ask = askForJson, from: Web = web): { read: CompanyRead; done: Promise<void> } {
   const attachment = typeof input.attachment_id === 'string' ? getAttachment(user.id, input.attachment_id) : undefined
   if (input.attachment_id && !attachment) throw new CompanyProblem('upload not found', 404)
   const url = attachment ? undefined : readUrl(input.url)
@@ -227,7 +227,7 @@ export function startRead(user: GatewayUser, workspaceId: number, input: { url?:
 }
 
 /** The admin answers a question in their own words, typed or spoken. */
-export async function answerQuestion(user: GatewayUser, workspaceId: number, input: { field: CompanyField; site?: unknown; text?: unknown }, ask: Ask = askFlash): Promise<void> {
+export async function answerQuestion(user: GatewayUser, workspaceId: number, input: { field: CompanyField; site?: unknown; text?: unknown }, ask: Ask = askForJson): Promise<void> {
   const text = typeof input.text === 'string' ? input.text.trim().slice(0, 2000) : ''
   if (!text) throw new CompanyProblem('give a value')
   if (input.field !== 'sites') return setFact(workspaceId, input.field, text.replace(/[。.]$/, ''), user.username)

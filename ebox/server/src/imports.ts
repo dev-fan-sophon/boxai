@@ -2,8 +2,8 @@ import { attachmentBytes } from './attachments.ts'
 import { boxOf, BoxProblem, parseAmount } from './box.ts'
 import type { BoxDefinition, BoxField, FieldValue, RecordType } from './box.ts'
 import type { GatewayUser, TeamMember } from './gateway.ts'
-import { askFlash } from './intake.ts'
-import type { Ask } from './intake.ts'
+import { askForJson } from './small-model.ts'
+import type { Ask } from './small-model.ts'
 import { headerKey, PayrollProblem, readSheet } from './payslips.ts'
 import { createRecord, editRecord, sameKey } from './records.ts'
 import { fileByPath, spaceFileAttachment } from './space-files.ts'
@@ -114,7 +114,7 @@ function readCell(definition: BoxDefinition, field: BoxField, raw: string, team:
 }
 
 /** Reads a sheet in the desk's folder and keeps it for a person to confirm. Private columns take a manager. */
-export async function startRecordImport(user: GatewayUser, space: Space, path: string, team: TeamMember[], ask: Ask = askFlash): Promise<RecordImport> {
+export async function startRecordImport(user: GatewayUser, space: Space, path: string, team: TeamMember[], ask: Ask = askForJson): Promise<RecordImport> {
   if (!canWrite(user, space)) throw new BoxProblem('you can only view this space', 403)
   const { definition } = boxOf(space.id)
   const kind = definition.records

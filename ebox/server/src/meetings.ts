@@ -7,8 +7,8 @@ import type { Task } from './box.ts'
 import { DEFAULT_MODEL } from './catalog.ts'
 import type { GatewayUser, TeamMember } from './gateway.ts'
 import { glossaryLines, teamGlossary, termsIn } from './glossary.ts'
-import { askFlash } from './intake.ts'
-import type { Ask } from './intake.ts'
+import { askForJson } from './small-model.ts'
+import type { Ask } from './small-model.ts'
 import { interpret } from './interpret.ts'
 import type { Interpreter, Segment } from './interpret.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
@@ -447,7 +447,7 @@ Reply with only JSON: {"todos":[{"who":"","what":"","due":""}]} holding to-dos t
 - what: a short action of at most 12 words, starting with a verb, in the language it was said in, without the date.
 - due: YYYY-MM-DD when a day was said, counted from today; otherwise "".`
 
-function listenForToDos(id: string, ask: Ask = askFlash): void {
+function listenForToDos(id: string, ask: Ask = askForJson): void {
   const room = roomOf(id)
   if (room.todos) return
   room.todos = setTimeout(() => {

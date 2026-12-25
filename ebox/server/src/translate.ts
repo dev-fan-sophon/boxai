@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 
 import { glossaryLines, teamGlossary, termsIn, termsKey } from './glossary.ts'
 import type { Term } from './glossary.ts'
-import { PROVIDER_ID, userModels } from './models.ts'
 import { prefsOf } from './prefs.ts'
 import type { Language } from './prefs.ts'
 import { PRESET_ROLES } from './roles.ts'
+import { backupModel, complete, smallModel } from './small-model.ts'
 import { db } from './store.ts'
 import { SPACE_TEMPLATES } from './templates.ts'
 import { isFunding, problemOf } from './problems.ts'
@@ -34,11 +34,6 @@ const MAX_BATCH_CHARS = 2500
 const DEADLINE_MS = 85_000
 /** The longest text taken for a name when both models give it back unchanged; a sentence left as it was is a failure. */
 const NAME_CHARS = 40
-
-export function translateModel(): string {
-  return process.env.EBOX_TRANSLATE_MODEL?.trim() || 'glm-5.3-flash'
-}
-
 
 /** Names, summaries, goals and examples of the built-in desks, and the common roles, by any of their wordings: these need no model. */
 const builtIn = new Map<string, Partial<Record<Language, string>>>(
@@ -140,11 +135,6 @@ Translate each string of the JSON array the user sends into ${NAMES[lang]}. Repl
 /** Translations under way, so two readers asking at once share one call. */
 const pending = new Map<string, Promise<string | null>>()
 
-/** The second model, used when the first is slow or fails: an upstream can stall for a minute. */
-export function fallbackModel(): string {
-  return process.env.EBOX_TRANSLATE_FALLBACK?.trim() || 'gpt-6.3-astra'
-}
-
 /**
  * Each text's translation, or null where no model translated it. The fallback model retries
  * the texts the first one failed, left untranslated, gave a month they lack, or gave other figures. A translation
@@ -161,19 +151,10 @@ async function callModel(userId: number, lang: Language, texts: string[], terms:
   let rest = texts.map((_, index) => index)
   const unchanged = texts.map(() => 0)
   let problem: Problem | undefined
-  for (const id of [translateModel(), fallbackModel()]) {
-    const ms = id === translateModel() ? first : Math.max(1000, deadline - Date.now())
+  for (const id of [smallModel(), backupModel()]) {
+    const ms = id === smallModel() ? first : Math.max(1000, deadline - Date.now())
     try {
-      const models = userModels(userId, [id])
-      const model = models.getModel(PROVIDER_ID, id)
-      if (!model) throw new Error(`translation model ${id} is not available`)
-      const answer = await models.complete(
-        model,
-        { systemPrompt: PROMPT(lang, terms), messages: [{ role: 'user', content: JSON.stringify(rest.map((index) => texts[index])), timestamp: Date.now() }] },
-        { maxTokens: 8000, signal: AbortSignal.timeout(ms) }
-      )
-      if (answer.stopReason === 'error' || answer.stopReason === 'aborted') throw new Error(answer.errorMessage ?? answer.stopReason)
-      const parsed = parseTranslations(answer.content.map((part) => (part.type === 'text' ? part.text : '')).join(''), rest.length)
+      const parsed = parseTranslations(await complete(userId, id, PROMPT(lang, terms), JSON.stringify(rest.map((index) => texts[index])), 8000, ms), rest.length)
       if (!parsed) throw new Error('the translation was not a JSON array of the same length')
       const sent = rest.length
       rest = rest.filter((index, at) => {
