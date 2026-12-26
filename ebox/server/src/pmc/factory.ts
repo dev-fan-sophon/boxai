@@ -1,8 +1,12 @@
+import { createHash } from 'node:crypto'
+
 import { BoxProblem } from '../box.ts'
 import { headerKey } from '../payslips.ts'
 import { db } from '../store.ts'
 import { addWorkdays, isWorkday, workCalendar } from '../workdays.ts'
 import type { WorkCalendar } from '../workdays.ts'
+import { finishedOutput } from './output.ts'
+import type { ProcessQuestion } from './output.ts'
 import { makePlan } from './engine.ts'
 import type { Order, Plan, PlanInput } from './engine.ts'
 import { KINDS } from './sheets.ts'
@@ -24,9 +28,12 @@ export type Reason = (typeof REASONS)[number]
 
 export type Snapshot<K extends Kind = Kind> = { id: string; kind: K; source: string; by_name: string; taken_at: number; rows: Rows[K]; notes: SnapshotNotes }
 export type SnapshotNotes = { left_out?: string[]; unreadable?: { row: number; column: string; text: string }[]; skipped?: string[] }
-export type MoveKind = 'supplier' | 'customer' | 'overtime' | 'rush'
+export type MoveKind = 'supplier' | 'customer' | 'overtime' | 'rush' | 'split' | 'substitute' | 'sequence'
 export type Rush = { customer: string; item: string; qty: number; turn: 'first' | 'last' }
-/** Something agreed or asked: a supplier's or customer's new date, overtime on a line, or a rush order taken. */
+/**
+ * Something agreed or asked: a supplier's or customer's new date, overtime on a line, a rush order taken, an order
+ * sent in two parts, another part used for one order, or a different order of work.
+ */
 export type Move = {
   id: string
   kind: MoveKind
@@ -40,6 +47,8 @@ export type Move = {
   helps: string
   letter: string
   rush: Rush | null
+  /** For a split, how many go out on the first date. */
+  qty: number | null
   state: 'asked' | 'agreed' | 'refused' | 'cancelled'
   by_name: string
   asked_at: number
@@ -57,6 +66,7 @@ export type Question =
   | { key: string; kind: 'rate'; item: string; lines: string[]; blocking: false }
   | { key: string; kind: 'lead'; item: string; blocking: false }
   | { key: string; kind: 'bom'; item: string; loop: boolean; blocking: false }
+  | ProcessQuestion
 
 let ready = false
 export function store() {
@@ -125,7 +135,44 @@ export function store() {
       snapshots TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS pmc_releases_space ON pmc_releases (space_id, at DESC);
+    CREATE TABLE IF NOT EXISTS pmc_requests (
+      id TEXT PRIMARY KEY,
+      space_id TEXT NOT NULL,
+      connection_id TEXT NOT NULL,
+      vendor TEXT NOT NULL,
+      lines TEXT NOT NULL,
+      state TEXT NOT NULL,
+      number TEXT NOT NULL,
+      error TEXT NOT NULL,
+      by_name TEXT NOT NULL,
+      at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS pmc_requests_space ON pmc_requests (space_id, at DESC);
+    CREATE TABLE IF NOT EXISTS pmc_arrivals (
+      space_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      item TEXT NOT NULL,
+      supplier TEXT NOT NULL,
+      qty REAL NOT NULL,
+      promised TEXT NOT NULL,
+      gone_on TEXT,
+      PRIMARY KEY (space_id, id, item)
+    );
+    CREATE TABLE IF NOT EXISTS pmc_output (
+      connection_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      item TEXT NOT NULL,
+      name TEXT NOT NULL,
+      work_order TEXT NOT NULL,
+      orders TEXT NOT NULL,
+      process TEXT NOT NULL,
+      equipment TEXT NOT NULL,
+      qty REAL NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS pmc_output_day ON pmc_output (connection_id, date);
   `)
+  const columns = database.prepare("SELECT name FROM pragma_table_info('pmc_moves')").all() as { name: string }[]
+  if (!columns.some((column) => column.name === 'qty')) database.exec('ALTER TABLE pmc_moves ADD COLUMN qty INTEGER')
   ready = true
   return database
 }
@@ -157,6 +204,7 @@ export function keepSnapshots(spaceId: string, source: string, byName: string, l
     const latest = store().prepare('SELECT id, source, rows FROM pmc_snapshots WHERE space_id = ? AND kind = ? ORDER BY taken_at DESC, rowid DESC LIMIT 1')
     const insert = store().prepare('INSERT INTO pmc_snapshots (id, space_id, kind, source, by_name, taken_at, rows, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     for (const { kind, rows, notes } of lists) {
+      if (kind === 'incoming') followPurchases(spaceId, rows as Rows['incoming'], today(at))
       const last = latest.get(spaceId, kind) as { id: string; source: string; rows: string } | undefined
       // A system read again with nothing new only confirms the list it gave before.
       if (last && last.source === source && last.rows === JSON.stringify(rows)) {
@@ -171,16 +219,47 @@ export function keepSnapshots(spaceId: string, source: string, byName: string, l
   })
 }
 
+/**
+ * Purchases from the day they were first seen to the day they left the list,
+ * which is when they had all arrived. The first date promised is the one kept to.
+ */
+function followPurchases(spaceId: string, rows: Rows['incoming'], date: string): void {
+  const add = store().prepare('INSERT INTO pmc_arrivals (space_id, id, item, supplier, qty, promised, gone_on) VALUES (?, ?, ?, ?, ?, ?, NULL) ON CONFLICT (space_id, id, item) DO UPDATE SET gone_on = NULL')
+  for (const row of rows) if (row.id && row.supplier) add.run(spaceId, row.id, row.item, row.supplier, row.qty, row.due)
+  const there = new Set(rows.map((row) => `${row.id}\n${row.item}`))
+  const open = store().prepare('SELECT id, item FROM pmc_arrivals WHERE space_id = ? AND gone_on IS NULL').all(spaceId) as { id: string; item: string }[]
+  const gone = store().prepare('UPDATE pmc_arrivals SET gone_on = ? WHERE space_id = ? AND id = ? AND item = ?')
+  for (const row of open) if (!there.has(`${row.id}\n${row.item}`)) gone.run(date, spaceId, row.id, row.item)
+}
+export type Arrival = { id: string; item: string; supplier: string; promised: string; gone_on: string }
+/** What came in, newest first. */
+export function arrivals(spaceId: string, since: string): Arrival[] {
+  return store().prepare('SELECT id, item, supplier, promised, gone_on FROM pmc_arrivals WHERE space_id = ? AND gone_on >= ? ORDER BY gone_on DESC').all(spaceId, since) as Arrival[]
+}
+export function addArrivals(spaceId: string, rows: Arrival[]): void {
+  const add = store().prepare('INSERT OR REPLACE INTO pmc_arrivals (space_id, id, item, supplier, qty, promised, gone_on) VALUES (?, ?, ?, ?, 0, ?, ?)')
+  for (const row of rows) add.run(spaceId, row.id, row.item, row.supplier, row.promised, row.gone_on)
+}
+
 /** Lists read from a connected system are named "system:<vendor>" or, for the sample factory, "demo:<vendor>"; a file's by its path. */
 export const isSystemSource = (source: string) => /^(system|demo):/.test(source)
 
 type Current = { [K in Kind]?: Snapshot<K> }
+/** A kept list never changes, so a large one is parsed once. */
+const parsed = new Map<string, unknown>()
+function rowsOf(id: string): unknown {
+  const rows = parsed.get(id) ?? JSON.parse((store().prepare('SELECT rows FROM pmc_snapshots WHERE id = ?').get(id) as { rows: string }).rows)
+  parsed.delete(id)
+  parsed.set(id, rows)
+  if (parsed.size > 60) parsed.delete(parsed.keys().next().value!)
+  return rows
+}
 export function currentLists(spaceId: string): Current {
-  const latest = store().prepare('SELECT id, kind, source, by_name, taken_at, rows, notes FROM pmc_snapshots WHERE space_id = ? AND kind = ? ORDER BY taken_at DESC, rowid DESC LIMIT 1')
+  const latest = store().prepare('SELECT id, kind, source, by_name, taken_at, notes FROM pmc_snapshots WHERE space_id = ? AND kind = ? ORDER BY taken_at DESC, rowid DESC LIMIT 1')
   return Object.fromEntries(
     KINDS.flatMap((kind) => {
       const row = latest.get(spaceId, kind) as Record<string, unknown> | undefined
-      return row ? [[kind, { ...row, rows: JSON.parse(String(row.rows)), notes: JSON.parse(String(row.notes)) }]] : []
+      return row ? [[kind, { ...row, rows: rowsOf(String(row.id)), notes: JSON.parse(String(row.notes)) }]] : []
     })
   ) as Current
 }
@@ -200,11 +279,11 @@ export function dropFact(spaceId: string, key: string): void {
 export function moves(spaceId: string): Move[] {
   return (store().prepare('SELECT * FROM pmc_moves WHERE space_id = ? ORDER BY asked_at DESC, rowid DESC LIMIT 1000').all(spaceId) as Record<string, unknown>[]).map((row) => ({ ...(row as unknown as Move), rush: row.rush ? (JSON.parse(String(row.rush)) as Rush) : null }))
 }
-export function addMove(spaceId: string, move: Omit<Move, 'id' | 'asked_at' | 'answered_at'>): Move {
-  const made: Move = { ...move, id: crypto.randomUUID(), asked_at: Date.now(), answered_at: move.state === 'asked' ? null : Date.now() }
+export function addMove(spaceId: string, move: Omit<Move, 'id' | 'asked_at' | 'answered_at' | 'qty'> & { qty?: number }): Move {
+  const made: Move = { ...move, qty: move.qty ?? null, id: crypto.randomUUID(), asked_at: Date.now(), answered_at: move.state === 'asked' ? null : Date.now() }
   store()
-    .prepare('INSERT INTO pmc_moves (id, space_id, kind, target, party, was, wanted, helps, letter, rush, state, by_name, asked_at, answered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(made.id, spaceId, made.kind, made.target, made.party, made.was, made.wanted, made.helps, made.letter, made.rush && JSON.stringify(made.rush), made.state, made.by_name, made.asked_at, made.answered_at)
+    .prepare('INSERT INTO pmc_moves (id, space_id, kind, target, party, was, wanted, helps, letter, rush, qty, state, by_name, asked_at, answered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(made.id, spaceId, made.kind, made.target, made.party, made.was, made.wanted, made.helps, made.letter, made.rush && JSON.stringify(made.rush), made.qty, made.state, made.by_name, made.asked_at, made.answered_at)
   return made
 }
 export function settleMove(spaceId: string, id: string, state: 'agreed' | 'refused' | 'cancelled'): void {
@@ -276,14 +355,34 @@ export type Factory = {
   find: (text: string) => string | undefined
   stale: boolean
   calendar: WorkCalendar
+  /** Finished today by the MES, by order. */
+  counted: Map<string, number>
 }
 const NEEDED: Kind[] = ['orders', 'bom', 'stock']
 
+/** One page asks for it several times, and a large factory takes a while to put together. */
+const built = new Map<string, { key: string; factory: Omit<Factory, 'stale'> }>()
 /** The calculation's input from the newest lists and everything people said since. */
 export function factoryOf(space: { id: string; workspace_id: number }, now = Date.now()): Factory {
   const lists = currentLists(space.id)
   const known = facts(space.id)
   const calendar = workCalendar(space.workspace_id)
+  const mes = finishedOutput(space.id, known)
+  const told = reports(space.id, today(now - 120 * DAY))
+  const said = moves(space.id)
+  const release = lastRelease(space.id)
+  const key = createHash('sha1').update(JSON.stringify([today(now), calendar, KINDS.map((kind) => [lists[kind]?.id, lists[kind]?.taken_at]), [...known], mes, told, said, release?.id])).digest('base64')
+  const same = built.get(space.id)
+  const stale = lists.stock !== undefined && now - lists.stock.taken_at > STALE_MS
+  if (same?.key === key) return { ...same.factory, stale }
+  const factory = build(space, now, { lists, known, calendar, mes, told, said, release })
+  built.delete(space.id)
+  built.set(space.id, { key, factory })
+  if (built.size > 30) built.delete(built.keys().next().value!)
+  return { ...factory, stale }
+}
+type Told = { lists: Current; known: Map<string, string>; calendar: WorkCalendar; mes: ReturnType<typeof finishedOutput>; told: Report[]; said: Move[]; release: Release | null }
+function build(space: { id: string; workspace_id: number }, now: number, { lists, known, calendar, mes, told, said, release }: Told): Omit<Factory, 'stale'> {
   const missing = NEEDED.filter((kind) => !lists[kind])
   const [orders, bom, stock, incoming, capacity, master] = [lists.orders?.rows ?? [], lists.bom?.rows ?? [], lists.stock?.rows ?? [], lists.incoming?.rows ?? [], lists.capacity?.rows ?? [], lists.items?.rows ?? []]
 
@@ -326,30 +425,77 @@ export function factoryOf(space: { id: string; workspace_id: number }, now = Dat
     return 0
   }
 
-  const agreed = moves(space.id).filter((move) => move.state === 'agreed')
-  const release = lastRelease(space.id)
+  const agreed = said.filter((move) => move.state === 'agreed')
   const running = new Set(release && release.dates.at(-1)! >= today(now) ? release.work.map((work) => work.order_id) : [])
-  const made = reports(space.id, today(now - 120 * DAY))
   const [ordersAt, stockAt] = [lists.orders?.taken_at ?? 0, lists.stock?.taken_at ?? 0]
   const counted = new Set(stock.map((row) => codeOf(row.item)))
   // A sheet made after a report holds it. A system read every quarter of an hour does not yet: the office books the day's output later, so it counts as booked from the next day.
   const live = (kind: 'orders' | 'stock') => isSystemSource(lists[kind]?.source ?? '')
-  const inStock = (report: Report) => (live('stock') ? report.date < today(stockAt) : report.made_at <= stockAt)
+  type Made = Pick<Report, 'order_id' | 'item' | 'date' | 'qty' | 'made_at'>
+  const inStock = (report: Made) => (live('stock') ? report.date < today(stockAt) : report.made_at <= stockAt)
   // A system's order list says what was shipped, not what was made.
-  const inOrders = (report: Report) => !live('orders') && report.made_at <= ordersAt
+  const inOrders = (report: Made) => !live('orders') && report.made_at <= ordersAt
+
+  // The MES and the line may both report the same pieces of a day: the larger count is taken, never the sum.
+  for (const question of mes.questions) questions.push({ ...question, item: codeOf(question.item) })
+  const machine = new Map<string, number>()
+  const person = new Map<string, number>()
+  const dayOf = (row: { item: string; date: string }) => `${row.date}|${codeOf(row.item)}`
+  for (const row of mes.rows) machine.set(dayOf(row), (machine.get(dayOf(row)) ?? 0) + row.qty)
+  for (const row of told) person.set(dayOf(row), (person.get(dayOf(row)) ?? 0) + row.qty)
+  const byMachine = (row: { item: string; date: string }) => (machine.get(dayOf(row)) ?? 0) > (person.get(dayOf(row)) ?? 0)
+  const made: Made[] = told.filter((report) => !byMachine(report))
+  const open = new Map(orders.map((row) => [row.id, row.qty - row.done]))
+  for (const row of mes.rows.filter(byMachine)) {
+    const item = codeOf(row.item)
+    const entry = { item, date: row.date, made_at: Math.min(now, Date.parse(`${row.date}T23:59:59+07:00`)) }
+    const candidates = orders
+      .filter((order) => codeOf(order.item) === item && (row.orders.length === 0 || row.orders.some((id) => order.id === id || order.id.startsWith(`${id}/`))))
+      .sort((a, b) => a.due.localeCompare(b.due))
+    let left = row.qty
+    // Output that names no order goes to the open ones by date, and only while the stock list does not hold it: older pieces were for orders long gone.
+    if (row.orders.length > 0 || !inStock({ ...entry, order_id: '', qty: left })) {
+      for (const order of candidates) {
+        const qty = Math.min(left, Math.max(0, open.get(order.id) ?? 0))
+        if (qty <= 0) continue
+        open.set(order.id, open.get(order.id)! - qty)
+        left -= qty
+        made.push({ ...entry, order_id: order.id, qty })
+      }
+    }
+    // Pieces for no known order still used up parts.
+    if (left > 0) made.push({ ...entry, order_id: '', qty: left })
+  }
 
   const customers = new Map<string, string>()
-  const planned: Order[] = orders.map((row) => {
+  const place = new Map((agreed.find((move) => move.kind === 'sequence')?.wanted.split('\n') ?? []).map((id, at) => [id, at]))
+  const swaps = (id: string) => {
+    const own = agreed.filter((move) => move.kind === 'substitute' && move.helps === id)
+    return own.length > 0 ? { swap: Object.fromEntries(own.map((move) => [move.target, move.wanted])) } : {}
+  }
+  const planned: Order[] = orders.flatMap((row) => {
     const item = codeOf(row.item)
+    const own = made.filter((report) => report.order_id === row.id && !inOrders(report))
+    const sum = (list: Made[]) => list.reduce((total, report) => total + report.qty, 0)
     // A newer list already holds what was reported before it: the order list as done, or the stock list as finished goods.
-    const since = made.filter((report) => report.order_id === row.id && !inOrders(report) && !(counted.has(item) && inStock(report))).reduce((sum, report) => sum + report.qty, 0)
+    const since = sum(own.filter((report) => !(counted.has(item) && inStock(report))))
     const key = `left_out:${row.id}:${row.qty}`
     const left = row.partial ? number(key) : undefined
     if (row.partial && left === undefined) questions.push({ key, kind: 'left_out', item, qty: row.qty, customer: row.customer, blocking: false })
-    const done = (left === undefined ? row.done : row.qty - left) + since
+    const out = left === undefined ? row.done : row.qty - left
+    // What a system says was shipped is among what the lines reported, unless the stock list tells the two apart.
+    const done = live('orders') && !counted.has(item) ? Math.max(out + sum(own.filter((report) => !inStock(report))), since) : out + since
     customers.set(row.id, row.customer)
     const due = agreed.find((move) => move.kind === 'customer' && move.target === row.id && move.was === row.due)?.wanted ?? row.due
-    return { id: row.id, customer: row.customer, item, qty: row.qty, done: Math.min(row.qty, done), due, turn: done > 0 || running.has(row.id) ? 'running' : 'normal' }
+    const order: Order = { id: row.id, customer: row.customer, item, qty: row.qty, done: Math.min(row.qty, done), due, turn: done > 0 || running.has(row.id) ? 'running' : 'normal', ...(place.has(row.id) ? { rank: place.get(row.id)! } : {}), ...swaps(row.id) }
+    const split = agreed.find((move) => move.kind === 'split' && move.target === row.id && move.was === row.due)
+    if (!split?.qty || split.qty >= row.qty) return [order]
+    // The rest is its own order from here on, with its own date and its own reports.
+    const rest = `${row.id}${REST}`
+    customers.set(rest, row.customer)
+    const restDone = sum(made.filter((report) => report.order_id === rest && !inOrders(report)))
+    const first = Math.min(split.qty, order.done)
+    return [{ ...order, qty: split.qty, done: first }, { ...order, id: rest, qty: row.qty - split.qty, done: Math.min(row.qty - split.qty, order.done - first + restDone), due: split.wanted, turn: restDone > 0 || running.has(rest) ? 'running' : 'normal' }]
   })
   for (const move of agreed) {
     if (move.kind !== 'rush' || !move.rush) continue
@@ -396,7 +542,7 @@ export function factoryOf(space: { id: string; workspace_id: number }, now = Dat
     const { line, per_day } = JSON.parse(value) as { line: string; per_day: number }
     rate(line, key.slice(5), per_day)
   }
-  const reported = new Set(made.filter((report) => report.date === today(now)).map((report) => report.line))
+  const reported = new Set(told.filter((report) => report.date === today(now)).map((report) => report.line))
 
   const items = new Map<string, PlanInput['items'][number]>()
   for (const code of new Set([...codes.values()].map(codeOf))) items.set(code, { code, name: names.get(code) ?? code, unit: base.get(code) ?? '', lead_days: number(`lead:${code}`) ?? null, safety: 0, min_order: 0 })
@@ -414,14 +560,17 @@ export function factoryOf(space: { id: string; workspace_id: number }, now = Dat
     orders: planned.filter((order) => order.qty > order.done),
     lines: [...rates]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([id, made]) => {
+      .map(([id, perDay]) => {
+        // What the MES counted today took its share of the day.
+        const used = made.reduce((share, row) => share + (row.date === today(now) && byMachine(row) && [...rates].find(([, items]) => items[row.item])?.[0] === id ? row.qty / perDay[row.item]! : 0), 0)
         const extra = agreed.find((move) => move.kind === 'overtime' && move.target === id && move.wanted >= today(now))
-        return { id, name: id, rates: made, changeover: 0, reported_today: reported.has(id), ...(extra ? { overtime: { until: extra.wanted, share: OVERTIME_SHARE } } : {}) }
+        return { id, name: id, rates: perDay, changeover: 0, reported_today: reported.has(id), ...(used > 0 ? { used_today: Math.min(1, used) } : {}), ...(extra ? { overtime: { until: extra.wanted, share: OVERTIME_SHARE } } : {}) }
       }),
   }
   // Only what open orders are made of is worth a question: a factory's stock list holds thousands of other parts.
   const used = new Set(input.orders.map((order) => order.item))
-  for (const item of used) for (const line of lines) if (line.parent === item) for (const part of [line.child, ...line.substitutes]) used.add(part)
+  const partsOf = Map.groupBy(lines, (line) => line.parent)
+  for (const item of used) for (const line of partsOf.get(item) ?? []) for (const part of [line.child, ...line.substitutes]) used.add(part)
   return {
     lists,
     input: missing.length === 0 ? input : null,
@@ -433,10 +582,13 @@ export function factoryOf(space: { id: string; workspace_id: number }, now = Dat
       const code = codeOf(text.trim())
       return items.has(code) ? code : undefined
     },
-    stale: stockAt > 0 && now - stockAt > STALE_MS,
     calendar,
+    counted: made.reduce((map, row) => (row.date === today(now) && byMachine(row) ? map.set(row.order_id, (map.get(row.order_id) ?? 0) + row.qty) : map), new Map<string, number>()),
   }
 }
+
+/** Marks the second part of an order sent in two. */
+export const REST = ' (2)'
 
 /** Two hours after an eight-hour day. */
 export const OVERTIME_SHARE = 0.25
@@ -448,11 +600,13 @@ function horizon(calendar: WorkCalendar, now: number): string[] {
   return days
 }
 
+const plans = new WeakMap<PlanInput, Plan>()
 /** The plan, and what it still has to ask because the calculation came to a stop on it. */
 export function planOf(factory: Factory): { plan: Plan | null; questions: Question[] } {
   if (!factory.input) return { plan: null, questions: factory.questions }
   if (factory.questions.some((question) => question.blocking)) return { plan: null, questions: factory.questions }
-  const plan = makePlan(factory.input)
+  const plan = plans.get(factory.input) ?? makePlan(factory.input)
+  plans.set(factory.input, plan)
   const asked = new Map<string, Question>()
   for (const { kind, item } of plan.orders.flatMap((order) => order.gaps)) {
     if (kind === 'no_rate') asked.set(`rate:${item}`, { key: `rate:${item}`, kind: 'rate', item, lines: factory.input.lines.map((line) => line.id), blocking: false })
@@ -482,6 +636,9 @@ export function answer(space: { id: string; workspace_id: number }, key: string,
     const left = Number(value)
     if (value === '' || value === null || !Number.isFinite(left) || left < 0 || left > question.qty) throw new BoxProblem('enter a quantity up to what was ordered')
     setFact(space.id, key, String(left), byName)
+  } else if (question.kind === 'process') {
+    if (!question.processes.some((process) => process.name === value)) throw new BoxProblem('choose one of the processes')
+    setFact(space.id, key, String(value), byName)
   } else if (question.kind === 'rate') {
     const { line, per_day } = (value ?? {}) as { line?: unknown; per_day?: unknown }
     const name = typeof line === 'string' ? line.trim().slice(0, 40) : ''

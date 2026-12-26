@@ -32,6 +32,7 @@ import {
   Sparkle,
   WarningCircle,
   Waveform,
+  Plugs,
   Wrench,
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
@@ -121,6 +122,9 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   propose_knowledge: { icon: Lightbulb, running: 'Writing down how it was handled', done: 'Proposed a note for a manager', failed: 'Could not propose it', arg: 'name' },
 }
 
+/** Every tool of a system the team connected: its own name says nothing to the reader, the system's does. */
+const CONNECTED_TOOL = { icon: Plugs, running: 'Looking in a connected system', done: 'Looked in a connected system', failed: 'Could not read the connected system', arg: '' }
+
 const ARTIFACT_TOOLS = new Set(['publish_artifact', 'ask_user'])
 
 /** The open thread and a counter that changes with its transcript, for artifact cards. */
@@ -181,9 +185,9 @@ function ToolCard({
   if (ARTIFACT_TOOLS.has(call.name) && artifact?.name && threadId) {
     return <ArtifactCard threadId={threadId} details={artifact} revision={revision} meId={meId} />
   }
-  const tool = TOOLS[call.name]
+  const tool = TOOLS[call.name] ?? (call.name.startsWith('mcp_') ? CONNECTED_TOOL : undefined)
   const ToolIcon = tool?.icon ?? Wrench
-  const raw = tool?.arg ? call.arguments[tool.arg] : undefined
+  const raw = tool === CONNECTED_TOOL ? (result?.details as { system?: string } | undefined)?.system : tool?.arg ? call.arguments[tool.arg] : undefined
   const argument = Array.isArray(raw) ? raw.map((url) => readableUrl(String(url))).join(', ') : raw
   const failed = result?.isError === true
   const running = !result && active

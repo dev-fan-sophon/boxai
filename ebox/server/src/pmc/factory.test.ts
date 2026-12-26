@@ -7,8 +7,8 @@ import { test } from 'node:test'
 process.env.EBOX_DATA_DIR = mkdtempSync(join(tmpdir(), 'ebox-pmc-'))
 process.env.EBOX_DEV_USER_ID = '1'
 process.env.EBOX_DEV_API_KEY = 'test'
-const { readSystem, SYSTEM_KINDS, VENDORS } = await import('./connectors.ts')
-const { DEMO_CAPACITY, DEMO_SECRET, DEMO_SETTINGS, demoErp } = await import('./demo-erp.ts')
+const { readSystem, SYSTEM_KINDS } = await import('./connectors.ts')
+const { DEMO_CAPACITY, DEMO_SECRET, DEMO_SETTINGS, DEMO_VENDORS, demoErp } = await import('./demo-erp.ts')
 const { addMove, answer, factoryOf, keepSnapshots, planOf, saveReport, today } = await import('./factory.ts')
 const { readLists, readNumber } = await import('./sheets.ts')
 const { workCalendar } = await import('../workdays.ts')
@@ -17,10 +17,10 @@ const calendar = workCalendar(70)
 const silent = async () => '{}'
 const csv = (text: string) => new TextEncoder().encode(text)
 
-async function connected(id: string, vendor: (typeof VENDORS)[number]) {
+async function connected(id: string, vendor: (typeof DEMO_VENDORS)[number]) {
   const space = { id, workspace_id: 70 }
   const { rows } = await readSystem(vendor, DEMO_SETTINGS, DEMO_SECRET, demoErp(vendor, calendar))
-  keepSnapshots(id, `demo:${vendor}`, 'boss', SYSTEM_KINDS.map((kind) => ({ kind, rows: rows[kind as keyof typeof rows] })))
+  keepSnapshots(id, `demo:${vendor}`, 'boss', SYSTEM_KINDS.map((kind) => ({ kind, rows: rows[kind as keyof typeof rows]! })))
   return space
 }
 const planned = (space: { id: string; workspace_id: number }) => {
@@ -31,7 +31,7 @@ const planned = (space: { id: string; workspace_id: number }) => {
 
 test('Kingdee and U8 give the same plan, once a person says what a line makes a day', async () => {
   const results = []
-  for (const vendor of VENDORS) {
+  for (const vendor of DEMO_VENDORS) {
     const space = await connected(`erp-${vendor}`, vendor)
     assert.deepEqual(planned(space).questions.map((question) => question.key).sort(), ['rate:F200', 'rate:L100'])
     for (const { line, item, per_day } of DEMO_CAPACITY) answer(space, `rate:${item}`, { line, per_day }, 'boss')
@@ -45,7 +45,7 @@ test('Kingdee and U8 give the same plan, once a person says what a line makes a 
 })
 
 test('a wrong secret is refused as such by both systems', async () => {
-  for (const vendor of VENDORS) await assert.rejects(readSystem(vendor, DEMO_SETTINGS, 'wrong', demoErp(vendor, calendar)), { code: 'auth' })
+  for (const vendor of DEMO_VENDORS) await assert.rejects(readSystem(vendor, DEMO_SETTINGS, 'wrong', demoErp(vendor, calendar)), { code: 'auth' })
 })
 
 test("a supplier's earlier date counts only after they agree", async () => {
@@ -75,7 +75,7 @@ test('a report counts once, is corrected by a later one, and uses up parts', asy
   assert.equal(factory.input!.stock.find((row) => row.item === 'P-LED')!.usable, 2200)
   // Read again the same day, before the office booked the output: nothing reported is lost.
   const { rows } = await readSystem('u8', DEMO_SETTINGS, DEMO_SECRET, demoErp('u8', calendar))
-  keepSnapshots(space.id, 'demo:u8', 'boss', SYSTEM_KINDS.map((kind) => ({ kind, rows: rows[kind as keyof typeof rows] })), now + 5000)
+  keepSnapshots(space.id, 'demo:u8', 'boss', SYSTEM_KINDS.map((kind) => ({ kind, rows: rows[kind as keyof typeof rows]! })), now + 5000)
   assert.equal(planned(space).factory.input!.orders.find((order) => order.id === 'SO-1201')!.done, 600)
 })
 

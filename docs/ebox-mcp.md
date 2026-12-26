@@ -1,3 +1,9 @@
+# Ebox and MCP servers
+
+A team admin connects an MCP server in Ebox under **Connections**: its HTTPS address and key, which of its tools Ebox may use, and which desks get them. Tools the server marks as changing something cannot be picked. Only the picked tools reach a conversation, as `mcp_<tool>`, and each call sends the arguments the model wrote. When a server later changes a picked tool's description, schema or access, that tool stops until an admin looks at it again. The key is stored sealed with `EBOX_SECRET_KEY`; without that variable nothing can be connected. The code is `ebox/server/src/mcp-connections.ts`.
+
+What follows is the older, stricter bridge that an operator sets in the server environment. It stays for records that need a live membership check on every read.
+
 # Ebox enterprise status lookups
 
 Disabled by default. This is a client for a **trusted operator-provided MCP adapter**, not a generic tool importer or a bundled ERP integration. Use it only for statuses safe to disclose to the desk, its workspace administrators and the model provider. Results and references can remain in conversation history after access changes. Do not use this for individual entitlements, payroll or sensitive records.

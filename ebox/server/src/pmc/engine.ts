@@ -25,7 +25,7 @@ export type BomLine = { parent: string; child: string; qty: number; scrap: numbe
 export type Stock = { item: string; usable: number }
 export type Incoming = { id: string; item: string; qty: number; due: string; supplier: string }
 export type Turn = 'running' | 'first' | 'normal' | 'last'
-export type Order = { id: string; customer: string; item: string; qty: number; done: number; due: string; turn: Turn }
+export type Order = { id: string; customer: string; item: string; qty: number; done: number; due: string; turn: Turn; /** Place among orders of the same turn, before their dates. */ rank?: number; /** Parts this order takes another part for. */ swap?: Record<string, string> }
 export type Line = {
   id: string
   name: string
@@ -35,6 +35,8 @@ export type Line = {
   changeover: number
   /** Today's output is in, so today has no room left. */
   reported_today: boolean
+  /** Share of today already spent, when a machine counts pieces as they are made. */
+  used_today?: number
   /** Extra room each day up to a date, such as 0.25 for two hours after an eight-hour shift. */
   overtime?: { until: string; share: number }
 }
@@ -94,15 +96,29 @@ const NEVER = Number.POSITIVE_INFINITY
 
 type Lot = { day: number; qty: number; from: 'stock' | 'coming'; id: string; overdue: boolean }
 
+/** A trial changes orders, purchases, or lines, so what follows from the parts lists alone is worked out once. */
+const structures = new WeakMap<BomLine[], ReturnType<typeof structureOf>>()
+function structureOf(bom: BomLine[]) {
+  const children = new Map<string, BomLine[]>()
+  const substitutes = new Map<string, Set<string>>()
+  for (const line of bom) {
+    const list = children.get(line.parent)
+    if (list) list.push(line)
+    else children.set(line.parent, [line])
+    if (line.substitutes.length > 0) substitutes.set(line.child, new Set([...(substitutes.get(line.child) ?? []), ...line.substitutes]))
+  }
+  return { children, substitutes, ...levels(children) }
+}
+const catalogs = new WeakMap<Item[], Map<string, Item>>()
+
 export function makePlan(input: PlanInput): Plan {
   const { workdays } = input
   if (workdays.length === 0) throw new Error('the plan needs at least one working day')
-  const items = new Map(input.items.map((item) => [item.code, item]))
-  const children = new Map<string, BomLine[]>()
-  for (const line of input.bom) children.set(line.parent, [...(children.get(line.parent) ?? []), line])
-  const { level, looped } = levels(children)
-  const substitutes = new Map<string, Set<string>>()
-  for (const line of input.bom) if (line.substitutes.length > 0) substitutes.set(line.child, new Set([...(substitutes.get(line.child) ?? []), ...line.substitutes]))
+  const items = catalogs.get(input.items) ?? new Map(input.items.map((item) => [item.code, item]))
+  catalogs.set(input.items, items)
+  const structure = structures.get(input.bom) ?? structureOf(input.bom)
+  structures.set(input.bom, structure)
+  const { children, substitutes, level, looped } = structure
 
   const after = (date: string) => {
     const at = workdays.findIndex((day) => day > date)
@@ -116,7 +132,11 @@ export function makePlan(input: PlanInput): Plan {
   const dateAt = (day: number) => workdays[day] ?? null
 
   const lots = new Map<string, Lot[]>()
-  const addLot = (item: string, lot: Lot) => lots.set(item, [...(lots.get(item) ?? []), lot])
+  const addLot = (item: string, lot: Lot) => {
+    const list = lots.get(item)
+    if (list) list.push(lot)
+    else lots.set(item, [lot])
+  }
   for (const { item, usable } of input.stock) if (usable > 0) addLot(item, { day: 0, qty: usable, from: 'stock', id: '', overdue: false })
   for (const { id, item, qty, due } of input.incoming) {
     if (qty <= 0) continue
@@ -126,7 +146,7 @@ export function makePlan(input: PlanInput): Plan {
   }
   for (const list of lots.values()) list.sort((a, b) => a.day - b.day)
 
-  const room = new Map(input.lines.map((line) => [line.id, workdays.map((date, day) => (day === 0 && line.reported_today ? 0 : 1 + (line.overtime && date <= line.overtime.until ? line.overtime.share : 0)))]))
+  const room = new Map(input.lines.map((line) => [line.id, workdays.map((date, day) => (day === 0 && line.reported_today ? 0 : 1 + (line.overtime && date <= line.overtime.until ? line.overtime.share : 0) - (day === 0 ? (line.used_today ?? 0) : 0)))]))
   const full = new Map([...room].map(([id, days]) => [id, [...days]]))
   const materials = new Map<string, MaterialPlan>()
   const material = (item: string) => {
@@ -139,7 +159,7 @@ export function makePlan(input: PlanInput): Plan {
 
   const queue = input.orders
     .filter((order) => order.qty > order.done)
-    .sort((a, b) => TURNS.indexOf(a.turn) - TURNS.indexOf(b.turn) || a.due.localeCompare(b.due) || a.id.localeCompare(b.id))
+    .sort((a, b) => TURNS.indexOf(a.turn) - TURNS.indexOf(b.turn) || (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.due.localeCompare(b.due) || a.id.localeCompare(b.id))
 
   const planned = queue.map((order): OrderPlan => {
     const gaps: Gap[] = []
@@ -166,29 +186,33 @@ export function makePlan(input: PlanInput): Plan {
     const finished = take(order.item, order.qty - order.done)
     const left = up(finished.open)
     // Parents before children, so an item used in several places is added up before it is taken.
-    const needs = new Map<string, number>()
-    const want = (parent: string, qty: number) => {
-      for (const line of children.get(parent) ?? []) needs.set(line.child, tidy((needs.get(line.child) ?? 0) + qty * line.qty * (1 + line.scrap)))
+    const needs: Map<string, number>[] = []
+    const want = (parent: string, qty: number, depth: number) => {
+      for (const line of children.get(parent) ?? []) {
+        const child = order.swap?.[line.child] ?? line.child
+        const at = Math.max(level.get(child) ?? 0, depth + 1)
+        const list = (needs[at] ??= new Map())
+        list.set(child, tidy((list.get(child) ?? 0) + qty * line.qty * (1 + line.scrap)))
+      }
     }
-    if (left === 0) needs.clear()
+    if (left === 0) needs.length = 0
     else if (looped.has(order.item)) gaps.push({ kind: 'bom_loop', item: order.item })
     else if (!children.has(order.item)) gaps.push({ kind: 'no_bom', item: order.item })
-    else want(order.item, left)
-    while (needs.size > 0) {
-      const item = [...needs.keys()].reduce((a, b) => ((level.get(b) ?? 0) < (level.get(a) ?? 0) ? b : a))
-      const need = needs.get(item)!
-      needs.delete(item)
+    else want(order.item, left, level.get(order.item) ?? 0)
+    for (let depth = 0; depth < needs.length; depth++) for (const [item, need] of needs[depth] ?? []) {
       const { use, open } = take(item, need)
       if (open > 0 && children.has(item)) {
         use.make = open
-        want(item, open)
+        want(item, open, depth)
       } else if (open > 0) {
         use.buy = open
         const lead = items.get(item)?.lead_days ?? null
         if (lead === null) gaps.push({ kind: 'no_lead', item })
         use.day = lead === null ? NEVER : Math.max(use.day, lead + 1)
       }
-      uses.set(item, use)
+      // Another part taken in its place can be needed at two depths.
+      const same = uses.get(item)
+      uses.set(item, same ? { ...use, need: tidy(same.need + use.need), stock: tidy(same.stock + use.stock), coming: tidy(same.coming + use.coming), make: tidy(same.make + use.make), buy: tidy(same.buy + use.buy), incoming: [...same.incoming, ...use.incoming], day: Math.max(same.day, use.day) } : use)
       const total = material(item)
       total.need = tidy(total.need + need)
       total.stock = tidy(total.stock + use.stock)
@@ -196,11 +220,11 @@ export function makePlan(input: PlanInput): Plan {
       total.short = tidy(total.short + use.buy)
     }
     // Children before parents: a part made here is ready after its own parts are.
-    for (const use of [...uses.values()].sort((a, b) => (level.get(b.item) ?? 0) - (level.get(a.item) ?? 0))) {
-      if (use.make > 0) use.day = Math.max(use.day, ...children.get(use.item)!.map((line) => (uses.get(line.child)?.day ?? 0) + (items.get(use.item)?.lead_days ?? 0)))
+    for (const use of [...uses.values()].filter((made) => made.make > 0).sort((a, b) => (level.get(b.item) ?? 0) - (level.get(a.item) ?? 0))) {
+      use.day = Math.max(use.day, ...children.get(use.item)!.map((line) => (uses.get(order.swap?.[line.child] ?? line.child)?.day ?? 0) + (items.get(use.item)?.lead_days ?? 0)))
     }
 
-    const direct = (children.get(order.item) ?? []).flatMap((line) => uses.get(line.child) ?? [])
+    const direct = (children.get(order.item) ?? []).flatMap((line) => uses.get(order.swap?.[line.child] ?? line.child) ?? [])
     const ready = Math.max(0, ...direct.map((use) => use.day))
     const waiting = [...uses.values()].filter((use) => use.make === 0 && use.day > 0)
     const latest = Math.max(0, ...waiting.map((use) => use.day))

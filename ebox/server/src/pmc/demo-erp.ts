@@ -1,7 +1,8 @@
-import { addWorkdays } from '../workdays.ts'
+import { addWorkdays, isWorkday } from '../workdays.ts'
 import type { WorkCalendar } from '../workdays.ts'
 import { kingdeeSignature } from './connectors.ts'
-import type { Fetch, Settings, Vendor } from './connectors.ts'
+import type { Fetch, Settings } from './connectors.ts'
+import type { Arrival } from './factory.ts'
 
 /**
  * A made-up lamp and fan factory behind both vendors' interfaces, for trying
@@ -11,6 +12,9 @@ import type { Fetch, Settings, Vendor } from './connectors.ts'
 
 export const DEMO_SECRET = 'demo-secret'
 export const DEMO_SETTINGS: Settings = { url: 'https://demo.invalid/K3Cloud', account: 'DEMO', user: 'ebox', app: 'demo-app', source: '' }
+/** The systems the sample factory can stand in for. */
+export const DEMO_VENDORS = ['kingdee', 'u8'] as const
+export type DemoVendor = (typeof DEMO_VENDORS)[number]
 /** What neither system says: line, item, and pieces a day. */
 export const DEMO_CAPACITY = [
   { line: 'A', item: 'L100', per_day: 800 },
@@ -41,9 +45,15 @@ const PURCHASES: [id: string, supplier: string, item: string, qty: number, workd
   ['PO-3302', '海防电机', 'P-MOTOR', 1200, 7],
 ]
 
+/** What the sample factory's MES counted on the last working day: each piece passes three processes. */
+const MADE: [item: string, order: string, line: string, counts: Record<string, number>][] = [
+  ['L100', 'SO-1201', 'A', { 贴片: 440, 组装: 400, 包装: 380 }],
+  ['F200', 'SO-1203', 'B', { 组装: 310, 包装: 300 }],
+]
+
 const json = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', ...headers } })
 
-export function demoErp(vendor: Vendor, calendar: WorkCalendar): Fetch {
+export function demoErp(vendor: DemoVendor, calendar: WorkCalendar): Fetch {
   // Counted from the first working day on or after today, like the plan itself.
   const first = Date.parse(`${addWorkdays(calendar, Date.now() - 86_400_000, 1)}T05:00:00Z`)
   const on = (workday: number) => addWorkdays(calendar, first, workday)
@@ -57,6 +67,7 @@ function kingdee(url: string, init: RequestInit | undefined, on: (workday: numbe
     const known = sign === kingdeeSignature(account, user, app, DEMO_SECRET, String(time))
     return json({ LoginResultType: known ? 1 : 0, KDSVCSessionId: known ? 'demo-session' : null }, known ? { 'Set-Cookie': 'kdservice-sessionid=demo-session; path=/' } : {})
   }
+  if (url.endsWith('DynamicFormService.Save.common.kdsvc')) return json({ Result: { ResponseStatus: { IsSuccess: true, Errors: [], SuccessEntitys: [{ Id: 1, Number: 'CGSQ-SAMPLE' }] } } })
   if (!new Headers(init?.headers).get('cookie')?.includes('demo-session')) return json([[{ Result: { ResponseStatus: { IsSuccess: false, Errors: [{ Message: '会话信息已丢失，请重新登录' }] } } }]])
   const time = (date: string) => `${date}T00:00:00`
   const forms: Record<string, Record<string, unknown>[]> = {
@@ -78,6 +89,7 @@ function u8(url: URL, on: (workday: number) => string): Response {
   if (path === 'system/token') return query.get('app_secret') === DEMO_SECRET ? json({ errcode: '0', errmsg: '', token: { appKey: query.get('app_key'), expiresIn: 7200, id: 'demo-token' } }) : json({ errcode: '20002', errmsg: 'app_secret错误' })
   if (query.get('token') !== 'demo-token') return json({ errcode: '20003', errmsg: 'token无效' })
   const [, resource = '', action = ''] = path.split('/')
+  if (action === 'add') return json({ errcode: '0', errmsg: '', id: 'PR-SAMPLE' })
   const id = query.get('id')
   if (action === 'get') {
     const sale = ORDERS.find((order) => order[0] === id)
@@ -106,4 +118,39 @@ function u8(url: URL, on: (workday: number) => string): Response {
   const rows = lists[resource]
   if (!rows) return json({ errcode: '30001', errmsg: '接口不存在' })
   return json({ errcode: '0', errmsg: '', page_index: query.get('page_index') ?? '1', rows_per_page: '100', row_count: String(rows.length), page_count: '1', [resource]: rows })
+}
+
+/** Earlier deliveries: the board maker was two working days late three times out of four, the motor maker never. */
+export function demoArrivals(calendar: WorkCalendar): Arrival[] {
+  const ago = (days: number) => Date.now() - days * 86_400_000
+  return [
+    { id: 'PO-3110', supplier: '光大电子', item: 'P-LED', days: 75, late: 2 },
+    { id: 'PO-3154', supplier: '光大电子', item: 'P-LED', days: 54, late: 0 },
+    { id: 'PO-3207', supplier: '光大电子', item: 'P-LED', days: 33, late: 2 },
+    { id: 'PO-3262', supplier: '光大电子', item: 'P-LED', days: 14, late: 3 },
+    { id: 'PO-3121', supplier: '海防电机', item: 'P-MOTOR', days: 68, late: 0 },
+    { id: 'PO-3188', supplier: '海防电机', item: 'P-MOTOR', days: 40, late: 0 },
+    { id: 'PO-3249', supplier: '海防电机', item: 'P-MOTOR', days: 18, late: 0 },
+  ].map(({ id, supplier, item, days, late }) => {
+    const promised = addWorkdays(calendar, ago(days), 1)
+    return { id, supplier, item, promised, gone_on: late > 0 ? addWorkdays(calendar, Date.parse(`${promised}T05:00:00Z`), late) : promised }
+  })
+}
+
+/** The same factory behind Blacklake's interface. */
+export function demoMes(calendar: WorkCalendar): Fetch {
+  const holidays = new Set(calendar.holidays.map((day) => day.date))
+  const local = (time: number) => new Date(time + 7 * 3_600_000).toISOString().slice(0, 10)
+  let time = Date.now() - 86_400_000
+  while (!isWorkday(calendar, local(time), holidays)) time -= 86_400_000
+  const at = Date.parse(`${local(time)}T16:30:00+07:00`)
+  return async (url, init) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { appSecret?: string; reportTimeFrom?: number; reportTimeTo?: number }
+    if (url.endsWith('_refreshToken')) return body.appSecret === DEMO_SECRET ? json({ code: 200, data: { token: 'demo-token' } }) : json({ code: 401, message: 'appSecret 错误' })
+    if (new Headers(init?.headers).get('access_token') !== 'demo-token') return json({ code: 401, message: 'token 无效' })
+    const list = at >= body.reportTimeFrom! && at < body.reportTimeTo!
+      ? MADE.flatMap(([item, order, line, counts]) => Object.entries(counts).map(([process, amount]) => ({ reportTime: at, mainMaterialCode: item, mainMaterialName: PRODUCTS[item]![0], workOrderCode: `WO-${order.slice(3)}`, salesOrderCode: [order], processName: process, equipments: [{ name: line }], reportBaseAmount: { amount } })))
+      : []
+    return json({ code: 200, data: { list, total: list.length } })
+  }
 }

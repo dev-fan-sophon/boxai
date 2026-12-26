@@ -3,6 +3,7 @@ import { defineTool } from '@earendil-works/pi-durable'
 import { BoxProblem } from '../box.ts'
 import { knownUser } from '../gateway.ts'
 import type { GatewayUser } from '../gateway.ts'
+import { deskConnections } from '../connections.ts'
 import { deskView, importLists, rights, tryRush } from '../pmc/desk.ts'
 import { answer } from '../pmc/factory.ts'
 import type { Space } from '../spaces.ts'
@@ -27,7 +28,7 @@ export function productionTools(thread: { id: string; user_id: number; space_id:
   const plan = defineTool({
     name: 'production_plan',
     description:
-      'The production plan as calculated now: each order’s finish date and what it waits for, what to buy, open questions, the worked-out ways to save a late order, and what the lines make today. Every date and quantity you state comes from here. `late` is in working days.',
+      'The production plan as calculated now: each order’s finish date and what it waits for, what to buy, open questions, the worked-out ways to save a late order, suppliers likely to be late, what held the lines up in the last month, and what the lines make today. `systems` says which ERP or MES the numbers come from and whether it still answers: when one has an error, say so before you state a date. Every date and quantity you state comes from here. `late` is in working days.',
     parameters: { type: 'object', properties: {} } as const,
     replay: 'safe',
     execute: () =>
@@ -36,14 +37,17 @@ export function productionTools(thread: { id: string; user_id: number; space_id:
         return JSON.stringify({
           sample_factory: view.lists.some((list) => list.source.startsWith('demo:')),
           lists: view.lists.map(({ kind, count, source, taken_at }) => ({ kind, count, source, taken_at: new Date(taken_at).toISOString() })),
+          systems: deskConnections(thread.space_id).map(({ system, name, demo, state, last_ok, last_error }) => ({ system, name, sample: demo, state, last_read: last_ok && new Date(last_ok).toISOString(), error: last_error })),
           lists_missing: view.missing,
           stock_over_a_day_old: view.stale,
           open_questions: view.questions,
           orders: view.plan?.orders.map(({ id, customer, name, qty, done, due, line, start, finish, late, waits_for, gaps, uncertain }) => ({ id, customer, product: name, qty, done, due, line, start, finish, late, waits_for, gaps, uncertain })) ?? null,
           to_buy: view.plan?.materials.filter((item) => item.order > 0).map(({ name, short, order, needed_on, substitutes }) => ({ name, short, order, needed_on, substitutes })) ?? null,
           choices: view.advice,
+          suppliers_likely_late: view.risks,
+          stoppages: view.stops,
           waiting_for_an_answer: view.waiting.map(({ kind, target, party, was, wanted, helps }) => ({ kind, target, party, was, wanted, helps })),
-          today: view.today.work.map(({ line, order_id, name, qty, report }) => ({ line, order_id, name, target: qty, made: report?.qty ?? null, reason: report?.reason ?? null })),
+          today: view.today.work.map(({ line, order_id, name, qty, report, counted }) => ({ line, order_id, name, target: qty, made: report?.qty ?? null, counted_by_mes: counted, reason: report?.reason ?? null })),
         })
       }),
   })
@@ -80,7 +84,7 @@ export function productionTools(thread: { id: string; user_id: number; space_id:
   const reply = defineTool({
     name: 'answer_production_question',
     description:
-      'Keep the person’s answer to one of production_plan’s open_questions, by its key, or a part’s buying time under lead:<item>. Only what the person said, never your guess. The value by kind: unit – how many `base` are in one `unit`; lead – working days to buy it; arrived – "yes" or the new date YYYY-MM-DD; left_in and left_out – the quantity still to come; rate – { "line", "per_day" }.',
+      'Keep the person’s answer to one of production_plan’s open_questions, by its key, or a part’s buying time under lead:<item>. Only what the person said, never your guess. The value by kind: unit – how many `base` are in one `unit`; lead – working days to buy it; arrived – "yes" or the new date YYYY-MM-DD; left_in and left_out – the quantity still to come; rate – { "line", "per_day" }; process – the name of the last process, exactly as listed.',
     parameters: { type: 'object', properties: { key: { type: 'string' }, value: { description: 'The answer' } }, required: ['key', 'value'] } as const,
     replay: 'unsafe',
     execute: ({ key, value }) =>

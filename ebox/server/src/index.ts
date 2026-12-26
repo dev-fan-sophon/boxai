@@ -16,11 +16,13 @@ import type { AuthEnv } from './auth.ts'
 import { assertConfig, config } from './config.ts'
 import { demo, demoPeople } from './demo.ts'
 import { renameDesks, seedAgents } from './agents.ts'
+import { moveDeskSystems } from './connections.ts'
 import { agentsRoutes } from './routes-agents.ts'
 import { portalRoutes } from './routes-portal.ts'
 import { payrollRoutes } from './routes-payroll.ts'
 import { companyRoutes } from './routes-company.ts'
 import { officeRoutes } from './routes-office.ts'
+import { connectionRoutes } from './routes-connections.ts'
 import { productionRoutes } from './routes-production.ts'
 import { startSystemPoller } from './pmc/connection.ts'
 import { imageTemplateRoutes } from './image-templates.ts'
@@ -567,6 +569,7 @@ api.route('/', payrollRoutes)
 api.route('/', companyRoutes)
 api.route('/', officeRoutes)
 api.route('/', productionRoutes)
+api.route('/', connectionRoutes)
 api.route('/', imageTemplateRoutes)
 api.route('/', mailboxRoutes)
 api.route('/', deviceUserRoutes)
@@ -1930,6 +1933,7 @@ migrateSpaceIndex()
 summarizeMissing()
 backfillTasks()
 renameDesks()
+moveDeskSystems()
 void backfillPayrollTasks()
 await recover()
 startMailboxPoller()

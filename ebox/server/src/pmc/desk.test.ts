@@ -12,7 +12,7 @@ const box = await import('../box.ts')
 const roles = await import('../roles.ts')
 const { addSpaceFile } = await import('../space-files.ts')
 const { findTemplate } = await import('../templates.ts')
-const { clearDemo, connectionOf, connectSystem, syncSystem, usesDemo } = await import('./connection.ts')
+const { clearDemo, connectionOf, connectSample, syncSystem, usesDemo } = await import('./connection.ts')
 const desk = await import('./desk.ts')
 const { answer, today } = await import('./factory.ts')
 
@@ -27,7 +27,7 @@ async function factoryDesk(workspace: number, vendor: 'kingdee' | 'u8' = 'kingde
   roles.setTeamRoles(workspace, [{ id: 'planner', label: 'Planner' }, { id: 'director', label: 'Director' }])
   roles.setMemberTeamRoles(workspace, 2, ['planner'])
   roles.setMemberTeamRoles(workspace, 3, ['director'])
-  await connectSystem(space, 'u1', { vendor, demo: true })
+  await connectSample(space, 'u1', vendor)
   return { space, admin, planner: person(2, workspace), director: person(3, workspace), worker: person(4, workspace) }
 }
 const forbidden = (error: { status: number }) => error.status === 403
@@ -106,7 +106,7 @@ test('changing days the lines already have takes a director; a line reports only
 test('the first real sheet takes the sample factory away, and it cannot come back over real lists', async () => {
   const { space, admin, planner, worker } = await factoryDesk(83)
   await syncSystem(space.id)
-  assert.equal(connectionOf(space.id, true)!.last_error, null)
+  assert.equal(connectionOf(space.id)!.last_error, null)
   desk.publish(planner, space)
   const file = await addSpaceFile(admin, space, new File(['Số đơn,Khách hàng,Mã hàng,Số lượng,Ngày giao\nSO1,An,FAN,100,31/12/2099\n'], 'don.csv', { type: 'text/csv' }), '')
   await assert.rejects(desk.importLists(worker, space, file.path), forbidden)
@@ -115,8 +115,8 @@ test('the first real sheet takes the sample factory away, and it cannot come bac
   assert.deepEqual(view.lists.map((list) => [list.kind, list.count]), [['orders', 1]])
   assert.deepEqual(view.missing, ['bom', 'stock'])
   assert.equal(view.release, null)
-  assert.equal(connectionOf(space.id, true), null)
-  await assert.rejects(connectSystem(space, 'u1', { vendor: 'u8', demo: true }), /own lists/)
+  assert.equal(connectionOf(space.id), null)
+  await assert.rejects(connectSample(space, 'u1', 'u8'), /own lists/)
   assert.equal(usesDemo(space.id), false)
   clearDemo(space.id)
   assert.equal(desk.deskView(planner, space).lists.length, 1)

@@ -3,10 +3,11 @@ import type { Context } from 'hono'
 
 import type { AuthEnv } from './auth.ts'
 import { BoxProblem } from './box.ts'
-import { connectionOf, connectSystem, disconnectSystem, syncSystem } from './pmc/connection.ts'
+import { connectionOf, connectSample, detachSystem, mesConnectionOf, syncSystem } from './pmc/connection.ts'
 import { ConnectProblem } from './pmc/connectors.ts'
-import { chooseOption, deskView, draftLetter, importLists, isProductionDesk, publish, report, rights, setRushRule, settle, takeRush, tryRush } from './pmc/desk.ts'
+import { chooseOption, deskView, draftLetter, findSequence, importLists, isProductionDesk, publish, report, rights, setRushRule, settle, takeRush, takeSequence, tryRush } from './pmc/desk.ts'
 import { answer } from './pmc/factory.ts'
+import { purchaseRequests, requestPurchase, settleRequest } from './pmc/purchase.ts'
 import { getSpaceFile } from './space-files.ts'
 import { getSpace, SpaceProblem } from './spaces.ts'
 
@@ -21,7 +22,7 @@ function failure(c: Context<AuthEnv>, error: unknown) {
 
 type Call = { c: Context<AuthEnv>; user: AuthEnv['Variables']['user']; space: ReturnType<typeof getSpace>; body: Record<string, unknown> }
 /** Every change answers with the page as it is afterwards, so the screen never shows a plan from before it. */
-const page = ({ user, space }: Call) => ({ ...deskView(user, space), connection: connectionOf(space.id, rights(user, space).manage) })
+const page = ({ user, space }: Call) => ({ ...deskView(user, space), connection: connectionOf(space.id), mes: mesConnectionOf(space.id), purchase: purchaseRequests(space.id), can_connect: user.workspace?.id === space.workspace_id && user.workspace.role === 'admin' })
 const handle = (work: (call: Call) => unknown) => async (c: Context<AuthEnv>) => {
   try {
     const user = c.get('user')
@@ -59,11 +60,12 @@ productionRoutes.post(
     answer(call.space, String(call.body.key ?? ''), call.body.value, call.user.username)
   })
 )
+/** Tries the desk on the made-up factory. The team's own systems are connected in the connection center. */
 productionRoutes.post(
   '/spaces/:id/production/connection',
   handle(async (call) => {
     manager(call)
-    await connectSystem(call.space, call.user.username, call.body)
+    await connectSample(call.space, call.user.username, call.body.vendor)
   })
 )
 productionRoutes.post(
@@ -74,10 +76,10 @@ productionRoutes.post(
   })
 )
 productionRoutes.delete(
-  '/spaces/:id/production/connection',
+  '/spaces/:id/production/connection/:family',
   handle((call) => {
     manager(call)
-    disconnectSystem(call.space.id)
+    detachSystem(call.space.id, call.c.req.param('family') === 'mes' ? 'mes' : 'erp')
   })
 )
 productionRoutes.post(
@@ -85,6 +87,14 @@ productionRoutes.post(
   handle((call) => {
     if (call.body.turn === undefined) return tryRush(call.space, call.body)
     takeRush(call.user, call.space, call.body)
+  })
+)
+/** Without `ids` it looks for a better turn of work; with them it takes the one that was shown. */
+productionRoutes.post(
+  '/spaces/:id/production/sequence',
+  handle(async (call) => {
+    if (call.body.ids === undefined) return { trial: await findSequence(call.user, call.space) }
+    takeSequence(call.user, call.space, call.body.ids)
   })
 )
 productionRoutes.post(
@@ -104,6 +114,16 @@ productionRoutes.post(
 productionRoutes.post(
   '/spaces/:id/production/moves/:moveId',
   handle((call) => settle(call.user, call.space, call.c.req.param('moveId') ?? '', call.body.state))
+)
+productionRoutes.post(
+  '/spaces/:id/production/purchase',
+  handle(async (call) => {
+    await requestPurchase(call.user, call.space, call.body.lines)
+  })
+)
+productionRoutes.post(
+  '/spaces/:id/production/purchase/:requestId',
+  handle((call) => settleRequest(call.user, call.space, call.c.req.param('requestId') ?? '', call.body.found))
 )
 productionRoutes.post(
   '/spaces/:id/production/publish',

@@ -24,6 +24,7 @@ import { payrollTools } from './payroll.ts'
 import { productionTools } from './production.ts'
 import { transcribeTool } from './transcribe.ts'
 import { boxOf } from '../box.ts'
+import { connectedTools } from '../mcp-connections.ts'
 import { isProductionDesk } from '../pmc/desk.ts'
 
 /**
@@ -54,6 +55,7 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
       ...spaceFileTools(spaceId, () => threadHidden(space(), thread.id, thread.user_id), space, author),
       ...boxTools({ ...thread, space_id: spaceId }),
       ...mcpTools({ ...thread, space_id: spaceId }),
+      ...connectedTools(spaceId),
       ...recordTools({ ...thread, space_id: spaceId }),
       ...officeTools({ ...thread, space_id: spaceId }),
       transcribeTool(thread.user_id, { threadId: thread.id, spaceId, hidden: () => threadHidden(space(), thread.id, thread.user_id) })

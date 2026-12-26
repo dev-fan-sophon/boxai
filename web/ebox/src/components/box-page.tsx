@@ -43,6 +43,7 @@ import { RecordGallery, RecordSheet } from './records'
 import { Sheet } from './sheet'
 import type { SpaceSectionId } from './space'
 import { SubtleNumber } from './subtle-number'
+import { DeskSystems, systemName, systemStatus, useDeskSystems } from './systems'
 import { TranslatedText } from './translatable'
 
 /**
@@ -405,6 +406,8 @@ export function BoxPage(props: {
   meeting: string | null
   onMeeting: (id: string | null) => void
   onCall?: () => void
+  /** Opens the connection center, for the team's admins. */
+  onConnections?: () => void
   /** The Space's results, folder, people, and goal, opened from the menu. */
   sections: (section: SpaceSectionId) => ReactNode
 }) {
@@ -504,6 +507,9 @@ export function BoxPage(props: {
   const openTask = (id: string) => setPanel({ kind: 'task', id })
   const production = useProduction(spaceId, type === 'production', stamp)
   const planned = useProductionHeadline(production.view)
+  // A change on the production page can take a system away or bring one.
+  const systems = useDeskSystems(spaceId, `${stamp}:${production.view?.connection?.id}:${production.view?.connection?.last_sync}:${production.view?.mes?.id}:${production.view?.mes?.last_sync}`)
+  const unwell = systems.find((item) => systemStatus(item, t).bad)
   const standing = useHeadline({ state: state ?? EMPTY, tasks, yours, waiting, onOpen: openTask, projects, run, slips, office })
   const headline = type === 'production' ? planned : standing
 
@@ -630,6 +636,13 @@ export function BoxPage(props: {
     ) : (
       <Source label={t('Live')} />
     )
+  const linked = type !== 'production' && systems.length > 0 && (
+    <Source
+      tone={unwell ? 'bg-rose-500' : undefined}
+      label={unwell ? t('{{system}} needs attention', { system: systemName(unwell, t) }) : systems.length === 1 ? systemName(systems[0]!, t) : t('{{count}} connected systems', { count: systems.length })}
+      onClick={() => setPanel({ kind: 'sources' })}
+    />
+  )
 
   return (
     <div
@@ -671,8 +684,10 @@ export function BoxPage(props: {
                   <div className='mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1.5' aria-live='polite'>
                     <h1 className='text-[22px] leading-snug font-semibold tracking-[-0.02em] text-balance text-neutral-950 md:text-[26px]'>{headline}</h1>
                     {source}
+                    {linked}
                   </div>
                 )}
+                {empty && !denied && linked && <div className='mt-1.5 flex'>{linked}</div>}
               </div>
               <Menu>
                 <MenuTrigger aria-label={t('Files, people, and settings')} className='t-press t-press--icon flex size-10 cursor-pointer items-center justify-center rounded-full text-neutral-600 outline-none hover:bg-ink/[0.06] focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50'>
@@ -745,7 +760,7 @@ export function BoxPage(props: {
                     <Button variant={takesFiles ? 'secondary' : 'primary'} onClick={say}>
                       {t('Tell Ebox')}
                     </Button>
-                    {type === 'production' && manager && <Button onClick={() => setPanel({ kind: 'sources' })}>{t('Connect Kingdee or Yonyou')}</Button>}
+                    {type === 'production' && manager && <Button onClick={() => setPanel({ kind: 'sources' })}>{t('Connect your ERP or MES')}</Button>}
                     {mailbox?.eligible && !mailbox.mailbox && manager && <Button onClick={() => setPanel({ kind: 'mailbox' })}>{t('Connect the résumé mailbox')}</Button>}
                   </div>
                 )}
@@ -830,9 +845,17 @@ export function BoxPage(props: {
       </div>
 
       {face && <FaceToFace spaceId={spaceId} onClose={() => setFace(false)} onSaved={refresh} />}
+      {panel?.kind === 'sources' && !production.view && (
+        <Sheet label={t('Connected systems')} onClose={closePanel}>
+          <div className='grid gap-5 px-5 pt-4 pb-6'>
+            <h2 className='pr-8 text-[20px] leading-snug font-semibold tracking-[-0.01em] text-neutral-950'>{t('Connected systems')}</h2>
+            <DeskSystems systems={systems} onCenter={props.onConnections} />
+          </div>
+        </Sheet>
+      )}
       {panel?.kind === 'sources' && production.view && (
         <Sheet label={t('Where the numbers come from')} onClose={closePanel} wide>
-          <ProductionSources spaceId={spaceId} view={production.view} onView={production.setView} reading={dropped} onPick={pick} />
+          <ProductionSources spaceId={spaceId} view={production.view} onView={production.setView} systems={systems} reading={dropped} onPick={pick} onCenter={props.onConnections} />
         </Sheet>
       )}
       {panel && panel.kind !== 'sources' && (

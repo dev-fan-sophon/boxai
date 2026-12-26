@@ -69,6 +69,10 @@ deviceRoutes.post('/devices/results/:id', deviceAuth, async (c) => {
     denied: body.denied === true,
     stopped: body.stopped === true,
     secret_field: body.secret_field === true,
+    code: typeof body.code === 'string' && body.code !== 'unsent' ? body.code : undefined,
+    status: Number.isInteger(body.status) && body.status! >= 200 && body.status! <= 599 ? body.status : undefined,
+    cookies: Array.isArray(body.cookies) ? body.cookies.filter((item) => typeof item === 'string') : undefined,
+    body_base64: typeof body.body_base64 === 'string' ? body.body_base64 : undefined,
   }
   if (!deliverResult(c.get('device').id, c.req.param('id'), result)) return c.json({ success: false, message: 'no such command' }, 404)
   return c.json({ success: true })

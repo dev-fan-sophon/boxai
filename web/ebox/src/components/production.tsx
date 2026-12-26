@@ -1,11 +1,11 @@
-import { ArrowRight, CaretLeft, CaretRight, Check, CircleNotch, Copy, Lightning, Sparkle, UploadSimple, Warning } from '@phosphor-icons/react'
+import { ArrowRight, ArrowsDownUp, CaretLeft, CaretRight, Check, CircleNotch, Copy, Lightning, Printer, Sparkle, UploadSimple, Warning } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { productionApi } from '../api-production'
-import type { Advice, Choice, Move, Outcome, PlannedOrder, ProductionList, ProductionQuestion, ProductionView, RushInput, RushTrial } from '../api-production'
+import type { Advice, Choice, Move, Outcome, PlannedOrder, ProductionList, ProductionQuestion, ProductionView, PurchaseRequest, RushInput, RushTrial } from '../api-production'
 import { formatAmount, formatDay } from '../format'
 import { ease, MOTION } from '../motion'
 import { useTranslatedMap } from '../translation'
@@ -13,14 +13,19 @@ import { message } from './box'
 import { Button } from './button'
 import { DateField, Picker, Segmented, Toggle } from './controls'
 import { toast } from './liquid-glass/glass-toast'
+import { Figures, Parts, PrintPlan, Sequence, Stoppages, Suppliers, Today } from './production-more'
+import type { MoreKind } from './production-more'
 import { Sheet } from './sheet'
 import { ShopReports } from './shop-report'
 import { SubtleNumber } from './subtle-number'
+import { systemName, SYSTEMS } from './systems'
+import { TranslatedText } from './translatable'
 
 /**
- * The production desk: when each order finishes against the day it was
- * promised, the one thing to decide next, and the parts to watch. The server
- * works every figure out; nothing here calculates a date.
+ * The production desk, in the order it is needed: the one thing to decide
+ * next, when each order finishes against the day it was promised, and then a
+ * few figures that open into parts, lines, suppliers, and stoppages. The
+ * server works every figure out; nothing here calculates a date.
  */
 
 const CARD = 'rounded-[20px] border border-ink/[0.06] bg-surface p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_8px_24px_-12px_rgba(0,0,0,0.08)] md:p-6'
@@ -53,7 +58,10 @@ function useNames(view: ProductionView | null) {
             ...view.questions.map((question) => question.name),
             ...view.products.map((product) => product.name),
             ...view.today.work.map((work) => work.name),
-            ...(view.next?.work.map((work) => work.name) ?? []),
+            ...(view.next?.work.flatMap((work) => [work.name, work.customer]) ?? []),
+            ...view.advice.flatMap((advice) => advice.options.flatMap((option) => [option.party, option.name, option.wanted_name ?? ''])),
+            ...view.risks.flatMap((risk) => [risk.supplier, ...risk.lots.map((lot) => lot.name), ...risk.hits.map((hit) => hit.customer)]),
+            ...view.purchase.requests.flatMap((request) => request.lines.map((line) => line.name)),
           ]),
         ].filter(Boolean)
       : []
@@ -73,7 +81,7 @@ export function useProductionHeadline(view: ProductionView | null): string {
   return undated > 0 ? t('{{count}} orders have no date yet', { count: undated }) : view.plan.order_count === 0 ? t('No open orders') : t('All {{count}} orders are on time', { count: view.plan.order_count })
 }
 
-type Open = { kind: 'order'; id: string } | { kind: 'rush' } | { kind: 'report' } | { kind: 'letter'; order: string; choice: Choice }
+type Open = { kind: 'order'; id: string } | { kind: 'rush' } | { kind: 'sequence' } | { kind: MoreKind } | { kind: 'report' } | { kind: 'letter'; order: string; choice: Choice }
 
 export function ProductionDesk(props: { spaceId: string; meId: number; view: ProductionView; onView: (view: ProductionView) => void; onPick: () => void; onSources: () => void }) {
   const { t } = useTranslation()
@@ -82,6 +90,8 @@ export function ProductionDesk(props: { spaceId: string; meId: number; view: Pro
   const [open, setOpen] = useState<Open | null>(null)
   const close = useCallback(() => setOpen(null), [])
   const [busy, setBusy] = useState(false)
+  const [printing, setPrinting] = useState(false)
+  const printed = useCallback(() => setPrinting(false), [])
   /** Runs a change and shows the plan it leads to; the plan shown never comes from before it. */
   const act = async (work: () => Promise<ProductionView>): Promise<boolean> => {
     setBusy(true)
@@ -98,6 +108,7 @@ export function ProductionDesk(props: { spaceId: string; meId: number; view: Pro
   const { plan, rights } = view
   const order = open?.kind === 'order' ? plan?.orders.find((item) => item.id === open.id) : undefined
   const floor = rights.report && !rights.plan
+  const sequence = view.settled.find((move) => move.kind === 'sequence' && move.state === 'agreed')
   return (
     <div className='grid grid-cols-[minmax(0,1fr)] gap-4'>
       {floor && (
@@ -116,32 +127,49 @@ export function ProductionDesk(props: { spaceId: string; meId: number; view: Pro
           )}
         </section>
       )}
+      {!plan && <Lists view={view} onOpen={props.onSources} onPick={rights.plan ? props.onPick : undefined} />}
+      {rights.plan && <Queue view={view} tr={tr} busy={busy} act={act} spaceId={spaceId} onPick={props.onPick} onPrint={() => setPrinting(true)} onLetter={(id, choice) => setOpen({ kind: 'letter', order: id, choice })} />}
       {plan && plan.orders.length > 0 && (
         <section className={CARD}>
           <Timeline view={view} tr={tr} onOpen={(id) => setOpen({ kind: 'order', id })} />
+          {sequence && (
+            <p className='mt-4 flex flex-wrap items-center gap-2 text-[13px] text-neutral-500'>
+              {t('The lines work in the order Ebox found.')}
+              {rights.plan && (
+                <button type='button' disabled={busy} onClick={() => void act(() => productionApi.settle(spaceId, sequence.id, 'cancelled'))} className='min-h-9 font-medium text-[#0a6be0]'>
+                  {t('Take it back')}
+                </button>
+              )}
+            </p>
+          )}
           {rights.plan && !view.stale && (
-            <Button className='mt-5' onClick={() => setOpen({ kind: 'rush' })}>
-              <Lightning size={16} weight='fill' className='mr-1.5 text-amber-500' />
-              {t('Can we take a rush order?')}
-            </Button>
+            <div className='mt-5 flex flex-wrap gap-2'>
+              <Button onClick={() => setOpen({ kind: 'rush' })}>
+                <Lightning size={16} weight='fill' className='mr-1.5 text-amber-500' />
+                {t('Can we take a rush order?')}
+              </Button>
+              {view.can_reorder && (
+                <Button onClick={() => setOpen({ kind: 'sequence' })}>
+                  <ArrowsDownUp size={16} className='mr-1.5 text-violet-600' />
+                  {t('Find a better order of work')}
+                </Button>
+              )}
+            </div>
           )}
         </section>
       )}
-      {!plan && <Lists view={view} onOpen={props.onSources} onPick={rights.plan ? props.onPick : undefined} />}
-      {rights.plan && <Queue view={view} tr={tr} busy={busy} act={act} spaceId={spaceId} onPick={props.onPick} onLetter={(id, choice) => setOpen({ kind: 'letter', order: id, choice })} />}
-      {plan && plan.materials.length > 0 && <Materials view={view} tr={tr} />}
-      {!floor && view.today.work.length > 0 && <Today view={view} tr={tr} onReport={rights.report ? () => setOpen({ kind: 'report' }) : undefined} />}
+      <Figures view={view} tr={tr} onOpen={(kind) => setOpen({ kind })} />
 
       {order && (
         <Sheet label={order.customer} onClose={close} wide>
           <OrderDetail order={order} tr={tr} />
           {rights.plan &&
             view.settled
-              .filter((move) => move.kind === 'rush' && move.target === order.id && move.state === 'agreed')
+              .filter((move) => move.state === 'agreed' && (((move.kind === 'rush' || move.kind === 'split') && move.target === order.id) || (move.kind === 'substitute' && move.helps === order.id)))
               .map((move) => (
                 <div key={move.id} className='px-5 pb-5'>
                   <Button disabled={busy} onClick={() => void act(() => productionApi.settle(spaceId, move.id, 'cancelled')).then((done) => done && close())}>
-                    {t('Take this order out')}
+                    {move.kind === 'rush' ? t('Take this order out') : move.kind === 'split' ? t('Deliver it all at once again') : t('Go back to the usual part')}
                   </Button>
                 </div>
               ))}
@@ -152,6 +180,32 @@ export function ProductionDesk(props: { spaceId: string; meId: number; view: Pro
           <Rush spaceId={spaceId} view={view} tr={tr} busy={busy} act={act} onDone={close} />
         </Sheet>
       )}
+      {open?.kind === 'sequence' && (
+        <Sheet label={t('Find a better order of work')} onClose={close} wide>
+          <Sequence spaceId={spaceId} view={view} tr={tr} busy={busy} act={act} onDone={close} />
+        </Sheet>
+      )}
+      {open?.kind === 'parts' && plan && (
+        <Sheet label={t('Parts to buy')} onClose={close} wide>
+          <Parts spaceId={spaceId} view={view} tr={tr} busy={busy} act={act} />
+        </Sheet>
+      )}
+      {open?.kind === 'today' && (
+        <Sheet label={t('Today on the lines')} onClose={close}>
+          <Today view={view} tr={tr} onReport={rights.report && !floor ? () => setOpen({ kind: 'report' }) : undefined} onPrint={rights.plan ? () => setPrinting(true) : undefined} />
+        </Sheet>
+      )}
+      {open?.kind === 'suppliers' && (
+        <Sheet label={t('Suppliers often late')} onClose={close} wide>
+          <Suppliers view={view} tr={tr} />
+        </Sheet>
+      )}
+      {open?.kind === 'stops' && (
+        <Sheet label={t('Lost to stoppages')} onClose={close} wide>
+          <Stoppages view={view} tr={tr} />
+        </Sheet>
+      )}
+      {printing && <PrintPlan work={view.next?.work.length ? view.next.work : view.today.work} tr={tr} onDone={printed} />}
       {open?.kind === 'letter' && (
         <Sheet label={t('Letter')} onClose={close} wide>
           <Letter spaceId={spaceId} order={open.order} choice={open.choice} busy={busy} act={act} onDone={close} />
@@ -168,11 +222,12 @@ export function ProductionDesk(props: { spaceId: string; meId: number; view: Pro
   )
 }
 
-type Names = (text: string) => string
-type Act = (work: () => Promise<ProductionView>) => Promise<boolean>
+export type Names = (text: string) => string
+export type Act = (work: () => Promise<ProductionView>) => Promise<boolean>
 
 /* ---- Orders against time ---- */
 
+const SHOWN = 7
 const LEFT = 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[11rem_minmax(0,1fr)_7rem]'
 function Timeline(props: { view: ProductionView; tr: Names; onOpen: (id: string) => void }) {
   const { t, i18n } = useTranslation()
@@ -186,7 +241,11 @@ function Timeline(props: { view: ProductionView; tr: Names; onOpen: (id: string)
   const locked = new Set(props.view.release?.dates)
   const at = (index: number) => `${(Math.max(0, Math.min(span, index)) / span) * 100}%`
   const short = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(i18n.language, { day: 'numeric', month: 'numeric', timeZone: 'UTC' })
-  const anyHold = plan.orders.some((order) => order.start && order.waits_for.length > 0)
+  const [all, setAll] = useState(false)
+  // Late orders and those without a date come first; the plan's own order stays.
+  const first = new Set([...plan.orders].sort((a, b) => Number(b.late > 0 || !b.finish) - Number(a.late > 0 || !a.finish)).slice(0, SHOWN))
+  const shown = all ? plan.orders : plan.orders.filter((order) => first.has(order))
+  const anyHold = shown.some((order) => order.start && order.waits_for.length > 0)
   return (
     <div>
       <div className={`grid gap-x-4 max-md:hidden ${LEFT}`} aria-hidden>
@@ -200,7 +259,7 @@ function Timeline(props: { view: ProductionView; tr: Names; onOpen: (id: string)
         </span>
       </div>
       <ul className='grid gap-0.5'>
-        {plan.orders.map((order) => {
+        {shown.map((order) => {
           const [start, finish, due] = [day(order.start), day(order.finish), day(order.due)]
           const free = Math.max(0, ...plan.orders.filter((other) => other.line === order.line && other.id !== order.id && other.finish && order.start && other.finish <= order.start).map((other) => day(other.finish) + 1))
           const late = order.late > 0
@@ -247,12 +306,17 @@ function Timeline(props: { view: ProductionView; tr: Names; onOpen: (id: string)
         {plan.late_count > 0 && <Key look='h-2.5 w-4 rounded-[3px] bg-rose-500'>{t('Will be late')}</Key>}
         {anyHold && <Key look='production-hold h-2.5 w-4 rounded-[3px]'>{t('Waiting for parts')}</Key>}
         <Key look='h-3.5 w-0.5 bg-neutral-900'>{t('Promised day')}</Key>
-        {plan.order_count > plan.orders.length && <span>{t('{{count}} more orders are on time', { count: plan.order_count - plan.orders.length })}</span>}
+        {all && plan.order_count > plan.orders.length && <span>{t('{{count}} more orders are on time', { count: plan.order_count - plan.orders.length })}</span>}
+        {!all && plan.orders.length > shown.length && (
+          <button type='button' onClick={() => setAll(true)} className='ml-auto min-h-9 text-[13px] font-medium text-[#0a6be0]'>
+            {t('Show all {{count}} orders', { count: plan.order_count })}
+          </button>
+        )}
       </p>
     </div>
   )
 }
-function Key(props: { look: string; children: ReactNode }) {
+export function Key(props: { look: string; children: ReactNode }) {
   return (
     <span className='inline-flex items-center gap-1.5'>
       <span className={`inline-block shrink-0 ${props.look}`} aria-hidden />
@@ -318,26 +382,28 @@ function OrderDetail(props: { order: PlannedOrder; tr: Names }) {
           </tbody>
         </table>
       )}
+      {order.part_count > parts.length && <p className='text-[13px] text-neutral-500'>{t('{{count}} more parts are in place', { count: order.part_count - parts.length })}</p>}
     </div>
   )
 }
 
 /* ---- What to decide next ---- */
 
-function Queue(props: { view: ProductionView; tr: Names; busy: boolean; act: Act; spaceId: string; onPick: () => void; onLetter: (order: string, choice: Choice) => void }) {
+function Queue(props: { view: ProductionView; tr: Names; busy: boolean; act: Act; spaceId: string; onPick: () => void; onPrint: () => void; onLetter: (order: string, choice: Choice) => void }) {
   const { t } = useTranslation()
   const { view, tr, busy, act, spaceId } = props
   const [at, setAt] = useState(0)
   const items: { key: string; body: ReactNode }[] = [
+    ...view.purchase.requests.filter((request) => request.state === 'unknown').map((request) => ({ key: request.id, body: <Arrived request={request} view={view} tr={tr} busy={busy} onFound={(found) => void act(() => productionApi.foundPurchase(spaceId, request.id, found))} /> })),
     ...view.waiting.map((move) => ({ key: move.id, body: <Waiting move={move} tr={tr} busy={busy} onSettle={(state) => void act(() => productionApi.settle(spaceId, move.id, state))} /> })),
     // A row left out is an order or a part the plan does not know of, so it is said here and not only beside the list.
     ...view.lists.filter((list) => list.notes.unreadable?.length).map((list) => ({ key: `unread:${list.kind}`, body: <Unread list={list} onPick={props.onPick} /> })),
     ...view.questions.map((question) => ({ key: question.key, body: <Question question={question} tr={tr} busy={busy} onPick={props.onPick} onAnswer={(value) => void act(() => productionApi.answer(spaceId, question.key, value))} /> })),
     ...view.advice.map((advice) => ({
       key: `advice:${advice.order}`,
-      body: <Choices advice={advice} view={view} tr={tr} busy={busy} onChoose={(choice) => (choice.kind === 'overtime' ? void act(() => productionApi.choose(spaceId, { order: advice.order, kind: choice.kind, target: choice.target })) : props.onLetter(advice.order, choice))} />,
+      body: <Choices advice={advice} view={view} tr={tr} busy={busy} onChoose={(choice) => (choice.kind === 'overtime' || choice.kind === 'substitute' ? void act(() => productionApi.choose(spaceId, { order: advice.order, kind: choice.kind, target: choice.target, wanted: choice.wanted })) : props.onLetter(advice.order, choice))} />,
     })),
-    ...(view.next && !view.next.published && view.next.work.length > 0 && !view.stale ? [{ key: 'publish', body: <Publish view={view} tr={tr} busy={busy} onPublish={() => void act(() => productionApi.publish(spaceId))} /> }] : []),
+    ...(view.next && !view.next.published && view.next.work.length > 0 && !view.stale ? [{ key: 'publish', body: <Publish view={view} tr={tr} busy={busy} onPrint={props.onPrint} onPublish={() => void act(() => productionApi.publish(spaceId))} /> }] : []),
   ]
   if (items.length === 0) return null
   const index = Math.min(at, items.length - 1)
@@ -428,8 +494,15 @@ function Choices(props: { advice: Advice; view: ProductionView; tr: Names; busy:
   const { advice, tr, view } = props
   const order = view.plan?.orders.find((item) => item.id === advice.order)
   const best = advice.options.find((choice) => choice.recommended)
-  const title = (choice: Choice) =>
-    choice.kind === 'supplier' ? t('Ask {{party}} to deliver on {{date}}', { party: tr(choice.party), date: formatDay(choice.wanted) }) : choice.kind === 'overtime' ? t('Overtime on line {{line}} until {{date}}', { line: choice.target, date: formatDay(choice.wanted) }) : t('Agree on {{date}} with the customer', { date: formatDay(choice.wanted) })
+  const title = (choice: Choice) => {
+    // For another part, `wanted` is its code and not a day.
+    const date = choice.kind === 'substitute' ? '' : formatDay(choice.wanted)
+    if (choice.kind === 'supplier') return t('Ask {{party}} to deliver on {{date}}', { party: tr(choice.party), date })
+    if (choice.kind === 'overtime') return t('Overtime on line {{line}} until {{date}}', { line: choice.target, date })
+    if (choice.kind === 'split') return t('Deliver {{amount}} on time, the rest on {{date}}', { amount: formatAmount(choice.qty ?? 0), date })
+    if (choice.kind === 'substitute') return t('Use {{other}} instead of {{part}}', { other: tr(choice.wanted_name ?? choice.wanted), part: tr(choice.name) })
+    return t('Agree on {{date}} with the customer', { date })
+  }
   return (
     <div className='grid gap-4'>
       <h3 className={TITLE}>
@@ -439,9 +512,9 @@ function Choices(props: { advice: Advice; view: ProductionView; tr: Names; busy:
       </h3>
       <div className='grid gap-2.5 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]'>
         {advice.options.map((choice) => {
-          const blocked = choice.result.delayed.length > 0 && !view.rights.direct
+          const blocked = (choice.result.delayed.length > 0 || choice.kind === 'substitute') && !view.rights.direct
           return (
-            <Option key={`${choice.kind}:${choice.target}`} suggested={choice.recommended} title={title(choice)} disabled={props.busy || blocked} note={blocked ? t('A director decides this') : undefined} onClick={() => props.onChoose(choice)}>
+            <Option key={`${choice.kind}:${choice.target}:${choice.wanted}`} suggested={choice.recommended} title={title(choice)} disabled={props.busy || blocked} note={blocked ? t('A director decides this') : undefined} onClick={() => props.onChoose(choice)}>
               <Effects result={choice.result} tr={tr} />
             </Option>
           )
@@ -502,7 +575,7 @@ function Waiting(props: { move: Move; tr: Names; busy: boolean; onSettle: (state
   return (
     <div className='grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_auto]'>
       <div className='grid gap-1'>
-        <h3 className={TITLE}>{t('Did {{party}} agree to {{date}}?', { party: props.tr(move.party), date: formatDay(move.wanted) })}</h3>
+        <h3 className={TITLE}>{move.qty ? t('Did {{party}} agree to {{amount}} first and the rest on {{date}}?', { party: props.tr(move.party), amount: formatAmount(move.qty), date: formatDay(move.wanted) }) : t('Did {{party}} agree to {{date}}?', { party: props.tr(move.party), date: formatDay(move.wanted) })}</h3>
         <p className='text-[13px] text-neutral-500'>{t('Until then the plan counts on {{date}}.', { date: formatDay(move.was) })}</p>
       </div>
       <div className='flex flex-wrap gap-2 max-md:[&>button]:min-h-11 max-md:[&>button]:flex-1'>
@@ -514,6 +587,29 @@ function Waiting(props: { move: Move; tr: Names; busy: boolean; onSettle: (state
         </Button>
         <Button disabled={busy} onClick={() => props.onSettle('cancelled')}>
           {t('Take it back')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** A purchase request that got no answer: only someone looking there knows whether it was made. */
+function Arrived(props: { request: PurchaseRequest; view: ProductionView; tr: Names; busy: boolean; onFound: (found: boolean) => void }) {
+  const { t } = useTranslation()
+  const { request, view } = props
+  const system = view.connection?.vendor === request.vendor ? systemName({ system: request.vendor, name: view.connection.name }, t) : t(SYSTEMS[request.vendor].label)
+  return (
+    <div className='grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_auto]'>
+      <div className='grid gap-1'>
+        <h3 className={TITLE}>{t('Is the purchase request in {{system}}?', { system })}</h3>
+        <p className='text-[13px] text-neutral-500'>{t('No answer came back. Look there for {{parts}}, so it is not bought twice.', { parts: request.lines.map((line) => `${props.tr(line.name)} ${formatAmount(line.qty)}`).join(', ') })}</p>
+      </div>
+      <div className='flex flex-wrap gap-2 max-md:[&>button]:min-h-11 max-md:[&>button]:flex-1'>
+        <Button variant='primary' disabled={props.busy} onClick={() => props.onFound(true)}>
+          {t('Yes, it is there')}
+        </Button>
+        <Button disabled={props.busy} onClick={() => props.onFound(false)}>
+          {t('No, it is not')}
         </Button>
       </div>
     </div>
@@ -535,12 +631,13 @@ function Question(props: { question: ProductionQuestion; tr: Names; busy: boolea
     left_in: () => (question.kind === 'left_in' ? t('Of {{amount}} {{name}} ordered, how many are still to come?', { amount: formatAmount(question.qty), name }) : ''),
     left_out: () => (question.kind === 'left_out' ? t('Of {{amount}} {{name}}, how many are still to ship to {{customer}}?', { amount: formatAmount(question.qty), name, customer: question.customer }) : ''),
     bom: () => (question.kind === 'bom' && question.loop ? t('The parts list of {{name}} contains itself', { name }) : t('Which parts does {{name}} need?', { name })),
+    process: () => t('Which step finishes {{name}}?', { name }),
   }[question.kind]()
   const why =
-    question.kind === 'unit' ? t('Without it the stock cannot be counted, so there is no plan yet.') : question.kind === 'lead' ? t('It must be bought, and no list says how long that takes.') : question.kind === 'arrived' ? question.supplier : question.kind === 'left_in' ? t('{{name}} delivered part of it, and the system does not say how much.', { name: question.supplier }) : question.kind === 'bom' ? t('Its orders have no date until the parts list has it.') : question.kind === 'rate' ? t('Its orders have no date until this is known.') : ''
+    question.kind === 'process' ? t('The MES counts every step. Only pieces that pass the last one are done.') : question.kind === 'unit' ? t('Without it the stock cannot be counted, so there is no plan yet.') : question.kind === 'lead' ? t('It must be bought, and no list says how long that takes.') : question.kind === 'arrived' ? question.supplier : question.kind === 'left_in' ? t('{{name}} delivered part of it, and the system does not say how much.', { name: question.supplier }) : question.kind === 'bom' ? t('Its orders have no date until the parts list has it.') : question.kind === 'rate' ? t('Its orders have no date until this is known.') : ''
   const number = Number(value)
   const valid = value !== '' && Number.isFinite(number) && (number > 0 || question.kind === 'left_in' || question.kind === 'left_out')
-  const input = <input inputMode='decimal' value={value} aria-label={ask} placeholder={question.kind === 'rate' ? t('Pieces a day') : question.kind === 'lead' ? t('Working days') : t('Quantity')} onChange={(event) => setValue(event.target.value.replace(/[^\d.]/g, ''))} className={`${FIELD} max-w-36`} />
+  const input = <input inputMode='decimal' value={value} aria-label={ask} placeholder={question.kind === 'rate' ? t('Pieces a day') : question.kind === 'lead' ? t('Working days') : t('Quantity')} onChange={(event) => setValue(event.target.value.replace(/[^\d.]/g, ''))} className={`${FIELD} max-w-44`} />
   const save = (answer: unknown) => (
     <Button variant='primary' className='min-h-11' disabled={busy || !valid || (question.kind === 'rate' && !(line ?? other.trim()))} onClick={() => props.onAnswer(answer)}>
       {t('Save')}
@@ -557,6 +654,13 @@ function Question(props: { question: ProductionQuestion; tr: Names; busy: boolea
           [3, 5, 7, 15].map((days) => (
             <Button key={days} className='min-h-11' disabled={busy} onClick={() => props.onAnswer(days)}>
               {t('{{count}} days', { count: days })}
+            </Button>
+          ))}
+        {question.kind === 'process' &&
+          question.processes.map((process) => (
+            <Button key={process.name} className='min-h-11 gap-2' disabled={busy} onClick={() => props.onAnswer(process.name)}>
+              <TranslatedText text={process.name} />
+              <span className='font-normal text-neutral-500 tabular-nums'>{formatAmount(process.qty)}</span>
             </Button>
           ))}
         {question.kind === 'arrived' && (
@@ -580,7 +684,7 @@ function Question(props: { question: ProductionQuestion; tr: Names; busy: boolea
             {line === null && <input value={other} placeholder={t('Name of the line')} aria-label={t('Name of the line')} maxLength={40} onChange={(event) => setOther(event.target.value)} className={`${FIELD} max-w-44`} />}
           </>
         )}
-        {question.kind !== 'arrived' && question.kind !== 'bom' && (
+        {question.kind !== 'arrived' && question.kind !== 'bom' && question.kind !== 'process' && (
           <>
             {input}
             {save(question.kind === 'rate' ? { line: line ?? other.trim(), per_day: number } : number)}
@@ -591,7 +695,7 @@ function Question(props: { question: ProductionQuestion; tr: Names; busy: boolea
   )
 }
 
-function Publish(props: { view: ProductionView; tr: Names; busy: boolean; onPublish: () => void }) {
+function Publish(props: { view: ProductionView; tr: Names; busy: boolean; onPublish: () => void; onPrint: () => void }) {
   const { t } = useTranslation()
   const { view, tr } = props
   const next = view.next!
@@ -616,6 +720,10 @@ function Publish(props: { view: ProductionView; tr: Names; busy: boolean; onPubl
       <div className='flex flex-wrap items-center gap-3'>
         <Button variant='primary' className='min-h-11' disabled={props.busy || blocked} onClick={props.onPublish}>
           {t('Send to the lines')}
+        </Button>
+        <Button className='min-h-11' onClick={props.onPrint}>
+          <Printer size={16} className='mr-1.5' />
+          {t('Print')}
         </Button>
         {blocked && <span className='text-[13px] text-amber-700'>{t('The lines already have these days, so a director confirms the change.')}</span>}
       </div>
@@ -783,98 +891,6 @@ function Rush(props: { spaceId: string; view: ProductionView; tr: Names; busy: b
         <Toggle label={t('A rush order may not make a promised order late')} checked={view.rule === 'yes'} disabled={!view.rights.direct || props.busy} onChange={(on) => void props.act(() => productionApi.rule(spaceId, on)).then((done) => done && setTrial(null))} />
       </div>
     </div>
-  )
-}
-
-/* ---- Parts, and the lines today ---- */
-
-function Materials(props: { view: ProductionView; tr: Names }) {
-  const { t } = useTranslation()
-  const { tr } = props
-  const { materials, enough } = props.view.plan!
-  const [all, setAll] = useState(false)
-  const shown = all ? materials : materials.slice(0, 6)
-  return (
-    <section className={CARD}>
-      <h2 className='text-[15px] font-semibold text-neutral-950'>{t('{{count}} parts to watch, {{enough}} have enough', { count: materials.length, enough })}</h2>
-      <ul className='mt-4 grid gap-3.5'>
-        {shown.map((item) => {
-          const buy = item.order > 0
-          const substitute = item.substitutes.find((other) => other.free > 0)
-          return (
-            <li key={item.item} className='grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 text-[13px] md:grid-cols-[9rem_minmax(0,1fr)_13rem]'>
-              <span className='truncate text-[14px] font-medium text-neutral-900'>{tr(item.name)}</span>
-              <span className='flex h-3 gap-0.5 overflow-hidden rounded-full max-md:order-last max-md:col-span-2' aria-hidden>
-                {[
-                  { size: item.stock, tone: 'bg-emerald-500' },
-                  { size: item.coming, tone: 'bg-[#0a7cff]' },
-                  { size: item.short, tone: 'bg-rose-500' },
-                ]
-                  .filter((part) => part.size > 0)
-                  .map((part) => (
-                    <motion.span key={part.tone} className={`h-full min-w-1 ${part.tone}`} initial={false} animate={{ flexGrow: part.size }} style={{ flexBasis: 0 }} transition={ease(MOTION.chart)} />
-                  ))}
-              </span>
-              <span className={`tabular-nums max-md:text-right ${buy ? 'font-medium text-rose-600' : 'text-neutral-500'}`}>
-                {buy ? (item.needed_on ? t('Buy {{amount}}, needed {{date}}', { amount: formatAmount(item.order), date: formatDay(item.needed_on) }) : t('Buy {{amount}}', { amount: formatAmount(item.order) })) : t('{{amount}} on its way', { amount: formatAmount(item.coming) })}
-                {buy && substitute && <span className='block font-normal text-neutral-500'>{t('or use {{amount}} {{name}}', { amount: formatAmount(substitute.free), name: tr(substitute.name) })}</span>}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-      <p className='mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-neutral-500'>
-        <Key look='size-2.5 rounded-full bg-emerald-500'>{t('In stock')}</Key>
-        <Key look='size-2.5 rounded-full bg-[#0a7cff]'>{t('On its way')}</Key>
-        {materials.some((item) => item.short > 0) && <Key look='size-2.5 rounded-full bg-rose-500'>{t('To buy')}</Key>}
-        {materials.length > shown.length && (
-          <button type='button' onClick={() => setAll(true)} className='ml-auto min-h-9 text-[13px] font-medium text-[#0a6be0]'>
-            {t('Show all')}
-          </button>
-        )}
-      </p>
-    </section>
-  )
-}
-
-function Today(props: { view: ProductionView; tr: Names; onReport?: () => void }) {
-  const { t } = useTranslation()
-  const { work } = props.view.today
-  return (
-    <section className={CARD}>
-      <header className='flex items-center justify-between gap-3'>
-        <h2 className='text-[15px] font-semibold text-neutral-950'>{t('Today on the lines')}</h2>
-        {props.onReport && (
-          <Button size='sm' onClick={props.onReport}>
-            {t('Report output')}
-          </Button>
-        )}
-      </header>
-      <ul className='mt-4 grid gap-3.5 md:grid-cols-2 md:gap-x-8'>
-        {work.map((item) => {
-          const made = item.report?.qty ?? 0
-          const short = item.report !== null && made < item.qty
-          return (
-            <li key={`${item.line}:${item.order_id}`} className='grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 text-[13px]'>
-              <span className='grid size-9 place-items-center rounded-lg bg-ink/[0.05] text-[14px] font-semibold text-neutral-900'>{item.line.slice(0, 3)}</span>
-              <span className='grid min-w-0 gap-1.5'>
-                <span className='flex justify-between gap-3'>
-                  <span className='truncate font-medium text-neutral-900'>{props.tr(item.name)}</span>
-                  <span className={`shrink-0 tabular-nums ${short ? 'font-medium text-rose-600' : 'text-neutral-500'}`}>
-                    {item.report ? formatAmount(made) : '–'} / {formatAmount(item.qty)}
-                    {item.report && !short && <Check size={13} weight='bold' className='ml-1 inline text-emerald-600' />}
-                  </span>
-                </span>
-                <span className='h-2 overflow-hidden rounded-full bg-ink/[0.07]' aria-hidden>
-                  <motion.span className={`block h-full rounded-full ${short ? 'bg-rose-500' : 'bg-emerald-500'}`} initial={false} animate={{ width: `${Math.min(100, (made / item.qty) * 100)}%` }} transition={ease(MOTION.chart)} />
-                </span>
-                {short && item.report?.reason && <span className='text-neutral-500'>{t({ material: 'Parts missing', machine: 'Machine down', people: 'Short of people', defects: 'Defects' }[item.report.reason])}</span>}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
   )
 }
 

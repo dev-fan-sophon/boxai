@@ -93,7 +93,7 @@ export function ShopReports(props: { spaceId: string; meId: number; view: Produc
             localStorage.setItem(lineKey, value)
             setPicked(value)
           }}
-          options={lines.map((value) => ({ value, label: t('Line {{line}}', { line: value }) }))}
+          options={lines.map((value) => ({ value, label: t('Production line {{line}}', { line: value }) }))}
         />
       )}
       {today.work

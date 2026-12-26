@@ -33,6 +33,7 @@ import { FundingNotice } from './components/problem'
 import { TeamPage } from './components/team'
 import { MePage } from './components/me-page'
 import { CompanyNudge, CompanyPage } from './components/company'
+import { ConnectionsPage } from './components/connections'
 import { UploadInbox } from './components/intake'
 import { AgentGallery } from './components/agents'
 import { VoiceCall } from './components/voice-call'
@@ -64,6 +65,7 @@ function joinCodeFromPath(): string | null {
 const onTeamPath = () => /^\/ebox\/team\/?$/.test(window.location.pathname)
 const onSettingsPath = () => /^\/ebox\/settings\/?$/.test(window.location.pathname)
 const onMePath = () => /^\/ebox\/me\/?$/.test(window.location.pathname)
+const onConnectionsPath = () => /^\/ebox\/connections\/?$/.test(window.location.pathname)
 const onCompanyPath = () => /^\/ebox\/company\/?$/.test(window.location.pathname)
 
 /** The Space in the path: its ID, 'new' for the create form, or null. */
@@ -93,6 +95,7 @@ export function App() {
   const [settings, setSettings] = useState(onSettingsPath)
   const [mine, setMine] = useState(onMePath)
   const [company, setCompany] = useState(onCompanyPath)
+  const [connections, setConnections] = useState(onConnectionsPath)
   const [spaceId, setSpaceId] = useState(spaceIdFromPath)
   const [meetingId, setMeetingId] = useState(meetingFromPath)
   // A call with Ebox: in a task, or on a desk where its first request starts one.
@@ -203,6 +206,7 @@ export function App() {
       setSettings(onSettingsPath())
       setMine(onMePath())
       setCompany(onCompanyPath())
+      setConnections(onConnectionsPath())
       setSpaceId(spaceIdFromPath())
       setMeetingId(meetingFromPath())
     }
@@ -217,6 +221,7 @@ export function App() {
       setSettings(onSettingsPath())
       setMine(onMePath())
       setCompany(onCompanyPath())
+      setConnections(onConnectionsPath())
       setSpaceId(spaceIdFromPath())
       setMeetingId(meetingFromPath())
     }
@@ -235,6 +240,7 @@ export function App() {
     setSpaceId(null)
     setMine(false)
     setCompany(false)
+    setConnections(false)
     setDrawer(false)
   }, [])
 
@@ -247,6 +253,7 @@ export function App() {
     setSpaceId(id)
     setMine(false)
     setCompany(false)
+    setConnections(false)
     setDrawer(false)
   }, [])
 
@@ -258,6 +265,7 @@ export function App() {
     setTeam(true)
     setMine(false)
     setCompany(false)
+    setConnections(false)
     setDrawer(false)
   }, [])
 
@@ -269,6 +277,7 @@ export function App() {
     setSettings(false)
     setMine(true)
     setCompany(false)
+    setConnections(false)
     setDrawer(false)
   }, [])
 
@@ -280,6 +289,19 @@ export function App() {
     setSettings(false)
     setMine(false)
     setCompany(true)
+    setConnections(false)
+    setDrawer(false)
+  }, [])
+
+  const openConnections = useCallback(() => {
+    window.history.pushState(null, '', '/ebox/connections')
+    setThreadId(null)
+    setSpaceId(null)
+    setTeam(false)
+    setSettings(false)
+    setMine(false)
+    setCompany(false)
+    setConnections(true)
     setDrawer(false)
   }, [])
 
@@ -291,6 +313,7 @@ export function App() {
     setSettings(true)
     setMine(false)
     setCompany(false)
+    setConnections(false)
     setDrawer(false)
   }, [])
 
@@ -496,6 +519,7 @@ export function App() {
     setThreadId(id)
     setMine(false)
     setCompany(false)
+    setConnections(false)
     setMobileBox(false)
   }
   const openMeeting = (id: string | null) => {
@@ -523,6 +547,8 @@ export function App() {
           onMine={openMine}
           company={company}
           onCompany={openCompany}
+          connections={connections}
+          onConnections={openConnections}
           me={me}
           onOpen={open}
           onNew={() => open(null)}
@@ -551,6 +577,8 @@ export function App() {
           onMine={openMine}
           company={company}
           onCompany={openCompany}
+          connections={connections}
+          onConnections={openConnections}
           me={me}
           onOpen={open}
           onNew={() => open(null)}
@@ -586,7 +614,7 @@ export function App() {
                 <TranslatedText text={threadInfo.space.name} />
               </button>
             )}
-            {settings || mine || company ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
+            {settings || mine || company || connections ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
           </h1>
           {taskSpace && (
             <button
@@ -643,6 +671,8 @@ export function App() {
               if (prefs.model && models.includes(prefs.model)) chooseModel(prefs.model)
             }}
           />
+        ) : connections ? (
+          <ConnectionsPage onSpace={openSpace} onSettings={openSettings} />
         ) : company ? (
           <CompanyPage me={me} first={new URLSearchParams(window.location.search).has('first')} onHome={() => open(null)} />
         ) : mine ? (
@@ -664,7 +694,7 @@ export function App() {
             </div>
           </div>
         ) : spaceId ? (
-          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} meeting={meetingId} onMeeting={openMeeting} onCall={voiceIn({ space: spaceId }).onCall} sections={spaceSections} />
+          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} meeting={meetingId} onMeeting={openMeeting} onCall={voiceIn({ space: spaceId }).onCall} onConnections={me.workspace?.role === 'admin' ? openConnections : undefined} sections={spaceSections} />
         ) : threadId ? (
           <>
             <div

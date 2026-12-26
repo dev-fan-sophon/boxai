@@ -1,24 +1,27 @@
 import { createHash } from 'node:crypto'
 
+import { readMisa, readOdoo, readSapB1 } from './connectors-vietnam.ts'
 import type { BomRow, Kind, Rows } from './sheets.ts'
 
 /**
- * Reads a factory's ERP, never writes to it. Both connectors follow the
- * vendors' published interfaces: Kingdee Cloud Galaxy (K3 Cloud WebAPI) with a
- * signed login, and Yonyou U8 through its open platform. Neither says what a
+ * Reads a factory's ERP; the one thing written there is in purchase.ts. The connectors follow the
+ * vendors' published interfaces; the two here are Kingdee Cloud Galaxy (K3 Cloud WebAPI) with a
+ * signed login, and Yonyou U8 through its open platform. None says what a
  * line makes in a day, and what they leave open Ebox asks a person.
  */
 
-export const VENDORS = ['kingdee', 'u8'] as const
+export const VENDORS = ['kingdee', 'u8', 'sap_b1', 'odoo', 'misa'] as const
 export type Vendor = (typeof VENDORS)[number]
-export type Settings = { url: string; account: string; user: string; app: string; source: string }
+export type Settings = { url: string; account: string; user: string; app: string; source: string; /** The paired computer that reaches it, when it only answers inside the company's network. */ via?: string }
 export type Reading = {
-  rows: Pick<Rows, 'orders' | 'bom' | 'stock' | 'incoming' | 'items'>
+  /** A list the system does not keep is absent, and comes from a file instead. */
+  rows: Partial<Pick<Rows, 'orders' | 'bom' | 'stock' | 'incoming' | 'items'>>
   /** Parts lists that use a fixed or stepped quantity, which the plan does not count. */
   skipped: string[]
 }
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
-export type ConnectError = 'auth' | 'address' | 'connect' | 'rights' | 'failed'
+/** `computer`: it is offline or unpaired. `permission`: its person did not allow the address. `update`: its Connect is too old. */
+export type ConnectError = 'auth' | 'address' | 'connect' | 'rights' | 'failed' | 'computer' | 'permission' | 'certificate' | 'update'
 export class ConnectProblem extends Error {
   readonly code: ConnectError
   constructor(code: ConnectError, message: string) {
@@ -28,15 +31,16 @@ export class ConnectProblem extends Error {
 }
 
 const MAX_PAGES = 200
-const text = (value: unknown) => (value === null || value === undefined ? '' : String(value).trim())
-const number = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0)
-const day = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.exec(text(value))?.[0] ?? ''
+export const text = (value: unknown) => (value === null || value === undefined ? '' : String(value).trim())
+export const number = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0)
+export const day = (value: unknown) => /^\d{4}-\d{2}-\d{2}/.exec(text(value))?.[0] ?? ''
 
-async function call(fetcher: Fetch, url: string, init: RequestInit): Promise<{ body: unknown; response: Response }> {
+export async function call(fetcher: Fetch, url: string, init: RequestInit): Promise<{ body: unknown; response: Response }> {
   let response: Response
   try {
     response = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(60_000) })
-  } catch {
+  } catch (error) {
+    if (error instanceof ConnectProblem) throw error
     // The reason may hold the address with its credentials, so only the kind of failure is kept.
     throw new ConnectProblem('connect', 'the system could not be reached')
   }
@@ -61,14 +65,14 @@ export function kingdeeSignature(account: string, user: string, app: string, sec
 }
 
 /** Kingdee reports a failed query as one row holding a result object. */
-function kingdeeFailure(body: unknown): string | null {
+export function kingdeeFailure(body: unknown): string | null {
   const first = Array.isArray(body) ? (Array.isArray(body[0]) ? body[0][0] : body[0]) : body
   const status = (first as { Result?: { ResponseStatus?: { IsSuccess?: boolean; Errors?: { Message?: string }[] } } } | null)?.Result?.ResponseStatus
   if (status) return status.Errors?.map((error) => text(error.Message)).join('; ') || 'the query failed'
   return Array.isArray(body) ? null : 'the query failed'
 }
 
-async function readKingdee(settings: Settings, secret: string, fetcher: Fetch): Promise<Reading> {
+export async function kingdeeSession(settings: Settings, secret: string, fetcher: Fetch) {
   const base = settings.url.replace(/\/+$/, '')
   const time = String(Math.floor(Date.now() / 1000))
   const login = await call(fetcher, `${base}/${SERVICE}.AuthService.LoginBySign.common.kdsvc`, {
@@ -84,10 +88,15 @@ async function readKingdee(settings: Settings, secret: string, fetcher: Fetch): 
     Cookie: login.response.headers.getSetCookie().map((cookie) => cookie.split(';')[0]).join('; '),
     ...(session.KDSVCSessionId ? { 'kdservice-sessionid': session.KDSVCSessionId } : {}),
   }
+  return { service: `${base}/${SERVICE}`, headers }
+}
+
+async function readKingdee(settings: Settings, secret: string, fetcher: Fetch): Promise<Reading> {
+  const { service, headers } = await kingdeeSession(settings, secret, fetcher)
   const query = async (form: string, keys: string[], filter: string, order: string): Promise<Record<string, unknown>[]> => {
     const rows: Record<string, unknown>[] = []
     for (let page = 0; page < MAX_PAGES; page++) {
-      const { body } = await call(fetcher, `${base}/${SERVICE}.DynamicFormService.ExecuteBillQuery.common.kdsvc`, {
+      const { body } = await call(fetcher, `${service}.DynamicFormService.ExecuteBillQuery.common.kdsvc`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ data: { FormId: form, FieldKeys: keys.join(','), FilterString: filter, OrderString: order, TopRowCount: 0, StartRow: page * PAGE, Limit: PAGE } }),
@@ -164,21 +173,27 @@ async function readKingdee(settings: Settings, secret: string, fetcher: Fetch): 
 // ---------------------------------------------------------------------------
 // Yonyou U8
 
-const U8 = 'https://api.yonyouup.com'
+export const U8 = 'https://api.yonyouup.com'
 
-async function readU8(settings: Settings, secret: string, fetcher: Fetch): Promise<Reading> {
-  const get = async (path: string, query: Record<string, string>) => {
-    const { body } = await call(fetcher, `${U8}/${path}?${new URLSearchParams(query)}`, { method: 'GET' })
-    const answer = body as Record<string, unknown> | null
-    if (text(answer?.errcode) !== '0') throw new ConnectProblem(path === 'system/token' ? 'auth' : 'rights', `${path}: ${text(answer?.errmsg) || 'the query failed'}`)
-    return answer!
-  }
+export const u8Get = (fetcher: Fetch) => async (path: string, query: Record<string, string>) => {
+  const { body } = await call(fetcher, `${U8}/${path}?${new URLSearchParams(query)}`, { method: 'GET' })
+  const answer = body as Record<string, unknown> | null
+  if (text(answer?.errcode) !== '0') throw new ConnectProblem(path === 'system/token' ? 'auth' : 'rights', `${path}: ${text(answer?.errmsg) || 'the query failed'}`)
+  return answer!
+}
+/** What every call after the token carries. */
+export async function u8Access(settings: Settings, secret: string, fetcher: Fetch): Promise<Record<string, string>> {
   // The caller's own ID is the user, the factory's is the account.
   const caller = { from_account: settings.user, app_key: settings.app }
-  const signed = (await get('system/token', { ...caller, app_secret: secret })).token as { id?: string } | string | undefined
+  const signed = (await u8Get(fetcher)('system/token', { ...caller, app_secret: secret })).token as { id?: string } | string | undefined
   const token = typeof signed === 'string' ? signed : text(signed?.id)
   if (!token) throw new ConnectProblem('auth', 'the system gave no token')
-  const access = { ...caller, to_account: settings.account, token, ...(settings.source ? { ds_sequence: settings.source } : {}) }
+  return { ...caller, to_account: settings.account, token, ...(settings.source ? { ds_sequence: settings.source } : {}) }
+}
+
+async function readU8(settings: Settings, secret: string, fetcher: Fetch): Promise<Reading> {
+  const get = u8Get(fetcher)
+  const access = await u8Access(settings, secret, fetcher)
 
   type Row = Record<string, unknown>
   const list = async (resource: string, query: Record<string, string> = {}): Promise<Row[]> => {
@@ -274,12 +289,14 @@ async function readU8(settings: Settings, secret: string, fetcher: Fetch): Promi
   return { rows: { orders, bom, stock, incoming, items }, skipped: [...skipped] }
 }
 
+const READERS: Record<Vendor, (settings: Settings, secret: string, fetcher: Fetch) => Promise<Reading>> = { kingdee: readKingdee, u8: readU8, sap_b1: readSapB1, odoo: readOdoo, misa: readMisa }
+
 /** Reads everything the plan needs from one system. */
 export async function readSystem(vendor: Vendor, settings: Settings, secret: string, fetcher: Fetch = fetch): Promise<Reading> {
-  const reading = await (vendor === 'kingdee' ? readKingdee : readU8)(settings, secret, fetcher)
+  const reading = await READERS[vendor](settings, secret, fetcher)
   // A line without a date or an item cannot be planned, and one with nothing left to do does not need to be.
-  reading.rows.orders = reading.rows.orders.filter((row) => row.item && row.due && row.qty > row.done)
-  reading.rows.incoming = reading.rows.incoming.filter((row) => row.item && row.due && row.qty > 0)
+  if (reading.rows.orders) reading.rows.orders = reading.rows.orders.filter((row) => row.item && row.due && row.qty > row.done)
+  if (reading.rows.incoming) reading.rows.incoming = reading.rows.incoming.filter((row) => row.item && row.due && row.qty > 0)
   return reading
 }
 export const SYSTEM_KINDS: Kind[] = ['orders', 'bom', 'stock', 'incoming', 'items']

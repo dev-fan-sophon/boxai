@@ -420,3 +420,53 @@ input {
     animation: none;
   }
 }
+
+/* The day's plan on paper: only that, black on white, a page for each day. */
+.production-print {
+  display: none;
+}
+@media print {
+  body:has(> .production-print) > :not(.production-print) {
+    display: none !important;
+  }
+  html:has(.production-print),
+  body:has(> .production-print) {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+  .production-print {
+    display: block;
+    color: #000;
+    font-size: 14pt;
+  }
+  .production-print section {
+    break-after: page;
+  }
+  .production-print section:last-child {
+    break-after: auto;
+  }
+  .production-print h1 {
+    margin-bottom: 12pt;
+    font-size: 24pt;
+    font-weight: 600;
+  }
+  .production-print table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .production-print :is(th, td) {
+    padding: 8pt 6pt;
+    border: 1px solid #000;
+    text-align: left;
+    vertical-align: top;
+  }
+  .production-print th {
+    font-size: 11pt;
+    font-weight: 500;
+  }
+  .production-print small {
+    display: block;
+    font-size: 10pt;
+  }
+}

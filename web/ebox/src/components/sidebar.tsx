@@ -1,4 +1,4 @@
-import { Buildings, CaretRight, CircleNotch, GearSix, Plus, NotePencil, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
+import { Buildings, CaretRight, CircleNotch, GearSix, Plus, NotePencil, Plugs, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -194,6 +194,8 @@ export function Sidebar({
   onMine,
   company,
   onCompany,
+  connections,
+  onConnections,
   onOpen,
   onNew,
   onTeam,
@@ -218,6 +220,9 @@ export function Sidebar({
   /** Whether the company profile is open. */
   company: boolean
   onCompany: () => void
+  /** Whether the connection center is open. */
+  connections: boolean
+  onConnections: () => void
   onOpen: (id: string) => void
   onNew: () => void
   onTeam: () => void
@@ -273,6 +278,19 @@ export function Sidebar({
               <Buildings size={15} weight={company ? 'fill' : 'regular'} />
             </span>
             <span className='min-w-0 flex-1 truncate'>{t('Company profile')}</span>
+          </button>
+        )}
+        {me.workspace?.role === 'admin' && (
+          <button
+            type='button'
+            onClick={onConnections}
+            aria-current={connections ? 'page' : undefined}
+            className='t-hover mb-1 flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
+          >
+            <span className='flex size-6 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-violet-700'>
+              <Plugs size={15} weight={connections ? 'fill' : 'regular'} />
+            </span>
+            <span className='min-w-0 flex-1 truncate'>{t('Connections')}</span>
           </button>
         )}
         {teamName && (
