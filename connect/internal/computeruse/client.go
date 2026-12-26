@@ -40,6 +40,13 @@ type Result struct {
 	Denied      bool   `json:"denied,omitempty"`
 	Stopped     bool   `json:"stopped,omitempty"`
 	SecretField bool   `json:"secret_field,omitempty"`
+
+	// Code is why a system in the company's network could not be read.
+	Code string `json:"code,omitempty"`
+	// Status, Cookies and Body (base64) are such a system's answer.
+	Status  int      `json:"status,omitempty"`
+	Cookies []string `json:"cookies,omitempty"`
+	Body    string   `json:"body_base64,omitempty"`
 }
 
 // ErrUnpaired is a device token Ebox no longer accepts: revoked in Ebox, or

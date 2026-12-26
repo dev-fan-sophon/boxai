@@ -40,6 +40,8 @@ func Default() *Service {
 			Store:  vaultStore{},
 			Exec:   defaultMachine,
 			Gate:   &Gate{},
+
+			Systems: &Systems{Path: filepath.Join(appdir.Config(), "computer-systems.json")},
 		}
 		// Signing out of BoxAI unpairs this computer first, while the
 		// token can still revoke itself in Ebox.
@@ -135,6 +137,20 @@ func Handler(s *Service) http.Handler {
 		}
 		if json.NewDecoder(r.Body).Decode(&in) != nil || !s.Gate.Answer(in.ID, in.Decision) {
 			respond(w, 409, map[string]string{"error": "That step is no longer waiting"})
+			return
+		}
+		state(w, r)
+	})
+	mux.HandleFunc("POST /api/computer/forget-system", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Origin string `json:"origin"`
+		}
+		if json.NewDecoder(r.Body).Decode(&in) != nil || in.Origin == "" || s.Systems == nil {
+			respond(w, 400, map[string]string{"error": "Choose the system to forget"})
+			return
+		}
+		if err := s.Systems.Forget(in.Origin); err != nil {
+			respond(w, 409, map[string]string{"error": err.Error()})
 			return
 		}
 		state(w, r)

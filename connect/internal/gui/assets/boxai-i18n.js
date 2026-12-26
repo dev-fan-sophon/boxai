@@ -6094,6 +6094,14 @@ const I18N = {
     "Deny": "Từ chối",
     "Allow once": "Cho phép một lần",
     "Allow for this task": "Cho phép cho tác vụ này",
+    "Allow": "Cho phép",
+    "Ebox wants to read a company system through this computer": "Ebox muốn đọc một hệ thống của công ty qua máy tính này",
+    "Ebox reads this system through this computer until you take it back here": "Ebox sẽ đọc hệ thống này qua máy tính này cho đến khi bạn thu hồi tại đây",
+    "Ebox reads this system through this computer until you take it back here. No known authority signed its certificate, so Connect remembers this one and refuses any other": "Ebox sẽ đọc hệ thống này qua máy tính này cho đến khi bạn thu hồi tại đây. Chứng chỉ của hệ thống không do tổ chức quen thuộc nào ký, nên Connect ghi nhớ chứng chỉ này và từ chối mọi chứng chỉ khác",
+    "Company systems Ebox reads through this computer": "Hệ thống công ty Ebox đọc qua máy tính này",
+    "Last read {time}": "Đọc lần cuối lúc {time}",
+    "Not read since Connect started": "Chưa đọc từ khi Connect khởi động",
+    "Take back": "Thu hồi",
   },
 };
 

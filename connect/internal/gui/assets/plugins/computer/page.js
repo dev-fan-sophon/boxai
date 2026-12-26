@@ -16,6 +16,8 @@ window.boxaiComputer = (() => {
     submit: "It submits a form",
     file: "It chooses a file to upload",
     download: "It downloads a file",
+    system: "Ebox reads this system through this computer until you take it back here",
+    system_cert: "Ebox reads this system through this computer until you take it back here. No known authority signed its certificate, so Connect remembers this one and refuses any other",
   };
   let state = null, shownPrompt = "", drawn = "", busy = false, timer;
   const native = mode === "window" && !web;
@@ -96,6 +98,17 @@ window.boxaiComputer = (() => {
     unpair.onclick = () => call("unpair", {});
     actions.append(unpair);
     const nodes = [head, list, actions];
+    if (state.systems?.length) {
+      const systems = el("div", "list prefs computer-systems");
+      for (const one of state.systems) {
+        const used = one.used ? t("Last read {time}", { time: new Date(one.used).toLocaleTimeString(locale) }) : t("Not read since Connect started");
+        const r = row(systems, one.origin, used);
+        const remove = el("button", "text", t("Take back"));
+        remove.onclick = () => call("forget-system", { origin: one.origin });
+        r.append(remove);
+      }
+      nodes.push(el("h2", "label", t("Company systems Ebox reads through this computer")), systems);
+    }
     if (state.log?.length) {
       const steps = el("div", "list prefs computer-log");
       for (const entry of state.log.slice(-10).reverse()) {
@@ -130,8 +143,10 @@ window.boxaiComputer = (() => {
     once.onclick = () => answer("once");
     const task = el("button", "text", t("Allow for this task"));
     task.onclick = () => answer("task");
-    buttons.append(deny, once, task);
-    const nodes = [el("h3", "", t("Ebox wants to take this step on your computer"))];
+    const system = p.action === "system_allow";
+    if (system) task.textContent = t("Allow");
+    buttons.append(...(system ? [deny, task] : [deny, once, task]));
+    const nodes = [el("h3", "", t(system ? "Ebox wants to read a company system through this computer" : "Ebox wants to take this step on your computer"))];
     if (p.step) nodes.push(el("p", "computer-step", p.step));
     nodes.push(el("code", "computer-summary", p.summary));
     if (reasons[p.reason]) nodes.push(el("p", "note", t(reasons[p.reason])));

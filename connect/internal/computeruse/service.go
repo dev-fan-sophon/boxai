@@ -42,6 +42,9 @@ const (
 	ReasonSubmit   = "submit"   // submits a form
 	ReasonFile     = "file"     // chooses a file to upload
 	ReasonDownload = "download" // downloads a file
+
+	ReasonSystem     = "system"      // lets Ebox read a system in the company's network
+	ReasonSystemCert = "system_cert" // the same, and no known authority signed its certificate
 )
 
 // Entry is one step in the local log the Account tab shows.
@@ -65,6 +68,8 @@ type State struct {
 	Prompt      *Prompt `json:"prompt,omitempty"`
 	Log         []Entry `json:"log"`
 	AllowedTask int     `json:"allowed_tasks"`
+	// Systems are the addresses in the company's network Ebox may read.
+	Systems []System `json:"systems,omitempty"`
 }
 
 type queued struct {
@@ -78,6 +83,8 @@ type Service struct {
 	Store  TokenStore
 	Exec   Executor
 	Gate   *Gate
+	// Systems is nil where no system in the company's network can be read.
+	Systems *Systems
 
 	mu       sync.Mutex
 	token    string
@@ -94,12 +101,14 @@ type Service struct {
 	started  bool
 	wake     chan struct{}
 	work     chan queued
+	requests chan struct{}
 }
 
 func (s *Service) init() {
 	if s.wake == nil {
 		s.wake = make(chan struct{}, 1)
 		s.work = make(chan queued, 64)
+		s.requests = make(chan struct{}, maxSystemRequests)
 		s.allowed = map[string]bool{}
 		s.stopped = map[string]time.Time{}
 		s.running = map[string]context.CancelFunc{}
@@ -186,7 +195,7 @@ func (s *Service) loop(ctx context.Context) {
 		backoff = time.Second
 		s.setOnline(true, "")
 		if cmd != nil {
-			s.dispatch(*cmd)
+			s.dispatch(ctx, *cmd)
 		}
 	}
 }
@@ -209,10 +218,22 @@ func (s *Service) forget(ctx context.Context, token, msg string) {
 	if err := s.Store.Clear(ctx); err != nil {
 		log.Printf("computer use: forgetting the device token: %v", err)
 	}
+	s.forgetSystems()
+}
+
+func (s *Service) forgetSystems() {
+	if s.Systems == nil {
+		return
+	}
+	if err := s.Systems.Clear(); err != nil {
+		log.Printf("computer use: forgetting the allowed systems: %v", err)
+	}
 }
 
 // dispatch handles control commands at once and queues steps for the worker.
-func (s *Service) dispatch(cmd Command) {
+// Requests to an allowed system go beside the worker: they touch nothing on
+// the screen and must not wait for a step the person is thinking about.
+func (s *Service) dispatch(ctx context.Context, cmd Command) {
 	switch cmd.Action {
 	case "stop":
 		s.stopThread(cmd.ThreadID)
@@ -221,6 +242,15 @@ func (s *Service) dispatch(cmd Command) {
 		id, _ := cmd.Args["command_id"].(string)
 		s.cancelCommand(id)
 		return
+	case actionSystemRequest:
+		if s.Systems != nil {
+			go func() {
+				s.requests <- struct{}{}
+				defer func() { <-s.requests }()
+				s.send(cmd.ID, s.requestSystem(ctx, cmd))
+			}()
+			return
+		}
 	}
 	select {
 	case s.work <- queued{cmd: cmd, at: time.Now()}:
@@ -330,7 +360,8 @@ func (s *Service) Execute(ctx context.Context, cmd Command) Result {
 	s.mu.Lock()
 	s.init()
 	s.mu.Unlock()
-	if !browserActions[cmd.Action] && !desktopActions[cmd.Action] {
+	system := cmd.Action == actionAllowSystem && s.Systems != nil
+	if !browserActions[cmd.Action] && !desktopActions[cmd.Action] && !system {
 		return Result{Error: fmt.Sprintf("unknown action %q", cmd.Action)}
 	}
 	if cmd.Args == nil {
@@ -351,6 +382,9 @@ func (s *Service) Execute(ctx context.Context, cmd Command) Result {
 		s.mu.Unlock()
 	}()
 
+	if system {
+		return s.record(cmd, s.allowSystem(ctx, cmd))
+	}
 	// What the page shows is the most specific reason; then Ebox's mark.
 	// The whole screen shows more than the task: the first desktop step
 	// of a task always asks.
@@ -468,6 +502,7 @@ func (s *Service) Unpair(ctx context.Context) error {
 	if err := s.Store.Clear(ctx); err != nil {
 		return err
 	}
+	s.forgetSystems()
 	s.mu.Lock()
 	s.token, s.loaded, s.name, s.online, s.lastErr = "", true, "", false, ""
 	s.allowed = map[string]bool{}
@@ -491,6 +526,13 @@ func (s *Service) Snapshot(ctx context.Context) State {
 		st.Current = &c
 	}
 	st.Prompt = s.Gate.Pending()
+	if s.Systems != nil {
+		list, err := s.Systems.List()
+		if err != nil && st.Error == "" {
+			st.Error = "The list of allowed systems can't be read, so none is"
+		}
+		st.Systems = list
+	}
 	return st
 }
 
