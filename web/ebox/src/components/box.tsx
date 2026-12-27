@@ -1,4 +1,4 @@
-import { IdentificationCard, ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, Hourglass, LockSimple, Timer, Bell, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
+import { ArrowUUpLeft, IdentificationCard, ArrowRight, ArrowSquareOut, ArrowsOutSimple, Copy, Hourglass, LockSimple, Timer, Bell, Check, CheckCircle, Lightbulb, PencilSimple, Plus, Sparkle, Swap, WarningCircle, X, XCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -554,6 +554,25 @@ export function TaskDetail(props: {
         </p>
       )}
 
+      {task.can_return && (
+        <button
+          type='button'
+          disabled={busy}
+          title={t('It leaves the tracker and goes back to a conversation. Submit it again any time.')}
+          onClick={() =>
+            void run(async () => {
+              await boxApi.takeBack(props.spaceId, task.thread_id, task.version)
+              toast.success(t('Back to discussion. Nobody is waiting on it now.'))
+              window.dispatchEvent(new Event(SPACE_CHANGED))
+            })
+          }
+          className='t-press -ml-2 inline-flex min-h-8 items-center gap-1.5 justify-self-start rounded-lg px-2 text-[13px] font-medium text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-900 disabled:opacity-50'
+        >
+          <ArrowUUpLeft size={14} weight='bold' />
+          {t('Back to discussion')}
+        </button>
+      )}
+
       <section>
         <h4 className='text-[12px] font-semibold tracking-[0.04em] text-neutral-500 uppercase'>{t('History')}</h4>
         <ol className='mt-2.5'>
@@ -651,6 +670,8 @@ function eventLook(event: BoxEvent, definition: BoxDefinition): { icon: Icon; to
   if (event.action === 'create') return { icon: Plus, tone: 'bg-sky-100 text-sky-700' }
   if (event.action === 'edit') return { icon: PencilSimple, tone: 'bg-neutral-100 text-neutral-600' }
   if (event.action === 'confirm') return { icon: Check, tone: 'bg-emerald-100 text-emerald-700' }
+  if (event.action === 'return') return { icon: ArrowUUpLeft, tone: 'bg-neutral-100 text-neutral-600' }
+  if (event.action === 'withdraw_file' || event.action === 'void_file') return { icon: X, tone: 'bg-amber-100 text-amber-700' }
   if (event.action === 'dismiss' || event.action === 'discard') return { icon: X, tone: 'bg-neutral-100 text-neutral-500' }
   if (event.action === 'overdue') return { icon: Bell, tone: 'bg-rose-100 text-rose-700' }
   if (event.action === 'reminder') return { icon: Bell, tone: 'bg-amber-100 text-amber-700' }

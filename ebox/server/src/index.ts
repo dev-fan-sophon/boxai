@@ -61,6 +61,7 @@ import {
   MAX_IMAGE_BYTES,
   MAX_UPLOAD_BYTES,
   sharedWith,
+  withdrawnIn,
   shareWithThread,
   viewOf,
 } from './attachments.ts'
@@ -90,6 +91,8 @@ import {
   createSpace,
   getSpace,
   listSpaces,
+  setDirect,
+  submitsDirectly,
   SpaceProblem,
   spaceManagers,
   spaceMembers,
@@ -108,7 +111,7 @@ import {
   deleteSpaceFile,
   fileVersions,
   getSpaceFile,
-  keepTaskAttachment,
+  keepAttachment,
   listSpaceFiles,
   migrateSpaceIndex,
   pendingSupersessions,
@@ -145,7 +148,10 @@ import {
 import { addDelegation, DelegationProblem, endDelegation, standingInFor, teamDelegations } from './delegation.ts'
 import { answerItems, assignItems, closeHandover, HandoverProblem, startHandover, visibleHandovers } from './handover.ts'
 import { CalendarProblem, setWorkCalendar, workCalendar } from './workdays.ts'
-import { hiddenPaths, markReviewed, readable, REVIEWER_ROLE, setAudience } from './space-files.ts'
+import { hiddenPaths, markReviewed, readable, readerOf, REVIEWER_ROLE, setAudience } from './space-files.ts'
+import { dropRequest, prepareRequest, requestView, submitRequest } from './discussion.ts'
+import { indexMissing, searchThreads } from './search.ts'
+import { withdrawFile } from './withdraw.ts'
 import type { Reader, SpaceFile } from './space-files.ts'
 import type { BoxDefinition } from './box.ts'
 import { askedAt, askTarget, blockedBy, evidenceFor, filled, followUpSpace, missingFor, noteAnswer, noteAsk, settleDuplicate, slaDue, slaNotices } from './box.ts'
@@ -156,7 +162,6 @@ import {
   allowedActions,
   isFinalStage,
   waitsFor,
-  backfillTasks,
   boxDraft,
   boxHistory,
   boxOf,
@@ -164,6 +169,9 @@ import {
   boxRoles,
   rolesIn,
   canEditTask,
+  canReturn,
+  canSeeConversation,
+  returnTask,
   lockedFields,
   canSeeTask,
   confirmDraft,
@@ -270,16 +278,18 @@ function clientView(view: ConversationView) {
 
 /** What a client gets for a thread: who may delete it, and its Space for the header. */
 function threadView(user: GatewayUser, thread: Thread) {
-  let space: { id: string; name: string } | null = null
+  let desk: Space | undefined
   if (thread.space_id) {
     try {
-      const found = getSpace(user, thread.space_id)
-      space = { id: found.id, name: found.name }
+      desk = getSpace(user, thread.space_id)
     } catch {
-      space = null
+      desk = undefined
     }
   }
-  return { ...thread, space, can_delete: canDeleteThread(user, thread), read_only: space !== null && readOnly(user, thread) }
+  const space = desk ? { id: desk.id, name: desk.name } : null
+  /** A desk conversation nobody has submitted yet, with the request Ebox prepared from it, if any. */
+  const discussing = desk !== undefined && !findTask(thread.id)
+  return { ...thread, space, discussing, request: desk && discussing ? requestView(user, desk, thread) : null, withdrawn: withdrawnIn(thread.id), can_delete: canDeleteThread(user, thread), read_only: space !== null && readOnly(user, thread) }
 }
 
 /**
@@ -313,14 +323,13 @@ function badgeOf(user: GatewayUser, space: Space): string {
  * task's files stay in the task. A full folder keeps the file in the task alone.
  */
 function keepAttachments(user: GatewayUser, thread: Thread, space: Space, input: Input): SpaceFile[] {
-  const task = findTask(thread.id)
-  if (!task || boxOf(space.id).definition.privacy !== 'space') return []
+  if (boxOf(space.id).definition.privacy !== 'space') return []
   const kept: SpaceFile[] = []
   for (const id of attachmentIds(input)) {
     const attachment = findAttachment(id)
     if (!attachment) continue
     try {
-      kept.push(keepTaskAttachment(user, space, task.number, attachment))
+      kept.push(keepAttachment(user, space, thread.id, attachment))
     } catch (error) {
       if (!(error instanceof SpaceProblem)) throw error
     }
@@ -405,9 +414,7 @@ function spaceError(c: Context<AuthEnv>, error: unknown) {
 function visibleThread(user: GatewayUser, id: string): Thread | undefined {
   const thread = threadFor(user, id)
   if (!thread?.space_id) return thread
-  const task = findTask(thread.id)
-  if (!task) return thread
-  return canSeeTask(user, getSpace(user, thread.space_id), task) ? thread : undefined
+  return canSeeConversation(user, getSpace(user, thread.space_id), thread.id) ? thread : undefined
 }
 
 /** Viewers read a Space's tasks but do not write in them. */
@@ -455,6 +462,7 @@ function taskView(user: GatewayUser, space: Space, task: Task) {
       return record ? { id: record.id, number: record.number, title: record.title } : null
     })(),
     can_edit: canEditTask(user, space, task),
+    can_return: canReturn(user, space, task),
     can_accept: canAccept,
     accepts_changes_only: canAccept && !mayAct,
     locked_fields: lockedFields(definition, task),
@@ -512,7 +520,7 @@ function taskCard(thread: Thread) {
 
 /** The caller as a reader of the Space folder: managers and team admins see everything. */
 function readerFor(user: GatewayUser, space: Space): Reader {
-  return { manager: canManage(user, space), roles: rolesIn(space, user.id) }
+  return readerOf(space, user.id, canManage(user, space))
 }
 
 /** A Space file the caller may see, or undefined, so hidden files read as missing. */
@@ -522,7 +530,14 @@ function visibleFile(user: GatewayUser, space: Space, fileId: string) {
 }
 
 function spaceView(user: GatewayUser, space: Space) {
-  return { ...space, can_manage: canManage(user, space), role: spaceRole(user, space), members: spaceMembers(space.id) }
+  return {
+    ...space,
+    can_manage: canManage(user, space),
+    role: spaceRole(user, space),
+    members: spaceMembers(space.id),
+    /** Whether a complete request goes to its approver without a card to confirm. */
+    direct: submitsDirectly(space.id, boxOf(space.id).definition.template),
+  }
 }
 
 const api = new Hono<AuthEnv>()
@@ -631,8 +646,18 @@ api.post('/translate', async (c) => {
 })
 
 api.get('/threads', (c) => {
-  return c.json({ success: true, data: listThreads(c.get('user').id, 200) })
+  const user = c.get('user')
+  const desks = new Map(listSpaces(user).map((space) => [space.id, space]))
+  const threads = listThreads(user.id, 200).flatMap((thread): (Thread & { space: { id: string; name: string } | null; number: number | null })[] => {
+    if (!thread.space_id) return [{ ...thread, space: null, number: null }]
+    const space = desks.get(thread.space_id)
+    return space ? [{ ...thread, space: { id: space.id, name: space.name }, number: findTask(thread.id)?.number ?? null }] : []
+  })
+  return c.json({ success: true, data: threads })
 })
+
+/** The caller's conversations, and those on desks they can see, that match a title, number, words, or file name. */
+api.get('/search', (c) => c.json({ success: true, data: searchThreads(c.get('user'), (c.req.query('q') ?? '').slice(0, 200)) }))
 
 api.post('/threads', async (c) => {
   const input = await readInput(c)
@@ -672,6 +697,39 @@ api.delete('/threads/:id', async (c) => {
   deleteThread(thread.id)
   await closeThread(thread)
   return c.json({ success: true })
+})
+
+/** Submits the request prepared in a discussion, which makes it a task. */
+api.post('/threads/:id/submit', (c) => {
+  const user = c.get('user')
+  const thread = visibleThread(user, c.req.param('id'))
+  if (!thread?.space_id) return c.json({ success: false, message: 'thread not found' }, 404)
+  try {
+    const space = getSpace(user, thread.space_id)
+    return c.json({ success: true, data: taskView(user, space, submitRequest(user, space, thread)) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Puts the prepared request aside; the discussion goes on. */
+api.delete('/threads/:id/request', (c) => {
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
+  if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  if (readOnly(c.get('user'), thread)) return c.json({ success: false, message: 'you can only view this space' }, 403)
+  dropRequest(thread.id)
+  return c.json({ success: true })
+})
+
+/** Takes back a file sent in a conversation. */
+api.post('/threads/:id/files/:fileId/withdraw', async (c) => {
+  const thread = visibleThread(c.get('user'), c.req.param('id'))
+  if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  try {
+    return c.json({ success: true, data: await withdrawFile(c.get('user'), thread, { id: c.req.param('fileId') }) })
+  } catch (error) {
+    return boxError(c, error)
+  }
 })
 
 api.post('/threads/:id/messages', async (c) => {
@@ -750,6 +808,7 @@ async function readableAttachment(c: Context<AuthEnv>, id: string) {
   if (!thread?.space_id) return undefined
   const attachment = findAttachment(id)
   if (!attachment) return undefined
+  if (attachment.withdrawn_at !== null && attachment.voided === 0) return undefined
   if (sharedWith(id, thread.id)) return attachment
   const inChat = threadChat(thread.id).some((message) => message.attachments.some((item) => item.id === id))
   let inEntries = false
@@ -1026,9 +1085,11 @@ api.get('/spaces/:id', (c) => {
 })
 
 api.patch('/spaces/:id', async (c) => {
-  const body = ((await c.req.json().catch(() => null)) ?? {}) as SpaceInput
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as SpaceInput & { direct?: unknown }
   try {
-    return c.json({ success: true, data: spaceView(c.get('user'), updateSpace(c.get('user'), c.req.param('id'), body)) })
+    const space = updateSpace(c.get('user'), c.req.param('id'), body)
+    if (typeof body.direct === 'boolean') setDirect(c.get('user'), space, body.direct)
+    return c.json({ success: true, data: spaceView(c.get('user'), space) })
   } catch (error) {
     return spaceError(c, error)
   }
@@ -1043,7 +1104,7 @@ api.delete('/spaces/:id', (c) => {
   }
 })
 
-/** Starts a task in a Space; everyone who can see the Space can open and join it. */
+/** Starts a conversation in a Space. It is a discussion until someone submits a request from it. */
 api.post('/spaces/:id/threads', async (c) => {
   let space: Space
   try {
@@ -1061,7 +1122,6 @@ api.post('/spaces/:id/threads', async (c) => {
   const title = Array.from((input.text || names?.[0]?.name || '').replace(/\s+/g, ' ')).slice(0, 80).join('')
   const thread = createThread(c.get('user').id, title, input.model, space.id)
   addParticipant(thread.id, c.get('user').id, c.get('user').username)
-  startTask(thread, space, { id: c.get('user').id, name: c.get('user').username })
   await submitAs(c.get('user'), thread, input)
   mention(c.get('user'), thread, space, await mentionedColleagues(c, space, input), Array.from(input.text).slice(0, 140).join(''))
   void nameThread(thread, input.text || names?.map((file) => file.name).join(', ') || '')
@@ -1406,6 +1466,21 @@ api.post('/spaces/:id/tasks/:threadId/actions', async (c) => {
       startHandover(space.workspace_id, { id: user.id, name: user.username, admin: true }, { id: leaving.id, name: leaving.name }, `#${next.number} ${next.title}`)
     }
     return c.json({ success: true, data: taskView(user, space, next) })
+  } catch (error) {
+    return boxError(c, error)
+  }
+})
+
+/** Takes a request back into discussion, before anyone decided on it. */
+api.post('/spaces/:id/tasks/:threadId/return', async (c) => {
+  try {
+    const user = c.get('user')
+    const { space, task } = taskOf(user, c.req.param('id'), c.req.param('threadId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { version?: unknown }
+    returnTask(user, space, task, body.version)
+    // What was filled in stays as the card, so changing one thing does not mean starting over.
+    if (Object.keys(task.fields).length > 0) prepareRequest(findThread(task.thread_id)!, space, { title: task.title || `#${task.number}`, fields: task.fields, due_date: dueDate(task.due_at) })
+    return c.json({ success: true })
   } catch (error) {
     return boxError(c, error)
   }
@@ -1933,7 +2008,7 @@ failInterrupted()
 recoverMeetings()
 migrateSpaceIndex()
 summarizeMissing()
-backfillTasks()
+indexMissing()
 renameDesks()
 moveDeskSystems()
 void backfillPayrollTasks()

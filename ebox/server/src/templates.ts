@@ -98,9 +98,9 @@ const SPECS: TemplateSpec[] = [
     icon: 'admin',
     name: t('Hành chính', 'Administration', '行政服务'),
     summary: t(
-      'Giấy xác nhận, sửa chữa, văn phòng phẩm, đặt xe: mỗi yêu cầu một mã số, có người phụ trách và thời hạn.',
-      'Certificates, repairs, supplies, cars: every request gets a number, an owner, and a time limit.',
-      '证明、报修、用品、用车：每个请求有编号、责任人和时限。'
+      'Giấy xác nhận, sửa chữa, văn phòng phẩm: mỗi yêu cầu một mã số, có người phụ trách và thời hạn.',
+      'Certificates, repairs, supplies: every request gets a number, an owner, and a time limit.',
+      '证明、报修、用品：每个请求有编号、责任人和时限。'
     ),
     goal: {
       vi: `Xử lý yêu cầu hành chính của nhân viên nhanh và đúng quy định.

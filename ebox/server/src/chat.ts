@@ -115,3 +115,16 @@ export function onChat(threadId: string, listener: (message: ChatMessage) => voi
   events.on(threadId, listener)
   return () => events.off(threadId, listener)
 }
+
+/** The newest message in each of these threads whose words or file names pass `matches`. */
+export function findChat(threadIds: string[], matches: (text: string) => boolean): Map<string, string> {
+  const rows = store()
+    .prepare(`SELECT ${COLUMNS} FROM chat_messages WHERE thread_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 5000`)
+    .all(JSON.stringify(threadIds)) as Row[]
+  const found = new Map<string, string>()
+  for (const message of rows.map(read)) {
+    const text = [message.text, ...message.attachments.map((file) => file.name)].join('\n')
+    if (!found.has(message.thread_id) && matches(text)) found.set(message.thread_id, text)
+  }
+  return found
+}

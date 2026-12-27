@@ -42,14 +42,14 @@ export const BOARDS: { id: string; name: T3; groups: { id: string; name: T3; age
     id: 'office',
     name: t('Hành chính', 'Office', '行政'),
     groups: [
-      { id: 'requests', name: t('Yêu cầu hằng ngày', 'Everyday requests', '日常请求'), agents: ['admin'] },
+      { id: 'requests', name: t('Yêu cầu hằng ngày', 'Everyday requests', '日常请求'), agents: ['admin', 'vehicles'] },
       { id: 'facilities', name: t('Văn phòng & cơ sở', 'Offices & facilities', '办公空间与设施'), agents: ['facilities'] },
       { id: 'assets', name: t('Tài sản & mua sắm', 'Assets & purchasing', '资产与采购'), agents: ['purchasing', 'assets'] },
       { id: 'reception', name: t('Họp & tiếp khách', 'Meetings & reception', '会务与接待'), agents: ['meetings', 'visitors'] },
       { id: 'policies', name: t('Quy chế & quy trình', 'Policies & procedures', '制度与流程'), agents: ['policies'] },
       { id: 'safety', name: t('Hậu cần & an toàn', 'Logistics & safety', '后勤与安全'), agents: ['safety'] },
       { id: 'culture', name: t('Văn hóa & chăm sóc', 'Culture & care', '文化与员工服务'), agents: ['culture'] },
-      { id: 'costs', name: t('Ngân sách & chi phí', 'Budget & costs', '费用与成本'), agents: ['costs'] },
+      { id: 'costs', name: t('Ngân sách & chi phí', 'Budget & costs', '费用与成本'), agents: ['expenses', 'costs'] },
     ],
   },
   {
@@ -137,7 +137,17 @@ export const AGENT_PRESETS: AgentPreset[] = [
     t('Phát theo vị trí', 'Handed out by role', '按岗位分发'),
     t('Ai đã học xong', 'Who has finished', '谁学完了'),
   ]),
-  preset('leave', false, [
+  preset('expenses', true, [
+    t('Chụp hóa đơn là xong', 'Just photograph the invoice', '拍发票就行'),
+    t('Đọc sẵn số tiền, ngày', 'Reads amount and date', '自动读金额日期'),
+    t('Gửi thẳng người duyệt', 'Straight to the approver', '直接送审'),
+  ]),
+  preset('vehicles', true, [
+    t('Đặt xe bằng một câu', 'Book in one sentence', '一句话约车'),
+    t('Gợi ý đi chung', 'Suggests sharing', '提示拼车'),
+    t('Lịch xe', 'Trip calendar', '出车安排'),
+  ]),
+  preset('leave', true, [
     t('Xin nghỉ bằng một câu', 'Ask in one sentence', '一句话请假'),
     t('Tự cộng số ngày', 'Days add up', '天数自动累计'),
     t('Lịch ai đang nghỉ', 'Who is off when', '谁在休假'),
@@ -161,12 +171,11 @@ export const AGENT_PRESETS: AgentPreset[] = [
     t('Giấy xác nhận', 'Certificates', '开证明'),
     t('Sửa chữa', 'Repairs', '报修'),
     t('Văn phòng phẩm', 'Supplies', '领用品'),
-    t('Đặt xe', 'Cars', '用车'),
   ]),
   preset('purchasing', false, [
     t('Duyệt theo hạn mức', 'Approval by limit', '分级审批'),
     t('So báo giá', 'Quote comparison', '询价比价'),
-    t('Hoàn ứng & công tác phí', 'Claims & travel', '报销与差旅'),
+    t('Đủ chứng từ', 'Complete documents', '单据齐全'),
   ]),
   preset('facilities', false, [
     t('Hợp đồng thuê', 'Leases', '租赁'),

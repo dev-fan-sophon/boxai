@@ -2,6 +2,7 @@ import {
   Armchair,
   Buildings,
   CalendarCheck,
+  Car,
   CaretRight,
   ChartLineUp,
   ChartPieSlice,
@@ -28,6 +29,7 @@ import {
   TreeStructure,
   UserMinus,
   UserPlus,
+  Wallet,
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useState } from 'react'
@@ -65,7 +67,8 @@ export const AGENT_LOOKS: Record<string, { icon: Icon; tone: string }> = {
   admin: { icon: Buildings, tone: 'bg-sky-100 text-sky-700' },
   facilities: { icon: Armchair, tone: 'bg-teal-100 text-teal-700' },
   purchasing: { icon: Receipt, tone: 'bg-amber-100 text-amber-700' },
-  expenses: { icon: Receipt, tone: 'bg-amber-100 text-amber-700' },
+  expenses: { icon: Wallet, tone: 'bg-emerald-100 text-emerald-700' },
+  vehicles: { icon: Car, tone: 'bg-sky-100 text-sky-700' },
   assets: { icon: Package, tone: 'bg-violet-100 text-violet-700' },
   meetings: { icon: Microphone, tone: 'bg-sky-100 text-sky-700' },
   visitors: { icon: IdentificationBadge, tone: 'bg-emerald-100 text-emerald-700' },

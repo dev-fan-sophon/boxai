@@ -1,12 +1,12 @@
 import { defineTool } from '@earendil-works/pi-durable'
 
-import { BoxProblem, findTask } from '../box.ts'
+import { BoxProblem } from '../box.ts'
+import { filedText, openDesk } from './requests.ts'
 import { knownTeam, knownUser } from '../gateway.ts'
 import { LEAVE_KINDS, leaveDays, leaveDesk, mayKnowLeave, requestLeave } from '../leave.ts'
 import type { LeaveKind } from '../leave.ts'
-import { notifyUser } from '../push.ts'
-import { spaceManagers } from '../spaces.ts'
-import { findThread, participants } from '../store.ts'
+import { SpaceProblem } from '../spaces.ts'
+import { findThread, participants, speakerOf } from '../store.ts'
 
 const text = (value: string, isError = false) => ({ output: [{ type: 'text' as const, text: value }], isError })
 const NO_DESK = 'This team has no leave desk this person can open. An admin opens it under HR › Employee relations on the home page.'
@@ -16,7 +16,7 @@ export function leaveTools(thread: { id: string; user_id: number; space_id: stri
   const request = defineTool({
     name: 'request_leave',
     description:
-      'File a leave request for the person this conversation belongs to, when they say they want time off. Turn "next Monday" into a date yourself from today’s date; ask only when no date can be worked out. Their approver decides; it is not approved by filing. Say back the dates, the kind, and the working days the result gives.',
+      'File a leave request for the person writing now, when they say they want time off. Turn "next Monday" into a date yourself from today’s date; ask only when no date can be worked out. Their approver decides; it is not approved by filing. Say back the dates, the kind, and the working days the result gives.',
     parameters: {
       type: 'object',
       properties: {
@@ -29,19 +29,16 @@ export function leaveTools(thread: { id: string; user_id: number; space_id: stri
     } as const,
     replay: 'unsafe',
     execute: async ({ kind, from, to, reason }) => {
-      const user = knownUser(thread.user_id)
+      const user = knownUser(speakerOf(thread))
       if (!user) return text('Their access could not be checked just now. Ask them to try again.', true)
-      const desk = leaveDesk(user)
+      const desk = leaveDesk(user) ?? openDesk(user, 'leave')
       if (!desk) return text(NO_DESK, true)
-      const own = thread.space_id === desk.id ? { thread: findThread(thread.id)!, task: findTask(thread.id)! } : undefined
       try {
-        // A task already filled or decided is one request; another sentence is another request.
-        const { task, days } = requestLeave(user, desk, { kind: kind as LeaveKind, from: String(from), to: String(to), reason: typeof reason === 'string' ? reason : undefined }, knownTeam(user.id), own?.task && !own.task.fields.from ? own : undefined)
-        const deciders = task.assignee_id ? [task.assignee_id] : spaceManagers(desk).filter((id) => id !== user.id)
-        for (const id of deciders) void notifyUser(id, { title: `#${task.number} ${task.title}`, body: `${from} → ${to} · ${days}`, url: `/ebox/t/${task.thread_id}`, tag: `${task.thread_id}-box` }, 'box')
-        return text(`Filed as #${task.number}: ${from} to ${to}, ${days} working day(s). ${task.assignee_name ? `It waits for ${task.assignee_name}` : 'It waits for a manager of the leave desk'} to approve. Link: /ebox/t/${task.thread_id}`)
+        const input = { kind: kind as LeaveKind, from: String(from), to: String(to), reason: typeof reason === 'string' ? reason : undefined }
+        const { days, ...filed } = requestLeave(user, desk, input, knownTeam(user.id), findThread(thread.id))
+        return text(`${from} to ${to}, ${days} working day(s). ${filedText(filed, thread.id)}`)
       } catch (error) {
-        if (error instanceof BoxProblem) return text(error.message, true)
+        if (error instanceof BoxProblem || error instanceof SpaceProblem) return text(error.message, true)
         throw error
       }
     },
@@ -57,7 +54,7 @@ export function leaveTools(thread: { id: string; user_id: number; space_id: stri
     } as const,
     replay: 'safe',
     execute: async ({ name, year }) => {
-      const user = knownUser(thread.user_id)
+      const user = knownUser(speakerOf(thread))
       if (!user) return text('Their access could not be checked just now. Ask them to try again.', true)
       const desk = leaveDesk(user)
       if (!desk) return text(NO_DESK, true)

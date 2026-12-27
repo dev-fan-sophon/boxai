@@ -1,4 +1,4 @@
-import { ArrowsClockwise, CaretDown, CircleNotch, Copy, DotsThree, EnvelopeSimple, FileText, FolderSimple, GearSix, IdentificationCard, MagnifyingGlass, Question, Sparkle, Target, UploadSimple, UsersThree } from '@phosphor-icons/react'
+import { ArrowsClockwise, CaretDown, ChatsCircle, CircleNotch, Copy, DotsThree, EnvelopeSimple, FileText, FolderSimple, GearSix, IdentificationCard, MagnifyingGlass, Question, Sparkle, Target, UploadSimple, UsersThree } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { AnimatePresence, motion } from 'motion/react'
@@ -610,6 +610,7 @@ export function BoxPage(props: {
   const say = () => composerEl?.querySelector('textarea')?.focus()
 
   const menu: { label: string; icon: Icon; panel: Panel }[] = [
+    { label: t('Conversations'), icon: ChatsCircle, panel: { kind: 'section', section: 'tasks' } },
     { label: t('Files'), icon: FolderSimple, panel: { kind: 'section', section: 'files' } },
     { label: t('People'), icon: UsersThree, panel: { kind: 'section', section: 'people' } },
     { label: t('Results'), icon: FileText, panel: { kind: 'section', section: 'results' } },
@@ -838,7 +839,7 @@ export function BoxPage(props: {
               model={props.model}
               voice={{ dictation: props.me.voice.dictation, space: spaceId, onCall: props.onCall }}
               people={people.filter((person) => person.user_id !== props.me.id).map((person) => ({ id: person.user_id, name: person.name, handle: person.username }))}
-              placeholder={definition.dashboard?.example ? t('For example: {{example}}', { example: t(definition.dashboard.example) }) : t('Describe a task…')}
+              placeholder={definition.dashboard?.example ? t('For example: {{example}}', { example: t(definition.dashboard.example) }) : t('Ask Ebox, or @ a teammate to message them')}
             />
           )}
         </div>

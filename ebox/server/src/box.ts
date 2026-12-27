@@ -1,5 +1,5 @@
 import type { GatewayUser } from './gateway.ts'
-import { canSee, spaceManagers, spaceRole } from './spaces.ts'
+import { canSee, canWrite, spaceManagers, spaceRole } from './spaces.ts'
 import { standingInFor } from './delegation.ts'
 import type { Space } from './spaces.ts'
 import { memberTeamRoles, teamRoleHolders } from './roles.ts'
@@ -247,6 +247,11 @@ function store() {
     );
     CREATE INDEX IF NOT EXISTS tasks_space ON tasks (space_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS tasks_due ON tasks (due_at);
+    CREATE TABLE IF NOT EXISTS returned_tasks (
+      thread_id TEXT PRIMARY KEY,
+      workspace_id INTEGER NOT NULL,
+      number INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS task_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       thread_id TEXT NOT NULL,
@@ -684,8 +689,12 @@ function insertTask(thread: Thread, space: Space, stage: string, requester: { id
   if (own) database.exec('BEGIN IMMEDIATE')
   try {
     const { next } = database
-      .prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM tasks WHERE workspace_id = ?')
-      .get(space.workspace_id) as { next: number }
+      .prepare(
+        `SELECT COALESCE((SELECT number FROM returned_tasks WHERE thread_id = ?1),
+           (SELECT COALESCE(MAX(number), 0) + 1 FROM (SELECT number FROM tasks WHERE workspace_id = ?2 UNION ALL SELECT number FROM returned_tasks WHERE workspace_id = ?2))) AS next`
+      )
+      .get(thread.id, space.workspace_id) as { next: number }
+    database.prepare('DELETE FROM returned_tasks WHERE thread_id = ?').run(thread.id)
     const now = Date.now()
     database
       .prepare(
@@ -710,23 +719,45 @@ export function startTask(thread: Thread, space: Space, requester: { id: number;
   return flagDuplicate(task, boxOf(space.id).definition)
 }
 
-/** Space threads made before tasks existed become tasks in their Box's first stage. */
-export function backfillTasks(): void {
-  const rows = store()
-    .prepare(
-      `SELECT th.id, th.user_id, th.space_id, s.workspace_id FROM threads th JOIN spaces s ON s.id = th.space_id
-       WHERE th.space_id IS NOT NULL AND th.deleted = 0 AND th.id NOT IN (SELECT thread_id FROM tasks) ORDER BY th.created_at`
-    )
-    .all() as { id: string; user_id: number; space_id: string; workspace_id: number }[]
-  for (const row of rows) {
-    const name = participants(row.id).find((person) => person.user_id === row.user_id)?.username ?? String(row.user_id)
-    insertTask(
-      { id: row.id } as Thread,
-      { id: row.space_id, workspace_id: row.workspace_id } as Space,
-      boxOf(row.space_id).definition.stages[0]!.id,
-      { id: row.user_id, name },
-      null
-    )
+/** Whether anyone but its requester has moved this task on, so it is a record others rely on. */
+function movedByOthers(task: Task): boolean {
+  return (
+    store()
+      .prepare(
+        `SELECT 1 FROM task_events WHERE thread_id = ? AND via = 'user' AND actor_id != ? AND action NOT IN ('create', 'edit', 'dismiss', 'ask', 'answer', 'return', 'withdraw_file') LIMIT 1`
+      )
+      .get(task.thread_id, task.requester_id) !== undefined
+  )
+}
+
+/**
+ * Whether `user` may take a task back into discussion: its requester or a manager, while nobody has decided
+ * anything on it. Work made by a project, an import, or a meeting is never a request someone takes back.
+ */
+export function canReturn(user: GatewayUser, space: Space, task: Task): boolean {
+  const { definition } = boxOf(space.id)
+  if (task.stage === DRAFT || task.project_id || isFinal(definition, task.stage)) return false
+  if (['meetings', 'payroll', 'training'].includes(definition.template ?? '')) return false
+  const waiting = task.stage === definition.stages[0]!.id || definition.actions.some((action) => action.id === 'submit' && action.to === task.stage)
+  if (!waiting || !canWrite(user, space)) return false
+  return (task.requester_id === user.id || spaceRole(user, space) === 'manager') && !movedByOthers(task)
+}
+
+/** Takes a request back: the conversation goes on without a task, and keeps its number for when it is submitted again. */
+export function returnTask(user: GatewayUser, space: Space, task: Task, version: unknown): void {
+  checkVersion(task, version)
+  if (!canReturn(user, space, task)) throw new BoxProblem('this task can no longer be taken back', 409)
+  const database = store()
+  database.exec('BEGIN IMMEDIATE')
+  try {
+    record(task, { id: user.id, name: user.username, via: 'user' }, 'return', '')
+    database.prepare('INSERT OR REPLACE INTO returned_tasks (thread_id, workspace_id, number) VALUES (?, ?, ?)').run(task.thread_id, space.workspace_id, task.number)
+    database.prepare('UPDATE tasks SET duplicate_of = NULL WHERE duplicate_of = ?').run(task.thread_id)
+    database.prepare('DELETE FROM tasks WHERE thread_id = ?').run(task.thread_id)
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
   }
 }
 
@@ -817,8 +848,28 @@ export function taskAudience(task: Task): number[] {
 export function canSeeTask(user: GatewayUser, space: Space, task: Task, definition = boxOf(space.id).definition): boolean {
   if (!canSee(user, space)) return false
   if (definition.privacy === 'space' || spaceRole(user, space) === 'manager') return true
-  if (task.project_id && projectRoles(task.project_id, user.id).length > 0) return true
-  return task.requester_id === user.id || task.assignee_id === user.id || participants(task.thread_id).some((person) => person.user_id === user.id)
+  return isParty(definition, rolesIn(space, user.id), task.thread_id, user.id)
+}
+
+/** Whether someone may open a desk conversation, task or discussion, by the desk's rule. */
+export function canSeeConversation(user: GatewayUser, space: Space, threadId: string): boolean {
+  const task = findTask(threadId)
+  if (task) return canSeeTask(user, space, task)
+  const { definition } = boxOf(space.id)
+  return canSee(user, space) && (definition.privacy === 'space' || spaceRole(user, space) === 'manager' || isParty(definition, [], threadId, user.id))
+}
+
+/**
+ * Whether someone is one of a matter's own people: who asked, who handles it, who wrote in it, its project's
+ * people, and, once it is submitted, whoever a step of the desk names, such as the director who approves.
+ */
+export function isParty(definition: BoxDefinition, roles: string[], threadId: string, userId: number): boolean {
+  if (participants(threadId).some((person) => person.user_id === userId)) return true
+  const task = findTask(threadId)
+  if (!task) return findThread(threadId)?.user_id === userId
+  if (task.requester_id === userId || task.assignee_id === userId) return true
+  if (task.project_id && projectRoles(task.project_id, userId).length > 0) return true
+  return roles.some((role) => definition.actions.some((action) => action.by.includes(`role:${role}`)))
 }
 
 /** The parts `user` plays on `task`, which actions name in `by`. */
@@ -973,7 +1024,7 @@ function checkVersion(task: Task, version: unknown): void {
 function bump(task: Task, changes: Record<string, unknown>): Task {
   const keys = Object.keys(changes)
   const result = store()
-    .prepare(`UPDATE tasks SET ${keys.map((key) => `${key} = ?`).join(', ')}, version = version + 1, updated_at = ? WHERE thread_id = ? AND version = ?`)
+    .prepare(`UPDATE tasks SET ${keys.map((key) => `${key} = ?, `).join('')}version = version + 1, updated_at = ? WHERE thread_id = ? AND version = ?`)
     .run(...(Object.values(changes) as (string | number | null)[]), Date.now(), task.thread_id, task.version)
   if (result.changes !== 1) throw new BoxProblem('the task changed since you opened it; reload it', 409)
   store().prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now(), task.thread_id)
@@ -984,6 +1035,35 @@ function bump(task: Task, changes: Record<string, unknown>): Task {
 export function fileFields(task: Task, fields: Task['fields']): Task {
   const has = new Set(boxOf(task.space_id).definition.fields.map((field) => field.id))
   return bump(task, { fields: JSON.stringify({ ...task.fields, ...Object.fromEntries(Object.entries(fields).filter(([id]) => has.has(id))) }) })
+}
+
+/** The tasks whose fields hold one of these files, and whether a person has taken a step on each. */
+export function tasksHolding(fileIds: string[]): { task: Task; decided: boolean }[] {
+  return fileIds.flatMap((id) =>
+    (
+      store()
+        .prepare(`SELECT ${COLUMNS} FROM tasks t JOIN threads th ON th.id = t.thread_id WHERE th.deleted = 0 AND instr(t.fields, ?) > 0`)
+        .all(JSON.stringify(id)) as Record<string, unknown>[]
+    ).map((row) => {
+      const task = toTask(row)
+      const { definition } = boxOf(task.space_id)
+      const steps = definition.actions.filter((action) => action.id !== 'submit').map((action) => action.id)
+      const taken = store().prepare(`SELECT action FROM task_events WHERE thread_id = ? AND via = 'user'`).all(task.thread_id) as { action: string }[]
+      return { task, decided: taken.some((event) => steps.includes(event.action)) }
+    })
+  )
+}
+
+/** Takes a withdrawn file out of a task's fields and its pending suggestion, or only notes that it is void. */
+export function clearFile(task: Task, fileIds: string[], name: string, actor: { id: number; name: string }, voided: boolean): Task {
+  const holds = (value: unknown) => typeof value === 'object' && value !== null && 'file' in value && fileIds.includes(String(value.file))
+  const suggested = Object.values(task.suggestion?.fields ?? {}).some(holds)
+  const next = bump(task, {
+    ...(voided ? {} : { fields: JSON.stringify(Object.fromEntries(Object.entries(task.fields).filter(([, value]) => !holds(value)))) }),
+    ...(suggested ? { suggestion: null } : {}),
+  })
+  record(next, { ...actor, via: 'user' }, voided ? 'void_file' : 'withdraw_file', name)
+  return next
 }
 
 /** A person moves a task through one of the Box's actions. */

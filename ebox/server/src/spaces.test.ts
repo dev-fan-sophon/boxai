@@ -55,8 +55,8 @@ test('a Space and its threads are visible to its team only, and to chosen member
   assert.equal(spaces.threadFor(admin, privateThread.id), undefined, 'private threads stay private, even from admins')
   assert.deepEqual(
     store.listThreads(creator.id, 10).map((item) => item.title),
-    ['mine'],
-    'Space threads are not in the private list'
+    ['mine', 'task'],
+    'someone finds their desk conversations beside their private ones'
   )
 })
 

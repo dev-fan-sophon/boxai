@@ -1,11 +1,14 @@
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
-import type { Models } from '@earendil-works/pi-ai'
+import type { Message, Models } from '@earendil-works/pi-ai'
 import { Harness } from '@earendil-works/pi-durable'
-import type { Conversation, InputEntry, InputSubmissionDraft } from '@earendil-works/pi-durable'
+import type { ContextEdit, Conversation, EntryId, InputEntry, InputSubmissionDraft } from '@earendil-works/pi-durable'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 
+import { findAttachment } from './attachments.ts'
+import type { Attachment } from './attachments.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
-import { participants, runningThreads, threadFile, updateThread } from './store.ts'
+import { indexConversation } from './search.ts'
+import { participants, runningThreads, setSpeaker, threadFile, updateThread } from './store.ts'
 import { db } from './store.ts'
 import type { Thread } from './store.ts'
 import { notifyUser } from './push.ts'
@@ -13,7 +16,8 @@ import { waitingArtifacts } from './artifacts.ts'
 
 type EntryQuery = Parameters<Conversation['entries']>[0]
 import { chatRegistry, instructionsFor } from './tools/index.ts'
-import { unseenEvents } from './box.ts'
+import { boxOf, findTask, unseenEvents } from './box.ts'
+import { submitsDirectly } from './spaces.ts'
 import { projectContext } from './tools/box.ts'
 import { unseenChat } from './chat.ts'
 import { forReader } from './translate.ts'
@@ -56,7 +60,15 @@ function spaceOf(thread: Thread) {
     | { name: string; goal: string; workspace_id: number }
     | undefined
   // Projects: a task in a project under the desk's agent also tells the agent about that project.
-  return space && { ...space, glossary: teamGlossary(space.workspace_id), project: projectContext(thread.id, thread.space_id, thread.user_id) }
+  return (
+    space && {
+      ...space,
+      glossary: teamGlossary(space.workspace_id),
+      project: projectContext(thread.id, thread.space_id, thread.user_id),
+      discussing: !findTask(thread.id),
+      direct: submitsDirectly(thread.space_id, boxOf(thread.space_id).definition.template),
+    }
+  )
 }
 
 /**
@@ -140,6 +152,7 @@ function track(runtime: Runtime): void {
       runtime.running = false
       runtime.lastUsed = Date.now()
       updateThread(runtime.thread.id, { status: 'idle' })
+      indexConversation(runtime.thread.id)
       if (runtime.watchers === 0) void notifyFinished(runtime)
     },
     (error: unknown) => {
@@ -237,6 +250,7 @@ export async function submit(thread: Thread, input: SubmitInput, authorId = thre
     }
   }
   billTo(runtime, authorId)
+  setSpeaker(thread.id, authorId)
   if (input.model) await useModel(runtime, input.model)
   await refreshInstructions(runtime)
   await runtime.root.submit(
@@ -289,6 +303,60 @@ export async function entriesBefore(thread: Thread, before: number, limit: numbe
     ctx
   )
   return [...page.items].reverse()
+}
+
+/** Tools whose results name files without carrying what is in them. */
+const NAMES_ONLY = new Set(['withdraw_file', 'prepare_request', 'submit_request', 'get_task', 'list_files', 'list_tasks', 'list_my_tasks'])
+
+/**
+ * Takes a file's content out of what the model reads of a conversation: the message that carried it, the
+ * results of tools that read it, and any summary written while it was there, which cannot be told apart.
+ * Entries themselves never change; the transcript shows the file as taken back.
+ */
+export async function redact(thread: Thread, file: Attachment, by: string): Promise<void> {
+  const runtime = await runtimeFor(thread)
+  const edits: ContextEdit[] = []
+  const replace = (target: EntryId, message: object, content: unknown[]) => edits.push({ target, action: 'replace', messages: [{ ...message, content } as Message] })
+  let first = Number.MAX_SAFE_INTEGER
+  const entries: Awaited<ReturnType<typeof entriesBefore>> = []
+  for (let before = Number.MAX_SAFE_INTEGER; ; before = entries[0]!.id) {
+    const page = await entriesBefore(thread, before, 100)
+    if (page.length === 0) break
+    entries.unshift(...page)
+  }
+  for (const entry of entries) {
+    const message = entry.model?.[0] as { role: string; content: unknown; toolName?: string } | undefined
+    if (!message) continue
+    const sent = ((entry.data as { attachments?: { id: string; name: string }[] } | undefined)?.attachments ?? [])
+    if (sent.some((item) => item.id === file.id) && Array.isArray(message.content)) {
+      first = Math.min(first, entry.id)
+      // The message's text comes first, then one part per attachment in order. An edit replaces an earlier one,
+      // so files taken back before stay out too.
+      const content = message.content.map((part: unknown, index) => {
+        const item = sent[index - 1]
+        const gone = item && (item.id === file.id || findAttachment(item.id)?.withdrawn_at != null)
+        return gone ? { type: 'text', text: `[The file ${JSON.stringify(item.name)} was withdrawn.]` } : part
+      })
+      replace(entry.id, message, content)
+    } else if (message.role === 'toolResult' && entry.id > first && !NAMES_ONLY.has(message.toolName ?? '') && JSON.stringify(message.content).includes(JSON.stringify(file.name).slice(1, -1))) {
+      replace(entry.id, message, [{ type: 'text', text: `[This result used ${JSON.stringify(file.name)}, which was withdrawn.]` }])
+    } else if (entry.kind === 'pi.compaction' && entry.id > first) {
+      replace(entry.id, message, [{ type: 'text', text: '[The earlier part of this conversation was left out because a file in it was withdrawn. Ask when something from it is needed.]' }])
+    }
+  }
+  const note = `[Files] ${by} withdrew ${JSON.stringify(file.name)}. Do not use, cite, or repeat what it said, including in your earlier replies.`
+  await runtime.root.submit(
+    {
+      type: 'write',
+      entry: {
+        kind: 'boxai.withdrawn',
+        data: { id: file.id, name: file.name, by },
+        model: [{ role: 'user', content: note, timestamp: Date.now() }],
+        edits,
+      },
+    },
+    ctx
+  )
 }
 
 /** Waits until the conversation has nothing left to do and returns its last answer, or why it has none. */

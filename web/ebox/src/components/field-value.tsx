@@ -71,7 +71,7 @@ export function ValueChip(props: { field: BoxField; value: FieldValue | undefine
         type='button'
         disabled={!props.onOpenFile}
         onClick={() => props.onOpenFile?.(value.file)}
-        className='inline-flex min-w-0 items-center gap-1.5 rounded-lg bg-sky-50 px-2 py-0.5 text-[12px] font-medium text-sky-800 enabled:hover:bg-sky-100'
+        className='inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-sky-50 px-2 py-0.5 text-[12px] font-medium text-sky-800 enabled:hover:bg-sky-100'
       >
         <FileText size={14} weight='duotone' className='shrink-0' />
         <span className='truncate'>{leaf(value.name)}</span>

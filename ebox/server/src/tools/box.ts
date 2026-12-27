@@ -15,19 +15,23 @@ import {
   valueText,
 } from '../box.ts'
 import type { Task } from '../box.ts'
-import { knownTeam } from '../gateway.ts'
+import { knownTeam, knownUser } from '../gateway.ts'
 import { createProject, findProject, listProjects, ProjectProblem, projectInstructions, projectProgress, setTaskProject, threadProject } from '../projects.ts'
 import { teamRoles } from '../roles.ts'
-import { fileByPath, threadHidden } from '../space-files.ts'
-import { createThread, db } from '../store.ts'
+import { prepareRequest, requestView, resolveFields, submitRequest } from '../discussion.ts'
+import { threadHidden } from '../space-files.ts'
+import { createThread, db, findThread, speakerOf } from '../store.ts'
+import { SpaceProblem } from '../spaces.ts'
 import type { Space } from '../spaces.ts'
 
 const text = (value: string, isError = false) => ({ output: [{ type: 'text' as const, text: value }], isError })
 
 function problem(error: unknown) {
-  if (error instanceof BoxProblem) return text(error.message, true)
+  if (error instanceof BoxProblem || error instanceof SpaceProblem) return text(error.message, true)
   throw error
 }
+
+const DISCUSSING = 'This conversation is still a discussion: it is not in the tracker, has no number, and waits for nobody.'
 
 export function taskLine(task: Task): string {
   const due = task.due_at ? ` due ${dueDate(task.due_at)}` : ''
@@ -59,7 +63,10 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     replay: 'safe',
     execute: async () => {
       const task = findTask(thread.id)
-      if (!task) return text('This conversation is not a task.', true)
+      if (!task) {
+        const { definition } = boxOf(thread.space_id)
+        return text(`${DISCUSSING} When it takes shape, prepare_request fills these fields: ${definition.fields.map((field) => `${field.id} (${field.label}, ${field.type}${field.options ? `: ${field.options.join(' | ')}` : ''})`).join('; ') || 'none'}.`)
+      }
       const { definition } = boxOf(thread.space_id)
       const history = taskEvents(thread.id, 30)
         .map((event) => `${new Date(event.created_at).toISOString().slice(0, 16)} ${event.actor_name}${event.via === 'agent' ? ' (via Ebox)' : ''}: ${event.action} ${event.detail}`)
@@ -114,7 +121,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
         due_date: { type: 'string', description: 'YYYY-MM-DD, Vietnam time' },
         assignee_user_id: { type: 'integer' },
         assignee_name: { type: 'string' },
-        fields: { type: 'object', description: 'Field id to value: number, YYYY-MM-DD, a select option, a file as its path in the folder, a person as { id, name } or their name as the team knows it (read_box lists the people), or { missing: "unknown" | "na" }' },
+        fields: { type: 'object', description: 'Field id to value: number, YYYY-MM-DD, a select option, a file as its path in the folder or the name of a file sent here, a person as { id, name } or their name as the team knows it (read_box lists the people), or { missing: "unknown" | "na" }' },
         reason: { type: 'string', description: 'Why, with the source' },
       },
       required: ['reason'],
@@ -123,7 +130,7 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     execute: async (input) => {
       const args = input as Record<string, unknown>
       const task = findTask(thread.id)
-      if (!task) return text('This conversation is not a task.', true)
+      if (!task) return text(`${DISCUSSING} Use prepare_request instead.`, true)
       try {
         const next = suggest(task, starter(), {
           action: typeof args.action === 'string' && args.action ? args.action : undefined,
@@ -144,6 +151,72 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
             ? ` Only ${action.by.join('/')} may accept "${action.label}"; whoever filed the task may, if they are one of them.`
             : ` Only ${action.by.join('/')} may accept "${action.label}"; the requester (${next.requester_name}) cannot take it on their own request, so name who decides.`
         return text(`Suggested. The task’s people see it in the Box and decide; until then nothing changed. Do not say it is done.${who}`)
+      } catch (error) {
+        return problem(error)
+      }
+    },
+  })
+
+  const SHAPE = {
+    title: { type: 'string', description: 'The matter in a few words, in their language, such as "Buy 10 office chairs"' },
+    fields: { type: 'object', description: 'Field id to value, from get_task: a number, YYYY-MM-DD, a select option, a person’s name, a file as its path in the folder or the name of a file sent in this conversation. Leave out what nobody said.' },
+    due_date: { type: 'string', description: 'YYYY-MM-DD, only when they gave one' },
+    note: { type: 'string', description: 'What was agreed and why, in one or two sentences' },
+  } as const
+  const thisThread = () => findThread(thread.id)!
+  const prepare = (input: Record<string, unknown>) => {
+    const speaker = speakerOf(thread)
+    const by = knownUser(speaker) ?? { id: speaker, username: starter().name }
+    const given = input.fields && typeof input.fields === 'object' ? (input.fields as Record<string, unknown>) : {}
+    const fields = resolveFields(boxOf(thread.space_id).definition, space(), thread.id, by, given, threadHidden(space(), thread.id, thread.user_id))
+    prepareRequest(thisThread(), space(), {
+      title: String(input.title ?? ''),
+      fields,
+      due_date: typeof input.due_date === 'string' && input.due_date ? input.due_date : null,
+      note: typeof input.note === 'string' ? input.note : '',
+    })
+  }
+
+  const prepareTool = defineTool({
+    name: 'prepare_request',
+    description:
+      'When a discussion has become something to do or decide, such as a purchase whose item and amount are settled, fill in the request for the person to look over. They see a card with a submit button; nothing is submitted. Never for a question, an analysis, or while they are still deciding. Call it again to change the card.',
+    parameters: { type: 'object', properties: SHAPE, required: ['title', 'fields'] } as const,
+    replay: 'safe',
+    execute: async (input) => {
+      try {
+        prepare(input as Record<string, unknown>)
+        const user = knownUser(speakerOf(thread))
+        const card = user && requestView(user, space(), thisThread())
+        const missing = card?.missing ?? []
+        return text(
+          `The card is ready; nothing is submitted yet.${missing.length > 0 ? ` Its next step still needs: ${missing.join(', ')}. Ask for that in one short question.` : ' It is complete.'}` +
+            `${card && card.deciders.length > 0 ? ` After submitting, ${card.deciders.join(' or ')} decides.` : ''} They tap the card’s button or say to submit it. Do not repeat the card’s content.`
+        )
+      } catch (error) {
+        return problem(error)
+      }
+    },
+  })
+
+  const submitTool = defineTool({
+    name: 'submit_request',
+    description:
+      'Submit this discussion as a request, only when the person writing now says so, such as "submit it", "gửi duyệt", or "提交审批". It submits the prepared card, or the title and fields you give here. Submitting is not approval: people who may decide it do.',
+    parameters: { type: 'object', properties: SHAPE } as const,
+    replay: 'unsafe',
+    execute: async (input) => {
+      const user = knownUser(speakerOf(thread))
+      if (!user) return text('Their access could not be checked just now. Ask them to tap the card’s button.', true)
+      const existing = findTask(thread.id)
+      if (existing) return text(`This is already submitted as #${existing.number}.`, true)
+      try {
+        const given = input as Record<string, unknown>
+        if (given.title || given.fields) prepare(given)
+        const missing = requestView(user, space(), thisThread())?.missing ?? []
+        const task = submitRequest(user, space(), thisThread())
+        const stage = boxOf(thread.space_id).definition.stages.find((item) => item.id === task.stage)?.label ?? task.stage
+        return text(`Submitted as #${task.number}; it is now in "${stage}".${task.assignee_name ? ` It waits for ${task.assignee_name}.` : ''}${missing.length > 0 ? ` Before anyone can decide it still needs: ${missing.join(', ')}. Ask for that.` : ''} It is not approved. They can take it back until someone decides.`)
       } catch (error) {
         return problem(error)
       }
@@ -184,30 +257,8 @@ export function boxTools(thread: { id: string; user_id: number; model: string; s
     },
   })
 
-  // The agent knows a person by name and a file by its path in the folder: match a name to one team
-  // member, or leave it for a person to choose, and a path to the document's current version.
-  const asValues = (fields: Record<string, unknown>) => {
-    const definition = boxOf(thread.space_id).definition
-    const team = knownTeam(thread.user_id)
-    const hidden = threadHidden(space(), thread.id, thread.user_id)
-    return Object.fromEntries(
-      Object.entries(fields).map(([id, value]) => {
-        const type = definition.fields.find((field) => field.id === id)?.type
-        if (type === 'file') {
-          const given = typeof value === 'object' && value !== null ? (value as { file?: unknown; name?: unknown }) : { file: value }
-          if ('missing' in given) return [id, value]
-          const paths = [given.name, given.file].filter((item): item is string => typeof item === 'string' && item !== '')
-          const file = paths.map((path) => fileByPath(thread.space_id, path)).find((found) => found && !hidden.has(found.path))
-          if (!file) throw new BoxProblem(`No file at ${JSON.stringify(paths[0] ?? '')} in the folder. Give the path list_files shows, such as "#12 quote.pdf".`)
-          return [id, { file: file.id, name: file.path }]
-        }
-        if (typeof value !== 'string' || type !== 'person') return [id, value]
-        const wanted = value.trim().toLowerCase()
-        const matches = team.filter((member) => [member.username, member.display_name].some((name) => name && name.toLowerCase() === wanted))
-        return [id, matches.length === 1 ? { id: matches[0]!.user_id, name: matches[0]!.display_name || matches[0]!.username } : { missing: 'unknown' }]
-      })
-    )
-  }
+  const asValues = (fields: Record<string, unknown>) =>
+    resolveFields(boxOf(thread.space_id).definition, space(), thread.id, { id: thread.user_id, username: starter().name }, fields, threadHidden(space(), thread.id, thread.user_id))
 
   const readBox = defineTool({
     name: 'read_box',
@@ -351,7 +402,7 @@ Ids are lowercase letters, digits, and _. Labels use the team's language.`,
     },
   })
 
-  return [getTask, listTasks, suggestChange, draft, readBox, draftDefinition, knowledge, listProjectsTool, createProjectTool]
+  return [getTask, listTasks, prepareTool, submitTool, suggestChange, draft, readBox, draftDefinition, knowledge, listProjectsTool, createProjectTool]
 }
 
 /** What a thread's instructions add about its task's project, or undefined when it has none. */

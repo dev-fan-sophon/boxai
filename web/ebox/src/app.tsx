@@ -38,6 +38,7 @@ import { UploadInbox } from './components/intake'
 import { AgentGallery } from './components/agents'
 import { VoiceCall } from './components/voice-call'
 import { ComputerTrail } from './components/devices'
+import { RequestCard } from './components/request-card'
 import { Transcript } from './components/transcript'
 import { TranslatedText } from './components/translatable'
 import i18n from './i18n'
@@ -107,6 +108,7 @@ export function App() {
   const [view, setView] = useState<View | null>(null)
   const [chat, setChat] = useState<ChatMessage[]>([])
   const [people, setPeople] = useState<{ id: number; name: string; handle: string }[]>([])
+  const [managesDesk, setManagesDesk] = useState(false)
   const [earlier, setEarlier] = useState<Entry[]>([])
   const [noMoreEarlier, setNoMoreEarlier] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -341,16 +343,34 @@ export function App() {
     return watchThread(threadId, setView, addChat)
   }, [threadId, addChat])
 
-  // In a Space task: the people you can @mention, and the task's Box card beside the conversation.
-  const taskSpace = threadId ? threadInfo?.space?.id : undefined
+  // In a Space: the people you can @mention, and, once it is submitted, the task's Box card beside the conversation.
+  const deskSpace = threadId ? threadInfo?.space?.id : undefined
+  const taskSpace = threadInfo?.discussing ? undefined : deskSpace
   useEffect(() => {
     setPeople([])
-    if (!taskSpace) return
-    spaceApi.people(taskSpace).then(
-      (list) => setPeople(list.filter((person) => person.user_id !== me?.id).map((person) => ({ id: person.user_id, name: person.name, handle: person.username }))),
+    setManagesDesk(false)
+    if (!deskSpace) return
+    spaceApi.people(deskSpace).then(
+      (list) => {
+        setPeople(list.filter((person) => person.user_id !== me?.id).map((person) => ({ id: person.user_id, name: person.name, handle: person.username })))
+        setManagesDesk(list.some((person) => person.user_id === me?.id && person.role === 'manager'))
+      },
       () => setPeople([])
     )
-  }, [taskSpace, me?.id])
+  }, [deskSpace, me?.id])
+
+  // What the conversation is changes with it: a request prepared, submitted, or taken back, a file withdrawn.
+  useEffect(() => {
+    if (!threadId) return
+    const reload = () => api.thread(threadId).then((info) => setThreadInfo((current) => (!current || current.id === info.id ? info : current)), () => undefined)
+    window.addEventListener(SPACE_CHANGED, reload)
+    // Colleagues submit and take back too.
+    const timer = deskSpace ? setInterval(reload, 15_000) : undefined
+    return () => {
+      window.removeEventListener(SPACE_CHANGED, reload)
+      clearInterval(timer)
+    }
+  }, [threadId, deskSpace])
 
   const running = Boolean(view?.live.run)
   useEffect(() => {
@@ -358,7 +378,6 @@ export function App() {
     // A run may have suggested a change, drafted a task, or named the thread: the Box beside it and the header reload.
     if (running) return
     window.dispatchEvent(new Event(SPACE_CHANGED))
-    if (threadId) api.thread(threadId).then((info) => setThreadInfo((current) => (current?.id === info.id ? info : current)), () => {})
   }, [running, refreshThreads, threadId])
 
   const thread = threads.find((item) => item.id === threadId) ?? (threadInfo?.id === threadId ? threadInfo : undefined)
@@ -616,6 +635,12 @@ export function App() {
             )}
             {settings || mine || company || connections ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
           </h1>
+          {threadId && threadInfo?.discussing && (
+            <span title={t('Nothing is submitted yet, so nobody is waiting on it.')} className='flex shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.05] px-2.5 py-1 text-[12px] font-medium text-neutral-600'>
+              <span className='size-1.5 rounded-full bg-neutral-400' />
+              {t('Discussing')}
+            </span>
+          )}
           {taskSpace && (
             <button
               type='button'
@@ -630,7 +655,7 @@ export function App() {
           {threadId && (threadInfo?.can_delete ?? true) && (
             <button
               type='button'
-              aria-label={t('Delete task')}
+              aria-label={t('Delete conversation')}
               className='t-press t-press--icon rounded-full p-2 text-neutral-500 hover:bg-ink/[0.05] hover:text-neutral-800'
               onClick={() => void remove()}
             >
@@ -729,8 +754,27 @@ export function App() {
                       people={people}
                       // Ebox reads unread chat with the next message, so only the files need sending along.
                       onHandOver={threadInfo?.read_only ? undefined : (message) => void send(t('@Ebox please reply to my message above.'), message.attachments.map((file) => file.id))}
+                      withdrawn={threadInfo?.withdrawn}
+                      manager={managesDesk}
+                      readOnly={threadInfo?.read_only}
                       me={me ?? undefined}
                     />
+                    {deskSpace && threadInfo?.request && !threadInfo.read_only && (
+                      <RequestCard
+                        key={`${threadId}:${JSON.stringify(threadInfo.request)}`}
+                        threadId={threadId}
+                        spaceId={deskSpace}
+                        template={spaces.find((space) => space.id === deskSpace)?.template}
+                        request={threadInfo.request}
+                        running={running}
+                        onSubmitted={(task) => {
+                          toast.success(t('Submitted as #{{number}}', { number: task.number }), { description: t('You can take it back until someone decides.') })
+                          window.dispatchEvent(new Event(SPACE_CHANGED))
+                          void refreshThreads()
+                        }}
+                        onDropped={() => window.dispatchEvent(new Event(SPACE_CHANGED))}
+                      />
+                    )}
                     <ComputerTrail threadId={threadId} />
                   </>
                 ) : (
@@ -750,9 +794,9 @@ export function App() {
                     onSend={send}
                     onStop={() => void stop()}
                     model={modelPicker}
-                    people={taskSpace ? people : undefined}
-                    voice={voiceIn({ thread: threadId, space: taskSpace })}
-                    placeholder={taskSpace ? t('Ask Ebox, or @ a teammate to message them') : undefined}
+                    people={deskSpace ? people : undefined}
+                    voice={voiceIn({ thread: threadId, space: deskSpace })}
+                    placeholder={deskSpace ? t('Ask Ebox, or @ a teammate to message them') : undefined}
                   />
                 )}
               </div>
@@ -843,7 +887,7 @@ export function App() {
       )}
       <GlassDialog alert controller={confirmDelete.controller}>
         <GlassDialogContent>
-          <GlassDialogTitle>{t('Delete this task?')}</GlassDialogTitle>
+          <GlassDialogTitle>{t('Delete this conversation?')}</GlassDialogTitle>
           <GlassDialogDescription>{t('Its messages and results will be removed. You can’t undo this.')}</GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose>{t('Cancel')}</GlassDialogClose>

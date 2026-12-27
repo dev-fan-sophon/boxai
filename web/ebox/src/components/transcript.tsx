@@ -16,6 +16,12 @@ import {
   ChatCircleText,
   Users,
   Paperclip,
+  PaperPlaneTilt,
+  Prohibit,
+  Car,
+  ArrowUUpLeft,
+  Receipt,
+  ClipboardText,
   Question,
   CaretRight,
   CheckCircle,
@@ -43,6 +49,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, assetUrl, attachmentUrl } from '../api'
+import { SPACE_CHANGED } from './box'
 import { DISTANCE, MOTION, ease, reduced } from '../motion'
 import { ProblemNote } from './problem'
 import { toast } from './liquid-glass/glass-toast'
@@ -61,6 +68,7 @@ import type {
   ToolCallPart,
   ToolResultMessage,
   UserMessage,
+  WithdrawnFile,
 } from '../api'
 import { ArtifactCard } from './artifact'
 import { Markdown } from './markdown'
@@ -96,6 +104,11 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   suggest_task_change: { icon: Sparkle, running: 'Suggesting a change', done: 'Suggested a change for a person to accept', failed: 'Could not suggest it', arg: 'reason' },
   draft_task: { icon: Sparkle, running: 'Drafting a task', done: 'Drafted a task for a person to keep', failed: 'Could not draft it', arg: 'title' },
   draft_box: { icon: Kanban, running: 'Drafting a change to the Box', done: 'Drafted a Box change for a manager', failed: 'Could not draft it', arg: 'note' },
+  prepare_request: { icon: ClipboardText, running: 'Filling in the request', done: 'Filled in the request', failed: 'Could not fill in the request', arg: '' },
+  submit_request: { icon: PaperPlaneTilt, running: 'Submitting it', done: 'Submitted it', failed: 'Could not submit it', arg: '' },
+  request_expense: { icon: Receipt, running: 'Filing the expense claim', done: 'Read the expense claim', failed: 'Could not file the expense claim', arg: 'what' },
+  request_vehicle: { icon: Car, running: 'Asking for a car', done: 'Read the car request', failed: 'Could not ask for a car', arg: 'to' },
+  withdraw_file: { icon: ArrowUUpLeft, running: 'Taking the file back', done: 'Took the file back', failed: 'Could not take the file back', arg: 'name' },
   request_leave: { icon: CalendarDots, running: 'Filing the leave request', done: 'Filed the leave request', failed: 'Could not file the leave request', arg: '' },
   leave_days: { icon: CalendarDots, running: 'Counting leave', done: 'Counted leave', failed: 'Could not count leave', arg: 'name' },
   import_records: { icon: Table, running: 'Reading the sheet', done: 'Read the sheet for a manager to confirm', failed: 'Could not read the sheet', arg: 'path' },
@@ -129,7 +142,7 @@ const CONNECTED_TOOL = { icon: Plugs, running: 'Looking in a connected system', 
 const ARTIFACT_TOOLS = new Set(['publish_artifact', 'ask_user'])
 
 /** The open thread and a counter that changes with its transcript, for artifact cards. */
-const ThreadContext = createContext<{ id: string; revision: number; meId?: number } | null>(null)
+const ThreadContext = createContext<{ id: string; revision: number; meId?: number; withdrawn: Map<string, WithdrawnFile>; manager: boolean; readOnly: boolean } | null>(null)
 const useThreadId = () => useContext(ThreadContext)?.id
 const useRevision = () => useContext(ThreadContext)?.revision ?? 0
 
@@ -383,10 +396,86 @@ type Bubble = {
   chat?: { to: { id: number; name: string }[]; handOver?: () => void }
 }
 
+/** A file in a message, with the way to take it back for whoever sent it and the desk's managers. */
+function SentFile({ file, mine }: { file: Bubble['attachments'][number]; mine: boolean }) {
+  const { t } = useTranslation()
+  const context = useContext(ThreadContext)
+  // The first press asks, the second takes it back.
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const thread = context?.id
+  const gone = context?.withdrawn.get(file.id)
+  if (gone) {
+    const body = (
+      <>
+        <Prohibit size={14} className='shrink-0' />
+        <span className='truncate line-through decoration-neutral-400'>{file.name}</span>
+        <span className='shrink-0 font-medium'>{gone.voided ? t('Void') : t('Taken back')}</span>
+      </>
+    )
+    const look = 'flex max-w-72 items-center gap-1.5 rounded-2xl border border-dashed border-ink/[0.15] px-3 py-2 text-[13px] text-neutral-500'
+    return gone.voided ? (
+      <a href={attachmentUrl(file.id, thread)} title={t('A decision already used it, so its record stays. Ebox no longer uses it.')} className={look}>
+        {body}
+      </a>
+    ) : (
+      <span title={t('{{name}} took it back', { name: gone.by })} className={look}>
+        {body}
+      </span>
+    )
+  }
+  const takeBack = async () => {
+    setBusy(true)
+    try {
+      const taken = await api.withdraw(thread!, file.id)
+      toast.success(taken.voided ? t('Marked void: a decision already used it.') : t('Taken back. Ebox no longer uses it.'))
+      window.dispatchEvent(new Event(SPACE_CHANGED))
+    } catch (error) {
+      toast.error(t(error instanceof Error ? error.message : String(error)))
+    } finally {
+      setBusy(false)
+      setAsking(false)
+    }
+  }
+  const image = file.mime.startsWith('image/')
+  const allowed = thread && !context.readOnly && (mine || context.manager)
+  return (
+    <span className={`group/file flex items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`} onMouseLeave={() => !busy && setAsking(false)}>
+      <a
+        href={attachmentUrl(file.id, thread)}
+        {...(image ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+        className={image ? '' : 'flex max-w-60 min-w-0 items-center gap-1.5 rounded-2xl border border-ink/[0.07] bg-surface/80 px-3 py-2 text-[13px] text-neutral-700'}
+      >
+        {image ? (
+          <img src={attachmentUrl(file.id, thread)} alt={file.name} className='size-28 rounded-2xl bg-ink/5 object-cover' />
+        ) : (
+          <>
+            <Paperclip size={14} className='shrink-0' />
+            <span className='truncate'>{file.name}</span>
+          </>
+        )}
+      </a>
+      {allowed && (
+        <button
+          type='button'
+          disabled={busy}
+          aria-label={t('Take back {{name}}', { name: file.name })}
+          title={t('Take this file back')}
+          onClick={() => (asking ? void takeBack() : setAsking(true))}
+          onBlur={() => !busy && setAsking(false)}
+          className={`t-press flex min-h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-full text-[12px] font-medium focus-visible:opacity-100 ${asking ? 'bg-rose-50 px-2.5 text-rose-700' : 'text-neutral-400 hover:bg-ink/[0.05] hover:text-neutral-800 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/file:opacity-100'}`}
+        >
+          {busy ? <CircleNotch size={14} className='t-spinner animate-spin' /> : <ArrowUUpLeft size={14} weight='bold' />}
+          {asking && t('Take it back?')}
+        </button>
+      )}
+    </span>
+  )
+}
+
 /** One person's message: the viewer's on the right, everyone else's on the left under their name. */
 function UserBubble({ text, attachments, from, chat }: Bubble) {
   const { t } = useTranslation()
-  const thread = useContext(ThreadContext)?.id
   const mine = !from
   const tone = mine
     ? chat
@@ -416,22 +505,9 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
       )}
       {attachments.length > 0 && (
         <div className={`flex max-w-[85%] flex-wrap gap-1.5 ${mine ? 'justify-end' : ''}`}>
-          {attachments.map((attachment) =>
-            attachment.mime.startsWith('image/') ? (
-              <a key={attachment.id} href={attachmentUrl(attachment.id, thread)} target='_blank' rel='noopener noreferrer'>
-                <img src={attachmentUrl(attachment.id, thread)} alt={attachment.name} className='size-28 rounded-2xl bg-ink/5 object-cover' />
-              </a>
-            ) : (
-              <a
-                key={attachment.id}
-                href={attachmentUrl(attachment.id, thread)}
-                className='flex max-w-60 items-center gap-1.5 rounded-2xl border border-ink/[0.07] bg-surface/80 px-3 py-2 text-[13px] text-neutral-700'
-              >
-                <Paperclip size={14} className='shrink-0' />
-                <span className='truncate'>{attachment.name}</span>
-              </a>
-            )
-          )}
+          {attachments.map((attachment) => (
+            <SentFile key={attachment.id} file={attachment} mine={mine} />
+          ))}
         </div>
       )}
       {text && (
@@ -469,6 +545,9 @@ export function Transcript({
   chat = [],
   people = [],
   onHandOver,
+  withdrawn = [],
+  manager = false,
+  readOnly = false,
   me,
 }: {
   threadId: string
@@ -480,6 +559,11 @@ export function Transcript({
   people?: { id: number; name: string }[]
   /** Passes the viewer's own chat, which Ebox did not answer, on to Ebox; absent when they cannot write here. */
   onHandOver?: (message: ChatMessage) => void
+  /** Files taken back here. */
+  withdrawn?: WithdrawnFile[]
+  /** Whether the viewer manages the desk, so may take back anyone's file. */
+  manager?: boolean
+  readOnly?: boolean
   me?: { id: number; username: string }
 }) {
   const { t } = useTranslation()
@@ -558,6 +642,15 @@ export function Transcript({
     if (!message || retried.has(entry.id)) return null
     // The agent's own notes on earlier history, never something a person said.
     if (entry.kind === 'pi.compaction') return null
+    if (entry.kind === 'boxai.withdrawn') {
+      const file = entry.data as { name: string; by: string }
+      return (
+        <p className='text-center text-[12px] text-balance text-neutral-500 [overflow-wrap:anywhere]'>
+          <ArrowUUpLeft size={13} className='mr-1 inline align-[-2px]' />
+          {t('{{name}} took back {{file}}', { name: file.by, file: file.name })} · {t('Answers above may still rest on it.')}
+        </p>
+      )
+    }
     if (entry.kind === 'boxai.answer') {
       const answer = entry.data as AnswerEntryData
       const mine = answer.author_id === undefined || answer.author_id === me?.id
@@ -601,7 +694,7 @@ export function Transcript({
   }
 
   return (
-    <ThreadContext.Provider value={{ id: threadId, revision, meId: me?.id }}>
+    <ThreadContext.Provider value={{ id: threadId, revision, meId: me?.id, withdrawn: new Map(withdrawn.map((file) => [file.id, file])), manager, readOnly }}>
     <div className='flex flex-col gap-5'>
       {entries.map((entry) => {
         // Chat sent after the previous entry goes before this one.
@@ -629,6 +722,7 @@ export function Transcript({
       {/* A run stopped before the model replied leaves no message of its own to mark it. */}
       {!running &&
         live.runFailure &&
+        entries.at(-1)?.kind !== 'boxai.withdrawn' &&
         entries.at(-1)?.model?.[0]?.role === 'user' &&
         (live.runFailure.reason === 'aborted' ? <p className='my-1 text-[13px] text-neutral-400'>{t('Stopped')}</p> : <FailedTurn problem='failed' last />)}
     </div>

@@ -11,6 +11,7 @@ import type { AgentDirectory } from '../api-agents'
 import { GlassButton } from './liquid-glass/glass-button'
 import { TranslatedText } from './translatable'
 import { TEMPLATE_LOOKS } from './space'
+import { ThreadSearch, ThreadTile } from './thread-search'
 
 function groupOf(thread: Thread, now: number): string {
   if (thread.status === 'running') return 'Running'
@@ -246,13 +247,14 @@ export function Sidebar({
         </a>
         <GlassButton
           size='sm'
-          aria-label={t('New task')}
+          aria-label={t('New conversation')}
           className='w-8 !px-0'
           onClick={onNew}
         >
           <NotePencil size={16} />
         </GlassButton>
       </div>
+      <ThreadSearch spaces={spaces} current={current} onOpen={onOpen}>
       <div className='min-h-0 flex-1 overflow-y-auto px-2 pb-4'>
         {teamName && (
           <button
@@ -311,7 +313,7 @@ export function Sidebar({
           </section>
         )}
         {threads.length === 0 && (
-          <p className='px-3 py-6 text-[13px] text-neutral-500'>{t('Your tasks appear here.')}</p>
+          <p className='px-3 py-6 text-[13px] text-neutral-500'>{t('Your conversations appear here.')}</p>
         )}
         {ORDER.filter((group) => groups.has(group)).map((group) => (
           <section key={group} className='mt-3'>
@@ -325,9 +327,11 @@ export function Sidebar({
                     aria-current={thread.id === current ? 'page' : undefined}
                     className='t-hover flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
                   >
+                    <ThreadTile space={thread.space} spaces={spaces} />
                     <span className='min-w-0 flex-1 truncate'>
                       <TranslatedText text={thread.title} />
                     </span>
+                    {thread.number != null && <span className='shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{thread.number}</span>}
                     {thread.status === 'running' && (
                       <CircleNotch size={14} className='shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />
                     )}
@@ -341,6 +345,7 @@ export function Sidebar({
           </section>
         ))}
       </div>
+      </ThreadSearch>
       <StatusCard me={me} threads={threads} team={team} onTeam={onTeam} onSettings={onSettings} />
     </nav>
   )

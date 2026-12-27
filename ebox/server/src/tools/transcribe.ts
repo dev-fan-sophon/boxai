@@ -21,7 +21,10 @@ export function transcribeTool(userId: number, scope: { threadId?: string; space
   const resolve = (file: string): Attachment | undefined => {
     const own = getAttachment(userId, file)
     if (own) return own
-    if (scope.threadId && sharedWith(file, scope.threadId)) return findAttachment(file)
+    if (scope.threadId && sharedWith(file, scope.threadId)) {
+      const sent = findAttachment(file)
+      return sent?.withdrawn_at === null ? sent : undefined
+    }
     if (!scope.spaceId) return undefined
     const found = fileByPath(scope.spaceId, file)
     return found && !scope.hidden?.().has(found.path) ? found.attachment : undefined

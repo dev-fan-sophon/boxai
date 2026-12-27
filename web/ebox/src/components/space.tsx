@@ -9,7 +9,7 @@ import type { ArtifactKind, SpacePerson, SpaceRole } from '../api'
 import type { Me, SpaceDetail, SpaceInput, SpaceTemplate, SpaceVisibility, TaskCard, TemplateFeature, TemplateLang, WorkspaceMember } from '../api'
 import { SPACE_CHANGED } from './box'
 import { Button } from './button'
-import { Check as CheckBox, Picker, Segmented } from './controls'
+import { Check as CheckBox, Picker, Segmented, Toggle } from './controls'
 import { formatDay, formatTime } from '../format'
 import i18n from '../i18n'
 import { useTranslatedMap } from '../translation'
@@ -451,6 +451,14 @@ export function SpaceSection(props: {
   const { t } = useTranslation()
   const { space, results, boxRoles, load } = useSpace(props.spaceId)
   const [editing, setEditing] = useState(false)
+  const setDirect = async (direct: boolean) => {
+    try {
+      await spaceApi.setDirect(space!, direct)
+      load()
+    } catch (error) {
+      toast.error(t(message(error)))
+    }
+  }
   const archive = async () => {
     if (!window.confirm(t('Archive this space? It is hidden from everyone until its creator or a team admin restores it on the team page.'))) return
     try {
@@ -463,7 +471,7 @@ export function SpaceSection(props: {
   if (!space) return <p className='px-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>
   const body =
     props.section === 'tasks' ? (
-      <Card title={t('Tasks')} description={t('Everyone who can see this space can open a task and write in it.')}>
+      <Card title={t('Conversations')} description={t('A numbered one was submitted; the others are still being discussed.')}>
         {space.threads.length === 0 ? (
           <p className='text-[13px] text-neutral-500'>{t('Nothing here.')}</p>
         ) : (
@@ -552,6 +560,15 @@ export function SpaceSection(props: {
           </Translatable>
         )}
         <p className='mt-2 text-[12px] text-neutral-500'>{space.visibility === 'workspace' ? t('Everyone in the team') : t('Only chosen members')}</p>
+        {space.can_manage && (
+          <div className='mt-4 flex items-center gap-3 rounded-2xl bg-ink/[0.03] px-4 py-3'>
+            <span className='min-w-0 flex-1'>
+              <span className='block text-[14px] font-medium text-neutral-900'>{t('Submit complete requests at once')}</span>
+              <span className='block text-[12px] text-neutral-500'>{space.direct ? t('One sentence is enough. It can be taken back until someone decides.') : t('Ebox shows a card first, and a person submits it.')}</span>
+            </span>
+            <Toggle label={t('Submit complete requests at once')} checked={space.direct} onChange={(direct) => void setDirect(direct)} />
+          </div>
+        )}
         {space.can_manage && (
           <div className='mt-3 flex gap-2'>
             <Button size='sm' onClick={() => setEditing(true)}>

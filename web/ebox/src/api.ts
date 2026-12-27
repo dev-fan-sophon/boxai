@@ -14,11 +14,49 @@ export type Thread = {
   model: string
   status: ThreadStatus
   space_id?: string | null
+  space?: { id: string; name: string } | null
+  /** Its task's number, once it is submitted. */
+  number?: number | null
   created_at: number
   updated_at: number
 }
 /** One thread as GET /threads/:id gives it: its Space, and whether the viewer may delete it. */
-export type ThreadInfo = Thread & { space: { id: string; name: string } | null; can_delete: boolean; read_only?: boolean }
+export type ThreadInfo = Thread & {
+  space: { id: string; name: string } | null
+  can_delete: boolean
+  read_only?: boolean
+  /** A desk conversation nobody has submitted: it has no task yet. */
+  discussing: boolean
+  request: PreparedRequest | null
+  withdrawn: WithdrawnFile[]
+}
+/** What Ebox filled in from a discussion, for a person to look over and submit. */
+export type PreparedRequest = {
+  title: string
+  due_date: string | null
+  note: string
+  values: { field: BoxField; value: FieldValue }[]
+  /** Labels of what the next step still needs. */
+  missing: string[]
+  /** Names of the people who can decide on it. */
+  deciders: string[]
+  /** Whether the reader is one of the conversation's people; others only look. */
+  can_submit: boolean
+  translations?: BoxDefinition['translations']
+}
+/** A file someone took back. A voided one was already part of a decision, so it stays readable. */
+export type WithdrawnFile = { id: string; name: string; by: string; at: number; voided: boolean }
+export type FoundThread = {
+  id: string
+  title: string
+  space: { id: string; name: string } | null
+  number: number | null
+  stage_label: string | null
+  translations?: BoxDefinition['translations']
+  updated_at: number
+  /** The words around the match, when it was not the title or number. */
+  snippet: string | null
+}
 
 export type SpaceVisibility = 'workspace' | 'members'
 export type Space = {
@@ -53,7 +91,14 @@ export type TaskCard = {
   updated_at: number
 }
 export type SpaceRole = 'manager' | 'member' | 'viewer'
-export type SpaceDetail = Space & { can_manage: boolean; role: SpaceRole | null; members: number[]; threads: TaskCard[] }
+export type SpaceDetail = Space & {
+  can_manage: boolean
+  role: SpaceRole | null
+  members: number[]
+  threads: TaskCard[]
+  /** Whether a complete request is submitted at once, without a card to confirm. */
+  direct: boolean
+}
 
 export type OpenMeeting = { id: string; title: string; host_id: number; host_name: string; state: MeetingState; recording: boolean }
 
@@ -160,6 +205,8 @@ export type BoxTask = {
   record: { id: string; number: number; title: string } | null
   project_id: string | null
   can_edit: boolean
+  /** Whether the reader may take it back into discussion: nobody has decided on it yet. */
+  can_return?: boolean
   /** Amounts and other details change only while the task is in its first stage. */
   /** Fields an approval read, locked once it passed. */
   locked_fields: string[]
@@ -393,7 +440,7 @@ export type Entry = {
   id: number
   kind: string
   model?: Array<AssistantMessage | UserMessage | ToolResultMessage>
-  /** `boxai.user`: UserEntryData; `boxai.answer`: AnswerEntryData. */
+  /** `boxai.user`: UserEntryData; `boxai.answer`: AnswerEntryData; `boxai.withdrawn`: the file's name and who took it back. */
   data?: unknown
 }
 
@@ -584,6 +631,11 @@ export const api = {
   rename: (id: string, title: string) =>
     request<Thread>(`/threads/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   remove: (id: string) => request<void>(`/threads/${id}`, { method: 'DELETE' }),
+  search: (query: string) => request<FoundThread[]>(`/search?q=${encodeURIComponent(query)}`),
+  /** Submits the request prepared in a discussion, which makes it a task. */
+  submitRequest: (id: string) => request<BoxTask>(`/threads/${id}/submit`, { method: 'POST' }),
+  dropRequest: (id: string) => request<void>(`/threads/${id}/request`, { method: 'DELETE' }),
+  withdraw: (id: string, fileId: string) => request<WithdrawnFile>(`/threads/${id}/files/${fileId}/withdraw`, { method: 'POST' }),
   earlier: (id: string, before: number) =>
     request<Entry[]>(`/threads/${id}/entries?before=${before}`),
 }
@@ -599,6 +651,8 @@ export const spaceApi = {
   get: (id: string) => request<SpaceDetail>(`/spaces/${id}`),
   create: (input: SpaceInput) => request<Space>('/spaces', { method: 'POST', body: JSON.stringify(input) }),
   update: (id: string, input: SpaceInput) => request<Space>(`/spaces/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  setDirect: ({ id, name, goal, visibility }: Space, direct: boolean) =>
+    request<SpaceDetail>(`/spaces/${id}`, { method: 'PATCH', body: JSON.stringify({ name, goal, visibility, direct }) }),
   archive: (id: string) => request<void>(`/spaces/${id}`, { method: 'DELETE' }),
   archived: () => request<Space[]>('/spaces-archived'),
   restore: (id: string) => request<void>(`/spaces/${id}/restore`, { method: 'POST' }),
@@ -676,6 +730,9 @@ export const boxApi = {
     request<BoxTask>(`/spaces/${spaceId}/tasks/${threadId}/suggestion`, { method: 'POST', body: JSON.stringify({ accept, version, note }), keepalive: true }),
   draft: (spaceId: string, threadId: string, keep: boolean) =>
     request<BoxTask | null>(`/spaces/${spaceId}/tasks/${threadId}/draft`, { method: 'POST', body: JSON.stringify({ keep }) }),
+  /** Takes a submitted request back into discussion. */
+  takeBack: (spaceId: string, threadId: string, version: number) =>
+    request<void>(`/spaces/${spaceId}/tasks/${threadId}/return`, { method: 'POST', body: JSON.stringify({ version }) }),
   decide: (spaceId: string, version: number, publish: boolean) =>
     request<void>(`/spaces/${spaceId}/box/versions/${version}`, { method: 'POST', body: JSON.stringify({ publish }) }),
   knowledge: (spaceId: string, noteId: string, approve: boolean) =>

@@ -1,7 +1,7 @@
 import { addAttachment, excerpts, findAttachment, isImage, sentInTask } from './attachments.ts'
 import { FUNDING, problemOf } from './problems.ts'
 import type { Problem } from './problems.ts'
-import { boxOf, draftTask, findTask, rolesIn } from './box.ts'
+import { boxOf, draftTask, findTask, isParty, rolesIn } from './box.ts'
 import { groundedReadings, proposeFileWork } from './file-analysis.ts'
 import type { Comparison } from './file-analysis.ts'
 import type { GatewayUser } from './gateway.ts'
@@ -96,6 +96,8 @@ export type SpaceFile = {
   reviewed_by: string | null
   /** The original a translation was made from. */
   translation_of: string | null
+  /** The conversation it was sent in; null for a file put in the folder itself. */
+  thread_id: string | null
   /** A document Ebox can read that has no summary: Ebox is on it, or it is not read. Null otherwise. */
   summary_state: 'reading' | 'unread' | null
   /** Why the last read of an unread document did not go through. */
@@ -113,7 +115,7 @@ type Row = Omit<SpaceFile, 'current' | 'facts' | 'audience' | 'summary_state' | 
 
 const SELECT = `SELECT f.id, f.path, a.name, a.mime, a.size, a.status, a.error, f.uploaded_by, f.uploader_name, f.created_at, f.attachment_id,
   f.version, f.current, f.state, f.superseded_by, f.effective_from, f.summary, f.facts, f.changes,
-  f.audience, f.review, f.reviewed_by, f.translation_of, f.summary_error, (a.text IS NOT NULL AND a.text != '') AS has_text
+  f.audience, f.review, f.reviewed_by, f.translation_of, f.thread_id, f.summary_error, (a.text IS NOT NULL AND a.text != '') AS has_text
   FROM space_files f JOIN attachments a ON a.id = f.attachment_id`
 
 let ready = false
@@ -139,6 +141,7 @@ function files() {
   add('review', 'review TEXT')
   add('reviewed_by', 'reviewed_by TEXT')
   add('translation_of', 'translation_of TEXT')
+  add('thread_id', 'thread_id TEXT')
   database.exec(`
     CREATE INDEX IF NOT EXISTS space_files_path ON space_files (space_id, path, deleted, current);
     CREATE TABLE IF NOT EXISTS file_supersessions (
@@ -228,7 +231,8 @@ function checkRoom(space: Space, path: string, size: number): void {
 }
 
 /** Puts a stored attachment at a path as the document's newest version. */
-function place(user: Uploader, space: Space, path: string, attachment: Attachment, translationOf?: string): string {
+function place(user: Uploader, space: Space, path: string, attachment: Attachment, from: { translation?: string; thread?: string } = {}): string {
+  const translationOf = from.translation
   const database = files()
   const id = crypto.randomUUID()
   database.exec('BEGIN IMMEDIATE')
@@ -241,8 +245,8 @@ function place(user: Uploader, space: Space, path: string, attachment: Attachmen
     database
       .prepare(
         `INSERT INTO space_files (id, space_id, workspace_id, path, attachment_id, uploaded_by, uploader_name, created_at, version, current, state,
-           audience, review, translation_of, summary_pending)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, ?, ?, ?)`
+           audience, review, translation_of, thread_id, summary_pending)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -263,6 +267,7 @@ function place(user: Uploader, space: Space, path: string, attachment: Attachmen
         // A new version of a translation needs its review again.
         translationOf ? 'pending' : null,
         translationOf ?? null,
+        from.thread ?? null,
         summaryModel() === 'off' || isImage(attachment.mime) ? 0 : 1
       )
     database.exec('COMMIT')
@@ -283,7 +288,7 @@ export async function addSpaceFile(user: Uploader, space: Space, file: File, fol
   const attachment = await addAttachment(user, file, (settled) => {
     if (!indexed) indexAttachment(settled, uploader)
   })
-  const id = place(user, space, path, attachment, options.translation_of)
+  const id = place(user, space, path, attachment, { translation: options.translation_of })
   // Images are ready at once, and a document's read may already have finished.
   const current = findAttachment(attachment.id)
   if (current && current.status !== 'processing') {
@@ -294,19 +299,27 @@ export async function addSpaceFile(user: Uploader, space: Space, file: File, fol
 }
 
 /**
- * Keeps an attachment sent in a task in the Space folder, under the task's number, so it has a
- * path to cite and a tracker field can hold it. Sending the same name again in the task adds a
- * version; the same attachment is kept once.
+ * Keeps an attachment sent in a desk conversation in the Space folder, so it has a path to cite and a
+ * tracker field can hold it: under the task's number, or the day while it is only a discussion. Sending
+ * the same name again in the conversation adds a version; the same attachment is kept once.
  */
-export function keepTaskAttachment(user: GatewayUser, space: Space, taskNumber: number, attachment: Attachment): SpaceFile {
+export function keepAttachment(user: Uploader, space: Space, threadId: string, attachment: Attachment): SpaceFile {
   const kept = files()
     .prepare('SELECT id FROM space_files WHERE space_id = ? AND attachment_id = ? AND deleted = 0')
     .get(space.id, attachment.id) as { id: string } | undefined
   if (kept) return getSpaceFile(space.id, kept.id)!
-  const path = `#${taskNumber} ${cleanName(attachment.name)}`
+  const name = cleanName(attachment.name)
+  const own = files()
+    .prepare('SELECT f.path FROM space_files f JOIN attachments a ON a.id = f.attachment_id WHERE f.space_id = ? AND f.thread_id = ? AND a.name = ? AND f.deleted = 0 AND f.current = 1')
+    .get(space.id, threadId, attachment.name) as { path: string } | undefined
+  const task = findTask(threadId)
+  const prefix = task ? `#${task.number}` : new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  let path = own?.path ?? `${prefix} ${name}`
+  // Another discussion's file of the same name that day is another document.
+  for (let copy = 2; !own && !task && currentAt(space.id, path); copy += 1) path = `${prefix} (${copy}) ${name}`
   checkRoom(space, path, attachment.size)
-  const id = place(user, space, path, attachment)
-  indexAttachment(attachment, user)
+  const id = place(user, space, path, attachment, { thread: threadId })
+  indexAttachment(attachment, 'role' in user ? user : undefined)
   return getSpaceFile(space.id, id)!
 }
 
@@ -337,12 +350,18 @@ function publicFile(row: Row): SpaceFile {
 }
 
 /** Who reads the folder: the Space's managers see everything; others what their roles and reviews allow. */
-export type Reader = { manager: boolean; roles: string[] }
+export type Reader = {
+  manager: boolean
+  roles: string[]
+  /** On a desk that keeps matters to their own people: whether the reader is one of a conversation's. */
+  sees?: (threadId: string) => boolean
+}
 /** People who review translations: the Space's managers and holders of the bilingual role. */
 export const REVIEWER_ROLE = 'bilingual'
 
-export function readable(file: Pick<SpaceFile, 'audience' | 'review'>, reader: Reader): boolean {
+export function readable(file: Pick<SpaceFile, 'audience' | 'review'> & { thread_id?: string | null }, reader: Reader): boolean {
   if (reader.manager) return true
+  if (file.thread_id && reader.sees && !reader.sees(file.thread_id)) return false
   if (file.audience && !file.audience.some((role) => reader.roles.includes(role))) return false
   if (file.review === 'pending' && !reader.roles.includes(REVIEWER_ROLE)) return false
   return true
@@ -352,14 +371,16 @@ export function readable(file: Pick<SpaceFile, 'audience' | 'review'>, reader: R
 export function hiddenPaths(spaceId: string, reader: Reader): Set<string> {
   if (reader.manager) return new Set()
   const rows = files()
-    .prepare(`SELECT path, audience, review FROM space_files WHERE space_id = ? AND deleted = 0 AND current = 1 AND (audience IS NOT NULL OR review = 'pending')`)
-    .all(spaceId) as { path: string; audience: string | null; review: SpaceFile['review'] }[]
-  return new Set(rows.filter((row) => !readable({ audience: row.audience ? (JSON.parse(row.audience) as string[]) : null, review: row.review }, reader)).map((row) => row.path))
+    .prepare(`SELECT path, audience, review, thread_id FROM space_files WHERE space_id = ? AND deleted = 0 AND current = 1 AND (audience IS NOT NULL OR review = 'pending' OR thread_id IS NOT NULL)`)
+    .all(spaceId) as { path: string; audience: string | null; review: SpaceFile['review']; thread_id: string | null }[]
+  return new Set(rows.filter((row) => !readable({ audience: row.audience ? (JSON.parse(row.audience) as string[]) : null, review: row.review, thread_id: row.thread_id }, reader)).map((row) => row.path))
 }
 
 /** One member as a reader of the Space folder. Team admins count as members here; the routes see them as managers. */
-export function readerOf(space: Pick<Space, 'id' | 'workspace_id' | 'created_by'>, userId: number): Reader {
-  return { manager: spaceManagers(space).includes(userId), roles: rolesIn(space, userId) }
+export function readerOf(space: Pick<Space, 'id' | 'workspace_id' | 'created_by'>, userId: number, manager = spaceManagers(space).includes(userId)): Reader {
+  const { definition } = boxOf(space.id)
+  const roles = rolesIn(space, userId)
+  return { manager, roles, ...(definition.privacy === 'own' ? { sees: (threadId: string) => isParty(definition, roles, threadId, userId) } : {}) }
 }
 
 /**
@@ -393,6 +414,9 @@ export function markReviewed(spaceId: string, fileId: string, by: string): Space
   files().prepare(`UPDATE space_files SET review = 'reviewed', reviewed_by = ? WHERE id = ?`).run(by, fileId)
   return getSpaceFile(spaceId, fileId)!
 }
+
+/** Whether a folder file still exists. */
+export const isKept = (id: string): boolean => files().prepare('SELECT 1 FROM space_files WHERE id = ? AND deleted = 0').get(id) !== undefined
 
 /** Any version of a file by its ID. */
 export function getSpaceFile(spaceId: string, id: string): SpaceFile | undefined {
@@ -437,6 +461,30 @@ export function deleteSpaceFile(spaceId: string, id: string): void {
   const ids = database.prepare('SELECT id FROM space_files WHERE space_id = ? AND path = ? AND deleted = 0').all(spaceId, row.path) as { id: string }[]
   database.prepare('UPDATE space_files SET deleted = 1 WHERE space_id = ? AND path = ?').run(spaceId, row.path)
   for (const item of ids) database.prepare('DELETE FROM space_files_fts WHERE file_id = ?').run(item.id)
+}
+
+/** Takes one sent attachment out of the folder; an earlier version of the document is current again. */
+export function removeAttachment(attachmentId: string): void {
+  const database = files()
+  const rows = database.prepare('SELECT id, space_id, path, current FROM space_files WHERE attachment_id = ? AND deleted = 0').all(attachmentId) as { id: string; space_id: string; path: string; current: number }[]
+  for (const row of rows) {
+    database.prepare('UPDATE space_files SET deleted = 1, current = 0 WHERE id = ?').run(row.id)
+    database.prepare('DELETE FROM space_files_fts WHERE file_id = ?').run(row.id)
+    if (row.current !== 1) continue
+    database
+      .prepare('UPDATE space_files SET current = 1 WHERE id = (SELECT id FROM space_files WHERE space_id = ? AND path = ? AND deleted = 0 ORDER BY version DESC LIMIT 1)')
+      .run(row.space_id, row.path)
+  }
+}
+
+/** A voided file stays in the folder for people, as a document no longer in force, which Ebox does not read. */
+export function retireAttachment(attachmentId: string): void {
+  files().prepare(`UPDATE space_files SET state = 'superseded' WHERE attachment_id = ? AND deleted = 0`).run(attachmentId)
+}
+
+/** The folder files, any version, that hold one attachment. */
+export function filesOfAttachment(attachmentId: string): { id: string; space_id: string; path: string }[] {
+  return files().prepare('SELECT id, space_id, path FROM space_files WHERE attachment_id = ? AND deleted = 0').all(attachmentId) as { id: string; space_id: string; path: string }[]
 }
 
 /** Lower case without tones, so "luong thang" finds "Lương tháng". */

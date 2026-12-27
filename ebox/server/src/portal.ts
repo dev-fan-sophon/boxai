@@ -4,7 +4,7 @@ import type { GatewayUser } from './gateway.ts'
 import { notifyUser } from './push.ts'
 import { changeRequests, findRecord, recordsOfUser, recordView, requestChange, spaceRecords } from './records.ts'
 import type { ChangeRequest } from './records.ts'
-import { listSpaceFiles, readable } from './space-files.ts'
+import { listSpaceFiles, readable, readerOf } from './space-files.ts'
 import type { FileKind } from './space-files.ts'
 import { canManage, listSpaces, spaceManagers } from './spaces.ts'
 import type { Space } from './spaces.ts'
@@ -102,7 +102,7 @@ export function learningShelf(user: GatewayUser, limit = 24): Learning[] {
   const items: Learning[] = []
   for (const space of listSpaces(user)) {
     const roles = rolesIn(space, user.id)
-    const reader = { manager: canManage(user, space), roles }
+    const reader = readerOf(space, user.id, canManage(user, space))
     for (const file of listSpaceFiles(space.id)) {
       if (!file.current || file.state !== 'active' || !readable(file, reader)) continue
       const top = file.path.split('/')[0] ?? ''

@@ -3,7 +3,7 @@ import type { Context } from 'hono'
 
 import { isAudio, MAX_UPLOAD_BYTES } from './attachments.ts'
 import type { AuthEnv } from './auth.ts'
-import { act, BoxProblem, boxOf, findTask, startTask } from './box.ts'
+import { act, BoxProblem, boxOf, findTask } from './box.ts'
 import { DEFAULT_MODEL } from './catalog.ts'
 import { teamMembers } from './gateway.ts'
 import type { GatewayUser, TeamMember } from './gateway.ts'
@@ -135,10 +135,7 @@ export function voiceRoutes(deps: Deps): Hono<Env> {
           if (!thread) {
             const title = Array.from(request.replace(/\s+/g, ' ')).slice(0, 80).join('')
             thread = createThread(user.id, title, model, space?.id ?? null)
-            if (space) {
-              addParticipant(thread.id, user.id, user.username)
-              startTask(thread, space, { id: user.id, name: user.username })
-            }
+            if (space) addParticipant(thread.id, user.id, user.username)
             void nameThread(thread, request)
           }
           const current = findThread(thread.id) ?? thread

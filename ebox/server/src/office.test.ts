@@ -32,7 +32,8 @@ test('leave counts working days, is approved by someone else, and is told only t
   records.createRecord(desk, actor, { code: 'NV01', name: 'An', manager: { id: 2, name: 'lead' }, year: 2026, entitlement: 12, used_before: 2.5 })
 
   // 30 April and 1 May 2026 are holidays, 2 and 3 May a weekend: Wednesday to Monday is two working days.
-  const { task, days } = leave.requestLeave(an, desk, { kind: 'annual', from: '2026-04-29', to: '2026-05-04' }, team)
+  const { task: filed, days } = leave.requestLeave(an, desk, { kind: 'annual', from: '2026-04-29', to: '2026-05-04' }, team)
+  const task = filed!
   assert.equal(days, 2)
   assert.equal(task.assignee_id, 2, 'it goes to the approver in the balance sheet')
   assert.throws(() => leave.requestLeave(an, desk, { kind: 'sick', from: '2026-05-04', to: '2026-05-05' }, team), /already covers/)
@@ -47,7 +48,7 @@ test('leave counts working days, is approved by someone else, and is told only t
 
   // A request over New Year counts each year's own days: 1 January is a holiday.
   const turn = leave.requestLeave(an, desk, { kind: 'personal', from: '2026-12-31', to: '2027-01-04' }, team)
-  box.act(lead, desk, turn.task, 'approve', turn.task.version, '')
+  box.act(lead, desk, turn.task!, 'approve', turn.task!.version, '')
   assert.equal(leave.leaveDays(desk, member(an), 2026).taken.personal, 1)
   assert.equal(leave.leaveDays(desk, member(an), 2027).taken.personal, 1)
 

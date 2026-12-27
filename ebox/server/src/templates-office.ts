@@ -660,25 +660,25 @@ export const OFFICE_SPECS: TemplateSpec[] = [
     icon: 'costs',
     name: t('Ngân sách & chi phí', 'Budget & costs', '费用与成本'),
     summary: t(
-      'Ngân sách so với thực chi theo từng mục, chỗ nào vượt hiện ngay, kèm cách tiết kiệm. Hoàn ứng vẫn làm ở Mua hàng & chi phí.',
-      'Budget against actual by item, overruns shown at once, with ways to save. Claims stay in Purchasing & expenses.',
-      '各项预算和实际支出对比，超支一眼看到，并给出降本建议。报销仍在“采购与费用”办理。'
+      'Ngân sách so với thực chi theo từng mục, chỗ nào vượt hiện ngay, kèm cách tiết kiệm. Hoàn ứng làm ở phòng Hoàn ứng.',
+      'Budget against actual by item, overruns shown at once, with ways to save. Claims have their own desk.',
+      '各项预算和实际支出对比，超支一眼看到，并给出降本建议。报销在“报销”业务台办理。'
     ),
     goal: {
       vi: `Biết tiền hành chính đi đâu, chỗ nào vượt, tiết kiệm được ở đâu.
-- Phòng này chỉ lập ngân sách và phân tích. Đề nghị thanh toán, công tác phí thì chỉ sang Mua hàng & chi phí.
+- Phòng này chỉ lập ngân sách và phân tích. Mua hàng thì chỉ sang Mua hàng & chi phí; hoàn ứng thì dùng request_expense.
 - Mỗi hồ sơ là một dòng ngân sách: kỳ (YYYY-MM), bộ phận, khoản mục, ngân sách, thực chi. Bảng có sẵn thì nhập từ Excel bằng import_records.
 - Mỗi kỳ lập ngân sách hoặc phân tích là một công việc. Con số nào cũng lấy từ hồ sơ hoặc tệp và có trích dẫn; không có thì nói thiếu.
 - Vượt ngân sách: nêu khoản nào, bao nhiêu, vì sao theo chứng từ; đề xuất tối đa ba cách giảm kèm số tiền ước tính và rủi ro.
 - Kết quả bằng publish_artifact, có biểu đồ; đính kèm vào trường Báo cáo.`,
       en: `Know where administrative money goes, what runs over, and where to save.
-- This desk only budgets and analyses. For payment requests and travel claims, point to Purchasing & expenses.
+- This desk only budgets and analyses. For purchases, point to Purchasing & expenses; for claims use request_expense.
 - Each record is one budget line: period (YYYY-MM), department, item, budget, actual. Import an existing sheet from Excel with import_records.
 - Each budget round or analysis is a task. Every number comes from the records or a file, with citations; when it is missing, say so.
 - For an overrun, say which item, how much, and why by the documents; suggest at most three ways to cut, with estimated savings and risks.
 - Give the result with publish_artifact, with a chart; attach it to the Report field.`,
       zh: `清楚行政的钱花在哪、哪里超了、哪里能省。
-- 这里只做预算和分析。付款申请和差旅报销请引导到“采购与费用”。
+- 这里只做预算和分析。采购引导到“采购与费用”；报销用 request_expense。
 - 每份档案是一行预算：期间（YYYY-MM）、部门、科目、预算、实际。已有表格用 import_records 从 Excel 导入。
 - 每轮预算编制或成本分析是一个任务。每个数字都来自档案或文件并注明出处；没有就说缺。
 - 超支时说明哪一项、超多少、按单据看原因是什么；最多提三条降本办法，附预计节省金额和风险。
@@ -721,6 +721,116 @@ export const OFFICE_SPECS: TemplateSpec[] = [
           { id: 'actual', label: t('Thực chi (VND)', 'Actual (VND)', '实际支出 (VND)'), type: 'number' },
         ],
       },
+    },
+  },
+  {
+    id: 'expenses',
+    icon: 'expenses',
+    name: t('Hoàn ứng', 'Expense claims', '报销'),
+    summary: t(
+      'Chụp hóa đơn, nói một câu là xong: số tiền, ngày, loại chi được đọc sẵn và gửi thẳng cho người duyệt.',
+      'Photograph the invoice and say one sentence: the amount, date, and kind are read for you and go straight to the approver.',
+      '拍张发票、说一句话就行：金额、日期、类别自动读出，直接送审。'
+    ),
+    goal: {
+      vi: `Hoàn ứng nhanh, đúng số tiền, đủ hóa đơn.
+- Có hóa đơn hoặc ai đó nói đã chi tiền thì dùng request_expense. Đọc số tiền, ngày và người bán từ hóa đơn; chỉ hỏi điều còn thiếu, mỗi lần một câu.
+- Một hóa đơn là một đề nghị. Nhiều hóa đơn thì gửi từng cái và nói tổng số tiền.
+- Số tiền là số phải trả trên hóa đơn, tính bằng đồng. Ngoại tệ thì hỏi số đã quy đổi, không tự đoán tỷ giá.
+- Quy định về mức chi lấy từ thư mục, có trích dẫn. Chỉ người có quyền mới duyệt và chi.`,
+      en: `Claims paid back fast, for the right amount, with an invoice.
+- When there is an invoice or someone says they spent money, use request_expense. Read the amount, date, and seller from the invoice; ask only for what is missing, one question at a time.
+- One invoice is one claim. For several, file each and say the total.
+- The amount is the total to pay on the invoice, in VND. For another currency ask for the converted amount; never guess a rate.
+- Take spending rules from the folder, with citations. Only those entitled approve and pay.`,
+      zh: `报销要快，金额要对，发票要齐。
+- 看到发票，或有人说自己垫了钱，就用 request_expense。金额、日期、商家从发票上读；只追问缺的，一次问一个。
+- 一张发票一笔报销。多张就逐张提交，并说出合计。
+- 金额取发票的应付总额，单位越南盾。外币要问折算后的金额，绝不自己猜汇率。
+- 费用标准以文件夹里的规定为准并注明出处。只有有权限的人才能批准和付款。`,
+    },
+    spec: {
+      title: t('Đề nghị hoàn ứng', 'Expense claims', '报销申请'),
+      privacy: 'own',
+      stages: [
+        { id: 'requested', label: t('Chờ duyệt', 'To approve', '待审批'), sla_days: 2 },
+        { id: 'approved', label: t('Chờ chi', 'To pay', '待付款'), sla_days: 5 },
+        { id: 'paid', label: t('Đã chi', 'Paid', '已付款'), final: true },
+        { id: 'rejected', label: t('Từ chối', 'Rejected', '已驳回'), final: true },
+        cancelled,
+      ],
+      fields: [
+        { id: 'kind', label: t('Loại chi', 'Kind', '类别'), type: 'select', options: [t('Công tác', 'Travel', '差旅'), t('Đi lại', 'Transport', '交通'), t('Ăn uống, tiếp khách', 'Meals & hosting', '餐饮招待'), t('Văn phòng phẩm', 'Supplies', '办公用品'), other] },
+        { id: 'amount', label: t('Số tiền (VND)', 'Amount (VND)', '金额 (VND)'), type: 'number' },
+        { id: 'date', label: t('Ngày chi', 'Spent on', '消费日期'), type: 'date' },
+        { id: 'seller', label: t('Người bán', 'Seller', '商家'), type: 'text' },
+        { id: 'invoice', label: t('Hóa đơn', 'Invoice', '发票'), type: 'file' },
+        { id: 'payment', label: t('Chứng từ chi', 'Payment proof', '付款凭证'), type: 'file' },
+      ],
+      roles: [director, accounting],
+      actions: [
+        { id: 'approve', label: t('Duyệt', 'Approve', '批准'), from: ['requested'], to: 'approved', by: ['manager'], if: { field: 'amount', op: 'lte', value: 20_000_000 }, requires: ['kind', 'amount', 'date', 'invoice'] },
+        { id: 'approve_large', label: t('Giám đốc duyệt', 'Director approves', '总监批准'), from: ['requested'], to: 'approved', by: ['role:director'], if: { field: 'amount', op: 'gt', value: 20_000_000 }, requires: ['kind', 'amount', 'date', 'invoice'] },
+        { id: 'pay', label: t('Đã chi', 'Mark paid', '确认付款'), from: ['approved'], to: 'paid', by: ['role:accounting'] },
+        { id: 'reject', label: t('Từ chối', 'Reject', '驳回'), from: ['requested', 'approved'], to: 'rejected', by: ['manager', 'role:director'], note: true },
+        { id: 'cancel', label: t('Rút đơn', 'Withdraw', '撤回'), from: ['requested'], to: 'cancelled', by: ['requester'] },
+      ],
+      dashboard: { type: 'money', field: 'amount', question: t('Bạn vừa chi khoản gì?', 'What did you pay for?', '垫了什么钱？'), example: { ...t('Đây là hóa đơn taxi hôm qua của tôi', 'Here is my taxi receipt from yesterday', '这是我昨天的打车发票'), fr: 'Voici mon reçu de taxi d’hier', ja: '昨日のタクシーの領収書です', ru: 'Вот мой вчерашний чек за такси' } },
+      remind_days: [],
+      dedupe: ['requester', 'amount', 'date'],
+    },
+  },
+  {
+    id: 'vehicles',
+    icon: 'vehicles',
+    name: t('Đặt xe', 'Cars', '用车'),
+    summary: t(
+      'Nói đi đâu, khi nào, mấy người: yêu cầu đến thẳng bộ phận hành chính, xe nào đi đâu ai cũng thấy.',
+      'Say where, when, and how many: the request goes straight to the office team, and everyone sees which car goes where.',
+      '说清去哪、几点、几个人，直接送到行政；哪辆车去哪大家都看得到。'
+    ),
+    goal: {
+      vi: `Ai cần xe cũng có xe đúng giờ, không trùng lịch.
+- Ai đó cần xe thì dùng request_vehicle. Đổi "sáng thứ Tư" thành ngày và giờ cụ thể; chỉ hỏi điều còn thiếu: đi đâu, khi nào, mấy người.
+- Trước khi gửi, xem list_tasks: có chuyến cùng ngày cùng hướng thì gợi ý đi chung.
+- Bộ phận hành chính xếp xe và tài xế. Không nói đã có xe khi sổ theo dõi chưa ghi.`,
+      en: `Everyone who needs a car gets one on time, with no clashes.
+- When someone needs a car, use request_vehicle. Turn "Wednesday morning" into a date and time; ask only for what is missing: where, when, and how many people.
+- Before filing, look at list_tasks: when a trip goes the same way that day, suggest sharing it.
+- The office team assigns the car and driver. Never say a car is booked before the tracker records it.`,
+      zh: `谁要用车都能准时有车，不撞车。
+- 有人要用车就用 request_vehicle。把“周三上午”换算成具体日期和时间；只追问缺的：去哪、几点、几个人。
+- 提交前先看 list_tasks：当天有同方向的车就建议拼车。
+- 派车和司机由行政安排。台账没有记录之前，绝不说车已订好。`,
+    },
+    spec: {
+      title: t('Yêu cầu xe', 'Car requests', '用车申请'),
+      privacy: 'space',
+      stages: [
+        { id: 'requested', label: t('Chờ xếp xe', 'To arrange', '待安排'), sla_days: 1 },
+        { id: 'booked', label: t('Đã xếp xe', 'Booked', '已安排') },
+        { id: 'done', label: t('Đã đi', 'Trip done', '已出车'), final: true },
+        { id: 'rejected', label: t('Không có xe', 'No car', '无法安排'), final: true },
+        cancelled,
+      ],
+      fields: [
+        { id: 'to', label: t('Đi đâu', 'Where to', '目的地'), type: 'text' },
+        { id: 'date', label: t('Ngày đi', 'Date', '用车日期'), type: 'date' },
+        { id: 'time', label: t('Giờ đi', 'Time', '出发时间'), type: 'text' },
+        { id: 'people', label: t('Số người', 'People', '人数'), type: 'number' },
+        { id: 'purpose', label: t('Mục đích', 'Purpose', '事由'), type: 'text' },
+        { id: 'car', label: t('Xe và tài xế', 'Car and driver', '车辆和司机'), type: 'text' },
+      ],
+      roles: [{ id: 'admin_office', label: t('Hành chính', 'Office admin', '行政') }],
+      actions: [
+        { id: 'book', label: t('Đã xếp xe', 'Book it', '安排好了'), from: ['requested'], to: 'booked', by: ['assignee', 'manager', 'role:admin_office'], requires: ['to', 'date', 'time', 'people'] },
+        { id: 'finish', label: t('Đã đi xong', 'Trip done', '用车结束'), from: ['booked'], to: 'done', by: ['requester', 'assignee', 'manager', 'role:admin_office'] },
+        { id: 'reject', label: t('Không xếp được', 'Cannot arrange', '安排不了'), from: ['requested'], to: 'rejected', by: ['assignee', 'manager', 'role:admin_office'], note: true },
+        { id: 'cancel', label: t('Rút yêu cầu', 'Withdraw', '撤回'), from: ['requested', 'booked'], to: 'cancelled', by: ['requester', 'manager'] },
+      ],
+      dashboard: { type: 'dates', question: t('Bạn cần xe đi đâu?', 'Where do you need a car to?', '要去哪里？'), example: { ...t('Sáng thứ Tư đi nhà máy Bắc Ninh, 3 người', 'Wednesday morning to the Bac Ninh plant, 3 people', '周三上午去北宁工厂，3 个人'), fr: 'Mercredi matin à l’usine de Bac Ninh, 3 personnes', ja: '水曜の午前にバクニン工場へ、3名', ru: 'В среду утром на завод в Бакнине, 3 человека' } },
+      remind_days: [1, 0],
+      due_from: { field: 'date', days: 0 },
     },
   },
   {

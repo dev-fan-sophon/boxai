@@ -33,6 +33,10 @@ export type Attachment = {
   text: string | null
   error: string | null
   created_at: number
+  /** Who took the file back, and when. A voided one was already part of a decision: it stays readable but counts for nothing. */
+  withdrawn_at: number | null
+  withdrawn_by: string | null
+  voided: number
 }
 
 /** What a client sees of an attachment, and what a message entry records. */
@@ -51,16 +55,17 @@ export const isImage = (mime: string) => /^image\/(png|jpe?g|webp|gif)$/i.test(m
 /** Recordings, such as a meeting's, which transcribe_audio reads; there is no document text to parse. */
 export const isAudio = (mime: string) => /^(audio\/(mpeg|mp3|mp4|m4a|x-m4a|wav|x-wav|wave|webm|ogg)|video\/(mp4|webm))$/i.test(mime)
 
-const COLUMNS = 'id, user_id, asset_id, name, mime, size, status, text, error, created_at'
+const COLUMNS = 'id, user_id, asset_id, name, mime, size, status, text, error, created_at, withdrawn_at, withdrawn_by, voided'
 
 export function viewOf(attachment: Attachment): AttachmentView {
   const { id, name, mime, size, status, error } = attachment
   return { id, name, mime, size, status, error }
 }
 
+/** A user's own file, as long as they have not taken it back. */
 export function getAttachment(userId: number, id: string): Attachment | undefined {
   return db()
-    .prepare(`SELECT ${COLUMNS} FROM attachments WHERE id = ? AND user_id = ?`)
+    .prepare(`SELECT ${COLUMNS} FROM attachments WHERE id = ? AND user_id = ? AND withdrawn_at IS NULL`)
     .get(id, userId) as Attachment | undefined
 }
 
@@ -97,7 +102,7 @@ export async function addAttachment(
   }
   const instant = isImage(mime) || isAudio(mime)
   db()
-    .prepare(`INSERT INTO attachments (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`)
+    .prepare('INSERT INTO attachments (id, user_id, asset_id, name, mime, size, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .run(id, user.id, assetId, name, mime, file.size, instant ? 'ready' : 'processing', Date.now())
   if (!instant) {
     void readDocument(user, id, assetId, mime)
@@ -260,4 +265,40 @@ export function sharedWith(attachmentId: string, threadId: string): boolean {
 /** Whether an attachment was sent in a Space task, rather than uploaded to a folder. */
 export function sentInTask(attachmentId: string): boolean {
   return links().prepare('SELECT 1 FROM attachment_threads WHERE attachment_id = ?').get(attachmentId) !== undefined
+}
+
+/** The newest file of this name someone sent in the conversation, or uploaded themselves. */
+export function sentAttachment(threadId: string, userId: number, name: string): Attachment | undefined {
+  return links()
+    .prepare(
+      `SELECT ${COLUMNS} FROM attachments WHERE name = ? AND withdrawn_at IS NULL AND status = 'ready'
+         AND (user_id = ? OR id IN (SELECT attachment_id FROM attachment_threads WHERE thread_id = ?))
+       ORDER BY created_at DESC LIMIT 1`
+    )
+    .get(name, userId, threadId) as Attachment | undefined
+}
+
+/** Marks a file as taken back. Unless it is only voided, its text goes too, so nothing can read it again. */
+export function markWithdrawn(id: string, by: string, voided: boolean): void {
+  db()
+    .prepare(`UPDATE attachments SET withdrawn_at = ?, withdrawn_by = ?, voided = ?${voided ? '' : ', text = NULL'} WHERE id = ?`)
+    .run(Date.now(), by, voided ? 1 : 0, id)
+}
+
+/** The conversations a file was sent in on desks. */
+export function threadsOf(attachmentId: string): string[] {
+  return (links().prepare('SELECT thread_id FROM attachment_threads WHERE attachment_id = ?').all(attachmentId) as { thread_id: string }[]).map((row) => row.thread_id)
+}
+
+export type WithdrawnFile = { id: string; name: string; by: string; at: number; voided: boolean }
+
+/** The files taken back in a conversation, for its transcript. */
+export function withdrawnIn(threadId: string): WithdrawnFile[] {
+  const rows = links()
+    .prepare(
+      `SELECT id, name, withdrawn_by AS by, withdrawn_at AS at, voided FROM attachments
+       WHERE withdrawn_at IS NOT NULL AND id IN (SELECT attachment_id FROM attachment_threads WHERE thread_id = ?)`
+    )
+    .all(threadId) as (Omit<WithdrawnFile, 'voided'> & { voided: number })[]
+  return rows.map((row) => ({ ...row, voided: row.voided === 1 }))
 }

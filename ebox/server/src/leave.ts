@@ -1,12 +1,13 @@
-import { boxOf, BoxProblem, editTask, rolesIn, spaceTasks, startTask } from './box.ts'
+import { boxOf, BoxProblem, editTask, rolesIn, spaceTasks } from './box.ts'
 import type { BoxDefinition, FieldValue, Task } from './box.ts'
-import { DEFAULT_MODEL } from './catalog.ts'
+import { fileRequest } from './discussion.ts'
+import type { Filed } from './discussion.ts'
+import { knownTeam } from './gateway.ts'
 import type { GatewayUser, TeamMember } from './gateway.ts'
 import { spaceRecords } from './records.ts'
 import type { SpaceRecord } from './records.ts'
 import { canManage, canWrite, listSpaces } from './spaces.ts'
 import type { Space } from './spaces.ts'
-import { addParticipant, createThread } from './store.ts'
 import type { Thread } from './store.ts'
 import { isWorkday, workCalendar } from './workdays.ts'
 
@@ -67,37 +68,32 @@ const asMember = (person: { user_id: number; username: string; display_name?: st
 export type LeaveInput = { kind: LeaveKind; from: string; to: string; reason?: string }
 
 /**
- * Files a request for `user`, in the conversation's own task when it is one of the leave desk's, else
- * as a new one. It goes to their approver when the balance sheet names one, and nobody approves it here.
+ * Files a request for `user`, from the conversation they said it in. It goes to their approver when the
+ * balance sheet names one, and nobody approves it here.
  */
-export function requestLeave(user: GatewayUser, space: Space, input: LeaveInput, team: TeamMember[], own?: { thread: Thread; task: Task }): { task: Task; days: number } {
+export function requestLeave(user: GatewayUser, space: Space, input: LeaveInput, team: TeamMember[], from?: Thread): Filed & { days: number } {
   if (!canWrite(user, space)) throw new BoxProblem('you can only view this space', 403)
   const { definition } = boxOf(space.id)
   const days = leaveWorkdays(space.workspace_id, input.from, input.to)
   if (days === 0) throw new BoxProblem('those days are already days off')
   const kind = kindsOf(definition)[LEAVE_KINDS.indexOf(input.kind)]
   if (!kind) throw new BoxProblem('unknown kind of leave')
-  const mine = spaceTasks(space.id, 5000).filter((task) => task.thread_id !== own?.task.thread_id && takes(definition, task) && personOf(task.fields.employee)?.id === user.id)
+  const mine = spaceTasks(space.id, 5000).filter((task) => takes(definition, task) && personOf(task.fields.employee)?.id === user.id)
   const clash = mine.find((task) => String(task.fields.from) <= input.to && String(task.fields.to) >= input.from)
   if (clash) throw new BoxProblem(`#${clash.number} already covers ${clash.fields.from} to ${clash.fields.to}`, 409)
-
-  const member = team.find((item) => item.user_id === user.id)
-  const name = member?.display_name || user.username
-  let task = own?.task
-  if (!task) {
-    const thread = createThread(user.id, `${name} · ${kind} · ${input.from === input.to ? input.from : `${input.from} → ${input.to}`}`, DEFAULT_MODEL, space.id)
-    addParticipant(thread.id, user.id, user.username)
-    task = startTask(thread, space, { id: user.id, name: user.username })
-  }
-  const fields = { employee: { id: user.id, name }, kind, from: input.from, to: input.to, days, ...(input.reason ? { reason: input.reason } : {}) }
-  task = editTask(user, space, task, { fields, ...(own ? { title: `${name} · ${kind} · ${input.from === input.to ? input.from : `${input.from} → ${input.to}`}` } : {}) }, task.version)
-  const approver = personOf(balanceOf(spaceRecords(space.id), asMember(member ?? { user_id: user.id, username: user.username }), Number(input.from.slice(0, 4)))?.values.manager)
-  if (approver && approver.id !== user.id && task.assignee_id === null) task = assignApprover(space, task, approver)
-  return { task, days }
+  const name = team.find((item) => item.user_id === user.id)?.display_name || user.username
+  const filed = fileRequest(user, space, from, {
+    title: `${name} · ${kind} · ${input.from === input.to ? input.from : `${input.from} → ${input.to}`}`,
+    fields: { employee: { id: user.id, name }, kind, from: input.from, to: input.to, days, ...(input.reason ? { reason: input.reason } : {}) },
+  })
+  return { ...filed, days }
 }
 
 /** The balance sheet names who approves someone's leave; that person gets the request. */
-function assignApprover(space: Space, task: Task, approver: Person): Task {
+export function assignLeaveApprover(user: GatewayUser, space: Space, task: Task): Task {
+  const member = knownTeam(user.id).find((item) => item.user_id === user.id) ?? { user_id: user.id, username: user.username }
+  const approver = personOf(balanceOf(spaceRecords(space.id), asMember(member), Number(String(task.fields.from).slice(0, 4)))?.values.manager)
+  if (!approver || approver.id === user.id || task.assignee_id !== null) return task
   const manager: GatewayUser = { id: space.created_by, username: 'Ebox', role: 1, group: 'default', workspace: { id: space.workspace_id, name: '', short_name: '', status: 1, role: 'admin' } }
   return editTask(manager, space, task, { assignee: approver }, task.version)
 }

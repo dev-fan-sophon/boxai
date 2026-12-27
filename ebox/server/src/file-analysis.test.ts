@@ -173,7 +173,7 @@ test('a file sent in a task is kept in the folder under the task number, as its 
     const sent = await attachments.addAttachment(user, new File([body], 'cv.txt', { type: 'text/plain' }))
     while (attachments.findAttachment(sent.id)!.status === 'processing') await new Promise((resolve) => setTimeout(resolve, 5))
     attachments.shareWithThread(task.thread_id, [sent.id])
-    return files.keepTaskAttachment(user, space, task.number, attachments.findAttachment(sent.id)!)
+    return files.keepAttachment(user, space, task.thread_id, attachments.findAttachment(sent.id)!)
   }
   const fields = { name: 'Minh', position: 'Bếp', phone: '090-555-0000' }
   response = { kind: 'cv', summary: 'CV of Minh', evidence: Object.entries(fields).map(([field, value]) => ({ field, value, quote: `${field}: ${value}` })) }
@@ -189,10 +189,10 @@ test('a file sent in a task is kept in the folder under the task number, as its 
   assert.deepEqual([again.path, again.version], [first.path, 2], 'the same name in the same task is its next version')
   const other = box.startTask(createThread(1, 'An', 'fixture', space.id), space, { id: 1, name: 'Lan' })
   const elsewhere = await attachments.addAttachment(user, new File(['x'], 'cv.txt', { type: 'text/plain' }))
-  assert.equal(files.keepTaskAttachment(user, space, other.number, elsewhere).version, 1, 'another task’s file of that name is another document')
+  assert.equal(files.keepAttachment(user, space, other.thread_id, elsewhere).version, 1, 'another task’s file of that name is another document')
 
   const suggest = boxTools({ id: task.thread_id, user_id: 1, model: 'fixture', space_id: space.id }).find((tool) => tool.name === 'suggest_task_change')!
-  const missing = await suggest.execute({ fields: { cv: 'cv.txt' }, reason: 'sent in the task' } as never, undefined as never, {} as never)
+  const missing = await suggest.execute({ fields: { cv: 'none.txt' }, reason: 'sent in the task' } as never, undefined as never, {} as never)
   assert.match(JSON.stringify(missing), /No file at/)
   await suggest.execute({ fields: { cv: first.path }, reason: 'sent in the task' } as never, undefined as never, {} as never)
   assert.deepEqual(box.findTask(task.thread_id)?.suggestion?.fields, { cv: { file: again.id, name: again.path } }, 'a path fills a file field with its current version')

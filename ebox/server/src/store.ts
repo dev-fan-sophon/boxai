@@ -118,9 +118,16 @@ function open(): DatabaseSync {
       file_id UNINDEXED, path, text, tokenize = 'trigram remove_diacritics 1'
     );
   `)
+  const attachmentColumns = db.prepare('PRAGMA table_info(attachments)').all() as { name: string }[]
+  if (!attachmentColumns.some((column) => column.name === 'withdrawn_at')) {
+    db.exec('ALTER TABLE attachments ADD COLUMN withdrawn_at INTEGER; ALTER TABLE attachments ADD COLUMN withdrawn_by TEXT; ALTER TABLE attachments ADD COLUMN voided INTEGER NOT NULL DEFAULT 0')
+  }
   const threadColumns = db.prepare('PRAGMA table_info(threads)').all() as { name: string }[]
   if (!threadColumns.some((column) => column.name === 'space_id')) {
     db.exec('ALTER TABLE threads ADD COLUMN space_id TEXT')
+  }
+  if (!threadColumns.some((column) => column.name === 'last_writer')) {
+    db.exec('ALTER TABLE threads ADD COLUMN last_writer INTEGER')
   }
   db.exec('CREATE INDEX IF NOT EXISTS threads_space_updated ON threads (space_id, deleted, updated_at DESC)')
   database = db
@@ -152,13 +159,25 @@ export function createThread(userId: number, title: string, model: string, space
   return thread
 }
 
-/** The user's private threads; Space threads are listed in their Space. */
+/** The user's own conversations, newest first: private ones, and those on desks they started or wrote in. Callers check desk access. */
 export function listThreads(userId: number, limit: number): Thread[] {
   return open()
     .prepare(
-      `SELECT ${THREAD_COLUMNS} FROM threads WHERE user_id = ? AND deleted = 0 AND space_id IS NULL ORDER BY updated_at DESC LIMIT ?`
+      `SELECT ${THREAD_COLUMNS} FROM threads WHERE deleted = 0 AND
+         (user_id = ?1 OR (space_id IS NOT NULL AND id IN (SELECT thread_id FROM thread_participants WHERE user_id = ?1)))
+       ORDER BY updated_at DESC LIMIT ?2`
     )
     .all(userId, limit) as Thread[]
+}
+
+/** Who wrote to Ebox last in a conversation: the person its tools act for. */
+export function speakerOf(thread: { id: string; user_id: number }): number {
+  const row = open().prepare('SELECT last_writer FROM threads WHERE id = ?').get(thread.id) as { last_writer: number | null } | undefined
+  return row?.last_writer ?? thread.user_id
+}
+
+export function setSpeaker(threadId: string, userId: number): void {
+  open().prepare('UPDATE threads SET last_writer = ? WHERE id = ?').run(userId, threadId)
 }
 
 /** The thread when it exists, is not deleted, and belongs to `userId`. */

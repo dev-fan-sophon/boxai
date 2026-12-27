@@ -22,6 +22,9 @@ export type Space = {
   updated_at: number
 }
 
+/** Desks for everyday requests, whose complete requests go to their approver at once; elsewhere people discuss first. */
+const DIRECT_TEMPLATES = ['leave', 'expenses', 'vehicles']
+
 const COLUMNS = 'id, workspace_id, name, goal, visibility, created_by, created_at, updated_at'
 export const MAX_SPACE_MEMBERS = 200
 
@@ -228,6 +231,29 @@ export function restoreSpace(user: GatewayUser, id: string): void {
   db().prepare('UPDATE spaces SET archived = 0, updated_at = ? WHERE id = ?').run(Date.now(), id)
 }
 
+let directReady = false
+function directTable() {
+  const database = db()
+  if (!directReady) {
+    database.exec('CREATE TABLE IF NOT EXISTS space_direct (space_id TEXT PRIMARY KEY, direct INTEGER NOT NULL)')
+    directReady = true
+  }
+  return database
+}
+
+/** Whether a complete request on this desk is submitted without a card to confirm: as its managers set it, else by its template. */
+export function submitsDirectly(spaceId: string, template: string | undefined): boolean {
+  const row = directTable().prepare('SELECT direct FROM space_direct WHERE space_id = ?').get(spaceId) as { direct: number } | undefined
+  return row ? row.direct === 1 : DIRECT_TEMPLATES.includes(template ?? '')
+}
+
+export function setDirect(user: GatewayUser, space: Space, direct: boolean): void {
+  if (!canManage(user, space)) throw new SpaceProblem('only the space’s creator or a team admin can change it', 403)
+  directTable()
+    .prepare('INSERT INTO space_direct (space_id, direct) VALUES (?, ?) ON CONFLICT (space_id) DO UPDATE SET direct = excluded.direct')
+    .run(space.id, direct ? 1 : 0)
+}
+
 export function touchSpace(id: string): void {
   db().prepare('UPDATE spaces SET updated_at = ? WHERE id = ?').run(Date.now(), id)
 }
@@ -250,7 +276,7 @@ export function threadFor(user: GatewayUser, id: string): Thread | undefined {
 }
 
 /** Only a thread's starter, or whoever manages its Space, deletes it. */
-const BOOKKEEPING = ['create', 'edit', 'suggest', 'dismiss', 'draft', 'confirm', 'reminder', 'overdue']
+const BOOKKEEPING = ['create', 'edit', 'suggest', 'dismiss', 'draft', 'confirm', 'reminder', 'overdue', 'return', 'withdraw_file']
 
 /** Whether anyone moved the task between stages: any Box event beyond creating and editing it. */
 function actedOn(threadId: string): boolean {

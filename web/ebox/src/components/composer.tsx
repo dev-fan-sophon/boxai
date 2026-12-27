@@ -388,7 +388,7 @@ export function Composer({
                 onBlur={() => setQuery(null)}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
-                placeholder={placeholder ?? (running ? t('Add to the current task…') : t('Describe a task…'))}
+                placeholder={placeholder ?? (running ? t('Add to the current task…') : t('Ask Ebox anything, or drop a file…'))}
                 onScroll={(event) => mirror.current && (mirror.current.scrollTop = event.currentTarget.scrollTop)}
                 className='field-sizing-content relative block max-h-48 min-h-11 w-full resize-none bg-transparent px-2.5 py-2 leading-6 text-neutral-900 outline-none placeholder:text-neutral-400'
               />
