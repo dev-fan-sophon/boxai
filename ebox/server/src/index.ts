@@ -188,6 +188,7 @@ import {
 import type { Task } from './box.ts'
 import { notifyUser } from './push.ts'
 import { actAsHeaders, teamMembers } from './gateway.ts'
+import type { TeamMember } from './gateway.ts'
 import { addChat, callsAgent, mentionedHandles, onChat, threadChat } from './chat.ts'
 import { GlossaryProblem, ownGlossary, setGlossary, workspaceOfSpace } from './glossary.ts'
 import { LANGUAGES, isLanguage, prefsOf, setPrefs } from './prefs.ts'
@@ -343,11 +344,8 @@ async function submitAs(user: GatewayUser, thread: Thread, input: Input): Promis
   return submit(thread, signed(filed, user, badgeOf(user, space)), user.id)
 }
 
-/**
- * The people a Space message mentions, who join the task and get a push.
- * Mentions must be team members who can see the Space.
- */
-async function mention(c: Context<AuthEnv>, thread: Thread, space: Space, input: Input, body: string): Promise<number[]> {
+/** The colleagues a Space message mentions: team members who can see the Space. */
+async function mentionedColleagues(c: Context<AuthEnv>, space: Space, input: Input): Promise<TeamMember[]> {
   const user = c.get('user')
   const wanted = new Set(Array.isArray(input.mentions) ? input.mentions.map(Number).filter((id) => Number.isSafeInteger(id) && id !== user.id) : [])
   // A mention typed by hand counts as much as one picked from the list.
@@ -355,21 +353,23 @@ async function mention(c: Context<AuthEnv>, thread: Thread, space: Space, input:
   if (wanted.size === 0 && typed.size === 0) return []
   const team = await teamMembers(c.req.header('cookie') ?? '', user.id)
   const people = new Set(spacePeople(space.id).map((person) => person.user_id))
-  const mentioned = team
+  return team
     .filter((member) => member.user_id !== user.id && (wanted.has(member.user_id) || typed.has(member.username.toLowerCase())))
     .filter((member) => space.visibility === 'workspace' || people.has(member.user_id) || member.user_id === space.created_by)
-  for (const person of mentioned) {
+}
+
+/** The colleagues a message mentions join the task and get a push. */
+function mention(user: GatewayUser, thread: Thread, space: Space, colleagues: TeamMember[], body: string): void {
+  for (const person of colleagues) {
     addParticipant(thread.id, person.user_id, person.username)
     void forReader(person.user_id, person.user_id, body, space.workspace_id).then((text) =>
       notifyUser(person.user_id, { title: `${user.username} · ${thread.title}`, body: text, url: `/ebox/t/${thread.id}`, tag: `${thread.id}-chat` }, 'mention')
     )
   }
-  return mentioned.map((person) => person.user_id)
 }
 
 /** Posts chat between people in a Space task; the agent reads it when someone next calls it. */
-async function postChat(c: Context<AuthEnv>, thread: Thread & { space_id: string }, input: Input) {
-  const user = c.get('user')
+async function postChat(user: GatewayUser, thread: Thread & { space_id: string }, input: Input, colleagues: TeamMember[]) {
   const space = getSpace(user, thread.space_id)
   const last = await entriesBefore(thread, Number.MAX_SAFE_INTEGER, 1)
   const attachments = ((input.entry?.data as { attachments?: ChatAttachment[] } | undefined)?.attachments ?? []).map(
@@ -380,6 +380,7 @@ async function postChat(c: Context<AuthEnv>, thread: Thread & { space_id: string
   shareWithThread(thread.id, attachmentIds(input))
   keepAttachments(user, thread, space, input)
   const body = Array.from(input.text || attachments.map((file) => file.name).join(', ')).slice(0, 140).join('')
+  mention(user, thread, space, colleagues, body)
   return addChat({
     thread_id: thread.id,
     user_id: user.id,
@@ -387,7 +388,7 @@ async function postChat(c: Context<AuthEnv>, thread: Thread & { space_id: string
     badge: badgeOf(user, space),
     text: input.text,
     attachments,
-    mentions: await mention(c, thread, space, input, body),
+    mentions: colleagues.map((person) => person.user_id),
     after_entry: last.at(-1)?.id ?? 0,
   })
 }
@@ -680,19 +681,20 @@ api.post('/threads/:id/messages', async (c) => {
   const input = await readInput(c)
   if (typeof input === 'string') return c.json({ success: false, message: input }, 400)
   clearComputerStop(thread.id)
-  // In a Space, only a message that calls @ebox reaches the agent; the rest is chat between people.
+  // A message goes to the agent. In a Space, one that mentions colleagues and not @ebox is chat between people.
   // The one exception: the first reply from the person Ebox was sent to ask is their answer to it.
   const task = thread.space_id ? findTask(thread.id) : undefined
   const answers = !!task && askedAt(task.thread_id) !== null && askTarget(task).id === c.get('user').id
-  if (thread.space_id && !callsAgent(input.text) && !answers) {
-    const chat = await postChat(c, { ...thread, space_id: thread.space_id }, input)
+  const colleagues = thread.space_id ? await mentionedColleagues(c, getSpace(c.get('user'), thread.space_id), input) : []
+  if (thread.space_id && colleagues.length > 0 && !callsAgent(input.text) && !answers) {
+    const chat = await postChat(c.get('user'), { ...thread, space_id: thread.space_id }, input, colleagues)
     return c.json({ success: true, data: { chat } })
   }
   const refused = await checkImages(input, input.model ?? thread.model)
   if (refused) return c.json({ success: false, message: refused }, 400)
   await submitAs(c.get('user'), thread, input)
   if (answers) noteAnswer(task, { id: c.get('user').id, name: c.get('user').username })
-  if (thread.space_id) await mention(c, thread, getSpace(c.get('user'), thread.space_id), input, Array.from(input.text).slice(0, 140).join(''))
+  if (thread.space_id) mention(c.get('user'), thread, getSpace(c.get('user'), thread.space_id), colleagues, Array.from(input.text).slice(0, 140).join(''))
   return c.json({ success: true })
 })
 
@@ -1061,7 +1063,7 @@ api.post('/spaces/:id/threads', async (c) => {
   addParticipant(thread.id, c.get('user').id, c.get('user').username)
   startTask(thread, space, { id: c.get('user').id, name: c.get('user').username })
   await submitAs(c.get('user'), thread, input)
-  await mention(c, thread, space, input, Array.from(input.text).slice(0, 140).join(''))
+  mention(c.get('user'), thread, space, await mentionedColleagues(c, space, input), Array.from(input.text).slice(0, 140).join(''))
   void nameThread(thread, input.text || names?.map((file) => file.name).join(', ') || '')
   return c.json({ success: true, data: threadView(c.get('user'), findThread(thread.id)!) })
 })
@@ -1465,7 +1467,7 @@ api.post('/spaces/:id/tasks/:threadId/ask', async (c) => {
     if (!callsAgent(input.text)) return c.json({ success: false, message: 'the message must call @ebox' }, 400)
     input.mentions = [target.id]
     await submitAs(user, thread, input)
-    await mention(c, thread, space, input, Array.from(input.text).slice(0, 140).join(''))
+    mention(user, thread, space, await mentionedColleagues(c, space, input), Array.from(input.text).slice(0, 140).join(''))
     noteAsk(task, { id: user.id, name: user.username }, missing.map((id) => definition.fields.find((field) => field.id === id)?.label ?? id).join(', '))
     return c.json({ success: true, data: taskView(user, space, findTask(task.thread_id) ?? task) })
   } catch (error) {

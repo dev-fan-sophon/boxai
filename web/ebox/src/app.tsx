@@ -721,7 +721,16 @@ export function App() {
                 )}
                 {view ? (
                   <>
-                    <Transcript threadId={threadId} entries={entries} live={view.live} chat={chat} me={me ?? undefined} />
+                    <Transcript
+                      threadId={threadId}
+                      entries={entries}
+                      live={view.live}
+                      chat={chat}
+                      people={people}
+                      // Ebox reads unread chat with the next message, so only the files need sending along.
+                      onHandOver={threadInfo?.read_only ? undefined : (message) => void send(t('@Ebox please reply to my message above.'), message.attachments.map((file) => file.id))}
+                      me={me ?? undefined}
+                    />
                     <ComputerTrail threadId={threadId} />
                   </>
                 ) : (
@@ -743,7 +752,7 @@ export function App() {
                     model={modelPicker}
                     people={taskSpace ? people : undefined}
                     voice={voiceIn({ thread: threadId, space: taskSpace })}
-                    placeholder={taskSpace ? t('Message the team; @Ebox asks the agent') : undefined}
+                    placeholder={taskSpace ? t('Ask Ebox, or @ a teammate to message them') : undefined}
                   />
                 )}
               </div>

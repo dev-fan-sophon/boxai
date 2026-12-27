@@ -323,7 +323,7 @@
   "Mention": "Упоминание",
   "Ask the agent": "Спросить агента",
   "Send to this person": "Отправить этому человеку",
-  "Message the team; @Ebox asks the agent": "Напишите команде; @Ebox — спросить агента",
+  "Ask Ebox, or @ a teammate to message them": "Спросите Ebox или напишите коллеге через @",
   "Given in the team settings": "Назначено в настройках команды",
   "Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.": "Менеджеры меняют отдел и его реестр, участники работают в нём, наблюдатели только читают. Роли из настроек команды действуют во всех отделах.",
   "Team roles": "Роли команды",
@@ -453,7 +453,7 @@
   "Language and translation": "Язык и перевод",
   "Light": "Светлая",
   "Manage": "Управлять",
-  "Mention a teammate, or @Ebox to ask the agent": "Упомянуть коллегу или @Ebox для агента",
+  "Message a teammate; add @Ebox to include Ebox": "Написать коллеге; добавьте @Ebox, чтобы Ebox тоже получил сообщение",
   "New line": "Новая строка",
   "New tasks start on it. You can still pick another in the message box.": "Новые задачи начинаются с неё. Другую можно выбрать в поле сообщения.",
   "No device got it. Turn notifications on first.": "Ни одно устройство не получило. Сначала включите уведомления.",
@@ -1989,5 +1989,12 @@
   "Production line {{line}}": "Линия {{line}}",
   "Looking in a connected system": "Смотрим в подключённой системе",
   "Looked in a connected system": "Посмотрели в подключённой системе",
-  "Could not read the connected system": "Не удалось прочитать подключённую систему"
+  "Could not read the connected system": "Не удалось прочитать подключённую систему",
+  "To Ebox and {{names}}": "Кому: Ebox и {{names}}",
+  "To {{names}} · Ebox will not reply": "Кому: {{names}} · Ebox не ответит",
+  "Include Ebox": "Добавить Ebox",
+  "To {{names}}": "Кому: {{names}}",
+  "Team message": "Сообщение команде",
+  "Ask Ebox to reply": "Попросить Ebox ответить",
+  "@Ebox please reply to my message above.": "@Ebox ответь на моё сообщение выше."
 }

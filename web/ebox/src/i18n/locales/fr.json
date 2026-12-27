@@ -323,7 +323,7 @@
   "Mention": "Mentionner",
   "Ask the agent": "Demander à l’agent",
   "Send to this person": "Envoyer à cette personne",
-  "Message the team; @Ebox asks the agent": "Écrivez à l’équipe ; @Ebox interroge l’agent",
+  "Ask Ebox, or @ a teammate to message them": "Demandez à Ebox, ou @ un collègue pour lui écrire",
   "Given in the team settings": "Attribué dans les paramètres de l’équipe",
   "Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.": "Les responsables modifient le pôle et son registre, les membres y travaillent, les lecteurs lisent seulement. Les rôles de l’équipe s’appliquent dans chaque pôle.",
   "Team roles": "Rôles de l’équipe",
@@ -453,7 +453,7 @@
   "Language and translation": "Langue et traduction",
   "Light": "Clair",
   "Manage": "Gérer",
-  "Mention a teammate, or @Ebox to ask the agent": "Mentionner un collègue, ou @Ebox pour l’agent",
+  "Message a teammate; add @Ebox to include Ebox": "Écrire à un collègue ; ajoutez @Ebox pour inclure Ebox",
   "New line": "Nouvelle ligne",
   "New tasks start on it. You can still pick another in the message box.": "Les nouvelles tâches l’utilisent. Vous pouvez en choisir un autre dans la zone de message.",
   "No device got it. Turn notifications on first.": "Aucun appareil ne l’a reçue. Activez d’abord les notifications.",
@@ -2009,5 +2009,12 @@
   "Production line {{line}}": "Ligne {{line}}",
   "Looking in a connected system": "Consultation d’un système connecté",
   "Looked in a connected system": "Système connecté consulté",
-  "Could not read the connected system": "Impossible de lire le système connecté"
+  "Could not read the connected system": "Impossible de lire le système connecté",
+  "To Ebox and {{names}}": "À Ebox et {{names}}",
+  "To {{names}} · Ebox will not reply": "À {{names}} · Ebox ne répondra pas",
+  "Include Ebox": "Inclure Ebox",
+  "To {{names}}": "À {{names}}",
+  "Team message": "Message d’équipe",
+  "Ask Ebox to reply": "Demander à Ebox de répondre",
+  "@Ebox please reply to my message above.": "@Ebox réponds à mon message ci-dessus."
 }

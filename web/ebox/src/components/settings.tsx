@@ -525,7 +525,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                   {[
                     ['Enter', t('Send')],
                     ['Shift + Enter', t('New line')],
-                    ['@', t('Mention a teammate, or @Ebox to ask the agent')],
+                    ['@', t('Message a teammate; add @Ebox to include Ebox')],
                     ['Esc', t('Close a task card or dialog')],
                   ].map(([key, what]) => (
                     <div key={key} className='contents'>

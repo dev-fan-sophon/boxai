@@ -323,7 +323,7 @@
   "Mention": "Nhắc đến",
   "Ask the agent": "Hỏi trợ lý",
   "Send to this person": "Gửi cho người này",
-  "Message the team; @Ebox asks the agent": "Nhắn cho nhóm; @Ebox để hỏi trợ lý",
+  "Ask Ebox, or @ a teammate to message them": "Hỏi Ebox, hoặc @ đồng nghiệp để nhắn cho họ",
   "Given in the team settings": "Được giao trong cài đặt nhóm",
   "Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.": "Quản lý thay đổi phòng và sổ theo dõi, thành viên làm việc trong đó, người xem chỉ đọc. Vai trò trong cài đặt nhóm áp dụng ở mọi phòng.",
   "Team roles": "Vai trò trong nhóm",
@@ -453,7 +453,7 @@
   "Language and translation": "Ngôn ngữ và dịch",
   "Light": "Sáng",
   "Manage": "Quản lý",
-  "Mention a teammate, or @Ebox to ask the agent": "Nhắc đồng nghiệp, hoặc @Ebox để hỏi agent",
+  "Message a teammate; add @Ebox to include Ebox": "Nhắn cho đồng nghiệp; thêm @Ebox để Ebox cùng nhận",
   "New line": "Xuống dòng",
   "New tasks start on it. You can still pick another in the message box.": "Tác vụ mới dùng mô hình này. Bạn vẫn có thể chọn mô hình khác trong ô nhập.",
   "No device got it. Turn notifications on first.": "Không thiết bị nào nhận được. Hãy bật thông báo trước.",
@@ -1989,5 +1989,12 @@
   "Production line {{line}}": "Chuyền {{line}}",
   "Looking in a connected system": "Đang tra cứu hệ thống đã kết nối",
   "Looked in a connected system": "Đã tra cứu hệ thống đã kết nối",
-  "Could not read the connected system": "Không đọc được hệ thống đã kết nối"
+  "Could not read the connected system": "Không đọc được hệ thống đã kết nối",
+  "To Ebox and {{names}}": "Gửi Ebox và {{names}}",
+  "To {{names}} · Ebox will not reply": "Gửi {{names}} · Ebox sẽ không trả lời",
+  "Include Ebox": "Gửi cả Ebox",
+  "To {{names}}": "Gửi {{names}}",
+  "Team message": "Tin nhắn nhóm",
+  "Ask Ebox to reply": "Nhờ Ebox trả lời",
+  "@Ebox please reply to my message above.": "@Ebox hãy trả lời tin nhắn ở trên của tôi."
 }

@@ -323,7 +323,7 @@
   "Mention": "提及",
   "Ask the agent": "交给 agent",
   "Send to this person": "发给此人",
-  "Message the team; @Ebox asks the agent": "给团队发消息；@Ebox 交给 agent",
+  "Ask Ebox, or @ a teammate to message them": "直接问 Ebox，@同事 则发给同事",
   "Given in the team settings": "在团队设置中分配",
   "Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.": "经理可以修改业务台和台账，成员在其中工作，查看者只能阅读。团队设置中的角色在所有业务台生效。",
   "Team roles": "团队角色",
@@ -453,7 +453,7 @@
   "Language and translation": "语言与翻译",
   "Light": "浅色",
   "Manage": "管理",
-  "Mention a teammate, or @Ebox to ask the agent": "提及同事，或用 @Ebox 交给 agent",
+  "Message a teammate; add @Ebox to include Ebox": "给同事发消息；同时 @Ebox，Ebox 也会收到",
   "New line": "换行",
   "New tasks start on it. You can still pick another in the message box.": "新任务默认用它，仍可在输入框里另选。",
   "No device got it. Turn notifications on first.": "没有设备收到，请先开启通知。",
@@ -1989,5 +1989,12 @@
   "Production line {{line}}": "产线 {{line}}",
   "Looking in a connected system": "正在查询已连接的系统",
   "Looked in a connected system": "已查询连接的系统",
-  "Could not read the connected system": "没能读取连接的系统"
+  "Could not read the connected system": "没能读取连接的系统",
+  "To Ebox and {{names}}": "发给 Ebox 和 {{names}}",
+  "To {{names}} · Ebox will not reply": "发给 {{names}} · Ebox 不会回复",
+  "Include Ebox": "也发给 Ebox",
+  "To {{names}}": "发给 {{names}}",
+  "Team message": "团队消息",
+  "Ask Ebox to reply": "让 Ebox 回复",
+  "@Ebox please reply to my message above.": "@Ebox 请回复我上面这条消息。"
 }

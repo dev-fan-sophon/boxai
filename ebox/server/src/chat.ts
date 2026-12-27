@@ -3,10 +3,10 @@ import { EventEmitter } from 'node:events'
 import { db } from './store.ts'
 
 /**
- * In a Space task, people talk to each other without the agent: a message
- * that does not call @ebox is chat. It shows in the task between the agent's
+ * In a Space task, a message goes to the agent unless it mentions colleagues
+ * and not @ebox: then it is chat between people. It shows in the task between the agent's
  * entries (after `after_entry`), reaches the people it mentions as a push,
- * and the agent reads it with the next message that does call it.
+ * and the agent reads it with the next message that is for it.
  */
 
 export type ChatAttachment = { id: string; name: string; mime: string; size: number }

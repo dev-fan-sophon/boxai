@@ -323,7 +323,7 @@
   "Mention": "Mention",
   "Ask the agent": "Ask the agent",
   "Send to this person": "Send to this person",
-  "Message the team; @Ebox asks the agent": "Message the team; @Ebox asks the agent",
+  "Ask Ebox, or @ a teammate to message them": "Ask Ebox, or @ a teammate to message them",
   "Given in the team settings": "Given in the team settings",
   "Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.": "Managers change the desk and its Tracker, members work in it, viewers only read. Roles from the team settings apply in every desk.",
   "Team roles": "Team roles",
@@ -453,7 +453,7 @@
   "Language and translation": "Language and translation",
   "Light": "Light",
   "Manage": "Manage",
-  "Mention a teammate, or @Ebox to ask the agent": "Mention a teammate, or @Ebox to ask the agent",
+  "Message a teammate; add @Ebox to include Ebox": "Message a teammate; add @Ebox to include Ebox",
   "New line": "New line",
   "New tasks start on it. You can still pick another in the message box.": "New tasks start on it. You can still pick another in the message box.",
   "No device got it. Turn notifications on first.": "No device got it. Turn notifications on first.",
@@ -2012,5 +2012,12 @@
   "Production line {{line}}": "Line {{line}}",
   "Looking in a connected system": "Looking in a connected system",
   "Looked in a connected system": "Looked in a connected system",
-  "Could not read the connected system": "Could not read the connected system"
+  "Could not read the connected system": "Could not read the connected system",
+  "To Ebox and {{names}}": "To Ebox and {{names}}",
+  "To {{names}} · Ebox will not reply": "To {{names}} · Ebox will not reply",
+  "Include Ebox": "Include Ebox",
+  "To {{names}}": "To {{names}}",
+  "Team message": "Team message",
+  "Ask Ebox to reply": "Ask Ebox to reply",
+  "@Ebox please reply to my message above.": "@Ebox please reply to my message above."
 }

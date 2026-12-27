@@ -555,7 +555,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ content, attachments, model, requestId: requestId() }),
     }),
-  /** In a Space, a message without @Ebox is chat between people and comes back as `chat`. */
+  /** In a Space, a message that mentions colleagues and not @Ebox is chat between people and comes back as `chat`. */
   send: (id: string, content: string, attachments: string[], model: string, mentions: number[] = []) =>
     request<{ chat?: ChatMessage } | undefined>(`/threads/${id}/messages`, {
       method: 'POST',

@@ -2,7 +2,7 @@ import { ArrowUp, CaretDown, CircleNotch, Microphone, Paperclip, Stop, Waveform,
 import { Select, SelectContent, SelectItem, SelectList, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import type { ClipboardEvent, DragEvent, KeyboardEvent } from 'react'
+import type { ClipboardEvent, CSSProperties, DragEvent, KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api, attachmentUrl } from '../api'
@@ -10,6 +10,7 @@ import type { Attachment } from '../api'
 import { EASE, MOTION, ease, reduced } from '../motion'
 import { joinSpeech } from '../voice'
 import { DictationBar, DictationTip, DictationWords, useDictation } from './dictation'
+import { Avatar } from './avatar'
 import { nameColor } from './name-color'
 import { GlassButton } from './liquid-glass/glass-button'
 import { GlassCard } from './liquid-glass/glass-card'
@@ -21,6 +22,13 @@ const MAX_ATTACHMENTS = 10
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.json,audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.webm,.ogg,.mp4'
 
+/** Whether a message calls Ebox by name; the server reads it the same way. */
+const callsEbox = (text: string) => /(^|[^\w@])@(ebox|boxai)(?!\w)/i.test(text)
+
+/** Whether a message mentions `handle`. "@an" is not in "@anh", and Chinese may follow a name without a space. */
+const mentions = (text: string, handle: string) =>
+  new RegExp(`(^|[^\\w@.])@${handle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-]|\\.\\w)`, 'i').test(text)
+
 /** An attachment in the box: uploading (no id yet) or uploaded and maybe still being read. */
 type Pending = { key: string; name: string; mime: string; attachment?: Attachment; error?: string }
 
@@ -29,7 +37,9 @@ type Pending = { key: string; name: string; mime: string; attachment?: Attachmen
  * on touch screens Enter adds a line and the button sends. Files attach by
  * the clip button, paste, or drop; a message waits until documents are read.
  * The microphone writes what is said into the box, and while the box is empty
- * the send button starts a call with Ebox instead.
+ * the send button starts a call with Ebox instead. In a Space, a message that
+ * mentions colleagues goes to them and not to Ebox: the box takes on the
+ * colleague's color and says so before it is sent.
  */
 export function Composer({
   running,
@@ -49,7 +59,7 @@ export function Composer({
   onStop: () => void
   /** The model the next message runs on, picked beside the send button. */
   model?: { value: string; options: string[]; onChange: (value: string) => void }
-  /** In a Space: people to @mention, offered with Ebox as you type @. */
+  /** In a Space: people to @mention, offered before Ebox as you type @. */
   people?: { id: number; name: string; handle: string }[]
   placeholder?: string
   /** Speaking: whether the microphone shows, the desk whose names it should know, and how to call Ebox. */
@@ -64,7 +74,6 @@ export function Composer({
   // The @word being typed before the caret, and which suggestion is highlighted.
   const [query, setQuery] = useState<string | null>(null)
   const [highlight, setHighlight] = useState(0)
-  const [mentioned, setMentioned] = useState<{ id: number; handle: string }[]>([])
   // Names Ebox knew when it wrote down what was said, underlined so they are checked first.
   const [terms, setTerms] = useState<string[]>([])
   const box = useRef<HTMLTextAreaElement>(null)
@@ -85,6 +94,10 @@ export function Composer({
     })
   })
   const speaking = dictation.phase !== 'off'
+  // Who the message goes to: Ebox, unless it mentions colleagues and not Ebox.
+  const to = (people ?? []).filter((person) => mentions(text, person.handle))
+  const withEbox = to.length === 0 || callsEbox(text)
+  const tint = withEbox ? undefined : nameColor(to[0].id)
   // An empty box has nothing to send: the same button calls Ebox.
   const callable = Boolean(voice?.onCall) && !running && !text.trim() && files.length === 0
   const face = stoppable ? 'stop' : callable ? 'call' : 'send'
@@ -141,7 +154,7 @@ export function Composer({
 
   const suggestions =
     people && query !== null
-      ? [{ id: 0, name: 'Ebox', handle: 'Ebox' }, ...people]
+      ? [...people, { id: 0, name: 'Ebox', handle: 'Ebox' }]
           .filter((person) => [person.handle, ...person.name.split(/\s+/)].some((word) => word.toLowerCase().startsWith(query.toLowerCase())))
           .slice(0, 6)
       : []
@@ -154,6 +167,11 @@ export function Composer({
   }
 
   // A mention is the person's username, which has no spaces, so "@Ebox test" never reads as @Ebox.
+  const includeEbox = () => {
+    setText((current) => `@Ebox ${current}`)
+    box.current?.focus()
+  }
+
   const pick = (person: { id: number; name: string; handle: string }) => {
     const element = box.current
     const caret = element?.selectionStart ?? text.length
@@ -161,7 +179,6 @@ export function Composer({
     const next = `${text.slice(0, start)}@${person.handle} ${text.slice(caret)}`
     setText(next)
     setQuery(null)
-    if (person.id !== 0) setMentioned((list) => (list.some((item) => item.id === person.id) ? list : [...list, person]))
     requestAnimationFrame(() => {
       const position = start + person.handle.length + 2
       element?.focus()
@@ -178,14 +195,13 @@ export function Composer({
     const sent = await onSend(
       message,
       ready.map((file) => file.attachment!.id),
-      mentioned.filter((person) => message.includes(`@${person.handle}`)).map((person) => person.id)
+      to.map((person) => person.id)
     )
     inFlight.current = false
     setSending(false)
     if (!sent) return
     setText('')
     setFiles([])
-    setMentioned([])
     setTerms([])
     box.current?.focus()
   }
@@ -240,7 +256,45 @@ export function Composer({
           <DictationTip dictation={dictation} />
         </div>
       )}
-      <GlassCard className={`rounded-[26px] p-2 pl-2 ${dragging || speaking ? 'ring-2 ring-[#0a7cff]/50' : ''}`}>
+      <GlassCard
+        className={`rounded-[26px] p-2 pl-2 ${dragging || speaking ? 'ring-2 ring-[#0a7cff]/50' : ''}`}
+        // An outline, because the glass draws its own box shadow over a ring.
+        style={tint ? { outline: `2px solid ${tint}80` } : undefined}
+      >
+        <AnimatePresence initial={false}>
+          {to.length > 0 && (
+            <motion.div
+              className='overflow-hidden'
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1, transition: ease(MOTION.listEnter, quiet) }}
+              exit={{ height: 0, opacity: 0, transition: ease(MOTION.listCollapse, quiet) }}
+            >
+              <div className='flex min-h-9 items-center gap-2 px-2 pb-1 text-[13px]'>
+                <span className='flex shrink-0 -space-x-1.5'>
+                  {withEbox && <img src='/ebox/logo.png' alt='' className='size-5 rounded-full ring-2 ring-surface' />}
+                  {to.slice(0, 3).map((person) => (
+                    <Avatar key={person.id} id={person.id} name={person.name} size='xs' />
+                  ))}
+                </span>
+                <span role='status' className='min-w-0 flex-1 truncate text-neutral-700'>
+                  {withEbox
+                    ? t('To Ebox and {{names}}', { names: to.map((person) => person.name).join(', ') })
+                    : t('To {{names}} · Ebox will not reply', { names: to.map((person) => person.name).join(', ') })}
+                </span>
+                {!withEbox && (
+                  <button
+                    type='button'
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={includeEbox}
+                    className='t-press min-h-7 shrink-0 rounded-full bg-[#0a7cff]/10 px-2.5 text-[12px] font-medium text-[#0a7cff] hover:bg-[#0a7cff]/15'
+                  >
+                    {t('Include Ebox')}
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         {/* Chips (transitions.dev chip add and remove): a new one blurs in after its gap opens; a removed one fades, then its gap folds. The list hides once the last has left. */}
         <ul className='flex flex-wrap gap-y-1.5 px-1 pt-1 pb-1.5 empty:hidden' aria-label={t('Attachments')}>
           <AnimatePresence initial={false}>
@@ -360,7 +414,7 @@ export function Composer({
               >
                 <Paperclip size={20} />
               </button>
-              {model && model.options.length > 0 && (
+              {model && withEbox && model.options.length > 0 && (
                 <Select value={model.value} onValueChange={(next: unknown) => typeof next === 'string' && next && model.onChange(next)}>
                   <SelectTrigger
                     aria-label={t('Model')}
@@ -407,7 +461,8 @@ export function Composer({
                 material='tinted'
                 aria-label={face === 'stop' ? t('Stop') : face === 'call' ? t('Talk with Ebox') : t('Send')}
                 disabled={face === 'send' && !canSend}
-                className={`w-10 shrink-0 !px-0 ${stoppable ? 'bg-neutral-900 text-surface' : 'bg-[#0a7cff] text-white disabled:opacity-40'}`}
+                className={`w-10 shrink-0 !px-0 ${stoppable ? 'bg-neutral-900 text-surface' : `${tint ? 'bg-(--to-solid)' : 'bg-[#0a7cff]'} text-white disabled:opacity-40`}`}
+                style={tint ? ({ '--to-solid': tint } as CSSProperties) : undefined}
                 onClick={face === 'stop' ? onStop : face === 'call' ? voice?.onCall : () => void send()}
               >
                 <span className='grid'>

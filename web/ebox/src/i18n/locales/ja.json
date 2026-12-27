@@ -323,7 +323,7 @@
   "Mention": "メンション",
   "Ask the agent": "エージェントに依頼",
   "Send to this person": "この人に送る",
-  "Message the team; @Ebox asks the agent": "チームにメッセージ。@Ebox でエージェントに依頼",
+  "Ask Ebox, or @ a teammate to message them": "Ebox に質問、@同僚 で同僚に送信",
   "Given in the team settings": "チーム設定で付与",
   "Managers change the space and its Box, members work in it, viewers only read. Roles from the team settings apply in every space.": "マネージャーはデスクと台帳を変更し、メンバーは作業し、閲覧者は読むだけです。チーム設定のロールはすべてのデスクで有効です。",
   "Team roles": "チームのロール",
@@ -453,7 +453,7 @@
   "Language and translation": "言語と翻訳",
   "Light": "ライト",
   "Manage": "管理",
-  "Mention a teammate, or @Ebox to ask the agent": "同僚をメンション、または @Ebox でエージェントに依頼",
+  "Message a teammate; add @Ebox to include Ebox": "同僚にメッセージ。@Ebox を付けると Ebox にも届きます",
   "New line": "改行",
   "New tasks start on it. You can still pick another in the message box.": "新しいタスクはこのモデルで始まります。入力欄で別のモデルも選べます。",
   "No device got it. Turn notifications on first.": "受信したデバイスがありません。先に通知をオンにしてください。",
@@ -1989,5 +1989,12 @@
   "Production line {{line}}": "ライン {{line}}",
   "Looking in a connected system": "接続済みのシステムを確認しています",
   "Looked in a connected system": "接続済みのシステムを確認しました",
-  "Could not read the connected system": "接続済みのシステムを読み取れませんでした"
+  "Could not read the connected system": "接続済みのシステムを読み取れませんでした",
+  "To Ebox and {{names}}": "宛先：Ebox と {{names}}",
+  "To {{names}} · Ebox will not reply": "宛先：{{names}} · Ebox は返信しません",
+  "Include Ebox": "Ebox にも送る",
+  "To {{names}}": "宛先：{{names}}",
+  "Team message": "チームへのメッセージ",
+  "Ask Ebox to reply": "Ebox に返信を頼む",
+  "@Ebox please reply to my message above.": "@Ebox 上の私のメッセージに返信してください。"
 }

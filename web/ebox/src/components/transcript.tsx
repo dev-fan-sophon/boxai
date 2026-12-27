@@ -14,6 +14,7 @@ import {
   Link,
   Bell,
   ChatCircleText,
+  Users,
   Paperclip,
   Question,
   CaretRight,
@@ -378,8 +379,8 @@ type Bubble = {
   attachments: { id: string; name: string; mime: string }[]
   /** Someone else's message in a Space: shown on the left with their colored name. */
   from?: { id: number; name: string; badge?: string }
-  /** Chat between people, which the agent reads later; messages to the agent are solid blue. */
-  chat?: boolean
+  /** Chat between people, in the color of whom it is for; messages to the agent are solid blue. */
+  chat?: { to: { id: number; name: string }[]; handOver?: () => void }
 }
 
 /** One person's message: the viewer's on the right, everyone else's on the left under their name. */
@@ -389,7 +390,7 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
   const mine = !from
   const tone = mine
     ? chat
-      ? 'rounded-br-lg bg-[#0a7cff]/12 text-neutral-900'
+      ? 'rounded-br-lg bg-ink/[0.05] text-neutral-900'
       : 'rounded-br-lg bg-[#0a7cff] text-white'
     : chat
       ? 'rounded-bl-lg border border-ink/[0.06] bg-surface text-neutral-900'
@@ -436,11 +437,26 @@ function UserBubble({ text, attachments, from, chat }: Bubble) {
       {text && (
         <Translatable text={text} skip={mine}>
           {(shown) => (
-            <div className={`max-w-[85%] rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap ${tone}`}>
+            <div
+              className={`max-w-[85%] rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap ${tone}`}
+              // Two hex digits of alpha tint both the light and the dark background.
+              style={mine && chat?.to[0] ? { background: `${nameColor(chat.to[0].id)}1f` } : undefined}
+            >
               <Mentions text={shown} />
             </div>
           )}
         </Translatable>
+      )}
+      {chat && (
+        <span className='flex items-center gap-1.5 px-1 text-[12px] text-neutral-500'>
+          <Users size={13} className='shrink-0' />
+          {chat.to.length > 0 ? t('To {{names}}', { names: chat.to.map((person) => person.name).join(', ') }) : t('Team message')}
+          {chat.handOver && (
+            <button type='button' onClick={chat.handOver} className='t-press -my-1 min-h-7 rounded-full px-2 font-medium text-[#0a7cff] hover:bg-[#0a7cff]/10'>
+              {t('Ask Ebox to reply')}
+            </button>
+          )}
+        </span>
       )}
     </div>
   )
@@ -451,6 +467,8 @@ export function Transcript({
   entries,
   live,
   chat = [],
+  people = [],
+  onHandOver,
   me,
 }: {
   threadId: string
@@ -458,6 +476,10 @@ export function Transcript({
   live: Live
   /** In a Space: what people said to each other, placed between the agent's entries. */
   chat?: ChatMessage[]
+  /** In a Space: the viewer's colleagues, to name whom chat is for. */
+  people?: { id: number; name: string }[]
+  /** Passes the viewer's own chat, which Ebox did not answer, on to Ebox; absent when they cannot write here. */
+  onHandOver?: (message: ChatMessage) => void
   me?: { id: number; username: string }
 }) {
   const { t } = useTranslation()
@@ -492,14 +514,16 @@ export function Transcript({
     </motion.div>
   )
 
-  const chatBubble = (message: ChatMessage) => {
+  const chatBubble = (message: ChatMessage, latest = false) => {
+    const mine = message.user_id === me?.id
+    const to = message.mentions.flatMap((id) => (id === me?.id ? [{ id, name: t('you') }] : people.filter((person) => person.id === id)))
     const bubble = (
       <UserBubble
         key={`chat-${message.id}`}
-        chat
+        chat={{ to, handOver: mine && latest && !running && onHandOver ? () => onHandOver(message) : undefined }}
         text={message.text}
         attachments={message.attachments}
-        from={message.user_id === me?.id ? undefined : { id: message.user_id, name: message.author, badge: message.badge }}
+        from={mine ? undefined : { id: message.user_id, name: message.author, badge: message.badge }}
       />
     )
     return chatOpened !== null && message.id > chatOpened ? enter(`chat-${message.id}`, bubble) : bubble
@@ -588,12 +612,12 @@ export function Transcript({
         const enters = node !== null && entry.id > opened && entry.model?.[0]?.role !== 'assistant'
         return (
           <Fragment key={entry.id}>
-            {before.map(chatBubble)}
+            {before.map((message) => chatBubble(message))}
             {enters ? enter(`entry-${entry.id}`, node) : node}
           </Fragment>
         )
       })}
-      {chat.slice(next).map(chatBubble)}
+      {chat.slice(next).map((message) => chatBubble(message, message.id === chat[chat.length - 1].id))}
       {/* Mounted once per answer, so the streamed tokens that follow never animate it again. */}
       {partial && partial.content.length > 0 && enter('partial', <Assistant message={partial} results={results} live={liveTools} streaming />)}
       {running && !(partial && partial.content.length > 0) && liveTools.size === 0 && (
