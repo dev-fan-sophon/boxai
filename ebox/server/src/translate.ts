@@ -127,7 +127,8 @@ const glossaryRule = (lang: Language, terms: Term[]) =>
 const PROMPT = (lang: Language, terms: Term[]) => `You translate workplace messages for a team whose members read different languages.
 Translate each string of the JSON array the user sends into ${NAMES[lang]}. Reply with only a JSON array of the translations, the same length and order.
 - Keep Markdown, line breaks, and HTML-free structure as they are.
-- Keep exactly as written: people's names, @mentions, numbers, amounts and currencies, times, codes, IDs, file names and paths, URLs, and text in backticks.
+- Keep exactly as written: people's names, @mentions, numbers and amounts, currency codes and signs, times, codes, IDs, file names and paths, URLs, and text in backticks.
+- Translate a currency's name: 越南盾 or 盾 is đồng in Vietnamese and Vietnamese dong in English.
 - Write a date the way ${NAMES[lang]} does, with only the parts it was given: a day given without its month stays without one. Never work out a month or a year.
 - Translate meaning plainly and keep the tone. Do not add, explain, or leave anything out.
 - A string already in ${NAMES[lang]} comes back unchanged. In a string that mixes languages, translate every part that is not in ${NAMES[lang]}.${terms.length > 0 ? `\n${glossaryRule(lang, terms)}` : ''}`
@@ -197,13 +198,66 @@ const literals = new RegExp([
   /\r?\n|^ {0,3}(?:#{1,6}|[-+*>])(?=\s)|\*+|_+|~~|\]\([^)]*\)|[\[\]|]/,
 ].map((pattern) => pattern.source).join('|'), 'gimu')
 
+/** Words that multiply the number before them, and the sign that language writes decimals with. */
+const MAGNITUDES = [
+  { words: 'nghìn|ngàn|k|тыс(?:\\.|\\p{L}*)', by: 1e3, decimal: ',' },
+  { words: 'triệu|tr|млн|миллион\\p{L}*', by: 1e6, decimal: ',' },
+  { words: 'tỷ|tỉ|milliards?|млрд|миллиард\\p{L}*', by: 1e9, decimal: ',' },
+  { words: 'thousand', by: 1e3, decimal: '.' },
+  // English and French share the word.
+  { words: 'millions?', by: 1e6, decimal: '' },
+  { words: 'billion', by: 1e9, decimal: '.' },
+].map(({ words, ...rest }) => ({
+  ...rest,
+  pattern: new RegExp(`(?<![\\p{L}\\d.,])(\\d[\\d.,]*)(?:\\s*[-–~]\\s*(\\d[\\d.,]*))?\\s?(?:${words})(?!\\p{L})`, 'giu'),
+}))
+
+/** Amounts in words as digits, so "40 triệu", "4000万" and "40 million" are one amount. */
+function inDigits(text: string): string {
+  let result = writtenOut(text.normalize('NFC'), 'en')
+  for (const { by, decimal, pattern } of MAGNITUDES) {
+    result = result.replace(pattern, (_, from: string, to: string | undefined) =>
+      [from, to].flatMap((digits) => {
+        if (digits === undefined) return []
+        // A sign before three digits separates thousands, unless the language's own decimal sign is known.
+        const point = decimal || (/[.,]\d{3}$/.test(digits) ? '' : (/[.,]/.exec(digits)?.[0] ?? ''))
+        const plain = Array.from(digits, (sign) => (/\d/.test(sign) ? sign : sign === point ? '.' : '')).join('')
+        return [Math.round(Number(plain) * by)]
+      }).join(' ')
+    )
+  }
+  return result
+}
+
 /**
  * The amounts and reference numbers in a text: each run of three or more digits without its
  * separators, so 22.680.000 and 22,680,000 are one amount. Days, hours and other short numbers
  * are left out, because languages write them differently ("12月21日", "December 21").
  */
 function figures(text: string): string {
-  return (text.match(/\d[\d.,]*\d/g) ?? []).map((run) => run.replace(/[.,]/g, '')).filter((digits) => digits.length >= 3).sort().join(' ')
+  // French and Russian separate thousands with a space.
+  const joined = inDigits(text).replace(/(?<!\d)\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)/g, (amount) => amount.replace(/\D/g, ''))
+  return (joined.match(/\d[\d.,]*\d/g) ?? []).map((run) => run.replace(/[.,]/g, '')).filter((digits) => digits.length >= 3).sort().join(' ')
+}
+
+const HAN_UNITS: Record<string, number> = { 万: 1e4, 十万: 1e5, 百万: 1e6, 千万: 1e7, 亿: 1e8, 億: 1e8 }
+const HAN_AMOUNT = /(?<![\p{Script=Latin}\d.,])(\d[\d,]*(?:\.\d+)?)(?:(\s*[-–~～至到]\s*)(\d[\d,]*(?:\.\d+)?))?\s*(十万|百万|千万|万|亿|億)(?![\d一二三四五六七八九十百千万亿])/gu
+
+/**
+ * Chinese counts in ten thousands, which other languages have no word for: a model left "4,000万" as
+ * it was, or wrote "2000 vạn". The amount is written out in the reader's way before a model sees it.
+ */
+export function writtenOut(text: string, lang: Language): string {
+  if (lang === 'zh' || lang === 'ja') return text
+  const format = new Intl.NumberFormat(lang)
+  return text.replace(HAN_AMOUNT, (whole, from: string, dash: string | undefined, to: string | undefined, unit: string, at: number) => {
+    const amounts = [from, to].flatMap((digits) => (digits === undefined ? [] : [Math.round(Number(digits.replaceAll(',', '')) * HAN_UNITS[unit]!)]))
+    // "1.500万" is fifteen million to a reader of Vietnamese numbers, and fifteen thousand to others.
+    if (!amounts.every(Number.isSafeInteger) || (!unit.match(/[亿億]/) && /\.\d{3}$/.test(to ?? from))) return whole
+    // Its currency or noun follows without a space in Chinese.
+    const next = /^\p{L}/u.test(text.slice(at + whole.length)) ? ' ' : ''
+    return amounts.map((amount) => format.format(amount)).join(dash) + next
+  })
 }
 
 /** Whether a translation kept the original's amounts and reference numbers. */
@@ -269,6 +323,7 @@ export function translated(text: string, output: string, lang: Language): boolea
   if (!output.trim() || output.trim() === text.trim() || addsMonth(text, output)) return false
   const source = sourceFor(text, lang)
   if (!source) return true
+  if (lang !== 'zh' && lang !== 'ja' && /\d\s*(?:[万亿億盾元]|越南盾|人民币|vạn(?!\p{L}))/u.test(output)) return false
   // A word left in Chinese characters inside a sentence in letters, as in "nhân viên销售 địa phương". A name kept as written stands apart from the words around it.
   if (lang !== 'zh' && lang !== 'ja' && GLUED.test(output) && !GLUED.test(text)) return false
   // A Japanese label is often kanji only, such as 採用 for 招聘; by its letters alone it reads as Chinese.
@@ -308,17 +363,18 @@ export function parseTranslations(raw: string, length: number): string[] | null 
  */
 export async function translateTexts(
   userId: number,
-  texts: string[],
+  originals: string[],
   lang: Language,
   workspaceId: number | null = null,
   knownOnly = false
 ): Promise<{ texts: (string | null)[]; failed: number[]; check: number[]; later?: number[]; problem?: Problem }> {
   const database = store()
+  const texts = originals.map((text) => writtenOut(text, lang))
   const glossary = teamGlossary(workspaceId)
   // A term with forms in other languages but none in this one is left out, so the model translates it by its meaning
   // instead of copying the English form. A term with a single form, such as a product name, stays as written.
   const usable = glossary.filter((term) => term.forms[lang] || Object.values(term.forms).filter(Boolean).length === 1)
-  const used = texts.map((text) => termsIn(usable, text))
+  const used = originals.map((text) => termsIn(usable, text))
   const keys = texts.map((text, index) => {
     const terms = used[index]!
     return keyOf(lang, text, terms.length ? termsKey(terms) + glossaryRule(lang, terms) : '')
@@ -330,7 +386,7 @@ export async function translateTexts(
   texts.forEach((text, index) => {
     if (!sourceFor(text, lang)) return
     // The team's glossary goes before Ebox's own wording.
-    const own = used[index]!.length === 0 && builtIn.get(text)?.[lang]
+    const own = used[index]!.length === 0 && builtIn.get(originals[index]!)?.[lang]
     if (own) {
       result[index] = own
       return

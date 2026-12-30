@@ -70,9 +70,36 @@ test('a translation is marked only when an amount or reference number differs', 
   assert.ok(sameFigures(source, valid), 'separators and date wording are the language’s own')
   assert.ok(sameFigures('请在周五下午 5 点前上传 PO-2026-118 的送货单', 'Please upload the delivery note for PO-2026-118 before 5:00 pm on Friday'), 'word order')
   for (const [before, after] of [
-    ['22,680,000', '2,268,000'], ['22,680,000', '22.68 million'], ['0001234', '001234'], ['PO-2026-118', 'PO-2026-119'], [' for PO-2026-118', ''],
+    ['22,680,000', '2,268,000'], ['22,680,000', '22.86 million'], ['0001234', '001234'], ['PO-2026-118', 'PO-2026-119'], [' for PO-2026-118', ''],
   ] as const) assert.equal(sameFigures(source, valid.replace(before, after)), false, before)
+  for (const [before, after] of [
+    ['Ngân sách 40 triệu đồng', '预算4000万越南盾'],
+    ['Quỹ lương 1,267 tỷ, thưởng 500 nghìn', '工资总额12.67亿，奖金50万'],
+    ['Từ 500-800 triệu', '5亿-8亿'],
+    ['15 million dong', '15 triệu đồng'],
+    ['1,500 million', '1,5 tỷ'],
+  ] as const) assert.ok(sameFigures(before, after), `${before}: one amount, written each language’s way`)
+  assert.equal(sameFigures('Hợp đồng 5 tỷ', '合同5亿'), false, 'a tenth of the amount')
   assert.equal(sameFigures('500 VND và 500 VND', '500 VND'), false, 'a repeated amount that went missing')
+})
+
+test('an amount counted in ten thousands is written out for readers whose language has no such unit', async () => {
+  const { sameFigures, translated, writtenOut } = await import('./translate.ts')
+  const cases = [
+    ['预算：4,000万越南盾', 'vi', '预算：40.000.000 越南盾'],
+    ['PO 指 2000 万盾以上的采购单', 'en', 'PO 指 20,000,000 盾以上的采购单'],
+    ['应发 1.267 亿', 'vi', '应发 126.700.000'],
+    ['大约 1.26 亿，三天内付', 'vi', '大约 126.000.000，三天内付'],
+    ['每批 500-800万', 'en', '每批 5,000,000-8,000,000'],
+    ['共3千万盾', 'vi', '共30.000.000 盾'],
+    ['共 1.500万盾', 'vi', '共 1.500万盾'],
+    ['1万2千件', 'vi', '1万2千件'],
+    ['预算4000万', 'ja', '预算4000万'],
+  ] as const
+  for (const [text, lang, expected] of cases) assert.equal(writtenOut(text, lang), expected, text)
+  assert.equal(translated('预算 40.000.000 越南盾', 'Ngân sách 4,000万越南盾', 'vi'), false)
+  assert.equal(translated('采购单 20.000.000 盾', 'Đơn mua 2000 vạn đồng', 'vi'), false)
+  assert.ok(sameFigures('预算 40,000,000 盾', 'Budget : 40 000 000 dongs'))
 })
 
 test('a translation may not name a month the original does not', async (t) => {
