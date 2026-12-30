@@ -57,6 +57,14 @@ export function findEdit(spaceId: string, id: string): ProposedEdit | undefined 
   return { ...view, changes: JSON.parse(row.changes) as FileChange[] }
 }
 
+/** Changes to a folder's files that wait for a person, newest first; ones a newer version overtook are gone. */
+export function waitingEdits(spaceId: string): ProposedEdit[] {
+  const rows = store()
+    .prepare(`SELECT e.id FROM file_edits e JOIN space_files f ON f.id = e.file_id WHERE e.space_id = ? AND e.state = 'pending' AND f.deleted = 0 AND f.current = 1 ORDER BY e.created_at DESC LIMIT 20`)
+    .all(spaceId) as { id: string }[]
+  return rows.map((row) => findEdit(spaceId, row.id)!)
+}
+
 const claimed = new Set<string>()
 
 /** Saves proposed changes as the file's next version, or puts them aside. */

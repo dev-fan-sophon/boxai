@@ -1,4 +1,4 @@
-import { Buildings, CaretRight, CircleNotch, Files, GearSix, Plus, NotePencil, Plugs, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
+import { Buildings, CaretRight, CircleNotch, Files, GearSix, Plus, NotePencil, Plugs, Scroll, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,15 +11,17 @@ import type { Space, Thread } from '../api'
 import type { AgentDirectory } from '../api-agents'
 import { GlassButton } from './liquid-glass/glass-button'
 import { TranslatedText } from './translatable'
+import { rulesWaiting, useRulebook } from './rules'
 import { TEMPLATE_LOOKS } from './space'
 import { ThreadSearch, ThreadTile } from './thread-search'
 
 /** The pages that are neither a desk nor a conversation. */
-export type Page = 'team' | 'settings' | 'me' | 'connections' | 'company' | 'files'
+export type Page = 'team' | 'settings' | 'me' | 'connections' | 'company' | 'rules' | 'files'
 const PAGES: { id: Page; label: string; icon: Icon; tone: string; admin?: true }[] = [
   { id: 'me', label: 'My page', icon: UserCircle, tone: 'bg-[#0a7cff]/10 text-[#0a7cff]' },
   { id: 'files', label: 'All files', icon: Files, tone: 'bg-amber-500/10 text-amber-700' },
   { id: 'company', label: 'Company profile', icon: Buildings, tone: 'bg-emerald-500/10 text-emerald-700' },
+  { id: 'rules', label: 'Company rules', icon: Scroll, tone: 'bg-rose-500/10 text-rose-700' },
   { id: 'connections', label: 'Connections', icon: Plugs, tone: 'bg-violet-500/10 text-violet-700', admin: true },
 ]
 
@@ -224,6 +226,7 @@ export function Sidebar({
 }) {
   const { t } = useTranslation()
   const teamName = me.workspace?.name ?? null
+  const waiting = rulesWaiting(useRulebook(me.workspace?.status === 1 && me.workspace.role === 'admin').book)
   const now = Date.now()
   const groups = new Map<string, Thread[]>()
   for (const thread of threads) {
@@ -261,6 +264,11 @@ export function Sidebar({
               <item.icon size={15} weight={page === item.id ? 'fill' : 'regular'} />
             </span>
             <span className='min-w-0 flex-1 truncate'>{t(item.label)}</span>
+            {item.id === 'rules' && waiting > 0 && (
+              <span aria-label={t('{{count}} to confirm', { count: waiting })} className='flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-semibold text-white tabular-nums'>
+                {waiting}
+              </span>
+            )}
           </button>
         ))}
         {teamName && (

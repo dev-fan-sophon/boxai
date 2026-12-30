@@ -12,7 +12,7 @@ import type { Preview } from './office-files.ts'
 import { findProduced, producedBytes } from './produced.ts'
 import { listSpaceFiles, readable, spaceFileAttachment } from './space-files.ts'
 import type { Reader, SpaceFile } from './space-files.ts'
-import { canManage, canWrite, getSpace, listSpaces, SpaceProblem } from './spaces.ts'
+import { canManage, canWrite, getFolder, isRulebook, listSpaces, SpaceProblem } from './spaces.ts'
 import type { Space } from './spaces.ts'
 import type { Thread } from './store.ts'
 
@@ -53,11 +53,11 @@ export function fileRoutes({ visibleThread, visibleFile, readerFor, readableAtta
 
   routes.get('/spaces/:id/files/:fileId/preview', async (c) => {
     try {
-      const space = getSpace(c.get('user'), c.req.param('id'))
+      const space = getFolder(c.get('user'), c.req.param('id'))
       const file = visibleFile(c.get('user'), space, c.req.param('fileId'))
       const attachment = file && spaceFileAttachment(space.id, file.id)
       if (!file || !attachment) return missing(c)
-      return c.json({ success: true, data: { ...(await show(file.path, attachment)), can_edit: canEdit(file.path) && canWrite(c.get('user'), space) } })
+      return c.json({ success: true, data: { ...(await show(file.path, attachment)), can_edit: canEdit(file.path) && (canWrite(c.get('user'), space) || isRulebook(space)) } })
     } catch (error) {
       return fail(c, error)
     }
@@ -78,10 +78,10 @@ export function fileRoutes({ visibleThread, visibleFile, readerFor, readableAtta
   /** Changes Ebox prepared, for whoever may see the file they are for. */
   routes.get('/spaces/:id/edits/:editId', (c) => {
     try {
-      const space = getSpace(c.get('user'), c.req.param('id'))
+      const space = getFolder(c.get('user'), c.req.param('id'))
       const edit = findEdit(space.id, c.req.param('editId'))
       if (!edit?.file_id || !visibleFile(c.get('user'), space, edit.file_id)) return missing(c)
-      return c.json({ success: true, data: { ...edit, can_decide: canWrite(c.get('user'), space) } })
+      return c.json({ success: true, data: { ...edit, rule: isRulebook(space), can_decide: canWrite(c.get('user'), space) } })
     } catch (error) {
       return fail(c, error)
     }
@@ -90,13 +90,13 @@ export function fileRoutes({ visibleThread, visibleFile, readerFor, readableAtta
   routes.post('/spaces/:id/edits/:editId', async (c) => {
     try {
       const user = c.get('user')
-      const space = getSpace(user, c.req.param('id'))
+      const space = getFolder(user, c.req.param('id'))
       if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
       const edit = findEdit(space.id, c.req.param('editId'))
       if (!edit?.file_id || !visibleFile(user, space, edit.file_id)) return missing(c)
       const body = ((await c.req.json().catch(() => null)) ?? {}) as { save?: unknown }
       const decided = await decideEdit(user, space, edit.id, body.save === true)
-      return c.json({ success: true, data: { ...decided.edit, can_decide: true } })
+      return c.json({ success: true, data: { ...decided.edit, rule: isRulebook(space), can_decide: true } })
     } catch (error) {
       return fail(c, error)
     }

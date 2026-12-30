@@ -119,6 +119,7 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   leave_days: { icon: CalendarDots, running: 'Counting leave', done: 'Counted leave', failed: 'Could not count leave', arg: 'name' },
   import_records: { icon: Table, running: 'Reading the sheet', done: 'Read the sheet for a manager to confirm', failed: 'Could not read the sheet', arg: 'path' },
   propose_file_edit: { icon: PencilSimpleLine, running: 'Preparing the changes', done: 'Prepared changes to a file', failed: 'Could not prepare the changes', arg: '' },
+  propose_team_file_edit: { icon: PencilSimpleLine, running: 'Preparing the changes', done: 'Prepared changes to a file', failed: 'Could not prepare the changes', arg: '' },
   find_team_files: { icon: MagnifyingGlass, running: 'Looking for the file on your desks', done: 'Looked for the file on your desks', failed: 'Could not search your desks', arg: 'query' },
   read_team_file: { icon: FileText, running: 'Reading a file', done: 'Read a file', failed: 'Could not read the file', arg: 'path' },
   propose_filing: { icon: FolderSimplePlus, running: 'Finding the right desk', done: 'Offered to move this to a desk', failed: 'Could not offer a desk', arg: 'desk' },

@@ -89,9 +89,9 @@ export function FileEditCard(props: { space: string; edit: string; readOnly: boo
         {shown.map((change, index) => (
           <li key={index} className='grid gap-1 px-3 py-2.5 text-[13px] leading-relaxed [overflow-wrap:anywhere] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start sm:gap-2.5'>
             {change.where && <span className='col-span-full text-[11px] font-medium text-neutral-500 tabular-nums'>{change.where}</span>}
-            <span className='text-neutral-500 line-through decoration-rose-400/70'>{change.before || t('Empty')}</span>
+            <span className='whitespace-pre-line text-neutral-500 line-through decoration-rose-400/70'>{change.before || t('Empty')}</span>
             <ArrowRight size={13} className='mt-1 hidden text-neutral-400 sm:block' />
-            <span className='font-medium text-emerald-800'>{change.after || t('Empty')}</span>
+            <span className='font-medium whitespace-pre-line text-emerald-800'>{change.after || t('Empty')}</span>
           </li>
         ))}
       </ol>
@@ -109,12 +109,12 @@ export function FileEditCard(props: { space: string; edit: string; readOnly: boo
         ) : edit.state === 'dismissed' ? (
           <p className='text-[13px] text-neutral-500'>{t('Not saved. The file is as it was.')}</p>
         ) : !edit.can_decide || props.readOnly ? (
-          <p className='text-[13px] text-neutral-500'>{t('Waiting for someone who can write on this desk.')}</p>
+          <p className='text-[13px] text-neutral-500'>{edit.rule ? t('It applies once an admin of your team confirms it.') : t('Waiting for someone who can write on this desk.')}</p>
         ) : (
           <>
             <Button variant='primary' disabled={busy} onClick={() => void decide(true)}>
               {busy && <CircleNotch size={15} className='t-spinner mr-1.5 animate-spin' />}
-              {t('Save as a new version')}
+              {edit.rule ? t('Confirm the change') : t('Save as a new version')}
             </Button>
             <Button disabled={busy} onClick={() => void decide(false)}>
               {t('Don’t save')}

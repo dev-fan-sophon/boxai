@@ -5,7 +5,8 @@ import { knownUser } from '../gateway.ts'
 import type { GatewayUser } from '../gateway.ts'
 import { fold, hiddenPaths, listSpaceFiles, readerOf, searchSpaceFiles } from '../space-files.ts'
 import type { SpaceFile } from '../space-files.ts'
-import { canManage, listSpaces, SpaceProblem } from '../spaces.ts'
+import { rulebookFor } from '../rules.ts'
+import { canManage, canWrite, findRulebook, isRulebook, listSpaces, SpaceProblem } from '../spaces.ts'
 import type { Space } from '../spaces.ts'
 import { spaceFileTools } from './files.ts'
 
@@ -21,9 +22,12 @@ const card = (space: Space, file: SpaceFile): FileCard => ({ space_id: space.id,
  * their rights. Only they are in the conversation, so what they may see is what Ebox may say.
  */
 export function teamFileTools(thread: { id: string; user_id: number; space_id: string | null }) {
-  const hiddenFor = (user: GatewayUser, space: Space) => hiddenPaths(space.id, readerOf(space, user.id, canManage(user, space)))
+  const book = (user: GatewayUser) => (user.workspace?.status === 1 ? findRulebook(user.workspace.id) : undefined)
+  /** The desks this person opens, and the company's rules. */
+  const folders = (user: GatewayUser) => [book(user), ...listSpaces(user)].filter((space) => space !== undefined)
+  const hiddenFor = (user: GatewayUser, space: Space) => (isRulebook(space) ? rulebookFor(thread, space.workspace_id)!.hidden() : undefined) ?? hiddenPaths(space.id, readerOf(space, user.id, canManage(user, space)))
   const desk = (user: GatewayUser, wanted: unknown) => {
-    const spaces = listSpaces(user)
+    const spaces = folders(user)
     return spaces.find((space) => space.id === wanted) ?? spaces.find((space) => fold(space.name) === fold(String(wanted ?? '').trim()))
   }
 
@@ -39,7 +43,7 @@ export function teamFileTools(thread: { id: string; user_id: number; space_id: s
       if (!user) return text(REFUSED, true)
       const words = fold(String(query)).split(/[\s,，。、《》“”"]+/).filter(Boolean)
       const found: { space: Space; file: SpaceFile; score: number; line: string }[] = []
-      for (const space of listSpaces(user)) {
+      for (const space of folders(user)) {
         const secret = hiddenFor(user, space)
         const lines = new Map<string, string>()
         for (const hit of searchSpaceFiles(space.id, String(query), 200)) if (hit.line > 0 && !lines.has(hit.path)) lines.set(hit.path, hit.text)
@@ -67,7 +71,7 @@ export function teamFileTools(thread: { id: string; user_id: number; space_id: s
     if (!user) return text(REFUSED, true)
     const space = desk(user, wanted)
     if (!space) return text(`No desk ${JSON.stringify(wanted)}. Use find_team_files to see where a file is.`, true)
-    const tool = spaceFileTools(space.id, () => hiddenFor(user, space)).find((item) => item.name === name)!
+    const tool = spaceFileTools(space.id, () => hiddenFor(user, space), undefined, undefined, undefined, isRulebook(space)).find((item) => item.name === name)!
     return (tool.execute as (input: unknown, api: unknown) => Promise<ReturnType<typeof text>>)(input, api)
   }
   const place = { desk: { type: 'string', description: 'The desk’s name, as find_team_files gives it.' }, path: { type: 'string', minLength: 1 } } as const
@@ -78,6 +82,29 @@ export function teamFileTools(thread: { id: string; user_id: number; space_id: s
     parameters: { type: 'object', properties: { ...place, offset: { type: 'integer', minimum: 1 }, limit: { type: 'integer', minimum: 1, maximum: 2000 } }, required: ['desk', 'path'] } as const,
     replay: 'safe',
     execute: async ({ desk: wanted, ...input }, api) => onDesk('read_file', wanted, input, api),
+  })
+
+  const edit = defineTool({
+    name: 'propose_team_file_edit',
+    description:
+      'Prepare changes to a Word, Excel, CSV, or text file on one of this person’s desks or in the company’s rules, such as "make annual leave 14 days". They see each change before and after on a card; nothing is saved by this tool. ' +
+      'Read the file first. For Word and text give find, copied exactly from within one paragraph, and replace. For Excel give cell and value, and sheet when it is not the first. A PDF or picture cannot be changed: offer a new document.',
+    parameters: {
+      type: 'object',
+      properties: {
+        ...place,
+        edits: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' }, sheet: { type: 'string' }, cell: { type: 'string', description: 'Such as C12' }, value: { type: ['string', 'number'] } } } },
+        note: { type: 'string', description: 'What the changes do, in one short line in their language.' },
+      },
+      required: ['desk', 'path', 'edits', 'note'],
+    } as const,
+    replay: 'unsafe',
+    execute: async ({ desk: wanted, ...input }, api) => {
+      const user = knownUser(thread.user_id)
+      const space = user && desk(user, wanted)
+      if (user && space && !isRulebook(space) && !canWrite(user, space)) return text(`They can only read files on ${space.name}.`, true)
+      return onDesk('propose_file_edit', wanted, input, api)
+    },
   })
 
   const file = defineTool({
@@ -91,7 +118,7 @@ export function teamFileTools(thread: { id: string; user_id: number; space_id: s
       const user = knownUser(thread.user_id)
       if (!user) return text(REFUSED, true)
       const space = desk(user, wanted)
-      if (!space) return text(`No desk ${JSON.stringify(wanted)}. Their desks: ${listSpaces(user).map((item) => item.name).join(', ') || 'none'}.`, true)
+      if (!space || isRulebook(space)) return text(`No desk ${JSON.stringify(wanted)}. Their desks: ${listSpaces(user).map((item) => item.name).join(', ') || 'none'}.`, true)
       try {
         proposeFiling(user, thread, space.id)
         return text(`A card under your answer now offers to move this conversation and its files to ${space.name}. It has not moved: they press the button. Say so in one sentence; the card shows the rest.`)
@@ -102,5 +129,5 @@ export function teamFileTools(thread: { id: string; user_id: number; space_id: s
     },
   })
 
-  return [find, read, file]
+  return [find, read, edit, file]
 }

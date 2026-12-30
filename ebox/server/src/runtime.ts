@@ -23,6 +23,7 @@ import { unseenChat } from './chat.ts'
 import { forReader } from './translate.ts'
 import { teamGlossary, workspaceOfSpace } from './glossary.ts'
 import { companyContext } from './company.ts'
+import { rulesContext } from './rules.ts'
 import { knownUser } from './gateway.ts'
 
 /**
@@ -81,7 +82,7 @@ function instructionsNow(thread: Thread): string {
   const company = companyContext(workspaceId, !thread.space_id && team?.role === 'admin')
   const today = new Date(Date.now() + 7 * 60 * 60 * 1000)
   const day = `Today is ${today.toISOString().slice(0, 10)}, ${today.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}, in Vietnam.`
-  return [instructionsFor(spaceOf(thread)), company, day].filter(Boolean).join('\n\n')
+  return [instructionsFor(spaceOf(thread)), company, rulesContext(thread, workspaceId ?? null), day].filter(Boolean).join('\n\n')
 }
 
 /** A conversation opened before a profile, glossary, or date changed hears about it with its next message. */

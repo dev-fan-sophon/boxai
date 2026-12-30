@@ -9,7 +9,8 @@ import { glossaryLines, teamGlossary, termsIn } from './glossary.ts'
 import type { Attachment, AttachmentStatus } from './attachments.ts'
 import { PROVIDER_ID, userModels } from './models.ts'
 import { linkTask } from './records.ts'
-import { canWrite, SpaceProblem, spaceManagers } from './spaces.ts'
+import { renameRule, ruleReaches, ruleReader, rulesReaching } from './rules.ts'
+import { canWrite, isRulebook, SpaceProblem, spaceManagers } from './spaces.ts'
 import type { Space } from './spaces.ts'
 import { addParticipant, createThread, db, participants } from './store.ts'
 
@@ -45,7 +46,8 @@ export type FileCheck = {
   /** The number of the task or record the check is about. */
   number?: number
   evidence?: FileEvidence
-  reference?: FileEvidence & { file_id: string; path: string; version: number }
+  /** `space_id` is where the document lies now: this folder, or the rulebook. */
+  reference?: FileEvidence & { file_id: string; path: string; version: number; space_id?: string }
   record_id?: string
   thread_id?: string
 }
@@ -111,11 +113,12 @@ type Row = Omit<SpaceFile, 'current' | 'facts' | 'audience' | 'summary_state' | 
   facts: string | null
   audience: string | null
   attachment_id: string
+  space_id: string
   summary_error: Problem | null
   has_text: number
 }
 
-const SELECT = `SELECT f.id, f.path, a.name, a.mime, a.size, a.status, a.error, f.uploaded_by, f.uploader_name, f.created_at, f.attachment_id,
+const SELECT = `SELECT f.id, f.space_id, f.path, a.name, a.mime, a.size, a.status, a.error, f.uploaded_by, f.uploader_name, f.created_at, f.attachment_id,
   f.version, f.current, f.state, f.superseded_by, f.effective_from, f.summary, f.facts, f.changes,
   f.audience, f.review, f.reviewed_by, f.translation_of, f.thread_id, f.kept_at, f.summary_error, (a.text IS NOT NULL AND a.text != '') AS has_text
   FROM space_files f JOIN attachments a ON a.id = f.attachment_id`
@@ -333,7 +336,7 @@ export async function keepProduced(user: GatewayUser, space: Space, threadId: st
 }
 
 function publicFile(row: Row): SpaceFile {
-  const { attachment_id: _attachment, current, facts, audience, summary_error, has_text, ...file } = row
+  const { attachment_id: _attachment, space_id: _space, current, facts, audience, summary_error, has_text, ...file } = row
   const parsed = facts ? (JSON.parse(facts) as FileFacts) : null
   const summarizable = current === 1 && file.state === 'active' && file.status === 'ready' && has_text === 1 && !isImage(file.mime) && summaryModel() !== 'off'
   const summary_state = file.summary || !summarizable ? null : reading.has(file.id) ? 'reading' : 'unread'
@@ -345,7 +348,12 @@ function publicFile(row: Row): SpaceFile {
         return task && boxOf(task.space_id).definition.privacy === 'space'
       }
       if (check.kind !== 'policy') return true
-      return check.reference && files().prepare(`SELECT 1 FROM space_files WHERE id = ? AND ${PUBLIC_POLICY}`).get(check.reference.file_id)
+      const policy = check.reference && (files().prepare(`SELECT space_id, path FROM space_files WHERE id = ? AND ${PUBLIC_POLICY}`).get(check.reference.file_id) as { space_id: string; path: string } | undefined)
+      if (!policy) return false
+      // A rule lies in the rulebook, and must still reach everyone who reads this file.
+      if (policy.space_id !== row.space_id && !ruleReaches(policy.space_id, policy.path, row.space_id)) return false
+      check.reference!.space_id = policy.space_id
+      return true
     })
   }
   return {
@@ -362,14 +370,17 @@ function publicFile(row: Row): SpaceFile {
 export type Reader = {
   manager: boolean
   roles: string[]
+  /** In the rulebook: whether a rule is in force for the reader. */
+  follows?: (path: string) => boolean
   /** On a desk that keeps matters to their own people: whether the reader is one of a conversation's. */
   sees?: (threadId: string) => boolean
 }
 /** People who review translations: the Space's managers and holders of the bilingual role. */
 export const REVIEWER_ROLE = 'bilingual'
 
-export function readable(file: Pick<SpaceFile, 'audience' | 'review'> & { thread_id?: string | null }, reader: Reader): boolean {
+export function readable(file: Pick<SpaceFile, 'path' | 'audience' | 'review'> & { thread_id?: string | null }, reader: Reader): boolean {
   if (reader.manager) return true
+  if (reader.follows && !reader.follows(file.path)) return false
   if (file.thread_id && reader.sees && !reader.sees(file.thread_id)) return false
   if (file.audience && !file.audience.some((role) => reader.roles.includes(role))) return false
   if (file.review === 'pending' && !reader.roles.includes(REVIEWER_ROLE)) return false
@@ -380,15 +391,16 @@ export function readable(file: Pick<SpaceFile, 'audience' | 'review'> & { thread
 export function hiddenPaths(spaceId: string, reader: Reader): Set<string> {
   if (reader.manager) return new Set()
   const rows = files()
-    .prepare(`SELECT path, audience, review, thread_id FROM space_files WHERE space_id = ? AND deleted = 0 AND current = 1 AND (audience IS NOT NULL OR review = 'pending' OR thread_id IS NOT NULL)`)
-    .all(spaceId) as { path: string; audience: string | null; review: SpaceFile['review']; thread_id: string | null }[]
-  return new Set(rows.filter((row) => !readable({ audience: row.audience ? (JSON.parse(row.audience) as string[]) : null, review: row.review, thread_id: row.thread_id }, reader)).map((row) => row.path))
+    .prepare(`SELECT path, audience, review, thread_id FROM space_files WHERE space_id = ? AND deleted = 0 AND current = 1 AND (? OR audience IS NOT NULL OR review = 'pending' OR thread_id IS NOT NULL)`)
+    .all(spaceId, reader.follows ? 1 : 0) as { path: string; audience: string | null; review: SpaceFile['review']; thread_id: string | null }[]
+  return new Set(rows.filter((row) => !readable({ path: row.path, audience: row.audience ? (JSON.parse(row.audience) as string[]) : null, review: row.review, thread_id: row.thread_id }, reader)).map((row) => row.path))
 }
 
 /** One member as a reader of the Space folder. Team admins count as members here; the routes see them as managers. */
 export function readerOf(space: Pick<Space, 'id' | 'workspace_id' | 'created_by'>, userId: number, manager = spaceManagers(space).includes(userId)): Reader {
-  const { definition } = boxOf(space.id)
   const roles = rolesIn(space, userId)
+  if (isRulebook(space)) return { manager, roles, follows: ruleReader(space.workspace_id, userId) }
+  const { definition } = boxOf(space.id)
   return { manager, roles, ...(definition.privacy === 'own' ? { sees: (threadId: string) => isParty(definition, roles, threadId, userId) } : {}) }
 }
 
@@ -431,6 +443,11 @@ export const isKept = (id: string): boolean => files().prepare('SELECT 1 FROM sp
 export function getSpaceFile(spaceId: string, id: string): SpaceFile | undefined {
   const row = files().prepare(`${SELECT} WHERE f.space_id = ? AND f.id = ? AND f.deleted = 0`).get(spaceId, id) as Row | undefined
   return row && publicFile(row)
+}
+
+const attachmentOf = (fileId: string): Attachment | undefined => {
+  const row = files().prepare('SELECT attachment_id FROM space_files WHERE id = ? AND deleted = 0').get(fileId) as { attachment_id: string } | undefined
+  return row && findAttachment(row.attachment_id)
 }
 
 export function spaceFileAttachment(spaceId: string, id: string): Attachment | undefined {
@@ -508,6 +525,7 @@ export function moveSpaceFile(spaceId: string, fileId: string, to: { folder?: un
     database.prepare('UPDATE space_files SET path = ? WHERE space_id = ? AND path = ? AND deleted = 0').run(path, spaceId, file.path)
     for (const column of ['superseded_by', 'translation_of']) database.prepare(`UPDATE space_files SET ${column} = ? WHERE space_id = ? AND ${column} = ?`).run(path, spaceId, file.path)
     for (const column of ['old_path', 'new_path']) database.prepare(`UPDATE file_supersessions SET ${column} = ? WHERE space_id = ? AND ${column} = ?`).run(path, spaceId, file.path)
+    renameRule(spaceId, file.path, path)
     const tables = new Set((database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name))
     for (const [table, column] of [['tasks', 'fields'], ['tasks', 'suggestion'], ['prepared_requests', 'request'], ['space_files', 'facts']] as const) {
       if (!tables.has(table)) continue
@@ -526,6 +544,23 @@ export function moveSpaceFile(spaceId: string, fileId: string, to: { folder?: un
     throw error
   }
   return getSpaceFile(spaceId, fileId)!
+}
+
+/** Takes a document with all its versions out of a desk's folder into another one, such as the rulebook. */
+export function transferSpaceFile(file: SpaceFile, from: string, to: string): SpaceFile {
+  const database = files()
+  const path = freeName(to, '', file.path.slice(file.path.lastIndexOf('/') + 1))
+  const ids = database.prepare('SELECT id FROM space_files WHERE space_id = ? AND path = ? AND deleted = 0').all(from, file.path) as { id: string }[]
+  const intake = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'intake_items'").get()
+  const edits = database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'file_edits'").get()
+  database.prepare('UPDATE space_files SET space_id = ?, path = ? WHERE space_id = ? AND path = ? AND deleted = 0').run(to, path, from, file.path)
+  database.prepare(`DELETE FROM file_supersessions WHERE space_id = ? AND state = 'pending' AND (old_path = ? OR new_path = ?)`).run(from, file.path, file.path)
+  for (const { id } of ids) {
+    database.prepare('UPDATE space_files_fts SET path = ? WHERE file_id = ?').run(fold(path), id)
+    if (intake) database.prepare("UPDATE intake_items SET space_id = ?, path = ?, folder = '' WHERE file_id = ?").run(to, path, id)
+    if (edits) database.prepare('UPDATE file_edits SET space_id = ? WHERE file_id = ?').run(to, id)
+  }
+  return getSpaceFile(to, file.id)!
 }
 
 /** A free path in a folder for a file of this name, so filing never replaces another document. */
@@ -860,7 +895,7 @@ export function resumeReading(user: GatewayUser): number {
   const waiting = files()
     .prepare(
       `SELECT f.id, f.space_id FROM space_files f JOIN spaces s ON s.id = f.space_id
-       WHERE s.workspace_id = ? AND s.archived = 0 AND f.uploaded_by = ? AND f.deleted = 0 AND f.current = 1 AND f.state = 'active'
+       WHERE s.workspace_id = ? AND s.archived != 1 AND f.uploaded_by = ? AND f.deleted = 0 AND f.current = 1 AND f.state = 'active'
          AND f.summary IS NULL AND f.summary_error IN (${FUNDING.map(() => '?').join(', ')}) ORDER BY f.created_at LIMIT 300`
     )
     .all(user.workspace.id, user.id, ...FUNDING) as { id: string; space_id: string }[]
@@ -875,7 +910,7 @@ async function summarize(fileId: string, user?: GatewayUser): Promise<void> {
   const row = database.prepare(`UPDATE space_files SET summary_pending = 0 WHERE id = ? AND summary_pending = 1
     AND deleted = 0 AND current = 1 AND state = 'active' AND summary IS NULL RETURNING space_id`).get(fileId) as { space_id: string } | undefined
   if (!row) return
-  const spaceQuery = database.prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ? AND archived = 0')
+  const spaceQuery = database.prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ? AND archived != 1')
   const space = spaceQuery.get(row.space_id) as Space | undefined
   const upload = getSpaceFile(row.space_id, fileId)
   const attachment = spaceFileAttachment(row.space_id, fileId)
@@ -886,10 +921,10 @@ async function summarize(fileId: string, user?: GatewayUser): Promise<void> {
   const references: Comparison[] = []
   const oldText = previous && spaceFileAttachment(space.id, previous.id)?.text
   if (previous && oldText) references.push({ id: previous.id, path: previous.path, version: previous.version, text: oldText, kind: 'version' })
-  const policies = database.prepare(`SELECT id, path, version FROM space_files WHERE space_id = ? AND id != ? AND ${PUBLIC_POLICY}
-    ORDER BY created_at DESC LIMIT 4`).all(space.id, fileId) as Pick<Comparison, 'id' | 'path' | 'version'>[]
+  const policies = database.prepare(`SELECT id, path, version FROM space_files WHERE (space_id = ? OR id IN (SELECT value FROM json_each(?))) AND id != ? AND ${PUBLIC_POLICY}
+    ORDER BY created_at DESC LIMIT 4`).all(isRulebook(space) ? '' : space.id, JSON.stringify(rulesReaching(space)), fileId) as Pick<Comparison, 'id' | 'path' | 'version'>[]
   for (const policy of policies) {
-    const body = spaceFileAttachment(space.id, policy.id)?.text
+    const body = attachmentOf(policy.id)?.text
     if (body) references.push({ ...policy, text: body, kind: 'policy' })
   }
   const models = userModels(upload.uploaded_by, [id])
@@ -921,7 +956,7 @@ async function summarize(fileId: string, user?: GatewayUser): Promise<void> {
   try {
     // A restricted original or a translation cannot give rise to wider-visible work, and a file
     // sent in a task already has its work: that task, where Ebox read it.
-    if (user && user.id === current.uploaded_by && !current.audience && !current.translation_of && !current.review && !sentInTask(attachment.id)) {
+    if (user && !isRulebook(space) && user.id === current.uploaded_by && !current.audience && !current.translation_of && !current.review && !sentInTask(attachment.id)) {
       const contract = proposeFileWork(user, live, box.definition, current, previous?.id, facts, readings, id)
       const known = new Set(previous?.facts?.due_dates.map((due) => due.date))
       const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)

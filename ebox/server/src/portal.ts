@@ -6,7 +6,8 @@ import { changeRequests, findRecord, recordsOfUser, recordView, requestChange, s
 import type { ChangeRequest } from './records.ts'
 import { listSpaceFiles, readable, readerOf } from './space-files.ts'
 import type { FileKind } from './space-files.ts'
-import { canManage, listSpaces, spaceManagers } from './spaces.ts'
+import { ruleInForce } from './rules.ts'
+import { canManage, findRulebook, isRulebook, listSpaces, spaceManagers } from './spaces.ts'
 import type { Space } from './spaces.ts'
 import { db } from './store.ts'
 
@@ -100,14 +101,18 @@ const LEARNING_FOLDER = /^(knowledge|polic|chinh[-_ ]?sach|quy[-_ ]?dinh|quy[-_ 
 /** Readable reference material in the Spaces the person sees: knowledge notes, policies, product papers. Material for their roles first, then newest. */
 export function learningShelf(user: GatewayUser, limit = 24): Learning[] {
   const items: Learning[] = []
-  for (const space of listSpaces(user)) {
+  // Company rules come first where a rule and a desk's note are equally new.
+  const rulebook = user.workspace?.status === 1 ? findRulebook(user.workspace.id) : undefined
+  for (const space of [...(rulebook ? [rulebook] : []), ...listSpaces(user)]) {
     const roles = rolesIn(space, user.id)
     const reader = readerOf(space, user.id, canManage(user, space))
     for (const file of listSpaceFiles(space.id)) {
       if (!file.current || file.state !== 'active' || !readable(file, reader)) continue
+      // An admin reads what waits for confirmation on the rules page.
+      if (isRulebook(space) && !ruleInForce(space.id, file.path)) continue
       const top = file.path.split('/')[0] ?? ''
       const folder = file.path.includes('/') && LEARNING_FOLDER.test(top.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd'))
-      if (!folder && file.facts?.kind !== 'policy') continue
+      if (!folder && !isRulebook(space) && file.facts?.kind !== 'policy') continue
       items.push({
         space_id: space.id,
         space_name: space.name,

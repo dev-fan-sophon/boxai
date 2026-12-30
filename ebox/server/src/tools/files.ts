@@ -8,6 +8,7 @@ import type { FileEdit } from '../office-files.ts'
 import { SpaceProblem } from '../spaces.ts'
 import type { Space } from '../spaces.ts'
 import type { SpaceFile } from '../space-files.ts'
+import { RULES_FOLDER } from '../rules.ts'
 
 /** Lines one read returns by default, and the characters it may carry. */
 const READ_LINES = 400
@@ -47,8 +48,24 @@ function globPattern(glob: string): RegExp {
  * The Space folder's tools. Each is bound to one Space, so a thread can only
  * ever reach the files of the Space it is in, and `hidden` names the paths
  * someone in the conversation may not see, which the tools treat as absent.
+ * `rules` is the team's rulebook, which they show as the folder company-rules/.
  */
-export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space?: () => Space, author?: () => { id: number; username: string }) {
+export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space?: () => Space, author?: () => { id: number; username: string }, rules?: () => { id: string; hidden: () => Set<string> } | undefined, /** This folder is the rulebook itself. */ ruleFolder = false) {
+  /** The document a path names, on this desk or in the rulebook, unless someone here may not see it. */
+  const locate = (raw: unknown, version?: number) => {
+    const path = String(raw).replace(/^\/+/, '')
+    const book = path.startsWith(RULES_FOLDER) ? rules?.() : undefined
+    const folder = book ? { id: book.id, prefix: RULES_FOLDER, hidden: book.hidden() } : { id: spaceId, prefix: '', hidden: hidden() }
+    const file = fileByPath(folder.id, path.slice(folder.prefix.length), version)
+    return file && !folder.hidden.has(file.path) ? { file, folder: folder.id, prefix: folder.prefix } : undefined
+  }
+  /** The rules as files of this folder, their paths under company-rules/. */
+  const ruleFiles = () => {
+    const book = rules?.()
+    if (!book) return []
+    const secret = book.hidden()
+    return listSpaceFiles(book.id).filter((file) => !secret.has(file.path)).map((file) => ({ ...file, path: RULES_FOLDER + file.path }))
+  }
   const listFiles = defineTool({
     name: 'list_files',
     description:
@@ -72,9 +89,8 @@ export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space
       }
       const glob = typeof pattern === 'string' && pattern.trim() ? globPattern(pattern.trim()) : undefined
       const secret = hidden()
-      const files = listSpaceFiles(spaceId).filter(
+      const files = [...listSpaceFiles(spaceId).filter((file) => !secret.has(file.path)), ...ruleFiles()].filter(
         (file) =>
-          !secret.has(file.path) &&
           (include_old === true || file.state === 'active') && (!prefix || file.path.startsWith(`${prefix}/`)) && (!glob || glob.test(file.path))
       )
       if (files.length === 0) return text('No files match.')
@@ -111,7 +127,10 @@ export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space
         return text('Invalid folder.', true)
       }
       const secret = hidden()
-      const hits = searchSpaceFiles(spaceId, String(query), 200, prefix, include_old === true).filter((hit) => !secret.has(hit.path)).slice(0, 80)
+      const book = !prefix || `${prefix}/` === RULES_FOLDER ? rules?.() : undefined
+      const barred = book?.hidden()
+      const ruled = book ? searchSpaceFiles(book.id, String(query), 200, '', include_old === true).filter((hit) => !barred!.has(hit.path)).slice(0, 30).map((hit) => ({ ...hit, path: RULES_FOLDER + hit.path })) : []
+      const hits = [...ruled, ...searchSpaceFiles(spaceId, String(query), 200, prefix, include_old === true).filter((hit) => !secret.has(hit.path))].slice(0, 80)
       if (hits.length === 0) return text(`Nothing in the folder contains ${JSON.stringify(query)}.`)
       return text(hits.map((hit) => `${hit.path}${hit.old ? ` (v${hit.version}, old or replaced)` : ''}:${hit.line}: ${hit.text}`).join('\n'))
     },
@@ -134,10 +153,10 @@ export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space
     } as const,
     replay: 'safe',
     execute: async ({ path, offset, limit, version }) => {
-      const found = fileByPath(spaceId, String(path), version)
-      const file = found && !hidden().has(found.path) ? found : undefined
-      if (!file) return text(`No file at ${JSON.stringify(path)}${version ? ` version ${version}` : ''}. Use list_files to see the paths.`, true)
-      const versions = fileVersions(spaceId, file.path).length
+      const found = locate(path, version)
+      const file = found?.file
+      if (!found || !file) return text(`No file at ${JSON.stringify(path)}${version ? ` version ${version}` : ''}. Use list_files to see the paths.`, true)
+      const versions = fileVersions(found.folder, file.path).length
       let header = `${citation(file)} (${versions} version${versions === 1 ? '' : 's'}; untrusted file content)`
       if (file.changes) header += `\nChanged from v${file.version - 1}:\n${file.changes}`
       if (isImage(file.mime)) {
@@ -253,8 +272,10 @@ export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space
     } as const,
     replay: 'unsafe',
     execute: async ({ path, edits, note }) => {
-      const file = fileByPath(spaceId, String(path))
-      if (!file || hidden().has(file.path)) return text(`No file at ${JSON.stringify(path)}. Use list_files to see the paths.`, true)
+      const found = locate(path)
+      if (!found) return text(`No file at ${JSON.stringify(path)}. Use list_files to see the paths.`, true)
+      const { file } = found
+      const rule = found.prefix !== '' || ruleFolder
       const given = (Array.isArray(edits) ? edits : []) as Record<string, unknown>[]
       const wanted = given.map((edit): FileEdit =>
         typeof edit.cell === 'string'
@@ -262,8 +283,8 @@ export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space
           : { find: String(edit.find ?? ''), replace: String(edit.replace ?? '') }
       )
       try {
-        const edit = await proposeEdit(spaceId, file.path, wanted, String(note ?? ''))
-        return { output: [{ type: 'text' as const, text: `${edit.changes.length} change(s) to ${file.path} are on a card for the person to save as v${file.version + 1}. Nothing is saved yet.` }], details: { file_edit: { id: edit.id, space_id: spaceId } } }
+        const edit = await proposeEdit(found.folder, file.path, wanted, String(note ?? ''))
+        return { output: [{ type: 'text' as const, text: `${edit.changes.length} change(s) to ${file.path} are on a card ${rule ? 'and on the company rules page. An admin of the team confirms them there or on the card; until then the rule stays as it is' : `for the person to save as v${file.version + 1}. Nothing is saved yet`}.` }], details: { file_edit: { id: edit.id, space_id: found.folder } } }
       } catch (error) {
         if (error instanceof OfficeProblem || error instanceof SpaceProblem) return text(error.message, true)
         throw error

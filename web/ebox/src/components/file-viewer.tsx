@@ -15,7 +15,7 @@ import { Sheet } from './sheet'
 
 type DeskTarget = Extract<FileTarget, { space: string }>
 
-function DeskFile(props: { target: DeskTarget; me: Me; model: string; onShow: (id: string) => void; onClose: () => void; onOpenThread: (id: string) => void }) {
+function DeskFile(props: { target: DeskTarget; me: Me; model: string; onShow: (id: string) => void; onClose: () => void; onOpenThread: (id: string) => void; onRules: () => void }) {
   const { t } = useTranslation()
   const { space: spaceId, file: fileId } = props.target
   const { onClose } = props
@@ -60,6 +60,7 @@ function DeskFile(props: { target: DeskTarget; me: Me; model: string; onShow: (i
       onClose={onClose}
       onChanged={(next) => next && props.onShow(next)}
       onOpenThread={props.onOpenThread}
+      onRules={props.me.workspace?.role === 'admin' ? props.onRules : undefined}
     />
   )
 }
@@ -88,7 +89,7 @@ function SentFile(props: { target: Exclude<FileTarget, DeskTarget>; onClose: () 
 }
 
 /** Mounted once: shows whatever file `openFile` asks for, over any page. */
-export function FileViewer(props: { me: Me; model: string; onOpenThread: (id: string) => void }) {
+export function FileViewer(props: { me: Me; model: string; onOpenThread: (id: string) => void; onRules: () => void }) {
   const [target, setTarget] = useState<FileTarget | null>(null)
   const close = useCallback(() => setTarget(null), [])
   useEffect(() => {
@@ -98,5 +99,5 @@ export function FileViewer(props: { me: Me; model: string; onOpenThread: (id: st
   }, [])
   if (!target) return null
   // Another version of the same file replaces what is shown without closing the panel.
-  return 'space' in target ? <DeskFile key={target.space} target={target} me={props.me} model={props.model} onShow={(file) => setTarget({ space: target.space, file })} onClose={close} onOpenThread={props.onOpenThread} /> : <SentFile target={target} onClose={close} />
+  return 'space' in target ? <DeskFile key={target.space} target={target} me={props.me} model={props.model} onShow={(file) => setTarget({ space: target.space, file })} onClose={close} onOpenThread={props.onOpenThread} onRules={props.onRules} /> : <SentFile target={target} onClose={close} />
 }

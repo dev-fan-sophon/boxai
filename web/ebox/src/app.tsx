@@ -29,6 +29,7 @@ import type { Page } from './components/sidebar'
 import { FilingCard } from './components/file-cards'
 import { FileViewer } from './components/file-viewer'
 import { AllFiles } from './components/files'
+import { RulesPage } from './components/rules'
 import { applyLook } from './appearance'
 import { SpaceForm, SpaceSection } from './components/space'
 import type { SpaceSectionId } from './components/space'
@@ -69,7 +70,7 @@ function joinCodeFromPath(): string | null {
 
 /** The page in the path that is neither a desk nor a conversation. */
 function pageFromPath(): Page | null {
-  return (/^\/ebox\/(team|settings|me|connections|company|files)\/?$/.exec(window.location.pathname)?.[1] ?? null) as Page | null
+  return (/^\/ebox\/(team|settings|me|connections|company|rules|files)\/?$/.exec(window.location.pathname)?.[1] ?? null) as Page | null
 }
 
 /** The Space in the path: its ID, 'new' for the create form, or null. */
@@ -618,12 +619,14 @@ export function App() {
           />
         ) : page === 'files' ? (
           <AllFiles spaces={spaces} onOpenDesk={(id) => openSpace(id, 'files')} />
+        ) : page === 'rules' ? (
+          <RulesPage spaces={spaces} />
         ) : page === 'connections' ? (
           <ConnectionsPage onSpace={openSpace} onSettings={() => openPage('settings')} />
         ) : page === 'company' ? (
           <CompanyPage me={me} first={new URLSearchParams(window.location.search).has('first')} onHome={() => open(null)} />
         ) : page === 'me' ? (
-          <MePage me={me} leaveDesk={leaveDesk} onOpenSpace={openSpace} />
+          <MePage me={me} leaveDesk={leaveDesk} onOpenSpace={openSpace} onRules={() => openPage('rules')} />
         ) : page === 'team' ? (
           <TeamPage me={me} onBack={() => open(null)} onChanged={reload} onVoice={(voice) => setMe({ ...me, voice })} />
         ) : spaceId === 'new' ? (
@@ -641,7 +644,7 @@ export function App() {
             </div>
           </div>
         ) : spaceId ? (
-          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} meeting={meetingId} onMeeting={openMeeting} onCall={voiceIn({ space: spaceId }).onCall} onConnections={me.workspace?.role === 'admin' ? () => openPage('connections') : undefined} sections={spaceSections} />
+          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} meeting={meetingId} onMeeting={openMeeting} onCall={voiceIn({ space: spaceId }).onCall} onConnections={me.workspace?.role === 'admin' ? () => openPage('connections') : undefined} sections={spaceSections} onRules={() => openPage('rules')} />
         ) : threadId ? (
           <>
             <div
@@ -754,7 +757,7 @@ export function App() {
                 {t('Ask Ebox anything, or drop a file…')}
               </button>
             </div>
-            <MePage me={me} leaveDesk={leaveDesk} onOpenSpace={openSpace} />
+            <MePage me={me} leaveDesk={leaveDesk} onOpenSpace={openSpace} onRules={() => openPage('rules')} />
           </div>
         ) : (
           <div className='min-h-0 flex-1 overflow-y-auto px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]'>
@@ -777,7 +780,7 @@ export function App() {
                 ))}
               </div>
               <div className='mt-8'>
-                <UploadInbox me={me} onOpenSpace={openSpace} />
+                <UploadInbox me={me} onOpenSpace={openSpace} onRules={() => openPage('rules')} />
               </div>
             </div>
             <div className='mx-auto mt-10 w-full max-w-5xl'>
@@ -810,7 +813,7 @@ export function App() {
         </aside>
       )}
 
-      <FileViewer me={me} model={model} onOpenThread={openTask} />
+      <FileViewer me={me} model={model} onOpenThread={openTask} onRules={() => openPage('rules')} />
       {call && (
         <VoiceCall
           me={me}

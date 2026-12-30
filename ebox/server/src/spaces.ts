@@ -36,6 +36,27 @@ export class SpaceProblem extends Error {
   }
 }
 
+/**
+ * The team's rulebook: one folder of company rules that several desks follow. It is stored as a Space so
+ * its files have versions, readers, and prepared changes like any other, but it is not a desk: `archived`
+ * 2 keeps it out of every list of desks. Nobody created it, so only the team's admins manage it.
+ */
+const RULEBOOK = 2
+export const RULEBOOK_NAME = 'Company rules'
+export const isRulebook = (space: Pick<Space, 'created_by'>): boolean => space.created_by === 0
+
+export function findRulebook(workspaceId: number): Space | undefined {
+  return db().prepare(`SELECT ${COLUMNS} FROM spaces WHERE workspace_id = ? AND archived = ${RULEBOOK}`).get(workspaceId) as Space | undefined
+}
+
+export function rulebookOf(workspaceId: number): Space {
+  const now = Date.now()
+  db()
+    .prepare(`INSERT INTO spaces (${COLUMNS}, archived) SELECT ?, ?, ?, '', 'workspace', 0, ?, ?, ${RULEBOOK} WHERE NOT EXISTS (SELECT 1 FROM spaces WHERE workspace_id = ? AND archived = ${RULEBOOK})`)
+    .run(crypto.randomUUID(), workspaceId, RULEBOOK_NAME, now, now, workspaceId)
+  return findRulebook(workspaceId)!
+}
+
 /** The caller's active team, which every Space action needs. */
 function teamOf(user: GatewayUser): { id: number; admin: boolean } {
   const workspace = user.workspace
@@ -79,6 +100,7 @@ export function canSee(user: GatewayUser, space: Space): boolean {
 export function spaceRole(user: GatewayUser, space: Space): SpaceRole | null {
   if (!canSee(user, space)) return null
   if (space.created_by === user.id || user.workspace?.role === 'admin') return 'manager'
+  if (isRulebook(space)) return 'viewer'
   const row = memberTable().prepare('SELECT role FROM space_members WHERE space_id = ? AND user_id = ?').get(space.id, user.id) as
     | { role: SpaceRole }
     | undefined
@@ -132,6 +154,12 @@ export function getSpace(user: GatewayUser, id: string): Space {
   const space = db().prepare(`SELECT ${COLUMNS} FROM spaces WHERE id = ? AND archived = 0`).get(id) as Space | undefined
   if (!space || !canSee(user, space)) throw new SpaceProblem('space not found', 404)
   return space
+}
+
+/** Where a file lies: a desk, or the team's rulebook. Only the file routes take the rulebook; everything else works on desks. */
+export function getFolder(user: GatewayUser, id: string): Space {
+  const rulebook = user.workspace?.status === 1 ? findRulebook(user.workspace.id) : undefined
+  return rulebook?.id === id ? rulebook : getSpace(user, id)
 }
 
 export function listSpaces(user: GatewayUser): Space[] {

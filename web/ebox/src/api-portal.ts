@@ -32,6 +32,8 @@ export type IntakeItem = {
   folder: string | null
   file_id: string | null
   path: string | null
+  /** It went to the company rules, where an admin confirms who follows it. */
+  rule: boolean
   auto: boolean
   error: string | null
   created_at: number

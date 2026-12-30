@@ -151,7 +151,7 @@ function PendingCard(props: { item: IntakeItem; places: Place[]; onDone: (item: 
   )
 }
 
-function ItemCard(props: { item: IntakeItem; places: Place[]; onChanged: (item: IntakeItem | null) => void; onOpenSpace: (id: string) => void }) {
+function ItemCard(props: { item: IntakeItem; places: Place[]; onChanged: (item: IntakeItem | null) => void; onOpenSpace: (id: string) => void; onRules: () => void }) {
   const { t } = useTranslation()
   const where = useWhere()
   const { item } = props
@@ -203,13 +203,14 @@ function ItemCard(props: { item: IntakeItem; places: Place[]; onChanged: (item: 
             <span>{item.auto ? t('Ebox filed it in') : t('Filed in')}</span>
             <button
               type='button'
-              onClick={() => props.onOpenSpace(item.space_id!)}
+              onClick={() => (item.rule ? props.onRules() : props.onOpenSpace(item.space_id!))}
               className='t-press inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800 hover:bg-emerald-100'
             >
-              {where(item.space_name ?? '', item.folder)}
+              {item.rule ? t('Company rules') : where(item.space_name ?? '', item.folder)}
               <ArrowUpRight size={12} />
             </button>
-            {item.suggestions[0] && <AboutTag about={item.suggestions[0].about} />}
+            {item.rule && <span className='text-amber-700'>{t('Confirm who follows it')}</span>}
+            {!item.rule && item.suggestions[0] && <AboutTag about={item.suggestions[0].about} />}
           </div>
         )}
         {(item.status === 'pending' || item.status === 'failed') && (
@@ -223,7 +224,7 @@ function ItemCard(props: { item: IntakeItem; places: Place[]; onChanged: (item: 
   )
 }
 
-export function UploadInbox(props: { me: Me; onOpenSpace: (id: string) => void }) {
+export function UploadInbox(props: { me: Me; onOpenSpace: (id: string) => void; onRules: () => void }) {
   const { t } = useTranslation()
   const [items, setItems] = useState<IntakeItem[]>([])
   const [sending, setSending] = useState<Sending[]>([])
@@ -330,6 +331,7 @@ export function UploadInbox(props: { me: Me; onOpenSpace: (id: string) => void }
                 }}
                 places={named}
                 onOpenSpace={props.onOpenSpace}
+                onRules={props.onRules}
                 onChanged={(next) => setItems((list) => (next ? list.map((entry) => (entry.id === item.id ? next : entry)) : list.filter((entry) => entry.id !== item.id)))}
               />
             </TrackerRow>

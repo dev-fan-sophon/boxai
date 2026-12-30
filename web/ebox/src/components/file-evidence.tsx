@@ -90,7 +90,7 @@ export function FileEvidencePanel({ spaceId, file }: { spaceId: string; file: Sp
                         {check.evidence && <blockquote className='border-l-2 border-rose-300 pl-2 wrap-anywhere'>{t('Line {{line}}', { line: check.evidence.line })} · {check.evidence.quote}</blockquote>}
                         {check.reference && (
                           <blockquote className='border-l-2 border-amber-400 pl-2 wrap-anywhere'>
-                            <button type='button' className='block text-left font-medium text-amber-700 hover:underline' onClick={() => openFile({ space: spaceId, file: check.reference!.file_id })}>
+                            <button type='button' className='block text-left font-medium text-amber-700 hover:underline' onClick={() => openFile({ space: check.reference!.space_id ?? spaceId, file: check.reference!.file_id })}>
                               {check.reference.path} · v{check.reference.version} · {t('Line {{line}}', { line: check.reference.line })}
                             </button>
                             {check.reference.quote}

@@ -9,6 +9,7 @@ import type { BoxField, FieldValue, Me } from '../api'
 import { officeApi } from '../api-office'
 import type { Course, LeaveDays } from '../api-office'
 import { portalApi } from '../api-portal'
+import { RULEBOOK_NAME } from '../api-rules'
 import type { Celebration, ChangeRequest, Learning, MyRecord, Payslip, Portal } from '../api-portal'
 import { formatAmount, formatDay, formatTime } from '../format'
 import { DISTANCE, MOTION, ease, stagger } from '../motion'
@@ -379,7 +380,7 @@ function Courses(props: { items: Course[]; onChanged: (course: Course) => void }
   )
 }
 
-function Shelf(props: { items: Learning[]; onOpenSpace: (id: string) => void }) {
+function Shelf(props: { items: Learning[]; onOpenSpace: (id: string) => void; onRules: () => void }) {
   const { t } = useTranslation()
   if (props.items.length === 0) return <p className='text-[13px] text-neutral-500'>{t('Your team’s policies and guides show here.')}</p>
   return (
@@ -404,8 +405,8 @@ function Shelf(props: { items: Learning[]; onOpenSpace: (id: string) => void }) 
               <button type='button' onClick={() => openFile({ space: item.space_id, file: item.file_id })} className='t-press inline-flex items-center gap-1 rounded-full bg-ink/[0.05] px-2.5 py-1 text-[12px] text-neutral-800 hover:bg-ink/[0.09]'>
                 {t('Open')}
               </button>
-              <button type='button' onClick={() => props.onOpenSpace(item.space_id)} className='t-press rounded-full px-2.5 py-1 text-[12px] text-neutral-500 hover:bg-ink/[0.05]'>
-                {t('In its Space')}
+              <button type='button' onClick={() => (item.space_name === RULEBOOK_NAME ? props.onRules() : props.onOpenSpace(item.space_id))} className='t-press rounded-full px-2.5 py-1 text-[12px] text-neutral-500 hover:bg-ink/[0.05]'>
+                {item.space_name === RULEBOOK_NAME ? t('All rules') : t('In its Space')}
               </button>
             </div>
           </div>
@@ -443,7 +444,7 @@ function Celebrations(props: { items: Celebration[] }) {
   )
 }
 
-export function MePage(props: { me: Me; /** The team's leave desk, when this person can open it. */ leaveDesk: string | undefined; onOpenSpace: (id: string) => void }) {
+export function MePage(props: { me: Me; /** The team's leave desk, when this person can open it. */ leaveDesk: string | undefined; onOpenSpace: (id: string) => void; onRules: () => void }) {
   const { t } = useTranslation()
   const { leaveDesk } = props
   const [courses, setCourses] = useState<Course[]>([])
@@ -501,7 +502,7 @@ export function MePage(props: { me: Me; /** The team's leave desk, when this per
               <Profile me={props.me} records={records ?? []} requests={portal.requests} onAsked={asked} onOpenSpace={props.onOpenSpace} />
             </Card>
             <Card index={2} title={t('Worth knowing')} icon={<BookOpenText size={18} weight='duotone' />}>
-              <Shelf items={portal.learning} onOpenSpace={props.onOpenSpace} />
+              <Shelf items={portal.learning} onOpenSpace={props.onOpenSpace} onRules={props.onRules} />
             </Card>
             <Card index={3} title={t('Celebrations')} icon={<Cake size={18} weight='duotone' />}>
               <Celebrations items={portal.celebrations} />

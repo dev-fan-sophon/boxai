@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { RULEBOOK_NAME } from '../api-rules'
 import { useFunding } from '../funding'
 import { useTranslated } from '../translation'
 
@@ -54,7 +55,9 @@ export function Translatable({
 /** Inline text in the reader's language, for dense lists where a note under each line would crowd them. */
 export function TranslatedText({ text }: { text: string }) {
   const { t } = useTranslation()
-  const result = useTranslated(text)
+  const result = useTranslated(text, text === RULEBOOK_NAME)
+  // Not a desk someone named: it has a fixed name in every language.
+  if (text === RULEBOOK_NAME) return <>{t(RULEBOOK_NAME)}</>
   if (!result.translated) return <>{text}</>
   return (
     <span title={text}>

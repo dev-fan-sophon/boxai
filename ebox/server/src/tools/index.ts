@@ -11,6 +11,7 @@ import { mcpTools } from './mcp.ts'
 import { myTasksTool } from './my-tasks.ts'
 import { teamFileTools } from './team-files.ts'
 import { recordTools } from './records.ts'
+import { rulebookFor } from '../rules.ts'
 import { threadHidden } from '../space-files.ts'
 import type { Space } from '../spaces.ts'
 import { db, participants } from '../store.ts'
@@ -55,7 +56,7 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
     const space = () => db().prepare('SELECT id, workspace_id, name, goal, visibility, created_by, created_at, updated_at FROM spaces WHERE id = ?').get(spaceId) as Space
     const author = () => ({ id: thread.user_id, username: participants(thread.id).find((person) => person.user_id === thread.user_id)?.username ?? String(thread.user_id) })
     tools.push(
-      ...spaceFileTools(spaceId, () => threadHidden(space(), thread.id, thread.user_id), space, author),
+      ...spaceFileTools(spaceId, () => threadHidden(space(), thread.id, thread.user_id), space, author, () => rulebookFor(thread, space().workspace_id)),
       ...boxTools({ ...thread, space_id: spaceId }),
       ...mcpTools({ ...thread, space_id: spaceId }),
       ...connectedTools(spaceId),

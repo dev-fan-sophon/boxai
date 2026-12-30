@@ -91,7 +91,9 @@ import {
   canManage,
   canWrite,
   createSpace,
+  getFolder,
   getSpace,
+  isRulebook,
   listSpaces,
   setDirect,
   submitsDirectly,
@@ -158,6 +160,8 @@ import type { Reader, SpaceFile } from './space-files.ts'
 import './arrange.ts'
 import { proposedFiling } from './filing.ts'
 import { fileRoutes } from './routes-files.ts'
+import { ruleRoutes } from './routes-rules.ts'
+import { ruleInForce } from './rules.ts'
 import type { BoxDefinition } from './box.ts'
 import { askedAt, askTarget, blockedBy, evidenceFor, filled, followUpSpace, missingFor, noteAnswer, noteAsk, settleDuplicate, slaDue, slaNotices } from './box.ts'
 import { waitingArtifacts } from './artifacts.ts'
@@ -588,6 +592,7 @@ api.route('/', agentsRoutes)
 api.route('/', portalRoutes)
 api.route('/', payrollRoutes)
 api.route('/', companyRoutes)
+api.route('/', ruleRoutes)
 api.route('/', officeRoutes)
 api.route('/', productionRoutes)
 api.route('/', connectionRoutes)
@@ -1081,7 +1086,7 @@ api.post('/spaces', async (c) => {
 
 api.get('/spaces/:id', (c) => {
   try {
-    const space = getSpace(c.get('user'), c.req.param('id'))
+    const space = getFolder(c.get('user'), c.req.param('id'))
     return c.json({
       success: true,
       data: {
@@ -1156,7 +1161,7 @@ api.get('/spaces/:id/artifacts', (c) => {
 
 api.get('/spaces/:id/files', (c) => {
   try {
-    const space = getSpace(c.get('user'), c.req.param('id'))
+    const space = getFolder(c.get('user'), c.req.param('id'))
     const reader = readerFor(c.get('user'), space)
     return c.json({ success: true, data: listSpaceFiles(space.id).filter((file) => readable(file, reader)) })
   } catch (error) {
@@ -1166,12 +1171,13 @@ api.get('/spaces/:id/files', (c) => {
 
 api.post('/spaces/:id/files', async (c) => {
   try {
-    const space = getSpace(c.get('user'), c.req.param('id'))
+    const space = getFolder(c.get('user'), c.req.param('id'))
     if (!canWrite(c.get('user'), space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
     const form = await c.req.formData().catch(() => null)
     const file = form?.get('file')
     if (!(file instanceof File) || file.size === 0) return c.json({ success: false, message: 'no file' }, 400)
     if (file.size > MAX_UPLOAD_BYTES) return c.json({ success: false, message: 'file is larger than 20 MB' }, 413)
+    if (isRulebook(space) && !ruleInForce(space.id, [form?.get('folder'), file.name].filter(Boolean).join('/'))) return c.json({ success: false, message: 'add a new rule on the company rules page' }, 400)
     const added = await addSpaceFile(c.get('user'), space, file, form?.get('folder'))
     touchSpace(space.id)
     // Documents this one may replace, for the uploader to confirm; a new version of the same path needs no question.
@@ -1188,7 +1194,7 @@ api.post('/spaces/:id/files', async (c) => {
 api.delete('/spaces/:id/files/:fileId', (c) => {
   try {
     const user = c.get('user')
-    const space = getSpace(user, c.req.param('id'))
+    const space = getFolder(user, c.req.param('id'))
     const file = visibleFile(user, space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
     if (file.uploaded_by !== user.id && !canManage(user, space)) {
@@ -1204,7 +1210,7 @@ api.delete('/spaces/:id/files/:fileId', (c) => {
 /** Every version of a document, newest first. */
 api.get('/spaces/:id/files/:fileId/versions', (c) => {
   try {
-    const space = getSpace(c.get('user'), c.req.param('id'))
+    const space = getFolder(c.get('user'), c.req.param('id'))
     const file = visibleFile(c.get('user'), space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
     return c.json({ success: true, data: fileVersions(space.id, file.path) })
@@ -1221,7 +1227,7 @@ api.get('/spaces/:id/files/:fileId/versions', (c) => {
 api.patch('/spaces/:id/files/:fileId', async (c) => {
   try {
     const user = c.get('user')
-    const space = getSpace(user, c.req.param('id'))
+    const space = getFolder(user, c.req.param('id'))
     if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
     const file = visibleFile(user, space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
@@ -1254,7 +1260,7 @@ api.patch('/spaces/:id/files/:fileId', async (c) => {
 api.post('/spaces/:id/files/:fileId/summary', (c) => {
   try {
     const user = c.get('user')
-    const space = getSpace(user, c.req.param('id'))
+    const space = getFolder(user, c.req.param('id'))
     if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
     const file = visibleFile(user, space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
@@ -1292,7 +1298,7 @@ api.post('/spaces/:id/files/:fileId/tasks', async (c) => {
 api.post('/spaces/:id/supersessions/:proposalId', async (c) => {
   try {
     const user = c.get('user')
-    const space = getSpace(user, c.req.param('id'))
+    const space = getFolder(user, c.req.param('id'))
     if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
     const body = ((await c.req.json().catch(() => null)) ?? {}) as { accept?: unknown }
     decideSupersede(space.id, c.req.param('proposalId'), body.accept === true)
@@ -1305,7 +1311,7 @@ api.post('/spaces/:id/supersessions/:proposalId', async (c) => {
 api.get('/spaces/:id/files/:fileId/source', (c) => {
   try {
     const user = c.get('user')
-    const space = getSpace(user, c.req.param('id'))
+    const space = getFolder(user, c.req.param('id'))
     const file = visibleFile(user, space, c.req.param('fileId'))
     const text = file && spaceFileAttachment(space.id, file.id)?.text
     if (!file || !text) return c.json({ success: false, message: 'Source unavailable' }, 404)
@@ -1326,7 +1332,7 @@ api.get('/spaces/:id/files/:fileId/content', async (c) => {
   let attachment: Attachment | undefined
   let name = ''
   try {
-    const space = getSpace(c.get('user'), c.req.param('id'))
+    const space = getFolder(c.get('user'), c.req.param('id'))
     const file = visibleFile(c.get('user'), space, c.req.param('fileId'))
     if (file) {
       attachment = spaceFileAttachment(space.id, file.id)

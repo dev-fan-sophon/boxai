@@ -40,6 +40,7 @@ import { ProductionDesk, useProduction, useProductionHeadline } from './producti
 import { ProductionSources, sourceOf } from './production-sources'
 import { ProjectSheet, ProjectStrip } from './projects'
 import { RecordGallery, RecordSheet } from './records'
+import { DeskRules } from './rules'
 import { Sheet } from './sheet'
 import type { SpaceSectionId } from './space'
 import { SubtleNumber } from './subtle-number'
@@ -414,6 +415,7 @@ export function BoxPage(props: {
   onConnections?: () => void
   /** The Space's results, folder, people, and goal, opened from the menu. */
   sections: (section: SpaceSectionId) => ReactNode
+  onRules: () => void
 }) {
   const { t } = useTranslation()
   const { spaceId } = props
@@ -747,6 +749,7 @@ export function BoxPage(props: {
             </header>
           </Reveal>
 
+          {at === 'files' && <DeskRules spaceId={spaceId} onRules={props.onRules} />}
           {at !== 'home' && (
             <div key={at} className='box-reveal min-w-0'>
               {at === 'records' ? (
@@ -872,6 +875,8 @@ export function BoxPage(props: {
               />
             </Reveal>
           </div>
+
+          {at === 'home' && <DeskRules spaceId={spaceId} onRules={props.onRules} />}
 
           {at === 'home' && tasks.length > 0 && (
             <Reveal index={3}>

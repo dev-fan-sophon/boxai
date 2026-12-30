@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { fileUrlTo, spaceApi, spaceFileUrl, teamRolesApi } from '../api'
+import { api, fileUrlTo, spaceApi, spaceFileUrl, teamRolesApi } from '../api'
 import type { SpaceDetail, SpaceFile, TeamRole } from '../api'
 import { formatDay, formatTime } from '../format'
+import { isRulebook } from '../api-rules'
 import { openFile } from '../open-file'
 import { Avatar } from './avatar'
 import { message, SPACE_CHANGED } from './box'
@@ -15,6 +16,7 @@ import { ProblemNote } from './problem'
 import { DateField, Picker } from './controls'
 import { Countdown, daysUntil, fileType, folderOf, folderWords, KINDS, leaf, size, TypeTile } from './file-kinds'
 import { FilePreview, usePreview } from './file-preview'
+import { RuleBeside } from './rules'
 import { Sheet } from './sheet'
 import { Translatable, TranslatedText } from './translatable'
 import { toast } from './liquid-glass/glass-toast'
@@ -35,7 +37,7 @@ const ACTION = 't-press inline-flex min-h-9 items-center gap-1.5 rounded-xl bord
 const NEW_FOLDER = '\u0000new'
 
 /** Says what to change in the file; Ebox prepares it in a conversation on the desk, and nothing is saved until a person confirms. */
-function AskChange(props: { space: string; path: string; model: string; onStarted: (thread: string) => void }) {
+function AskChange(props: { /** The desk to ask on; none for a company rule, which is changed from a private conversation. */ space?: string; path: string; model: string; onStarted: (thread: string) => void }) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -43,7 +45,9 @@ function AskChange(props: { space: string; path: string; model: string; onStarte
     if (!text.trim() || busy) return
     setBusy(true)
     try {
-      const thread = await spaceApi.startTask(props.space, t('Change the file “{{path}}”: {{what}}', { path: props.path, what: text.trim() }), [], props.model)
+      const thread = props.space
+        ? await spaceApi.startTask(props.space, t('Change the file “{{path}}”: {{what}}', { path: props.path, what: text.trim() }), [], props.model)
+        : await api.createThread(t('Change the company rule “{{path}}”: {{what}}', { path: props.path, what: text.trim() }), [], props.model)
       props.onStarted(thread.id)
     } catch (error) {
       toast.error(t(message(error)))
@@ -134,6 +138,8 @@ export function FileSheet(props: {
   onOpenThread: (id: string) => void
   /** Its uploader and the desk's managers rename, move, and delete it. */
   owner: boolean
+  /** For the team's admins: goes to the company rules page. */
+  onRules?: () => void
   /** The version in force, when this is an earlier one. */
   latest?: SpaceFile
 }) {
@@ -174,6 +180,7 @@ export function FileSheet(props: {
   const others = props.files.filter((other) => other.path !== file.path && other.state === 'active')
   const dates = [...(facts?.due_dates ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const nextIndex = dates.findIndex((item) => daysUntil(item.date) >= 0)
+  const rulebook = isRulebook(props.space)
   const kind = KINDS[facts?.kind ?? 'other']
   const name = leaf(file.path)
   const folder = folderOf(file.path)
@@ -232,7 +239,7 @@ export function FileSheet(props: {
               </p>
             )}
             <div className='flex flex-wrap items-center gap-2'>
-              {writer && preview && preview !== 'failed' && preview.can_edit && (
+              {(writer || rulebook) && preview && preview !== 'failed' && preview.can_edit && (
                 <Button size='sm' variant='primary' aria-expanded={form === 'ask'} className='min-h-9' onClick={() => setForm(form === 'ask' ? null : 'ask')}>
                   <Sparkle size={14} weight='fill' className='mr-1.5' />
                   {t('Have Ebox change it')}
@@ -266,7 +273,7 @@ export function FileSheet(props: {
             </div>
             {form === 'ask' && (
               <AskChange
-                space={props.space.id}
+                space={rulebook ? undefined : props.space.id}
                 path={file.path}
                 model={props.model}
                 onStarted={(thread) => {
@@ -287,6 +294,22 @@ export function FileSheet(props: {
           <FilePreview key={file.id} name={name} url={url} preview={preview} />
         </div>
         <div className='grid grid-cols-[minmax(0,1fr)] content-start gap-6 lg:col-start-2'>
+        {props.onRules && !props.latest && (
+          <RuleBeside
+            fileId={file.id}
+            path={file.path}
+            rulebook={rulebook}
+            title={(children) => (
+              <Section icon={<UsersThree size={14} />} title={t('Who follows it')}>
+                {children}
+              </Section>
+            )}
+            onRules={() => {
+              props.onClose()
+              props.onRules!()
+            }}
+          />
+        )}
         {file.review === 'pending' && (
           <div className='flex flex-wrap items-center gap-2.5 rounded-2xl border border-violet-200 bg-violet-50 p-3 text-[13px] text-violet-900'>
             <Translate size={16} weight='duotone' className='shrink-0 text-violet-600' />
@@ -413,7 +436,7 @@ export function FileSheet(props: {
                         <TranslatedText text={item.what} />
                       </p>
                     </div>
-                    {writer && !past && (
+                    {writer && !past && !rulebook && (
                       <button
                         type='button'
                         aria-label={tracked.includes(key) ? t('In the Box') : t('Track in Box')}
@@ -446,7 +469,7 @@ export function FileSheet(props: {
                 className={`t-press flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium ${!file.audience?.length ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.05] text-neutral-600 enabled:hover:bg-ink/[0.08]'}`}
               >
                 <UsersThree size={14} />
-                {t('Everyone in the Space')}
+                {rulebook ? t('Everyone it applies to') : t('Everyone in the Space')}
               </button>
               {roles.map((role) => {
                 const on = file.audience?.includes(role.id) ?? false

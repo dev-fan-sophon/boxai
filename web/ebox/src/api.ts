@@ -381,7 +381,7 @@ export type SpaceFile = {
       /** The number of the task or record the check is about. */
       number?: number
       evidence?: FileEvidence
-      reference?: FileEvidence & { file_id: string; path: string; version: number }
+      reference?: FileEvidence & { file_id: string; path: string; version: number; space_id?: string }
       record_id?: string
       thread_id?: string
     }[]
@@ -424,6 +424,8 @@ export type FileEdit = {
   state: 'pending' | 'saved' | 'dismissed'
   decided_by: string | null
   can_decide: boolean
+  /** It changes a company rule, which only an admin confirms. */
+  rule: boolean
 }
 export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string; version: number; old: boolean }
 export type TemplateLang = 'vi' | 'en' | 'zh'
