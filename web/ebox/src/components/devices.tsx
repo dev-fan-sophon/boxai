@@ -114,7 +114,7 @@ export function DevicesCard() {
           </div>
         </Row>
       ) : (
-        <Row icon={<Desktop size={16} />} label={t('Connect this computer')} hint={expired ? t('The code expired. Make a new one.') : t('Install BoxAI Connect, then pair it with a one-time code.')}>
+        <Row stack='phone' icon={<Desktop size={16} />} label={t('Connect this computer')} hint={expired ? t('The code expired. Make a new one.') : t('Install BoxAI Connect, then pair it with a one-time code.')}>
           <Button size='sm' variant='primary' onClick={startPairing}>
             {t('Connect this computer')}
           </Button>
