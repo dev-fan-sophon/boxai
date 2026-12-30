@@ -24,6 +24,7 @@ import { forReader } from './translate.ts'
 import { teamGlossary, workspaceOfSpace } from './glossary.ts'
 import { companyContext } from './company.ts'
 import { rulesContext } from './rules.ts'
+import { memoryContext } from './memory.ts'
 import { knownUser } from './gateway.ts'
 
 /**
@@ -73,7 +74,7 @@ function spaceOf(thread: Thread) {
 }
 
 /**
- * What a conversation is told now: the day, its desk, and the company. In a desk others read along, so what
+ * What a conversation is told now: the day, its desk, the company, and what to keep in mind for whoever writes. In a desk others read along, so what
  * only admins may see stays out; an admin's own private conversation has it.
  */
 function instructionsNow(thread: Thread): string {
@@ -82,10 +83,10 @@ function instructionsNow(thread: Thread): string {
   const company = companyContext(workspaceId, !thread.space_id && team?.role === 'admin')
   const today = new Date(Date.now() + 7 * 60 * 60 * 1000)
   const day = `Today is ${today.toISOString().slice(0, 10)}, ${today.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })}, in Vietnam.`
-  return [instructionsFor(spaceOf(thread)), company, rulesContext(thread, workspaceId ?? null), day].filter(Boolean).join('\n\n')
+  return [instructionsFor(spaceOf(thread)), company, rulesContext(thread, workspaceId ?? null), memoryContext(thread, workspaceId ?? null), day].filter(Boolean).join('\n\n')
 }
 
-/** A conversation opened before a profile, glossary, or date changed hears about it with its next message. */
+/** A conversation opened before a profile, glossary, or date changed, or that someone else now writes in, hears about it with its next message. */
 async function refreshInstructions(runtime: Runtime): Promise<void> {
   // Without the starter's access their company is unknown; what the conversation has stays.
   if (!runtime.thread.space_id && !knownUser(runtime.thread.user_id)) return

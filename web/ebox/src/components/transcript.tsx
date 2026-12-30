@@ -13,6 +13,7 @@ import {
   TrendUp,
   Link,
   Bell,
+  Brain,
   ChatCircleText,
   Users,
   Paperclip,
@@ -77,7 +78,10 @@ import { ArtifactCard } from './artifact'
 import { FileEditCard, FoundFiles } from './file-cards'
 import type { FoundFile } from './file-cards'
 import { leaf, TypeTile } from './file-kinds'
-import { Markdown } from './markdown'
+import { Markdown, withoutStrayMarkup } from './markdown'
+import { MemoryOfferCard } from './memory'
+import { StartedCard } from './started-card'
+import type { Started } from './started-card'
 import { SaveTemplate } from './picture-templates'
 
 type Asset = { asset_id: number; url: string; name?: string; mime?: string; label?: string; look?: string }
@@ -141,6 +145,9 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   propose_record: { icon: Table, running: 'Preparing a record', done: 'Prepared a record to confirm', failed: 'Could not prepare the record', arg: '' },
   link_record: { icon: Table, running: 'Linking a record', done: 'Linked a record', failed: 'Could not link the record', arg: '' },
   list_projects: { icon: Folder, running: 'Looking through the projects', done: 'Looked through the projects', failed: 'Could not read the projects', arg: '' },
+  create_projects: { icon: Folder, running: 'Setting them up', done: 'Set them up', failed: 'Could not set them up', arg: '' },
+  add_project_tasks: { icon: Folder, running: 'Adding the tasks', done: 'Added the tasks', failed: 'Could not add the tasks', arg: '' },
+  offer_to_remember: { icon: Brain, running: 'Noting how you want it', done: 'Asked whether to remember it', failed: 'Could not note it', arg: '' },
   create_project: { icon: Folder, running: 'Creating a project', done: 'Created a project', failed: 'Could not create the project', arg: 'name' },
   save_translation: { icon: Translate, running: 'Saving the translation', done: 'Saved the translation', failed: 'Could not save the translation', arg: '' },
   computer: { icon: Desktop, running: 'Using your computer', done: 'Used your computer', failed: 'Could not use your computer', arg: '' },
@@ -225,8 +232,10 @@ function ToolCard({
   const assets = assetsOf(details)
   const sources = sourcesOf(details)
   const errorText = failed ? toolError(result) : ''
-  const { file_edit: fileEdit, files: found } = (failed ? {} : ((details ?? {}) as { file_edit?: { id: string; space_id: string }; files?: FoundFile[] }))
+  const { file_edit: fileEdit, files: found, memory_offer: offer, started } = (failed ? {} : ((details ?? {}) as { file_edit?: { id: string; space_id: string }; files?: FoundFile[]; memory_offer?: string; started?: Started }))
   const readOnly = useContext(ThreadContext)?.readOnly ?? false
+
+  if (offer) return <MemoryOfferCard id={offer} />
 
   return (
     <div className='my-2 rounded-2xl border border-ink/[0.06] bg-surface/70 px-3.5 py-2.5'>
@@ -263,6 +272,7 @@ function ToolCard({
         </div>
       )}
       {found && found.length > 0 && found[0]!.file_id && <FoundFiles files={found} />}
+      {started && <StartedCard started={started} />}
       {fileEdit && <FileEditCard space={fileEdit.space_id} edit={fileEdit.id} readOnly={readOnly} />}
       {assets.length > 0 && (
         <div className={`mt-2.5 grid gap-2 ${assets.length > 2 ? 'grid-cols-2 sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
@@ -374,7 +384,7 @@ function Assistant({
           // A finished answer reads in each reader's language; one still being written stays as it comes.
           const done = !(streaming && message.stopReason === 'pending')
           return (
-            <Translatable key={index} text={part.text} skip={!done}>
+            <Translatable key={index} text={withoutStrayMarkup(part.text)} skip={!done}>
               {(shown) => <Markdown text={shown} />}
             </Translatable>
           )

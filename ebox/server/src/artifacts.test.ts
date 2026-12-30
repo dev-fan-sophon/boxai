@@ -188,3 +188,9 @@ test('the bound follow-up creates exactly one draft in the advertised Space', ()
   assert.deepEqual(box.spaceTasks(target.id).map((task) => task.stage), [box.DRAFT])
   assert.deepEqual(box.taskEvents(id).map((event) => event.action), ['create', 'complete', 'follow_up'])
 })
+
+test('notes alone ask for the next version and approve nothing', () => {
+  artifacts.publishArtifact('t9', { name: 'move', title: 'Move plan', kind: 'plan', html: '<section id="when"><p>Move in May</p></section><og-action value="approve">Approve</og-action>' })
+  const { message } = artifacts.respondToArtifact('t9', 'move', { version: 1, values: {}, comments: [{ anchor: 'when', quote: 'Move in May', text: 'June' }] })
+  assert.match(message, /approved nothing[\s\S]*next version[\s\S]*June/)
+})

@@ -16,7 +16,7 @@ import {
 } from '../box.ts'
 import type { Task } from '../box.ts'
 import { knownTeam, knownUser } from '../gateway.ts'
-import { createProject, findProject, listProjects, ProjectProblem, projectInstructions, projectProgress, setTaskProject, threadProject } from '../projects.ts'
+import { findProject, listProjects, projectInstructions, projectProgress, setTaskProject, threadProject } from '../projects.ts'
 import { teamRoles } from '../roles.ts'
 import { prepareRequest, requestView, resolveFields, submitRequest } from '../discussion.ts'
 import { threadHidden } from '../space-files.ts'
@@ -377,32 +377,7 @@ Ids are lowercase letters, digits, and _. Labels use the team's language.`,
     },
   })
 
-  const createProjectTool = defineTool({
-    name: 'create_project',
-    description:
-      'Start a project on this desk when someone in this conversation asks for one, such as a position to hire for ("5 local sales staff by January"): its tasks then count toward its target. Only on their explicit request; look at list_projects first so you do not repeat one. They become its owner and can change or close it on the desk.',
-    parameters: {
-      type: 'object',
-      properties: {
-        title: { type: 'string', description: 'Short, in their language; for hiring, the position, such as "Local sales staff"' },
-        target: { type: 'integer', description: 'How many tasks should reach the done stage, such as people hired' },
-        brief: { type: 'string', description: 'What, where, by when, and what good looks like, from what they said and the desk’s files' },
-      },
-      required: ['title'],
-    } as const,
-    replay: 'unsafe',
-    execute: async ({ title, target, brief }) => {
-      try {
-        const project = createProject(space(), thread.user_id, { title, target: target ?? null, brief: brief ?? '' }, { roles: [], team: [] })
-        return text(`Started the project ${JSON.stringify(project.title)} (${project.id})${project.target ? ` with a target of ${project.target}` : ''}. The desk shows it now.`)
-      } catch (error) {
-        if (error instanceof ProjectProblem) return text(error.message, true)
-        throw error
-      }
-    },
-  })
-
-  return [getTask, listTasks, prepareTool, submitTool, suggestChange, draft, readBox, draftDefinition, knowledge, listProjectsTool, createProjectTool]
+  return [getTask, listTasks, prepareTool, submitTool, suggestChange, draft, readBox, draftDefinition, knowledge, listProjectsTool]
 }
 
 /** What a thread's instructions add about its task's project, or undefined when it has none. */

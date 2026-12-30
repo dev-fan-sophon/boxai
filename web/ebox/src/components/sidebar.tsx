@@ -34,6 +34,10 @@ function groupOf(thread: Thread, now: number): string {
 }
 
 const ORDER = ['Running', 'Today', 'This week', 'Earlier']
+/** What someone is in the middle of stays above the desks, which can fill the whole height. */
+const RECENT = ['Running', 'Today']
+/** A busy day may not push the desks away either. */
+const FEW_TODAY = 5
 
 /** Who you are, what's moving, and this month's spend; settings open from the gear. */
 function StatusCard(props: { me: Me; threads: Thread[]; team: boolean; onTeam: () => void; onSettings: () => void }) {
@@ -227,12 +231,49 @@ export function Sidebar({
   const { t } = useTranslation()
   const teamName = me.workspace?.name ?? null
   const waiting = rulesWaiting(useRulebook(me.workspace?.status === 1 && me.workspace.role === 'admin').book)
+  const [allToday, setAllToday] = useState(false)
   const now = Date.now()
   const groups = new Map<string, Thread[]>()
   for (const thread of threads) {
     const group = groupOf(thread, now)
     groups.set(group, [...(groups.get(group) ?? []), thread])
   }
+
+  const conversations = (shown: string[]) =>
+    shown.filter((group) => groups.has(group)).map((group) => (
+      <section key={group} className='mt-3'>
+        <h2 className='px-3 pb-1 text-[12px] font-medium text-neutral-500'>{t(group)}</h2>
+        <ul>
+          {(group === 'Today' && !allToday ? groups.get(group)!.slice(0, FEW_TODAY) : groups.get(group)!).map((thread) => (
+            <li key={thread.id}>
+              <button
+                type='button'
+                onClick={() => onOpen(thread.id)}
+                aria-current={thread.id === current ? 'page' : undefined}
+                className='t-hover flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
+              >
+                <ThreadTile space={thread.space} spaces={spaces} />
+                <span className='min-w-0 flex-1 truncate'>
+                  <TranslatedText text={thread.title} />
+                </span>
+                {thread.number != null && <span className='shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{thread.number}</span>}
+                {thread.status === 'running' && (
+                  <CircleNotch size={14} className='shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />
+                )}
+                {thread.status === 'error' && (
+                  <WarningCircle size={14} weight='fill' className='shrink-0 text-rose-500' aria-label={t('Failed')} />
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {group === 'Today' && !allToday && groups.get(group)!.length > FEW_TODAY && (
+          <button type='button' onClick={() => setAllToday(true)} className='t-hover w-full rounded-xl px-3 py-1.5 text-left text-[13px] text-neutral-500 hover:bg-ink/[0.04]'>
+            {t('{{count}} more', { count: groups.get(group)!.length - FEW_TODAY })}
+          </button>
+        )}
+      </section>
+    ))
 
   return (
     <nav aria-label={t('Tasks')} className='flex h-full flex-col'>
@@ -271,8 +312,9 @@ export function Sidebar({
             )}
           </button>
         ))}
+        {conversations(RECENT)}
         {teamName && (
-          <section className='mt-1'>
+          <section className='mt-3'>
             <div className='flex items-center justify-between pr-1'>
               <h2 className='px-3 pb-1 text-[12px] font-medium text-neutral-500'>{t('Spaces')}</h2>
               <button
@@ -291,35 +333,7 @@ export function Sidebar({
         {threads.length === 0 && (
           <p className='px-3 py-6 text-[13px] text-neutral-500'>{t('Your conversations appear here.')}</p>
         )}
-        {ORDER.filter((group) => groups.has(group)).map((group) => (
-          <section key={group} className='mt-3'>
-            <h2 className='px-3 pb-1 text-[12px] font-medium text-neutral-500'>{t(group)}</h2>
-            <ul>
-              {groups.get(group)!.map((thread) => (
-                <li key={thread.id}>
-                  <button
-                    type='button'
-                    onClick={() => onOpen(thread.id)}
-                    aria-current={thread.id === current ? 'page' : undefined}
-                    className='t-hover flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
-                  >
-                    <ThreadTile space={thread.space} spaces={spaces} />
-                    <span className='min-w-0 flex-1 truncate'>
-                      <TranslatedText text={thread.title} />
-                    </span>
-                    {thread.number != null && <span className='shrink-0 text-[12px] text-neutral-400 tabular-nums'>#{thread.number}</span>}
-                    {thread.status === 'running' && (
-                      <CircleNotch size={14} className='shrink-0 animate-spin text-[#0a7cff]' aria-label={t('Running')} />
-                    )}
-                    {thread.status === 'error' && (
-                      <WarningCircle size={14} weight='fill' className='shrink-0 text-rose-500' aria-label={t('Failed')} />
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        {conversations(ORDER.filter((group) => !RECENT.includes(group)))}
       </div>
       </ThreadSearch>
       <StatusCard me={me} threads={threads} team={page === 'team'} onTeam={() => onPage('team')} onSettings={() => onPage('settings')} />

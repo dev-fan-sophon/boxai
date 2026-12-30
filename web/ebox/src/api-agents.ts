@@ -84,9 +84,13 @@ export const agentApi = {
 export const projectApi = {
   list: (spaceId: string, closed = false) => request<Project[]>(`/spaces/${spaceId}/projects${closed ? '?closed=1' : ''}`),
   get: (spaceId: string, projectId: string) => request<ProjectDetail>(`/spaces/${spaceId}/projects/${projectId}`),
-  create: (spaceId: string, input: ProjectInput) => request<Project>(`/spaces/${spaceId}/projects`, { method: 'POST', body: JSON.stringify(input) }),
+  /** One project for each title, with the same people, target, and brief. */
+  create: (spaceId: string, input: Omit<ProjectInput, 'title'> & { titles: string[] }) => request<Project[]>(`/spaces/${spaceId}/projects`, { method: 'POST', body: JSON.stringify(input) }),
   update: (spaceId: string, projectId: string, input: ProjectInput) =>
     request<Project>(`/spaces/${spaceId}/projects/${projectId}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  /** Adds a task per title; Ebox starts on one when someone writes in it. */
+  addTasks: (spaceId: string, projectId: string, titles: string[], model: string) =>
+    request<{ added: { thread_id: string; number: number; title: string; draft: boolean }[]; known: string[] }>(`/spaces/${spaceId}/projects/${projectId}/tasks`, { method: 'POST', body: JSON.stringify({ titles, model }) }),
   /** Starts a task in the project; Ebox reads the project before it first answers. */
   startTask: (spaceId: string, projectId: string, content: string, model: string) =>
     request<ThreadInfo & { project_id: string }>(`/spaces/${spaceId}/projects/${projectId}/threads`, { method: 'POST', body: JSON.stringify({ content, model }) }),

@@ -17,6 +17,7 @@ import { isFile, valueWords } from './field-value'
 import { daysUntil, KINDS, leaf } from './file-kinds'
 import { toast } from './liquid-glass/glass-toast'
 import { unsettled } from './payslip'
+import { AddButton } from './projects'
 import { SubtleNumber } from './subtle-number'
 import { reduced } from './tracker-row'
 import { useTranslatedMap } from '../translation'
@@ -235,7 +236,7 @@ function rowsOf(state: BoxState, tasks: BoxTask[], projects: Project[]): Row[] {
 }
 
 /** `own`: the reader sees only their own tasks, so a project's cells count everyone from its totals. */
-export function FunnelVisual(props: VisualProps & { own: boolean; projects: Project[]; onProject: (id: string) => void; onRecord: (id: string) => void }) {
+export function FunnelVisual(props: VisualProps & { own: boolean; projects: Project[]; onProject: (id: string) => void; /** Adds candidates to a position; left out for someone who only reads. */ onAdd?: (project: Project) => void; onRecord: (id: string) => void }) {
   const { t } = useTranslation()
   const { definition, upcoming } = props.state
   const path = pathOf(definition)
@@ -263,12 +264,15 @@ export function FunnelVisual(props: VisualProps & { own: boolean; projects: Proj
           return (
             <div key={row.key} className='grid grid-cols-[minmax(0,1fr)] gap-1.5 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-2'>
               {row.project ? (
-                <button type='button' onClick={() => props.onProject(row.project!.id)} className='t-hover flex min-w-0 flex-wrap items-baseline gap-x-2 rounded-xl px-1 py-1 text-left md:flex-col md:justify-center [@media(hover:hover)]:hover:bg-ink/[0.04]'>
+                <span className='flex min-w-0 items-center gap-1'>
+                <button type='button' onClick={() => props.onProject(row.project!.id)} className='t-hover flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 rounded-xl px-1 py-1 text-left md:flex-col md:justify-center [@media(hover:hover)]:hover:bg-ink/[0.04]'>
                   <span className='line-clamp-2 text-[14px] font-semibold text-neutral-900'>{label}</span>
                   {row.project.target && (
                     <span className='text-[13px] text-neutral-500 tabular-nums'>{t('{{done}} of {{target}}', { done: row.project.progress.done, target: row.project.target })}</span>
                   )}
                 </button>
+                {props.onAdd && <AddButton hiring title={label} onClick={() => props.onAdd!(row.project!)} />}
+                </span>
               ) : (
                 <span className='flex min-w-0 items-center px-1 text-[14px] font-semibold text-neutral-900'>
                   <span className='line-clamp-2'>{label}</span>

@@ -132,13 +132,15 @@ const TYPES: { id: FileType; label: string }[] = [
   { id: 'other', label: 'Other' },
 ]
 const FEW = 6
+const chipOf = (on: boolean) => `t-press flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium ${on ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.04] text-neutral-700 hover:bg-ink/[0.07]'}`
 
 /** Every file the reader can open, under the desk it lies on. */
-export function AllFiles(props: { spaces: Space[]; onOpenDesk: (id: string) => void }) {
+export function AllFiles(props: { meId: number; spaces: Space[]; onOpenDesk: (id: string) => void }) {
   const { t } = useTranslation()
   const [files, setFiles] = useState<TeamFile[] | null>(null)
   const [query, setQuery] = useState('')
   const [type, setType] = useState<FileType | null>(null)
+  const [mine, setMine] = useState(false)
   const [open, setOpen] = useState<string[]>([])
   const load = useCallback(() => void api.files().then(setFiles, (error: unknown) => toast.error(t(message(error)))), [t])
   useEffect(load, [load])
@@ -148,7 +150,8 @@ export function AllFiles(props: { spaces: Space[]; onOpenDesk: (id: string) => v
   }, [load])
   const words = query.trim().toLowerCase()
   const active = (files ?? []).filter((file) => file.state === 'active')
-  const shown = active.filter((file) => (!type || fileType(file.path) === type) && (!words || says(file, words)))
+  const shown = active.filter((file) => (!mine || file.uploaded_by === props.meId) && (!type || fileType(file.path) === type) && (!words || says(file, words)))
+  const added = active.filter((file) => file.uploaded_by === props.meId).length
   const desks = [...new Map(shown.map((file) => [file.space.id, file.space])).values()]
   return (
     <div className='min-h-0 flex-1 overflow-y-auto'>
@@ -164,10 +167,16 @@ export function AllFiles(props: { spaces: Space[]; onOpenDesk: (id: string) => v
           </label>
         </header>
         <div className='flex gap-1.5 overflow-x-auto'>
+          {added > 0 && (
+            <button type='button' aria-pressed={mine} onClick={() => setMine(!mine)} className={chipOf(mine)}>
+              {t('Added by me')}
+              <span className='tabular-nums opacity-60'>{added}</span>
+            </button>
+          )}
           {TYPES.map((item) => {
             const count = active.filter((file) => fileType(file.path) === item.id).length
             return count > 0 ? (
-              <button key={item.id} type='button' aria-pressed={type === item.id} onClick={() => setType(type === item.id ? null : item.id)} className={`t-press flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium ${type === item.id ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.04] text-neutral-700 hover:bg-ink/[0.07]'}`}>
+              <button key={item.id} type='button' aria-pressed={type === item.id} onClick={() => setType(type === item.id ? null : item.id)} className={chipOf(type === item.id)}>
                 {t(item.label)}
                 <span className='tabular-nums opacity-60'>{count}</span>
               </button>

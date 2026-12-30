@@ -38,7 +38,7 @@ import type { OfficeData } from './office-visuals'
 import { PictureTemplates } from './picture-templates'
 import { ProductionDesk, useProduction, useProductionHeadline } from './production'
 import { ProductionSources, sourceOf } from './production-sources'
-import { ProjectSheet, ProjectStrip } from './projects'
+import { AddTasksSheet, ProjectSheet, ProjectStrip } from './projects'
 import { RecordGallery, RecordSheet } from './records'
 import { DeskRules } from './rules'
 import { Sheet } from './sheet'
@@ -380,6 +380,7 @@ type Panel =
   | { kind: 'task' | 'record' | 'project' | 'slip'; id: string }
   | { kind: 'list'; title: string; ids: string[] }
   | { kind: 'section'; section: SpaceSectionId }
+  | { kind: 'add'; project: Pick<Project, 'id' | 'title'> }
   | { kind: 'projects' | 'repeats' | 'sources' }
   | { kind: 'import'; file: File }
 
@@ -427,7 +428,11 @@ export function BoxPage(props: {
   const [failed, setFailed] = useState('')
   const [stamp, setStamp] = useState(0)
   const [picked, setPicked] = useState<string | null>(null)
-  const [panel, setPanel] = useState<Panel | null>(null)
+  // A project named in a conversation opens on its desk.
+  const [panel, setPanel] = useState<Panel | null>(() => {
+    const project = new URLSearchParams(window.location.search).get('project')
+    return project ? { kind: 'project', id: project } : null
+  })
   const [tab, showTab] = useState(tabFromPath)
   const setTab = (next: Tab) => {
     showTab(next)
@@ -828,7 +833,7 @@ export function BoxPage(props: {
                 {type === 'period' && run ? (
                   <PeriodVisual {...visual} run={run} runs={runs} onRun={setPicked} batch={batch} previous={previous} slips={slips} onSlip={(id) => setPanel({ kind: 'slip', id })} onImport={writer ? pick : undefined} />
                 ) : type === 'funnel' ? (
-                  <FunnelVisual {...visual} own={own} projects={projects} onProject={(id) => setPanel({ kind: 'project', id })} onRecord={openRecord} />
+                  <FunnelVisual {...visual} own={own} projects={projects} onProject={(id) => setPanel({ kind: 'project', id })} onAdd={writer ? (project) => setPanel({ kind: 'add', project }) : undefined} onRecord={openRecord} />
                 ) : type === 'money' ? (
                   <MoneyVisual {...visual} />
                 ) : type === 'dates' ? (
@@ -875,6 +880,13 @@ export function BoxPage(props: {
               />
             </Reveal>
           </div>
+
+          {/* Positions lead a hiring desk's page already. */}
+          {at === 'home' && type !== 'funnel' && projects.length > 0 && !denied && (
+            <Reveal index={3}>
+              <ProjectStrip spaceId={spaceId} me={props.me} onOpenThread={props.onOpenThread} model={props.model.value} stages={definition.stages} roles={definition.roles} people={people} canWrite={writer} hiring={false} />
+            </Reveal>
+          )}
 
           {at === 'home' && <DeskRules spaceId={spaceId} onRules={props.onRules} />}
 
@@ -1042,6 +1054,8 @@ function DeskPanel(props: {
       return (
         <ProjectSheet spaceId={space} projectId={panel.id} me={props.me} stages={definition.stages} roles={definition.roles} people={props.people} model={props.model} canWrite={writer} onClose={onClose} onChanged={props.onChanged} onOpenThread={props.onOpenThread} />
       )
+    case 'add':
+      return <AddTasksSheet spaceId={space} project={panel.project} hiring={definition.dashboard?.type === 'funnel'} model={props.model} onClose={onClose} onAdded={props.onChanged} />
     case 'import':
       return <ImportSheet spaceId={space} file={panel.file} onClose={onClose} onDone={props.onChanged} />
     case 'list':
@@ -1088,7 +1102,7 @@ function DeskPanel(props: {
       return (
         <Sheet label={t('Projects')} onClose={onClose} wide>
           <div className='px-3 pt-8 pb-6'>
-            <ProjectStrip spaceId={space} me={props.me} onOpenThread={props.onOpenThread} model={props.model} stages={definition.stages} roles={definition.roles} people={props.people} canWrite={writer} />
+            <ProjectStrip spaceId={space} me={props.me} onOpenThread={props.onOpenThread} model={props.model} stages={definition.stages} roles={definition.roles} people={props.people} canWrite={writer} hiring={definition.dashboard?.type === 'funnel'} />
           </div>
         </Sheet>
       )

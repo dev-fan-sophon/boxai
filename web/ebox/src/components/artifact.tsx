@@ -1,4 +1,4 @@
-import { CaretDown, ChatCircleText, CheckCircle, ClipboardText, ListChecks, Question, X } from '@phosphor-icons/react'
+import { CaretDown, CheckCircle, ClipboardText, ListChecks, PencilSimpleLine, Question, X } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { createElement, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 
 import { api } from '../api'
 import type { ArtifactComment, ArtifactDetails, ArtifactDocument, ArtifactKind } from '../api'
+import { reduced } from '../motion'
 import { SPACE_CHANGED, wording } from './box'
 import { Button } from './button'
 import { Translatable, TranslatedText } from './translatable'
@@ -269,6 +270,170 @@ function plainText(node: Node): string {
   return BLOCKS.has(tag) ? `${inner.trim()}\n` : inner
 }
 
+/** The reader sent an answer or notes: what comes next is at the end of the conversation. */
+export const ANSWERED = 'ebox-answered'
+
+/** Words someone selected and what should change about them. The range keeps them marked until the notes are sent. */
+type Mark = { anchor: string; quote: string; range: Range }
+
+const MARKS = 'ebox-notes'
+
+/** Marks these words on the page, without touching it, where the browser can. */
+function useMarks(ranges: Range[]) {
+  useEffect(() => {
+    if (!('highlights' in CSS)) return
+    const all = CSS.highlights.get(MARKS) ?? new Highlight()
+    CSS.highlights.set(MARKS, all)
+    for (const range of ranges) all.add(range)
+    return () => {
+      for (const range of ranges) all.delete(range)
+    }
+  }, [ranges])
+}
+
+/**
+ * Notes on a plan or report: select words, say what should change, and send them to Ebox together. It
+ * shows nothing until something is selected.
+ */
+function Markup(props: { sending: boolean; onSend: (notes: ArtifactComment[]) => void; children: ReactNode }) {
+  const { t } = useTranslation()
+  const words = useRef<HTMLDivElement>(null)
+  const [picked, setPicked] = useState<(Mark & { top: number; left: number; above: boolean }) | null>(null)
+  const [writing, setWriting] = useState(false)
+  const [note, setNote] = useState('')
+  const [notes, setNotes] = useState<(Mark & { text: string })[]>([])
+  useMarks(useMemo(() => [...notes.map((item) => item.range), ...(writing && picked ? [picked.range] : [])], [notes, writing, picked]))
+  const send = useRef<HTMLDivElement>(null)
+  // The list grows below the words someone was reading, often behind the message box.
+  useEffect(() => {
+    if (notes.length > 0) send.current?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' })
+  }, [notes.length])
+
+  useEffect(() => {
+    if (writing) return
+    let timer = 0
+    const read = () => {
+      const root = words.current
+      const selection = window.getSelection()
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+      const quote = selection?.toString().trim() ?? ''
+      if (!root || !range || !quote || !root.contains(range.commonAncestorContainer)) return setPicked(null)
+      const box = range.getBoundingClientRect()
+      const base = root.getBoundingClientRect()
+      // Under the words, clear of a phone's own menu over them; over them near the end of the text.
+      const above = base.bottom - box.bottom < 48 && box.top - base.top > 48
+      setPicked({
+        anchor: anchorOf(range.startContainer, root),
+        quote: Array.from(quote).slice(0, 300).join(''),
+        range: range.cloneRange(),
+        top: above ? box.top - base.top - 8 : box.bottom - base.top + 8,
+        left: Math.max(0, box.left - base.left),
+        above,
+      })
+    }
+    const changed = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(read, 180)
+    }
+    document.addEventListener('selectionchange', changed)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('selectionchange', changed)
+    }
+  }, [writing])
+
+  const close = () => {
+    setWriting(false)
+    setPicked(null)
+    setNote('')
+  }
+  const add = () => {
+    if (!picked || !note.trim()) return
+    setNotes((list) => [...list, { anchor: picked.anchor, quote: picked.quote, range: picked.range, text: note.trim() }])
+    window.getSelection()?.removeAllRanges()
+    close()
+  }
+  const place = picked ? { top: picked.top, left: `min(${picked.left}px, 100% - ${writing ? 'min(20rem, 100%)' : '9rem'})`, transform: picked.above ? 'translateY(-100%)' : undefined } : undefined
+
+  return (
+    <>
+      <div ref={words} className='relative'>
+        {props.children}
+        {picked && !writing && (
+          <div style={place} className='absolute z-20'>
+            <button
+              type='button'
+              // Pressing it would clear the selection it is about.
+              onPointerDown={(event) => event.preventDefault()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setWriting(true)}
+              className='box-reveal t-press inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#0a7cff] px-3.5 text-[13px] font-medium whitespace-nowrap text-white shadow-[0_8px_20px_-6px_rgba(10,124,255,0.6)]'
+            >
+              <PencilSimpleLine size={14} weight='bold' />
+              {t('Mark up')}
+            </button>
+          </div>
+        )}
+        {picked && writing && (
+          <div style={place} className='absolute z-20 w-[min(20rem,100%)] rounded-2xl border border-ink/[0.1] bg-surface p-3 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.3)]'>
+            <p className='mb-2 line-clamp-2 border-l-2 border-[#0a7cff] pl-2 text-[12px] text-neutral-500'>{picked.quote}</p>
+            <textarea
+              autoFocus
+              rows={2}
+              value={note}
+              maxLength={2000}
+              aria-label={t('What should change here?')}
+              placeholder={t('What should change here?')}
+              onChange={(event) => setNote(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.stopPropagation()
+                  close()
+                } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  add()
+                }
+              }}
+              className='field-sizing-content max-h-40 w-full resize-none bg-transparent text-[14px] text-neutral-900 outline-none'
+            />
+            <div className='mt-2 flex justify-end gap-2'>
+              <Button size='sm' onClick={close}>
+                {t('Cancel')}
+              </Button>
+              <Button size='sm' variant='primary' disabled={!note.trim()} onClick={add}>
+                {t('Add')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+      {notes.length > 0 && (
+        <section aria-label={t('Mark up')} className='box-reveal mt-4 rounded-2xl bg-[#0a7cff]/[0.05] p-3'>
+          <ol className='grid gap-1.5'>
+            {notes.map((item, index) => (
+              <li key={index} className='flex items-start gap-2.5 text-[13px]'>
+                <span className='mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-[#0a7cff] text-[11px] font-semibold text-white tabular-nums'>{index + 1}</span>
+                <span className='min-w-0 flex-1'>
+                  <span className='line-clamp-1 text-neutral-500'>{item.quote}</span>
+                  <span className='block font-medium text-neutral-900 [overflow-wrap:anywhere]'>{item.text}</span>
+                </span>
+                <button type='button' aria-label={t('Remove {{name}}', { name: item.text })} disabled={props.sending} onClick={() => setNotes((list) => list.filter((_, at) => at !== index))} className='t-press t-press--icon rounded-full p-1.5 text-neutral-400 hover:text-neutral-800'>
+                  <X size={14} />
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div ref={send} className='mt-3 flex justify-end'>
+            <Button size='sm' variant='primary' disabled={props.sending} onClick={() => props.onSend(notes.map(({ anchor, quote, text }) => ({ anchor, quote, text })))}>
+              {t('Have Ebox revise it ({{count}})', { count: notes.length })}
+            </Button>
+          </div>
+        </section>
+      )}
+    </>
+  )
+}
+
 export function ArtifactCard({
   threadId,
   details,
@@ -286,12 +451,8 @@ export function ArtifactCard({
   const [document, setDocument] = useState<ArtifactDocument | null>(null)
   const [failed, setFailed] = useState(false)
   const [values, setValues] = useState<Values>({})
-  const [comments, setComments] = useState<ArtifactComment[]>([])
-  const [draft, setDraft] = useState<{ anchor: string; quote: string } | null>(null)
-  const [note, setNote] = useState('')
   const [sending, setSending] = useState(false)
   const [expanded, setExpanded] = useState<boolean | null>(null)
-  const body = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let live = true
@@ -317,16 +478,19 @@ export function ArtifactCard({
   const editable = state === 'open' && newest === details.version && (!document || (
     document.thread_id === threadId && document.name === details.name && document.version === details.version
   ))
+  // Notes alone ask for another version: nothing was answered or approved.
+  const answer = document?.response
+  const notesOnly = Boolean(answer && answer.comments.length > 0 && !answer.action && !answer.boxAction && Object.keys(answer.values).length === 0)
   // Answered and replaced cards fold to their title and answer; open ones show in full.
   const open = expanded ?? editable
 
-  const respond = async (action?: string, boxAction?: string, boxNote?: string) => {
+  const respond = async (action?: string, boxAction?: string, boxNote?: string, comments: ArtifactComment[] = []) => {
     if (!document || !editable || sending) return
     setSending(true)
     try {
-      const answered = await api.answer(threadId, document.name, { version: document.version, values, comments, action, boxAction, boxNote })
+      const answered = await api.answer(threadId, document.name, { version: document.version, values: comments.length > 0 ? {} : values, comments, action, boxAction, boxNote })
       setDocument({ ...document, ...answered })
-      setComments([])
+      window.dispatchEvent(new Event(ANSWERED))
       if (answered.response?.boxAction) window.dispatchEvent(new Event(SPACE_CHANGED))
     } catch (error) {
       toast.error(t('Could not send your answer'), { description: error instanceof Error ? t(error.message) : '' })
@@ -348,25 +512,28 @@ export function ArtifactCard({
     sending,
   }
 
-  const pickQuote = () => {
-    if (!editable || !body.current) return
-    const selection = window.getSelection()
-    const quote = selection?.toString().trim() ?? ''
-    if (!quote || !selection?.anchorNode || !body.current.contains(selection.anchorNode)) return
-    setDraft({ anchor: anchorOf(selection.anchorNode, body.current), quote: Array.from(quote).slice(0, 300).join('') })
-  }
-
-  const addComment = () => {
-    if (!draft || !note.trim()) return
-    setComments((list) => [...list, { ...draft, text: note.trim() }])
-    setDraft(null)
-    setNote('')
-  }
-
-  const hasControls = Boolean(tree?.querySelector('og-choice, og-text, og-range, og-submit, og-action'))
+  // The translation can be marked up too: a reader works in their own language.
+  const content = (
+    <>
+      {plain && (
+        // A decision is taken on the original: the translation sits above it to help read it, never instead.
+        <Translatable text={plain} className='mb-1'>
+          {(shown) =>
+            shown !== plain && (
+              <div className='my-2 rounded-xl bg-sky-50 px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap text-sky-950'>
+                <p className='mb-1 text-[11px] font-medium text-sky-700'>{t('Translation · the original below is what counts')}</p>
+                {shown}
+              </div>
+            )
+          }
+        </Translatable>
+      )}
+      {tree && <div className='artifact-body text-[14px] leading-relaxed text-neutral-800'>{[...tree.childNodes].map((child, index) => render(child, controls, String(index)))}</div>}
+    </>
+  )
 
   return (
-    <div className='my-2.5 overflow-hidden rounded-2xl border border-ink/[0.07] bg-surface/85 shadow-[0_1px_2px_rgba(0,0,0,0.04)]'>
+    <div className='my-2.5 rounded-2xl border border-ink/[0.07] bg-surface/85 shadow-[0_1px_2px_rgba(0,0,0,0.04)]'>
       <button
         type='button'
         aria-expanded={open}
@@ -383,7 +550,7 @@ export function ArtifactCard({
             {newest > details.version && ` · ${t('Replaced by v{{version}}', { version: newest })}`}
           </span>
         </span>
-        {state === 'answered' && <CheckCircle size={16} weight='fill' className='shrink-0 text-emerald-500' />}
+        {state === 'answered' && !notesOnly && <CheckCircle size={16} weight='fill' className='shrink-0 text-emerald-500' />}
         {editable && details.wait && (
           <span className='shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700'>
             {t('Waiting for an answer')}
@@ -392,10 +559,10 @@ export function ArtifactCard({
         <CaretDown size={14} className={`shrink-0 text-neutral-400 transition-transform duration-(--motion-collapse) ease-out ${open ? 'rotate-180' : ''}`} />
       </button>
       {document?.response && (
-        <p className='border-t border-ink/[0.05] bg-emerald-50/60 px-4 py-2 text-[13px] text-emerald-800'>
+        <p className={`border-t border-ink/[0.05] last:rounded-b-[15px] px-4 py-2 text-[13px] ${notesOnly ? 'bg-[#0a7cff]/[0.05] text-neutral-700' : 'bg-emerald-50/60 text-emerald-800'}`}>
           {document.response.by && document.response.by.id !== meId
-            ? t('{{name}} answered', { name: document.response.by.name })
-            : t('Your answer')}
+            ? t(notesOnly ? '{{name}} marked it up' : '{{name}} answered', { name: document.response.by.name })
+            : t(notesOnly ? 'Your notes' : 'Your answer')}
           : {document.response.boxAction ? document.response.summary : <TranslatedText text={document.response.summary} />}
         </p>
       )}
@@ -403,23 +570,12 @@ export function ArtifactCard({
         <div className='border-t border-ink/[0.05] px-4 pt-1 pb-4'>
           {failed && <p className='py-3 text-[13px] text-rose-600'>{t('Could not load this artifact.')}</p>}
           {!document && !failed && <p className='py-3 text-[13px] text-neutral-400'>{t('Loading…')}</p>}
-          {plain && (
-            // A decision is taken on the original: the translation sits above it to help read it, never instead.
-            <Translatable text={plain} className='mb-1'>
-              {(shown) =>
-                shown !== plain && (
-                  <div className='my-2 rounded-xl bg-sky-50 px-3 py-2 text-[13px] leading-relaxed whitespace-pre-wrap text-sky-950'>
-                    <p className='mb-1 text-[11px] font-medium text-sky-700'>{t('Translation · the original below is what counts')}</p>
-                    {shown}
-                  </div>
-                )
-              }
-            </Translatable>
-          )}
-          {tree && (
-            <div ref={body} onMouseUp={pickQuote} onTouchEnd={pickQuote} className='artifact-body text-[14px] leading-relaxed text-neutral-800'>
-              {[...tree.childNodes].map((child, index) => render(child, controls, String(index)))}
-            </div>
+          {editable && document && details.kind !== 'decision' ? (
+            <Markup key={`${document.name}:${document.version}`} sending={sending} onSend={(notes) => void respond(undefined, undefined, undefined, notes)}>
+              {content}
+            </Markup>
+          ) : (
+            content
           )}
           {editable && document?.decision && (
             <DecisionActions
@@ -428,60 +584,6 @@ export function ArtifactCard({
               sending={sending}
               take={(id, note) => void respond(undefined, id, note)}
             />
-          )}
-          {editable && document && (
-            <div className='mt-3'>
-              {comments.length > 0 && (
-                <ul className='mb-2 flex flex-col gap-1.5'>
-                  {comments.map((comment, index) => (
-                    <li key={index} className='flex items-start gap-2 rounded-xl bg-ink/[0.03] px-3 py-2 text-[13px]'>
-                      <ChatCircleText size={14} className='mt-0.5 shrink-0 text-neutral-500' />
-                      <span className='min-w-0 flex-1'>
-                        <span className='text-neutral-500'>“{comment.quote}”</span> {comment.text}
-                      </span>
-                      <button
-                        type='button'
-                        aria-label={t('Remove comment')}
-                        onClick={() => setComments((list) => list.filter((_, at) => at !== index))}
-                        className='text-neutral-400 hover:text-neutral-700'
-                      >
-                        <X size={14} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {draft ? (
-                <div className='rounded-xl border border-[#0a7cff]/30 bg-[#0a7cff]/[0.03] p-2.5'>
-                  <p className='mb-1.5 line-clamp-2 text-[12px] text-neutral-500'>“{draft.quote}”</p>
-                  <textarea
-                    autoFocus
-                    rows={2}
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder={t('Your comment')}
-                    className='field-sizing-content w-full resize-none bg-transparent text-[14px] outline-none'
-                  />
-                  <div className='mt-1.5 flex justify-end gap-2'>
-                    <Button size='sm' onClick={() => setDraft(null)}>
-                      {t('Cancel')}
-                    </Button>
-                    <Button size='sm' variant='primary' onClick={addComment}>
-                      {t('Add comment')}
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <p className='text-[12px] text-neutral-400'>{t('Select text to comment on it.')}</p>
-              )}
-              {!hasControls && comments.length > 0 && (
-                <div className='mt-3'>
-                  <Button variant='primary' disabled={sending} onClick={() => void respond()}>
-                    {t('Send comments')}
-                  </Button>
-                </div>
-              )}
-            </div>
           )}
         </div>
       )}

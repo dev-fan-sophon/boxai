@@ -82,7 +82,7 @@ function withPeople(row: Row): Project {
 
 export function listProjects(spaceId: string, includeClosed = false): Project[] {
   const rows = store()
-    .prepare(`SELECT ${COLUMNS} FROM projects WHERE space_id = ? ${includeClosed ? '' : `AND state = 'open'`} ORDER BY state = 'closed', updated_at DESC LIMIT 200`)
+    .prepare(`SELECT ${COLUMNS} FROM projects WHERE space_id = ? ${includeClosed ? '' : `AND state = 'open'`} ORDER BY state = 'closed', updated_at DESC, rowid DESC LIMIT 200`)
     .all(spaceId) as Row[]
   return rows.map(withPeople)
 }
@@ -171,15 +171,16 @@ export function createProject(space: Pick<Space, 'id' | 'workspace_id'>, creator
   const now = Date.now()
   const id = crypto.randomUUID()
   const database = store()
-  database.exec('BEGIN IMMEDIATE')
+  const own = !database.isTransaction
+  if (own) database.exec('BEGIN IMMEDIATE')
   try {
     database
       .prepare(`INSERT INTO projects (id, space_id, workspace_id, title, brief, target, state, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`)
       .run(id, space.id, space.workspace_id, title, brief, target, creator, now, now)
     savePeople(id, list)
-    database.exec('COMMIT')
+    if (own) database.exec('COMMIT')
   } catch (error) {
-    database.exec('ROLLBACK')
+    if (own) database.exec('ROLLBACK')
     throw error
   }
   return findProject(id)!

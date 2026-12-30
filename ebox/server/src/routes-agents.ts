@@ -9,6 +9,7 @@ import { teamMembers } from './gateway.ts'
 import type { GatewayUser } from './gateway.ts'
 import { canEditProject, createProject, findProject, listProjects, ProjectProblem, projectProgress, setTaskProject, updateProject } from './projects.ts'
 import type { Project } from './projects.ts'
+import { addProjectTasks, readTitles, together } from './project-tasks.ts'
 import { submit } from './runtime.ts'
 import { canManage, canWrite, getSpace, SpaceProblem, spaceRole, touchSpace } from './spaces.ts'
 import type { Space } from './spaces.ts'
@@ -125,6 +126,7 @@ agentsRoutes.get('/spaces/:id/projects', (c) => {
   }
 })
 
+/** Starts a project, or one for each of `titles` with the same people, target, and brief. The newest leads a desk, so the first named is made last. */
 agentsRoutes.post('/spaces/:id/projects', async (c) => {
   try {
     const user = c.get('user')
@@ -133,9 +135,12 @@ agentsRoutes.post('/spaces/:id/projects', async (c) => {
     const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>
     const definition = boxOf(space.id).definition
     const team = body.people === undefined ? [] : (await teamMembers(c.req.header('cookie') ?? '', user.id)).map((member) => member.user_id)
-    const project = createProject(space, user.id, body, { roles: definition.roles.map((role) => role.id), team })
+    const rules = { roles: definition.roles.map((role) => role.id), team }
+    const titles = body.titles === undefined ? [body.title] : readTitles(body.titles, 120)
+    if (titles.length === 0) return c.json({ success: false, message: 'the project title must be 1 to 120 characters' }, 400)
+    const projects = together(() => titles.toReversed().map((title) => createProject(space, user.id, { ...body, title }, rules)).reverse())
     touchSpace(space.id)
-    return c.json({ success: true, data: projectView(user, space, project, definition, []) })
+    return c.json({ success: true, data: projects.map((project) => projectView(user, space, project, definition, [])) })
   } catch (error) {
     return fail(c, error)
   }
@@ -190,6 +195,20 @@ agentsRoutes.patch('/spaces/:id/projects/:projectId', async (c) => {
     const team = body.people === undefined ? [] : (await teamMembers(c.req.header('cookie') ?? '', user.id)).map((member) => member.user_id)
     const next = updateProject(project, body, { roles: definition.roles.map((role) => role.id), team })
     return c.json({ success: true, data: projectView(user, space, next, definition, visibleTasks(user, space, definition)) })
+  } catch (error) {
+    return fail(c, error)
+  }
+})
+
+/** Adds tasks to a project, one per title, without starting Ebox on them: the "+" on its card. */
+agentsRoutes.post('/spaces/:id/projects/:projectId/tasks', async (c) => {
+  try {
+    const user = c.get('user')
+    const space = getSpace(user, c.req.param('id'))
+    const project = projectIn(space, c.req.param('projectId'))
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { titles?: unknown; model?: unknown }
+    if (typeof body.model !== 'string' || !MODEL_ID.test(body.model)) return c.json({ success: false, message: 'model is required' }, 400)
+    return c.json({ success: true, data: addProjectTasks(user, space, project, body.titles, body.model, 'user') })
   } catch (error) {
     return fail(c, error)
   }

@@ -320,7 +320,8 @@ export type SupersedeProposal = { id: string; old_path: string; new_path: string
 export type SpacePerson = { user_id: number; name: string; username: string; role: SpaceRole; creator: boolean; box_roles: string[]; team_roles: string[] }
 export type TeamRole = { id: string; label: string }
 /** A team word with its form in each language; translation, the agent, and summaries all use it. */
-export type GlossaryTerm = { id?: string; forms: Partial<Record<Language, string>>; note: string }
+/** `from` marks a term Ebox worked out of the team's memory. */
+export type GlossaryTerm = { id?: string; forms: Partial<Record<Language, string>>; note: string; from?: 'memory' }
 export type TeamRoles = { roles: TeamRole[]; holders: { role: string; user_id: number }[]; presets: TeamRole[] }
 /** A message between people in a Space task, placed after conversation entry `after_entry`. */
 export type ChatMessage = {

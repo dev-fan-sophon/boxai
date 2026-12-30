@@ -14,7 +14,8 @@ import { db } from './store.ts'
 const LANGS = ['en', 'vi', 'zh', 'fr', 'ru', 'ja'] as const
 type Lang = (typeof LANGS)[number]
 
-export type Term = { id: string; forms: Partial<Record<Lang, string>>; note: string }
+/** `from` marks a term Ebox worked out of the team's memory; saving the memory again replaces those. */
+export type Term = { id: string; forms: Partial<Record<Lang, string>>; note: string; from?: 'memory' }
 
 export const MAX_TERMS = 300
 const MAX_FORM = 80
@@ -77,7 +78,7 @@ export function setGlossary(workspaceId: number, input: unknown): Term[] {
     }
     const note = typeof item.note === 'string' ? item.note.trim() : ''
     if (Array.from(note).length > MAX_NOTE) throw new GlossaryProblem(`a note must be at most ${MAX_NOTE} characters`)
-    terms.push({ id, forms, note })
+    terms.push({ id, forms, note, ...(item.from === 'memory' ? { from: 'memory' as const } : {}) })
   }
   store()
     .prepare('INSERT INTO glossaries (workspace_id, terms, updated_at) VALUES (?, ?, ?) ON CONFLICT (workspace_id) DO UPDATE SET terms = excluded.terms, updated_at = excluded.updated_at')
@@ -86,6 +87,10 @@ export function setGlossary(workspaceId: number, input: unknown): Term[] {
 }
 
 const normal = (text: string) => text.normalize('NFC').toLowerCase()
+
+/** Whether two terms share a form in some language, so they name the same thing. */
+export const sameForm = (a: Pick<Term, 'forms'>, b: Pick<Term, 'forms'>): boolean =>
+  LANGS.some((lang) => a.forms[lang] !== undefined && b.forms[lang] !== undefined && normal(a.forms[lang]) === normal(b.forms[lang]))
 
 /** The terms a text uses, in any of their forms. */
 export function termsIn(terms: Term[], text: string): Term[] {

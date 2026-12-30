@@ -11,6 +11,7 @@ const store = await import('./store.ts')
 const spaces = await import('./spaces.ts')
 const box = await import('./box.ts')
 const projects = await import('./projects.ts')
+const many = await import('./project-tasks.ts')
 const { findTemplate } = await import('./templates.ts')
 
 type User = Parameters<typeof spaces.getSpace>[0]
@@ -91,4 +92,34 @@ test('progress counts a project’s tasks by stage and its done stage against th
   assert.deepEqual(Object.fromEntries(progress.stages.map((stage) => [stage.id, stage.count])), { applied: 0, interview: 1, decision: 0, hired: 2, rejected: 1 })
   assert.equal(projects.projectProgress(definition, { id: 'p', target: null }, tasks).ratio, null)
   assert.equal(projects.projectProgress(definition, { id: 'p', target: 1 }, tasks).ratio, 1, 'passing the target caps at done')
+})
+
+test('five positions in one request become five projects, and asking again adds none', () => {
+  const manager = person(41, 40)
+  const space = recruitingDesk(manager)
+  const names = ['Kế toán', 'Thủ kho', 'QC', 'Lái xe', 'Bảo vệ']
+  const first = many.startProjects(manager, space, names.map((title) => ({ title, target: title === 'QC' ? 3 : undefined })), 'm')
+  assert.deepEqual(first.list.map((project) => [project.title, project.target]), names.map((title) => [title, title === 'QC' ? 3 : null]))
+  const again = many.startProjects(manager, space, [{ title: 'kế  toán' }, { title: 'Tổ trưởng' }], 'm')
+  assert.deepEqual([again.list.map((project) => project.title), again.known.map((project) => project.title)], [['Tổ trưởng'], ['Kế toán']])
+  assert.throws(() => many.startProjects(manager, space, [{ title: 'Nhân sự', tasks: ['Đăng tin'] }], 'm'), /every task is a person/)
+  assert.throws(() => many.startProjects(manager, space, [{ title: 'Hàn' }, { title: 'Sơn', target: -1 }], 'm'), /target/)
+  assert.equal(projects.listProjects(space.id).length, 6, 'one bad entry makes none of them')
+  assert.equal(box.spaceTasks(space.id).length, 0, 'a position is not counted as a candidate')
+})
+
+test('tasks added together belong to the project; where others approve they are drafts', () => {
+  const manager = person(51, 50)
+  const hiring = recruitingDesk(manager)
+  const position = projects.createProject(hiring, manager.id, { title: 'QC' }, { roles: [], team: [] })
+  const { added } = many.addProjectTasks(manager, hiring, position, ['An', ' An ', '', 'Bình'], 'm', 'user')
+  assert.deepEqual(added.map((task) => [task.title, task.draft, box.findTask(task.thread_id)!.project_id]), [['An', false, position.id], ['Bình', false, position.id]])
+  assert.deepEqual(many.addProjectTasks(manager, hiring, position, ['bình', 'Chi'], 'm', 'user').known, ['bình'])
+
+  const buying = spaces.createSpace(manager, { name: 'Buying' })
+  const draft = box.draftBox(buying.id, findTemplate('purchasing')!.box('en'), { name: manager.username, via: 'user' })
+  box.decideBox(manager, buying, draft.version, true)
+  const fitOut = many.startProjects(manager, buying, [{ title: 'New office', tasks: ['Desks', 'Chairs'] }], 'm')
+  assert.deepEqual(fitOut.tasks!.added.map((task) => box.findTask(task.thread_id)!.stage), ['draft', 'draft'], 'an empty request never reaches an approver')
+  assert.throws(() => many.addProjectTasks(person(52, 51), buying, fitOut.list[0]!, ['x'], 'm', 'user'), /only view/)
 })

@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   At,
   Bell,
+  Brain,
   CalendarCheck,
   CheckCircle,
   Kanban,
@@ -39,6 +40,7 @@ import { chooseLanguage, useTranslated } from '../translation'
 import { Group, Picker, Row, Segmented, Toggle } from './controls'
 import { toast } from './liquid-glass/glass-toast'
 import { DevicesCard } from './devices'
+import { PersonalMemory } from './memory'
 import { nameColor } from './name-color'
 import { SubtleNumber } from './subtle-number'
 
@@ -52,6 +54,7 @@ const MODEL_HINTS: Record<string, string> = {
 const SECTIONS = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'language', label: 'Language', icon: Translate },
+  { id: 'memory', label: 'Personalized memory', icon: Brain },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'appearance', label: 'Appearance', icon: PaintBrush },
   { id: 'model', label: 'Default model', icon: Cpu },
@@ -92,7 +95,7 @@ function Ring(props: { share: number; children: ReactNode }) {
   )
 }
 
-export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs: Prefs) => void; onBack: () => void }) {
+export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs: Prefs) => void; onTeam: () => void; onBack: () => void }) {
   const { t } = useTranslation()
   const [prefs, setPrefs] = useState<Prefs>(() =>
     Object.assign({ theme: 'system', reduce_motion: false, compact: false, timezone: null, model: null }, props.me.prefs, {
@@ -337,6 +340,12 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                   }}
                 />
               </Row>
+            </Group>
+          </div>
+
+          <div id='settings-memory' className='scroll-mt-4'>
+            <Group title={t('Personalized memory')} description={t('Ebox keeps this in mind whenever it answers you. Your colleagues’ conversations stay as they are.')}>
+              <PersonalMemory onTeam={props.onTeam} />
             </Group>
           </div>
 

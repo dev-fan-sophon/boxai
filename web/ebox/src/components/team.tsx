@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, CheckCircle, Clock, Copy, Key, Microphone, Sparkle, Subtitles, Trash, UsersThree, Waveform } from '@phosphor-icons/react'
+import { ArrowLeft, CaretRight, Check, CheckCircle, Clock, Copy, Key, Microphone, Sparkle, Subtitles, Trash, UsersThree, Waveform } from '@phosphor-icons/react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -25,6 +25,7 @@ import type {
 } from '../api'
 import { Button } from './button'
 import { SubtleNumber } from './subtle-number'
+import { TeamMemory } from './memory'
 import { TeamWork } from './team-work'
 import { Picker, Row, Segmented, Toggle } from './controls'
 import { formatTime } from '../format'
@@ -715,11 +716,10 @@ const GLOSSARY_LANGS = [
 ] as const
 
 /**
- * The team's own words, such as job titles and document names, with the form
- * to use in each language. Translation, Ebox, and file summaries all follow
- * it, so one word always becomes the same word.
+ * What the whole team has Ebox keep in mind: a paragraph the admins write, and under it the terms in each
+ * language. Ebox works those out; translation and speech recognition follow them, and an admin may correct one.
  */
-function Glossary(props: { admin: boolean }) {
+function Memory(props: { admin: boolean }) {
   const { t } = useTranslation()
   const [terms, setTerms] = useState<GlossaryTerm[] | null>(null)
   const [saved, setSaved] = useState('')
@@ -733,13 +733,13 @@ function Glossary(props: { admin: boolean }) {
     )
   }, [t])
   useEffect(load, [load])
-  if (!terms) return null
   const dirty = JSON.stringify(terms) !== saved
   const change = (index: number, update: Partial<GlossaryTerm>) =>
-    setTerms((list) => list!.map((term, at) => (at === index ? { ...term, ...update } : term)))
+    // A term someone corrected is theirs: the next reading of the paragraph leaves it alone.
+    setTerms((list) => list!.map((term, at) => (at === index ? { ...term, ...update, from: undefined } : term)))
   const save = async () => {
     try {
-      const kept = terms.filter((term) => Object.values(term.forms).some((form) => form?.trim()))
+      const kept = terms!.filter((term) => Object.values(term.forms).some((form) => form?.trim()))
       const next = await glossaryApi.set(kept)
       setTerms(next)
       setSaved(JSON.stringify(next))
@@ -749,11 +749,16 @@ function Glossary(props: { admin: boolean }) {
     }
   }
   return (
-    <Section
-      title={t('Glossary')}
-      description={t('Your team’s own words in each language, such as job titles and document names. Translation, Ebox, and file summaries always use these forms.')}
-    >
-      {terms.length === 0 && <p className='mb-2 text-[13px] text-neutral-500'>{t('No terms yet.')}</p>}
+    <Section title={t('Personalized memory')} description={t('Your trade terms and habits in plain words. Every conversation in the team, translation, and speech recognition follow them.')}>
+      <TeamMemory admin={props.admin} onSaved={load} />
+      {terms && (terms.length > 0 || props.admin) && (
+        <details className='group mt-4 border-t border-ink/[0.06] pt-3'>
+          <summary className='t-press flex w-fit cursor-pointer list-none items-center gap-2 text-[13px] font-medium text-neutral-700 [&::-webkit-details-marker]:hidden'>
+            <CaretRight size={12} weight='bold' className='text-neutral-400 transition-transform duration-(--motion-collapse) ease-out group-open:rotate-90' />
+            {t('Terms in each language')}
+            <span className='rounded-full bg-ink/[0.05] px-2 py-0.5 text-[12px] text-neutral-500 tabular-nums'>{terms.length}</span>
+          </summary>
+          <div className='pt-3'>
       {terms.length > 0 && (
         <div className='overflow-x-auto'>
           <table className='w-full min-w-[640px] text-[13px]'>
@@ -823,6 +828,9 @@ function Glossary(props: { admin: boolean }) {
             {t('Save')}
           </Button>
         </div>
+      )}
+          </div>
+        </details>
       )}
     </Section>
   )
@@ -1297,7 +1305,7 @@ export function TeamPage(props: { me: Me; onBack: () => void; onChanged: () => v
             </Section>
             <Members me={props.me} admin={admin} perUnit={perUnit} onLeft={changed} />
             <TeamRoles admin={admin} />
-            <Glossary admin={admin} />
+            <Memory admin={admin} />
             {admin && <Voice features={props.me.voice} onChange={props.onVoice} />}
             <TeamWork me={props.me} admin={admin} />
             <ArchivedSpaces onChanged={props.onChanged} />

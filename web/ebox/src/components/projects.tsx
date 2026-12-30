@@ -93,6 +93,17 @@ function Faces(props: { ids: number[]; people: SpacePerson[]; max?: number }) {
   )
 }
 
+/** The "+" on a project, in reach without opening it. */
+export function AddButton(props: { hiring: boolean; title: string; onClick: () => void; className?: string }) {
+  const { t } = useTranslation()
+  const label = `${props.hiring ? t('Add candidates') : t('Add tasks')} · ${props.title}`
+  return (
+    <button type='button' aria-label={label} title={props.hiring ? t('Add candidates') : t('Add tasks')} onClick={props.onClick} className={`t-press t-press--icon flex size-8 shrink-0 items-center justify-center rounded-full bg-[#0a7cff]/10 text-[#0a7cff] hover:bg-[#0a7cff]/20 ${props.className ?? ''}`}>
+      <Plus size={14} weight='bold' />
+    </button>
+  )
+}
+
 /** Picks people for one part of a project, as toggling avatars. */
 function PeoplePicker(props: { label: string; people: SpacePerson[]; selected: number[]; onChange: (ids: number[]) => void }) {
   return (
@@ -122,7 +133,7 @@ function PeoplePicker(props: { label: string; people: SpacePerson[]; selected: n
 }
 
 /** Title, brief, target, owners, and a picker per tracker role: for a new project and for editing one. */
-function ProjectForm(props: { me: Me; roles: Role[]; people: SpacePerson[]; initial?: Project; busy: boolean; onSubmit: (input: ProjectInput) => void; onCancel?: () => void }) {
+function ProjectForm(props: { me: Me; /** On a hiring desk each line is a position. */ hiring?: boolean; roles: Role[]; people: SpacePerson[]; initial?: Project; busy: boolean; onSubmit: (input: ProjectInput, titles: string[]) => void; onCancel?: () => void }) {
   const { t } = useTranslation()
   const [title, setTitle] = useState(props.initial?.title ?? '')
   const [brief, setBrief] = useState(props.initial?.brief ?? '')
@@ -135,21 +146,34 @@ function ProjectForm(props: { me: Me; roles: Role[]; people: SpacePerson[]; init
   const set = (role: string) => (ids: number[]) => setPicked((current) => ({ ...current, [role]: ids }))
   const number = Number(target)
   const targetOk = target === '' || (Number.isInteger(number) && number > 0 && number <= 10_000)
-  const ready = title.trim() !== '' && targetOk && (picked[OWNER]?.length ?? 0) > 0
+  // A new form takes one project per line, all with the same people and target.
+  const titles = props.initial ? [title.trim()].filter(Boolean) : linesOf(title, props.hiring ?? false)
+  const ready = titles.length > 0 && titles.length <= MAX_LINES && targetOk && (picked[OWNER]?.length ?? 0) > 0
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!ready) return
     const people: ProjectPerson[] = Object.entries(picked).flatMap(([role, ids]) => ids.map((user_id) => ({ user_id, role })))
-    props.onSubmit({ title: title.trim(), brief: brief.trim(), target: target === '' ? null : number, people })
+    props.onSubmit({ title: title.trim(), brief: brief.trim(), target: target === '' ? null : number, people }, titles)
   }
 
   const input = 'w-full rounded-xl border border-ink/[0.1] bg-surface px-3 py-2 text-[14px] text-neutral-900 outline-none focus:border-[#0a7cff] focus:shadow-[0_0_0_3px_rgba(10,124,255,0.15)]'
   return (
     <form onSubmit={submit} className='grid gap-4 px-5 pb-5'>
       <label className='grid gap-1.5'>
-        <span className='text-[12px] font-medium text-neutral-500'>{t('Project name')}</span>
-        <input autoFocus value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} placeholder={t('e.g. Hire 5 local sales staff')} className={input} />
+        <span className='text-[12px] font-medium text-neutral-500'>{props.hiring ? t('Positions') : t('Project name')}</span>
+        {props.initial ? (
+          <input autoFocus value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} className={input} />
+        ) : (
+          <textarea
+            autoFocus
+            rows={props.hiring ? 3 : 1}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={props.hiring ? t('One position per line') : t('One per line to start several')}
+            className={`${input} field-sizing-content max-h-60 resize-none`}
+          />
+        )}
       </label>
       <label className='grid gap-1.5'>
         <span className='text-[12px] font-medium text-neutral-500'>{t('Brief for Ebox')}</span>
@@ -184,10 +208,64 @@ function ProjectForm(props: { me: Me; roles: Role[]; people: SpacePerson[]; init
         )}
         <Button size='sm' variant='primary' type='submit' disabled={!ready || props.busy}>
           {props.busy && <CircleNotch size={14} className='t-spinner mr-1.5 animate-spin' />}
-          {props.initial ? t('Save') : t('Create project')}
+          {props.initial ? t('Save') : titles.length > 1 ? t('Create {{count}}', { count: titles.length }) : t('Create project')}
         </Button>
       </div>
     </form>
+  )
+}
+
+const MAX_LINES = 20
+/** One title per line. Positions and names may also be listed as A、B、C; in a task's title that mark belongs to the title. */
+const linesOf = (text: string, names: boolean) => [...new Set(text.split(names ? /[\n、；;]/ : /\n/).map((line) => line.trim()).filter(Boolean))]
+
+/** The "+" of a project: several tasks at once, one per line. On a hiring desk they are candidates. */
+export function AddTasksSheet(props: { spaceId: string; project: Pick<Project, 'id' | 'title'>; hiring: boolean; model: string; onClose: () => void; onAdded: () => void }) {
+  const { t } = useTranslation()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const titles = linesOf(text, props.hiring)
+  const add = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!props.model) return toast.error(t('No model is available for your account.'))
+    setBusy(true)
+    try {
+      const { added, known } = await projectApi.addTasks(props.spaceId, props.project.id, titles, props.model)
+      const notes = [added.some((task) => task.draft) && t('They are drafts: nothing is submitted until you fill them in.'), known.length > 0 && t('Already there: {{names}}', { names: known.join(', ') })]
+      toast.success(t('Added {{count}}', { count: added.length }), { description: notes.filter(Boolean).join(' ') })
+      props.onAdded()
+      props.onClose()
+    } catch (error) {
+      toast.error(t(message(error)))
+      setBusy(false)
+    }
+  }
+  const label = props.hiring ? t('Add candidates') : t('Add tasks')
+  return (
+    <Sheet label={label} onClose={props.onClose}>
+      <form onSubmit={(event) => void add(event)} className='grid gap-4 px-5 pb-6'>
+        <header className='pr-8'>
+          <h2 className='text-[17px] font-semibold text-neutral-950'>{label}</h2>
+          <p className='mt-0.5 text-[13px] text-neutral-500'><TranslatedText text={props.project.title} /></p>
+        </header>
+        <textarea
+          autoFocus
+          rows={5}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          aria-label={label}
+          placeholder={props.hiring ? t('One name per line') : t('One task per line')}
+          className='field-sizing-content max-h-80 min-h-32 w-full resize-none rounded-2xl border border-ink/[0.1] bg-surface px-3.5 py-3 text-[14px] leading-relaxed text-neutral-900 outline-none focus:border-[#0a7cff] focus:shadow-[0_0_0_3px_rgba(10,124,255,0.15)]'
+        />
+        <div className='flex items-center justify-end gap-3'>
+          {titles.length > MAX_LINES && <span className='text-[13px] text-rose-600'>{t('At most {{count}} at once', { count: MAX_LINES })}</span>}
+          <Button variant='primary' type='submit' disabled={busy || titles.length === 0 || titles.length > MAX_LINES}>
+            {busy && <CircleNotch size={14} className='t-spinner mr-1.5 animate-spin' />}
+            {titles.length > 1 ? t('Add {{count}}', { count: titles.length }) : t('Add')}
+          </Button>
+        </div>
+      </form>
+    </Sheet>
   )
 }
 
@@ -273,7 +351,7 @@ export function ProjectSheet(props: {
               <h2 className='text-[19px] leading-tight font-semibold tracking-[-0.015em] text-neutral-950'><TranslatedText text={project.title} /></h2>
               <p className='mt-1 flex flex-wrap items-center gap-2 text-[12px] text-neutral-500'>
                 <span className={`rounded-full px-2 py-0.5 font-medium ${project.state === 'open' ? 'bg-emerald-50 text-emerald-700' : 'bg-neutral-100 text-neutral-500'}`}>
-                  {project.state === 'open' ? t('Open') : t('Closed')}
+                  {project.state === 'open' ? t('In progress') : t('Closed')}
                 </span>
                 <span className='tabular-nums'>{t('{{count}} open tasks', { count: project.progress.open })}</span>
               </p>
@@ -397,8 +475,11 @@ export function ProjectStrip(props: {
   roles: Role[]
   people: SpacePerson[]
   canWrite: boolean
+  /** Its tasks are candidates, so a project is a position. */
+  hiring: boolean
 }) {
   const { t } = useTranslation()
+  const [adding, setAdding] = useState<Project | null>(null)
   const [projects, setProjects] = useState<Project[] | null>(null)
   const [closed, setClosed] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -419,13 +500,14 @@ export function ProjectStrip(props: {
     }
   }, [load])
 
-  const create = async (input: ProjectInput) => {
+  const create = async ({ title: _title, ...input }: ProjectInput, titles: string[]) => {
     setBusy(true)
     try {
-      const project = await projectApi.create(spaceId, input)
+      const made = await projectApi.create(spaceId, { ...input, titles })
       setCreating(false)
-      load()
-      setOpen(project.id)
+      window.dispatchEvent(new Event(SPACE_CHANGED))
+      if (made.length === 1) setOpen(made[0]!.id)
+      else toast.success(t('Added {{count}}', { count: made.length }))
     } catch (error) {
       toast.error(t(message(error)))
     } finally {
@@ -477,7 +559,7 @@ export function ProjectStrip(props: {
                   initial={quiet ? { opacity: 0 } : { opacity: 0, y: DISTANCE.base }}
                   animate={{ opacity: 1, y: 0, transition: { ...ease(MOTION.listEnter, quiet), delay: quiet ? 0 : stagger(index) } }}
                   exit={{ opacity: 0, transition: ease(MOTION.listExit, quiet) }}
-                  className='w-[248px] shrink-0 snap-start'
+                  className='relative w-[248px] shrink-0 snap-start'
                 >
                   <button
                     type='button'
@@ -488,7 +570,7 @@ export function ProjectStrip(props: {
                   >
                     <span className='flex items-center gap-3'>
                       <Ring project={project} />
-                      <span className='min-w-0 flex-1'>
+                      <span className={`min-w-0 flex-1 ${props.canWrite && project.state === 'open' ? 'pr-7' : ''}`}>
                         <span className='line-clamp-2 text-[14px] leading-snug font-medium text-neutral-900'><TranslatedText text={project.title} /></span>
                       </span>
                     </span>
@@ -500,6 +582,7 @@ export function ProjectStrip(props: {
                       </span>
                     </span>
                   </button>
+                  {props.canWrite && project.state === 'open' && <AddButton hiring={props.hiring} title={project.title} onClick={() => setAdding(project)} className='absolute top-2.5 right-2.5' />}
                 </motion.li>
               )
             })}
@@ -510,9 +593,10 @@ export function ProjectStrip(props: {
       {creating && (
         <Sheet label={t('New project')} onClose={() => setCreating(false)} wide>
           <h2 className='px-5 pb-3 text-[17px] font-semibold text-neutral-900'>{t('New project')}</h2>
-          <ProjectForm me={props.me} roles={props.roles} people={props.people} busy={busy} onSubmit={(input) => void create(input)} />
+          <ProjectForm me={props.me} roles={props.roles} people={props.people} hiring={props.hiring} busy={busy} onSubmit={(input, titles) => void create(input, titles)} />
         </Sheet>
       )}
+      {adding && <AddTasksSheet spaceId={spaceId} project={adding} hiring={props.hiring} model={props.model} onClose={() => setAdding(null)} onAdded={() => window.dispatchEvent(new Event(SPACE_CHANGED))} />}
       {open && (
         <ProjectSheet
           spaceId={spaceId}

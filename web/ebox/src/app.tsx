@@ -7,6 +7,7 @@ import type { ChatMessage, Entry, Me, Space, Thread, ThreadInfo, View } from './
 import { agentApi } from './api-agents'
 import type { AgentDirectory } from './api-agents'
 import { SPACE_CHANGED, TaskPanel } from './components/box'
+import { ANSWERED } from './components/artifact'
 import { BoxPage } from './components/box-page'
 import { Button } from './components/button'
 import { Composer } from './components/composer'
@@ -337,6 +338,14 @@ export function App() {
     if (element && stickToBottom.current) element.scrollTop = element.scrollHeight
   }, [entries, view?.live, chat, composerHeight])
   useEffect(() => {
+    const follow = () => {
+      stickToBottom.current = true
+      if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
+    }
+    window.addEventListener(ANSWERED, follow)
+    return () => window.removeEventListener(ANSWERED, follow)
+  }, [])
+  useEffect(() => {
     if (!content) return
     const observer = new ResizeObserver(() => {
       const element = scroller.current
@@ -612,13 +621,14 @@ export function App() {
             me={me}
             models={models}
             onBack={() => window.history.back()}
+            onTeam={() => openPage('team')}
             onPrefs={(prefs) => {
               setMe({ ...me, prefs })
               if (prefs.model && models.includes(prefs.model)) chooseModel(prefs.model)
             }}
           />
         ) : page === 'files' ? (
-          <AllFiles spaces={spaces} onOpenDesk={(id) => openSpace(id, 'files')} />
+          <AllFiles meId={me.id} spaces={spaces} onOpenDesk={(id) => openSpace(id, 'files')} />
         ) : page === 'rules' ? (
           <RulesPage spaces={spaces} />
         ) : page === 'connections' ? (
@@ -650,11 +660,17 @@ export function App() {
             <div
               ref={scroller}
               className='min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]'
+              // What is scrolled into view stops above the message box, not behind it.
+              style={{ scrollPaddingBottom: composerHeight + 16 }}
               // Only the reader leaves the bottom, by touch, wheel, or keys: content that grows or
               // folds after we scrolled (translations, cards, thinking) moves it too, and must not count.
               onWheel={() => (lastScrollInput.current = Date.now())}
               onTouchMove={() => (lastScrollInput.current = Date.now())}
               onKeyDown={() => (lastScrollInput.current = Date.now())}
+              // Someone selecting words is reading them: what grows below may not push them away.
+              onPointerUp={() => {
+                if (window.getSelection()?.toString()) stickToBottom.current = false
+              }}
               onScroll={(event) => {
                 const element = event.currentTarget
                 if (element.scrollHeight - element.scrollTop - element.clientHeight < 80) stickToBottom.current = true

@@ -389,8 +389,11 @@ function recordAnswer(current: { record: ArtifactRecord; html: string }, input: 
     const message = `${who} already took this Box action: ${applied.summary}. Do not repeat it.\n${JSON.stringify({ boxAction, boxNote, values, comments })}`
     return { record, summary, message, applied }
   }
+  const notesOnly = comments.length > 0 && said.length === 0 && !action
   const message = isAsk
     ? `${who} answered your question "${record.title}": ${summary}`
+    : notesOnly
+    ? `${who} marked up your artifact "${record.title}" (name ${name}, version ${input.version}) and approved nothing. Publish its next version now with every note below worked in and the rest left as it is; a quote may be a translation of your text. When a note is a question, answer it in your reply.\n\n${JSON.stringify({ comments })}`
     : `${who} responded to your artifact "${record.title}" (name ${name}, version ${input.version}).${waited} Act on it.\n\n${JSON.stringify({ values, comments, action })}`
   return { record, summary, message }
 }

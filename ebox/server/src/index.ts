@@ -161,6 +161,7 @@ import './arrange.ts'
 import { proposedFiling } from './filing.ts'
 import { fileRoutes } from './routes-files.ts'
 import { ruleRoutes } from './routes-rules.ts'
+import { memoryRoutes } from './routes-memory.ts'
 import { ruleInForce } from './rules.ts'
 import type { BoxDefinition } from './box.ts'
 import { askedAt, askTarget, blockedBy, evidenceFor, filled, followUpSpace, missingFor, noteAnswer, noteAsk, settleDuplicate, slaDue, slaNotices } from './box.ts'
@@ -593,6 +594,7 @@ api.route('/', portalRoutes)
 api.route('/', payrollRoutes)
 api.route('/', companyRoutes)
 api.route('/', ruleRoutes)
+api.route('/', memoryRoutes)
 api.route('/', officeRoutes)
 api.route('/', productionRoutes)
 api.route('/', connectionRoutes)

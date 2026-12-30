@@ -247,6 +247,8 @@ input {
 .artifact-body img { margin: 0.5rem 0; max-width: 100%; border-radius: 0.6rem; }
 .artifact-body details { margin: 0.5rem 0; }
 .artifact-body summary { cursor: pointer; font-weight: 500; }
+/* Words a note is about, until the notes go to Ebox. */
+::highlight(ebox-notes) { background-color: rgb(10 124 255 / 0.2); }
 
 /* The Box page: blocks rise into place once, in order; numbers and bars grow from zero. */
 @keyframes box-rise {
