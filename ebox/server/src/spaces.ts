@@ -275,7 +275,6 @@ export function threadFor(user: GatewayUser, id: string): Thread | undefined {
   }
 }
 
-/** Only a thread's starter, or whoever manages its Space, deletes it. */
 const BOOKKEEPING = ['create', 'edit', 'suggest', 'dismiss', 'draft', 'confirm', 'reminder', 'overdue', 'return', 'withdraw_file']
 
 /** Whether anyone moved the task between stages: any Box event beyond creating and editing it. */
@@ -290,9 +289,9 @@ function actedOn(threadId: string): boolean {
   }
 }
 
-export function canDeleteThread(user: GatewayUser, thread: Thread): boolean {
+/** A thread's starter renames it, on a desk only until someone has acted on it there; whoever manages the desk always may. */
+export function canRenameThread(user: GatewayUser, thread: Thread): boolean {
   if (!thread.space_id) return thread.user_id === user.id
-  // A Space task's starter may delete it only until someone has acted on it in the Box: its history is the team's record.
   if (thread.user_id === user.id && !actedOn(thread.id)) return true
   try {
     return canManage(user, getSpace(user, thread.space_id))
@@ -300,5 +299,10 @@ export function canDeleteThread(user: GatewayUser, thread: Thread): boolean {
     return false
   }
 }
+
+/** Once a task has moved, its conversation is the team's record, and nobody deletes it: deleting it would take the task, such as an approved pay run, off the desk. */
+export const canDeleteThread = (user: GatewayUser, thread: Thread): boolean => canRenameThread(user, thread) && !isRecord(thread)
+
+export const isRecord = (thread: Thread): boolean => thread.space_id !== null && actedOn(thread.id)
 
 export { spaceThreads }

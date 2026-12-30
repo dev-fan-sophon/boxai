@@ -78,7 +78,8 @@ export const FIELDS = [
 ] as const
 
 export type FieldId = (typeof FIELDS)[number]['id']
-export type Mapping = Partial<Record<FieldId, number>>
+/** Each field's column; `other_earnings` holds every further column that adds to pay, such as a fuel allowance or a bonus. */
+export type Mapping = Partial<Record<FieldId, number>> & { other_earnings?: number[] }
 const FIELD_IDS = new Set<string>(FIELDS.map((field) => field.id))
 
 /** A header folded for matching: no accents, lower case, single spaces; Chinese stays as written. */
@@ -130,6 +131,57 @@ export function aliasMapping(headers: string[]): Mapping {
     used.add(candidate.column)
   }
   return mapping
+}
+
+const PAY = /(^| )(phu cap|tro cap|thuong|hoa hong|chuyen can|phuc loi|truy linh|bu luong|allowance|bonus|commission|incentive|subsidy|back pay)( |$)|补贴|津贴|补助|奖|提成|补发|福利|绩效工资/
+const NOT_PAY = /(^| )(tru|khau tru|phat|ngay|gio|ty le|tong|cong|bao hiem|thue|deductions?|days?|hours?|rate|total|tax|insurance)( |$)|扣|罚|天数|小时|合计|总|税|保险|社保|率/
+/** Headers such as "Khác" name neither pay nor a deduction. */
+const UNCLEAR = /^(khac|khoan khac|cac khoan khac|others?|其他|其它|其他 khac|其它 khac|其他 others?)$/
+
+/**
+ * Finds the columns that add to pay but match no field, since a sheet may have several allowances and a
+ * mapping holds one column per field. Against a gross column, a column counts only when it brings the parts
+ * closer to it, so a subtotal is not counted twice. Without one, columns named as pay count, and then the net
+ * pay decides the unclear ones: added, taken off as the other deduction, or left out.
+ */
+export function withOtherEarnings(mapping: Mapping, headers: string[], rows: string[][]): Mapping {
+  const result: Mapping = { ...mapping }
+  const deduction = result.other_deductions
+  // "Other" alone is no reason to call a column a deduction; the totals decide.
+  if (result.gross === undefined && deduction !== undefined && UNCLEAR.test(headerKey(headers[deduction] ?? ''))) delete result.other_deductions
+  const used = new Set(Object.values(result).flat())
+  const candidates = headers.flatMap((header, column) => {
+    const key = headerKey(header)
+    const unclear = UNCLEAR.test(key)
+    if (used.has(column) || (!unclear && (!PAY.test(key) || NOT_PAY.test(key) || EMPLOYER.test(key)))) return []
+    const cells = rows.map((row) => row[column]?.trim() ?? '').filter(Boolean)
+    const amounts = cells.map((cell) => parseAmount(cell))
+    // Counts of days and marks are not money.
+    if (amounts.includes(null) && cells.some((cell, index) => amounts[index] === null && cell !== '-')) return []
+    return amounts.some((amount) => Math.abs(amount ?? 0) >= 1_000) ? [{ column, unclear }] : []
+  })
+  const at = (row: string[], field: FieldId) => (result[field] === undefined ? 0 : (parseAmount(row[result[field]!]) ?? 0))
+  const insured = result.insurance_employee !== undefined || result.bhxh_employee !== undefined
+  const balances = result.gross !== undefined || (result.net !== undefined && insured && result.pit !== undefined)
+  const missing = rows.map((row) => {
+    const parts = at(row, 'base_salary') + at(row, 'allowance_taxable') + at(row, 'allowance_non_taxable') + at(row, 'overtime')
+    if (result.gross !== undefined) return at(row, 'gross') - parts
+    const separate = at(row, 'bhxh_employee') + at(row, 'bhyt_employee') + at(row, 'bhtn_employee')
+    return at(row, 'net') + (separate || at(row, 'insurance_employee')) + at(row, 'pit') + at(row, 'other_deductions') - parts
+  })
+  const off = (column?: number, sign = 1) => rows.reduce((sum, row, index) => sum + Math.abs(missing[index]! - (column === undefined ? 0 : sign * (parseAmount(row[column]) ?? 0))), 0)
+  const earnings: number[] = []
+  // Named columns first: what they leave unexplained is what an unclear column has to fit.
+  for (const { column, unclear } of candidates.sort((a, b) => Number(a.unclear) - Number(b.unclear))) {
+    if (balances && (unclear || result.gross !== undefined) && off(column) >= off()) {
+      if (unclear && result.gross === undefined && result.other_deductions === undefined && off(column, -1) < off()) result.other_deductions = column
+      continue
+    }
+    earnings.push(column)
+    rows.forEach((row, index) => (missing[index]! -= parseAmount(row[column]) ?? 0))
+  }
+  if (earnings.length > 0) result.other_earnings = earnings.sort((a, b) => a - b)
+  return result
 }
 
 /** The row that holds the headers: the one among the first 30 whose cells name the most fields. */
@@ -412,8 +464,12 @@ export function buildPayslip(period: string, row: string[], headers: string[], m
   const code = cell('employee_code') ?? ''
   if (!name && !code) return { skip: 'no name or employee code' }
   const earnings = (['base_salary', 'allowance_taxable', 'allowance_non_taxable', 'overtime'] as const).filter((field) => money(field) !== null)
-  const parts = earnings.reduce((sum, field) => sum + money(field)!, 0)
-  const gross = money('gross') ?? (earnings.length > 0 ? parts : null)
+  const further = (mapping.other_earnings ?? []).flatMap((column) => {
+    const amount = parseAmount(row[column])
+    return amount ? [{ label: headers[column] || 'Thu nhập khác', amount }] : []
+  })
+  const parts = earnings.reduce((sum, field) => sum + money(field)!, 0) + further.reduce((sum, item) => sum + item.amount, 0)
+  const gross = money('gross') ?? (earnings.length + further.length > 0 ? parts : null)
   if (gross === null || gross < 0) return { skip: 'no gross pay' }
   const nonTaxable = Math.max(0, money('allowance_non_taxable') ?? 0)
   const nationality = parseNationality(cell('nationality'), defaults.nationality)
@@ -430,7 +486,8 @@ export function buildPayslip(period: string, row: string[], headers: string[], m
   const checks: PayslipCheck[] = []
 
   for (const field of earnings) lines.push({ group: 'earning', label: header(field), amount: money(field)! })
-  if (earnings.length === 0) lines.push({ group: 'earning', label: header('gross'), amount: gross })
+  for (const item of further) lines.push({ group: 'earning', ...item })
+  if (earnings.length + further.length === 0) lines.push({ group: 'earning', label: header('gross'), amount: gross })
   else if (gross - parts > 0) lines.push({ group: 'earning', label: 'Thu nhập khác', amount: gross - parts })
 
   const siReason = `Theo luật: tỷ lệ × lương đóng ${vnd(paid.si_base)} (lương ${vnd(paid.contribution_salary)}, trần ${vnd(paid.si_cap)}).${salarySource}`
@@ -486,7 +543,7 @@ export function buildPayslip(period: string, row: string[], headers: string[], m
         'Thực lĩnh',
         expectedNet,
         importedNet,
-        `Tổng thu nhập ${vnd(gross)} − bảo hiểm ${vnd(paid.employee_total)} − thuế ${vnd(calc.pit.tax)}${other ? ` − khấu trừ khác ${vnd(other)}` : ''} theo luật.${earlier ? ' Lệch một phần do các dòng trên.' : ''}`
+        `Tổng thu nhập ${vnd(gross)} − bảo hiểm ${vnd(paid.employee_total)} − thuế ${vnd(calc.pit.tax)}${other ? ` − khấu trừ khác ${vnd(other)}` : ''} theo luật.${earlier ? ' Lệch một phần do các dòng trên.' : ''}${importedNet > gross ? ' Thực lĩnh cao hơn tổng thu nhập: có thể còn khoản cộng chưa được đọc từ bảng.' : ''}`
       )
     )
   }
@@ -774,22 +831,42 @@ export function applyMapping(base: Mapping, headers: string[], input: unknown): 
   if (input === undefined || input === null) return base
   if (typeof input !== 'object' || Array.isArray(input)) throw new PayrollProblem('mapping is an object of field ids to columns')
   const mapping: Mapping = { ...base }
+  const columnOf = (value: unknown, field: string) => {
+    const column = typeof value === 'number' ? value : headers.findIndex((header) => headerKey(header) === headerKey(String(value)))
+    if (!Number.isInteger(column) || column < 0 || column >= headers.length) throw new PayrollProblem(`no column ${JSON.stringify(value)} for ${field}`)
+    return column
+  }
+  const release = (column: number) => {
+    for (const [other, used] of Object.entries(mapping)) if (used === column) delete mapping[other as FieldId]
+    const rest = mapping.other_earnings?.filter((used) => used !== column)
+    if (rest?.length) mapping.other_earnings = rest
+    else delete mapping.other_earnings
+  }
   for (const [field, value] of Object.entries(input as Record<string, unknown>)) {
+    if (field === 'other_earnings') {
+      const columns = [...new Set((value === null ? [] : Array.isArray(value) ? value : [value]).map((item) => columnOf(item, field)))]
+      columns.forEach(release)
+      if (columns.length > 0) mapping.other_earnings = columns
+      else delete mapping.other_earnings
+      continue
+    }
     if (!FIELD_IDS.has(field)) throw new PayrollProblem(`unknown payroll field ${field}`)
     if (value === null) {
       delete mapping[field as FieldId]
       continue
     }
-    const column = typeof value === 'number' ? value : headers.findIndex((header) => headerKey(header) === headerKey(String(value)))
-    if (!Number.isInteger(column) || column < 0 || column >= headers.length) throw new PayrollProblem(`no column ${JSON.stringify(value)} for ${field}`)
-    for (const [other, used] of Object.entries(mapping)) if (used === column && other !== field) delete mapping[other as FieldId]
+    const column = columnOf(value, field)
+    release(column)
     mapping[field as FieldId] = column
   }
   return mapping
 }
 
-export function mappingLines(batch: Pick<Batch, 'headers' | 'mapping'>): string[] {
-  return FIELDS.filter((field) => batch.mapping[field.id] !== undefined).map((field) => `${field.id} ← column ${batch.mapping[field.id]} "${batch.headers[batch.mapping[field.id]!]}"`)
+/** What each used column of a batch is read as. */
+export function mappedColumns(batch: Pick<Batch, 'headers' | 'mapping'>): { field: string; label: string; column: number; header: string }[] {
+  const named = FIELDS.filter((field) => batch.mapping[field.id] !== undefined).map((field) => ({ field: field.id as string, label: field.label as string, column: batch.mapping[field.id]! }))
+  const further = (batch.mapping.other_earnings ?? []).map((column) => ({ field: 'other_earnings', label: 'Other pay', column }))
+  return [...named, ...further].map((item) => ({ ...item, header: batch.headers[item.column] ?? '' }))
 }
 
 /** The data rows of a sheet below its header row: rows with a name or code, without totals. */
@@ -837,7 +914,8 @@ export async function startImport(input: {
   const headers = Array.from({ length: width }, (_, index) => rows[header]?.[index]?.trim() || `#${index + 1}`)
   const data = dataRows(rows, header)
   if (data.length === 0) throw new PayrollProblem('the file has no rows under its headers')
-  const { mapping, source } = await proposeMapping(input.by.id, headers, data)
+  const { mapping: proposed, source } = await proposeMapping(input.by.id, headers, data)
+  const mapping = withOtherEarnings(proposed, headers, data)
   const id = crypto.randomUUID()
   store()
     .prepare(

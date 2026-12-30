@@ -86,6 +86,8 @@ import {
   archivedSpaces,
   restoreSpace,
   canDeleteThread,
+  canRenameThread,
+  isRecord,
   canManage,
   canWrite,
   createSpace,
@@ -289,7 +291,7 @@ function threadView(user: GatewayUser, thread: Thread) {
   const space = desk ? { id: desk.id, name: desk.name } : null
   /** A desk conversation nobody has submitted yet, with the request Ebox prepared from it, if any. */
   const discussing = desk !== undefined && !findTask(thread.id)
-  return { ...thread, space, discussing, request: desk && discussing ? requestView(user, desk, thread) : null, withdrawn: withdrawnIn(thread.id), can_delete: canDeleteThread(user, thread), read_only: space !== null && readOnly(user, thread) }
+  return { ...thread, space, discussing, request: desk && discussing ? requestView(user, desk, thread) : null, withdrawn: withdrawnIn(thread.id), can_delete: canDeleteThread(user, thread), kept: isRecord(thread), read_only: space !== null && readOnly(user, thread) }
 }
 
 /**
@@ -682,7 +684,7 @@ api.get('/threads/:id', (c) => {
 api.patch('/threads/:id', async (c) => {
   const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
-  if (!canDeleteThread(c.get('user'), thread)) return c.json({ success: false, message: 'only who started this task can rename it' }, 403)
+  if (!canRenameThread(c.get('user'), thread)) return c.json({ success: false, message: 'only who started this task can rename it' }, 403)
   const body = (await c.req.json().catch(() => null)) as { title?: unknown } | null
   const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 200) : ''
   if (!title) return c.json({ success: false, message: 'title is empty' }, 400)
@@ -693,6 +695,7 @@ api.patch('/threads/:id', async (c) => {
 api.delete('/threads/:id', async (c) => {
   const thread = visibleThread(c.get('user'), c.req.param('id'))
   if (!thread) return c.json({ success: false, message: 'thread not found' }, 404)
+  if (isRecord(thread)) return c.json({ success: false, message: 'this matter is in process, so its conversation is kept' }, 409)
   if (!canDeleteThread(c.get('user'), thread)) return c.json({ success: false, message: 'only who started this task can delete it' }, 403)
   deleteThread(thread.id)
   await closeThread(thread)

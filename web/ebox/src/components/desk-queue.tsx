@@ -574,7 +574,7 @@ function ImportAsk(props: { batch: PayrollBatch; onChanged: () => void }) {
       <p>{t('{{rows}} rows from {{file}}', { rows: batch.row_count, file: batch.source_file })}</p>
       <ul className='flex flex-wrap gap-1.5'>
         {batch.mapping.map((item) => (
-          <li key={item.field} className='inline-flex max-w-full items-baseline gap-1.5 rounded-md bg-neutral-100 px-2 py-1 text-[12px]'>
+          <li key={item.column} className='inline-flex max-w-full items-baseline gap-1.5 rounded-md bg-neutral-100 px-2 py-1 text-[12px]'>
             <span className='truncate font-medium text-neutral-900'>{item.header}</span>
             <span className='shrink-0 text-neutral-500'>{t(item.label)}</span>
           </li>

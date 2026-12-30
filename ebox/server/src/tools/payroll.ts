@@ -4,7 +4,7 @@ import { attachmentBytes } from '../attachments.ts'
 import {
   confirmImport,
   getBatch,
-  mappingLines,
+  mappedColumns,
   mayRunPayroll,
   periodSummary,
   PayrollProblem,
@@ -144,8 +144,8 @@ export function payrollTools(thread: { id: string; user_id: number; space_id: st
         return text(
           [
             `Import ${batch.id} proposed for ${batch.period} from ${batch.source_file}: ${batch.row_count} rows under header row ${batch.header_row + 1}. Mapping by ${batch.mapping_source === 'model' ? 'the model, completed by header names' : 'header names'}:`,
-            ...mappingLines(batch).map((line) => `- ${line}`),
-            `Columns not used: ${batch.headers.filter((_, index) => !Object.values(batch.mapping).includes(index)).map((header) => `"${header}"`).join(', ') || 'none'}.`,
+            ...mappedColumns(batch).map((item) => `- ${item.field} ← column ${item.column} "${item.header}"`),
+            `Columns not used: ${batch.headers.filter((_, index) => !Object.values(batch.mapping).flat().includes(index)).map((header) => `"${header}"`).join(', ') || 'none'}.`,
             'Preview:',
             ...preview.map((slip) => `- ${slipLine(slip)}`),
             ...(skipped.length > 0 ? [`Rows that will be skipped: ${skipped.slice(0, 10).map((item) => `row ${item.row} (${item.reason})`).join(', ')}${skipped.length > 10 ? ` and ${skipped.length - 10} more` : ''}.`] : []),
@@ -163,7 +163,7 @@ export function payrollTools(thread: { id: string; user_id: number; space_id: st
     name: 'payroll_import_confirm',
     description:
       'Save a proposed payroll import as the period’s payslips, after the person confirmed its mapping in their own reply to ask_user or an artifact; never on your own judgement. ' +
-      'Give their corrections as mapping: field id to a column index or header text, or null to drop a field. Importing a period again replaces its payslips; the earlier batch stays in the history.',
+      'Give their corrections as mapping: field id to a column index or header text, or null to drop a field; other_earnings takes a list of every further column that adds to pay. Importing a period again replaces its payslips; the earlier batch stays in the history.',
     parameters: {
       type: 'object',
       properties: {

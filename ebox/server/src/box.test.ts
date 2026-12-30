@@ -282,7 +282,8 @@ test('nobody approves or pays their own request, and its history outlives the re
   assert.deepEqual(box.allowedActions(manager, space, task).map((action) => action.id), ['pay'], 'with no other accountant, a manager stands in')
   assert.deepEqual(box.allowedActions(manager, space, own).map((action) => action.id), ['withdraw'], 'but never on their own request')
   assert.ok(!spaces.canDeleteThread(accountant, thread), 'once approved, its starter cannot delete it')
-  assert.ok(spaces.canDeleteThread(manager, thread), 'a manager still can')
+  assert.ok(!spaces.canDeleteThread(manager, thread), 'nor can a manager: it would take the task off the desk')
+  assert.ok(spaces.canRenameThread(manager, thread))
 
   // Where staff file the cases they work, such as candidates, the filer keeps their steps.
   box.decideBox(manager, space, box.draftBox(space.id, { ...definition, self_approve: true }, { name: 'u1', via: 'user' }).version, true)

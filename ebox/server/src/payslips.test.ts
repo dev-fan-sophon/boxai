@@ -246,10 +246,38 @@ test('a confirmed import is the month’s task: it waits in checking until every
   const typed = box.editTask(manager, space, task(), { fields: { period: 'Tháng 3/2026', source: { file: 'f', name: 'luong.csv' } } }, task().version)
   const submitted = box.act(manager, space, typed, 'submit', typed.version, '')
   assert.equal(box.act(manager, space, submitted, 'approve', submitted.version, 'ok').stage, 'approved')
+  assert.ok(!spaces.canDeleteThread(manager, (await import('./store.ts')).findThread(first.task_id!)!), 'a pay run does not go with its conversation')
   const second = await importSheet(SHEET)
   assert.equal(second.task_id, first.task_id)
   assert.equal(task().stage, 'checking')
   assert.equal(task().fields.check_report, undefined)
+})
+
+test('every column that adds to pay counts towards gross, and an unclear one goes where the net pay says', async () => {
+  const space = spaces.createSpace(person(1, 73), { name: 'Lương nhà máy' })
+  const start = async (sheet: string[]) =>
+    (await payslips.startImport({ space, by: { id: 1, name: 'u1' }, period: '2026-08', file: { id: null, name: 'luong.csv', bytes: new TextEncoder().encode(sheet.join('\n')) }, defaults: { region: 1, nationality: 'vn' } })).batch
+  const head = 'Mã NV,Họ tên,Lương cơ bản,Chuyên cần,Thưởng tháng,Ngày thưởng,"其他\nKhác",Bảo hiểm NLĐ,Thuế TNCN,Tổng cộng thực lĩnh'
+
+  // An: 10,000,000 + 500,000 + 300,000 + 9,000,000 − 1,050,000 − 0 = 18,750,000.
+  const added = await start([head, 'NV1,An,10000000,500000,300000,3,9000000,1050000,0,18750000', 'NV2,Bình,8000000,0,200000,1,,840000,0,7360000'])
+  assert.deepEqual(added.mapping.other_earnings, [3, 4, 6])
+  payslips.confirmImport(space, added.id, { id: 1, name: 'u1' })
+  const [an] = payslips.spacePayslips(space.id, '2026-08')
+  assert.equal(an!.gross, 19_800_000)
+  assert.deepEqual(an!.lines.filter((line) => line.group === 'earning').map((line) => line.amount), [10_000_000, 500_000, 300_000, 9_000_000])
+
+  // The same column, taken off this time: 10,000,000 + 500,000 + 300,000 − 2,000,000 − 1,050,000 = 7,750,000.
+  const taken = await start([head, 'NV1,An,10000000,500000,300000,3,2000000,1050000,0,7750000'])
+  assert.deepEqual([taken.mapping.other_earnings, taken.mapping.other_deductions], [[3, 4], 6])
+
+  // With the parts already in a subtotal, they are not counted twice.
+  const subtotal = await start(['Mã NV,Họ tên,Lương cơ bản,Phụ cấp,Trợ cấp xăng,Tổng thu nhập', 'NV1,An,10000000,700000,700000,10700000'])
+  assert.equal(subtotal.mapping.other_earnings, undefined)
+
+  // A person moves a column; it is never read twice.
+  assert.deepEqual(payslips.applyMapping(added.mapping, added.headers, { overtime: 4 }).other_earnings, [3, 6])
+  assert.equal(payslips.applyMapping(added.mapping, added.headers, { other_earnings: null }).other_earnings, undefined)
 })
 
 test('a period is read however people write the month', () => {

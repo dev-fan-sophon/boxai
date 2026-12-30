@@ -8,7 +8,7 @@ import {
   batchesOf,
   confirmImport,
   discardImport,
-  FIELDS,
+  mappedColumns,
   mayRunPayroll,
   payslipsOfUser,
   PayrollProblem,
@@ -46,7 +46,7 @@ function payrollSpace(c: Context<AuthEnv>) {
 /** A batch without the sheet's rows. */
 const batchView = (batch: Batch) => ({
   ...batch,
-  mapping: FIELDS.filter((field) => batch.mapping[field.id] !== undefined).map((field) => ({ field: field.id, label: field.label, column: batch.mapping[field.id]!, header: batch.headers[batch.mapping[field.id]!] ?? '' })),
+  mapping: mappedColumns(batch),
 })
 
 /** The figures are saved whether or not the report can be; without it the task keeps saying what it lacks. */
