@@ -94,16 +94,16 @@ function documentBlocks(xml: string): Block[] {
   return blocks
 }
 
-/** What the page shows of a file. `text` is what was read of it, for kinds that cannot be shown themselves. */
-export function previewOf(file: { name: string; mime: string; text: string | null }, bytes: () => Uint8Array): Preview {
+/** What the page shows of a file. Pictures and PDFs are shown from their own address, so their bytes are not fetched. `text` is what was read of it, for kinds that cannot be shown themselves. */
+export async function previewOf(file: { name: string; mime: string; text: string | null }, bytes: () => Promise<Uint8Array>): Promise<Preview> {
   const extension = extensionOf(file.name)
   if (/^image\/(png|jpe?g|webp|gif)$/i.test(file.mime)) return { kind: 'image' }
   if (file.mime === 'application/pdf' || extension === 'pdf') return { kind: 'pdf' }
   try {
-    if (extension === 'xlsx' || extension === 'xlsm') return { kind: 'sheets', sheets: xlsxSheets(bytes(), MAX_SHEETS, MAX_SHOWN_ROWS + 1, shown).map((sheet) => trimmed(sheet.name, sheet.rows)) }
-    if (extension === 'csv' || extension === 'tsv') return { kind: 'sheets', sheets: [trimmed('', parseCsv(decodeText(bytes())))] }
+    if (extension === 'xlsx' || extension === 'xlsm') return { kind: 'sheets', sheets: xlsxSheets(await bytes(), MAX_SHEETS, MAX_SHOWN_ROWS + 1, shown).map((sheet) => trimmed(sheet.name, sheet.rows)) }
+    if (extension === 'csv' || extension === 'tsv') return { kind: 'sheets', sheets: [trimmed('', parseCsv(decodeText(await bytes())))] }
     if (extension === 'docx') {
-      const xml = unzip(bytes(), (name) => name === 'word/document.xml').get('word/document.xml')
+      const xml = unzip(await bytes(), (name) => name === 'word/document.xml').get('word/document.xml')
       if (xml) {
         const blocks = documentBlocks(xml.toString('utf8'))
         return { kind: 'document', blocks: blocks.slice(0, MAX_BLOCKS), more: blocks.length > MAX_BLOCKS }
@@ -114,7 +114,7 @@ export function previewOf(file: { name: string; mime: string; text: string | nul
     console.error('ebox preview failed:', error)
   }
   const plain = /^(txt|md|markdown|json|log)$/.test(extension) || /^text\/(plain|markdown)/.test(file.mime)
-  const text = file.text ?? (plain ? decodeText(bytes()) : null)
+  const text = file.text ?? (plain ? decodeText(await bytes()) : null)
   if (!text?.trim()) return { kind: 'none' }
   return { kind: 'text', text: text.slice(0, MAX_TEXT), markdown: extension === 'md' || !plain, more: text.length > MAX_TEXT }
 }

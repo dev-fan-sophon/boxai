@@ -35,14 +35,7 @@ export function fileRoutes({ visibleThread, visibleFile, readerFor, readableAtta
     if (error instanceof SpaceProblem) return c.json({ success: false, message: error.message }, error.status)
     throw error
   }
-  const show = async (name: string, attachment: Attachment): Promise<Preview> => {
-    const file = { name, mime: attachment.mime, text: attachment.text }
-    // Pictures and PDFs are shown from their own address; only the rest is read here.
-    const direct = previewOf({ ...file, text: null }, () => new Uint8Array())
-    if (direct.kind === 'image' || direct.kind === 'pdf') return direct
-    const bytes = await attachmentBytes(attachment)
-    return previewOf(file, () => bytes)
-  }
+  const show = (name: string, attachment: Attachment): Promise<Preview> => previewOf({ name, mime: attachment.mime, text: attachment.text }, () => attachmentBytes(attachment))
 
   routes.get('/files', (c) => {
     const user = c.get('user')
@@ -79,11 +72,7 @@ export function fileRoutes({ visibleThread, visibleFile, readerFor, readableAtta
     const thread = visibleThread(c.get('user'), c.req.param('id'))
     const asset = thread && (await findProduced(thread, 40, (item) => item.asset_id === Number(c.req.param('assetId'))))
     if (!thread || !asset) return missing(c)
-    const file = { name: asset.name, mime: asset.mime, text: null }
-    const direct = previewOf(file, () => new Uint8Array())
-    if (direct.kind === 'image' || direct.kind === 'pdf') return c.json({ success: true, data: direct })
-    const bytes = await producedBytes(thread, asset.asset_id)
-    return c.json({ success: true, data: previewOf(file, () => bytes) })
+    return c.json({ success: true, data: await previewOf({ name: asset.name, mime: asset.mime, text: null }, () => producedBytes(thread, asset.asset_id)) })
   })
 
   /** Changes Ebox prepared, for whoever may see the file they are for. */
