@@ -859,7 +859,8 @@ api.get('/threads/:id/assets/:assetId/content', async (c) => {
   const thread = visibleThread(c.get('user'), c.req.param('id'))
   const assetId = Number(c.req.param('assetId'))
   if (!thread || !Number.isSafeInteger(assetId) || assetId < 1) return c.json({ success: false, message: 'file not found' }, 404)
-  if (!(await findProduced(thread, 40, (asset) => asset.asset_id === assetId))) return c.json({ success: false, message: 'file not found' }, 404)
+  const asset = await findProduced(thread, 40, (item) => item.asset_id === assetId)
+  if (!asset) return c.json({ success: false, message: 'file not found' }, 404)
   const upstream = await assetContent(thread, assetId, c.req.query('download') === '1')
   if (!upstream.ok || !upstream.body) return c.json({ success: false, message: 'file not found' }, 404)
   const headers = new Headers({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' })
@@ -867,6 +868,7 @@ api.get('/threads/:id/assets/:assetId/content', async (c) => {
     const value = upstream.headers.get(name)
     if (value) headers.set(name, value)
   }
+  if (asset.mime === 'application/pdf' && c.req.query('show') === '1') for (const [name, value] of Object.entries(served(c, asset.mime, asset.name))) headers.set(name, value)
   return new Response(upstream.body, { status: 200, headers })
 })
 
@@ -1382,6 +1384,7 @@ api.get('/spaces/:id/box', (c) => {
         history: manager ? boxHistory(space.id).map(({ definition: _d, ...rest }) => rest) : [],
         knowledge: manager ? pendingKnowledge(space.id) : [],
         supersessions: canWrite(user, space) ? pendingSupersessions(space.id) : [],
+        file_count: listSpaceFiles(space.id).filter((file) => file.state === 'active' && readable(file, readerFor(user, space))).length,
         files: recentFileVersions(space.id, 40).filter((file) => readable(file, readerFor(user, space))).slice(0, 15),
         records: definition.records ? spaceRecords(space.id).map((record) => recordView(user, space, record)) : [],
         upcoming: upcomingDates(space.id),

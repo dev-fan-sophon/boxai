@@ -444,7 +444,6 @@ export function SpaceSection(props: {
   me: Me
   spaceId: string
   section: SpaceSectionId
-  model: string
   onOpenThread: (id: string) => void
   onArchived: () => void
 }) {
@@ -538,7 +537,7 @@ export function SpaceSection(props: {
         )}
       </Card>
     ) : props.section === 'files' ? (
-      <Files space={space} me={props.me} model={props.model} />
+      <Files space={space} />
     ) : props.section === 'people' ? (
       <People space={space} boxRoles={boxRoles} />
     ) : editing ? (

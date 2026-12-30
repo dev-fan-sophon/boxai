@@ -1,15 +1,16 @@
-import { LockSimple, ArrowRight, CheckCircle, FileText, IdentificationCard, Plus, Sparkle, Warning, X } from '@phosphor-icons/react'
+import { LockSimple, ArrowRight, CheckCircle, DownloadSimple, FileText, IdentificationCard, Plus, Sparkle, Warning, X } from '@phosphor-icons/react'
 import { AnimatePresence } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { boxApi, spaceApi, workspaceApi } from '../api'
+import { boxApi, fileUrlTo, spaceApi, spaceFileUrl, workspaceApi } from '../api'
 import type { BoxField, BoxState, FieldValue, RecordDetail, RecordValue, SpaceFile, SpaceRecord, WorkspaceMember } from '../api'
 import { formatDay, formatTime } from '../format'
 import { Avatar } from './avatar'
 import { Button } from './button'
-import { FieldEditor, FieldWords, valueWords, ValueChip } from './field-value'
-import { daysUntil } from './file-kinds'
+import { FieldEditor, FieldWords, isFile, valueWords, ValueChip } from './field-value'
+import { openFile } from '../open-file'
+import { daysUntil, leaf, TypeTile } from './file-kinds'
 import { SourceLink } from './file-evidence'
 import { Sheet } from './sheet'
 import { SubtleNumber } from './subtle-number'
@@ -62,7 +63,7 @@ export function RecordGallery(props: { state: BoxState; onOpen: (id: string) => 
         )}
         {props.canWrite && (
           <Button size='sm' onClick={props.onAdd}>
-            <Plus size={12} weight='bold' />
+            <Plus size={12} weight='bold' className='mr-1' />
             {t('Add')}
           </Button>
         )}
@@ -163,9 +164,9 @@ function RecordField(props: {
       </div>
       <div className='mt-1.5 min-h-7'>
         {props.editable ? (
-          <FieldEditor field={props.field} value={props.value} busy={props.busy} team={props.team} files={props.files} onSave={props.onSave} />
+          <FieldEditor field={props.field} value={props.value} busy={props.busy} team={props.team} files={props.files} onSave={props.onSave} onOpenFile={(file) => openFile({ space: props.spaceId, file })} />
         ) : (
-          <ValueChip field={props.field} value={props.value} />
+          <ValueChip field={props.field} value={props.value} onOpenFile={(file) => openFile({ space: props.spaceId, file })} />
         )}
       </div>
       {confirmed && (
@@ -177,9 +178,13 @@ function RecordField(props: {
       {confirmed?.source && <SourceLink key={confirmed.id} spaceId={props.spaceId} fileId={confirmed.source} target={props.field.id} />}
       {proposals.map((proposal) => (
         <div key={proposal.id} className='box-reveal mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl bg-surface p-2 ring-1 ring-amber-200'>
-          <span className='min-w-0 text-[12px] text-neutral-400 line-through decoration-neutral-300'><FieldWords field={props.field} value={props.value} /></span>
-          <ArrowRight size={12} className='text-amber-500' />
-          <span className='min-w-0 text-[13px] font-semibold text-neutral-900'><FieldWords field={props.field} value={proposal.value} /></span>
+          {confirmed && (
+            <>
+              <span className='min-w-0 text-[12px] wrap-anywhere text-neutral-400 line-through decoration-neutral-300'><FieldWords field={props.field} value={props.value} /></span>
+              <ArrowRight size={12} className='text-amber-500' />
+            </>
+          )}
+          <span className={`min-w-0 text-[13px] font-semibold wrap-anywhere text-neutral-900 ${confirmed ? '' : 'col-span-3'}`}><FieldWords field={props.field} value={proposal.value} /></span>
           <span className='col-span-3 flex items-center gap-1 truncate text-[11px] text-amber-800'>
             <Sparkle size={12} weight='fill' />
             <span className='truncate'>{proposal.source_name || t('Ebox')}</span>
@@ -244,6 +249,15 @@ export function RecordSheet(props: { spaceId: string; state: BoxState; recordId:
   const hidden = new Set(record?.hidden ?? [])
   const visibleFields = kind.fields.filter((field) => !hidden.has(field.id))
   const waiting = record?.history.filter((item) => item.state === 'proposed').length ?? 0
+  // The papers of its tasks and the ones it was read from, such as a candidate's résumé: the first thing people open the record for.
+  const papers = [
+    ...new Map(
+      [
+        ...(record?.tasks ?? []).flatMap((task) => Object.values(task.fields)).filter(isFile),
+        ...(record?.history ?? []).flatMap((item) => (item.source ? [{ file: item.source, name: item.source_name.replace(/ · v\d+$/, '') }] : [])),
+      ].map((paper) => [paper.file, paper])
+    ).values(),
+  ].slice(0, 6)
   return (
     <Sheet label={record?.title || kind.label} onClose={props.onClose} wide>
       <div className='grid gap-4 px-4 pb-8'>
@@ -315,6 +329,22 @@ export function RecordSheet(props: { spaceId: string; state: BoxState; recordId:
           </div>
         ) : record ? (
           <>
+            {papers.length > 0 && (
+              <ul className='grid gap-2'>
+                {papers.map((paper) => (
+                  <li key={paper.file} className='flex items-center gap-1 rounded-2xl bg-ink/[0.03] pr-2 [@media(hover:hover)]:hover:bg-ink/[0.05]'>
+                    <button type='button' onClick={() => openFile({ space: props.spaceId, file: paper.file })} className='flex min-w-0 flex-1 items-center gap-3 p-2.5 text-left'>
+                      <TypeTile name={paper.name} />
+                      <span className='min-w-0 flex-1 truncate text-[14px] font-medium text-neutral-900'>{leaf(paper.name)}</span>
+                      <span className='shrink-0 text-[13px] font-medium text-[#0a7cff]'>{t('Open')}</span>
+                    </button>
+                    <a href={fileUrlTo('download', spaceFileUrl(props.spaceId, paper.file))} aria-label={t('Download')} title={t('Download')} className='t-press t-press--icon grid size-9 shrink-0 place-items-center rounded-full text-neutral-500 hover:bg-ink/[0.06] hover:text-neutral-900'>
+                      <DownloadSimple size={16} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className='grid gap-2 sm:grid-cols-2'>
               {visibleFields.map((field) => (
                 <RecordField

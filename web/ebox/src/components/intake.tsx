@@ -12,6 +12,8 @@ import { useTranslatedMap } from '../translation'
 import { Button } from './button'
 import { Picker } from './controls'
 import { toast } from './liquid-glass/glass-toast'
+import { openFile } from '../open-file'
+import { folderWords, TypeTile } from './file-kinds'
 import { TrackerRow, reduced } from './tracker-row'
 import { TranslatedText } from './translatable'
 
@@ -25,7 +27,12 @@ type Place = { id: string; name: string; folders: string[] }
 type Sending = { key: string; name: string }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
-const where = (space: string, folder: string | null) => (folder ? `${space} › ${folder}` : space)
+
+/** A desk and folder in the reader's words. */
+function useWhere() {
+  const { t, i18n } = useTranslation()
+  return (space: string, folder: string | null) => (folder ? `${space} › ${folderWords(folder, t, i18n.language)}` : space)
+}
 
 function Meter(props: { value: number }) {
   const percent = Math.round(props.value * 100)
@@ -52,7 +59,8 @@ function AboutTag(props: { about: IntakeSuggestion['about'] }) {
 
 /** A file waiting for the person: Ebox's best guess as one big button, the others as chips, or any place by hand. */
 function PendingCard(props: { item: IntakeItem; places: Place[]; onDone: (item: IntakeItem) => void; onDismiss: () => void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const where = useWhere()
   const { item } = props
   const [busy, setBusy] = useState(false)
   const [manual, setManual] = useState(false)
@@ -126,7 +134,7 @@ function PendingCard(props: { item: IntakeItem; places: Place[]; onDone: (item: 
               placeholder={t('Top folder')}
               value={folder}
               onChange={setFolder}
-              options={[{ value: '', label: t('Top folder') }, ...chosen.folders.map((path) => ({ value: path, label: path }))]}
+              options={[{ value: '', label: t('Top folder') }, ...chosen.folders.map((path) => ({ value: path, label: folderWords(path, t, i18n.language) }))]}
             />
           )}
           <Button size='sm' variant='primary' disabled={!space || busy} onClick={() => space && void file(space, folder ?? '')}>
@@ -145,12 +153,17 @@ function PendingCard(props: { item: IntakeItem; places: Place[]; onDone: (item: 
 
 function ItemCard(props: { item: IntakeItem; places: Place[]; onChanged: (item: IntakeItem | null) => void; onOpenSpace: (id: string) => void }) {
   const { t } = useTranslation()
+  const where = useWhere()
   const { item } = props
+  const filed = item.status === 'filed' && item.space_id && item.file_id ? { space: item.space_id, file: item.file_id } : null
   const working = item.status === 'reading' || item.status === 'routing'
   const icon = working ? (
     <CircleNotch size={20} className='t-spinner animate-spin text-[#0a7cff]' />
   ) : item.status === 'filed' ? (
-    <CheckCircle size={20} weight='fill' className='text-emerald-500' />
+    <span className='relative block'>
+      <TypeTile name={item.name} />
+      <CheckCircle size={16} weight='fill' className='absolute -right-1 -bottom-1 rounded-full bg-surface text-emerald-500' />
+    </span>
   ) : item.status === 'failed' ? (
     <WarningCircle size={20} weight='fill' className='text-rose-500' />
   ) : (
@@ -161,7 +174,18 @@ function ItemCard(props: { item: IntakeItem; places: Place[]; onChanged: (item: 
       <span className='mt-0.5 shrink-0'>{icon}</span>
       <div className='grid min-w-0 flex-1 gap-2'>
         <div className='flex items-start gap-2'>
-          <p className='min-w-0 flex-1 truncate text-[14px] font-medium text-neutral-900'>{item.name}</p>
+          {filed ? (
+            <button type='button' onClick={() => openFile(filed)} className='min-w-0 flex-1 truncate text-left text-[14px] font-medium text-neutral-900 hover:underline'>
+              {item.name}
+            </button>
+          ) : (
+            <p className='min-w-0 flex-1 truncate text-[14px] font-medium text-neutral-900'>{item.name}</p>
+          )}
+          {filed && (
+            <Button size='sm' onClick={() => openFile(filed)}>
+              {t('Open')}
+            </Button>
+          )}
           {!working && item.status !== 'filed' && (
             <button
               type='button'

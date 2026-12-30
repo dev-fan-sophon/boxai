@@ -33,6 +33,8 @@ import {
   Globe,
   ImageSquare,
   Folder,
+  FolderSimplePlus,
+  PencilSimpleLine,
   Kanban,
   Lightbulb,
   MagnifyingGlass,
@@ -70,7 +72,11 @@ import type {
   UserMessage,
   WithdrawnFile,
 } from '../api'
+import { openFile } from '../open-file'
 import { ArtifactCard } from './artifact'
+import { FileEditCard, FoundFiles } from './file-cards'
+import type { FoundFile } from './file-cards'
+import { leaf, TypeTile } from './file-kinds'
 import { Markdown } from './markdown'
 import { SaveTemplate } from './picture-templates'
 
@@ -112,6 +118,10 @@ const TOOLS: Record<string, { icon: Icon; running: string; done: string; failed:
   request_leave: { icon: CalendarDots, running: 'Filing the leave request', done: 'Filed the leave request', failed: 'Could not file the leave request', arg: '' },
   leave_days: { icon: CalendarDots, running: 'Counting leave', done: 'Counted leave', failed: 'Could not count leave', arg: 'name' },
   import_records: { icon: Table, running: 'Reading the sheet', done: 'Read the sheet for a manager to confirm', failed: 'Could not read the sheet', arg: 'path' },
+  propose_file_edit: { icon: PencilSimpleLine, running: 'Preparing the changes', done: 'Prepared changes to a file', failed: 'Could not prepare the changes', arg: '' },
+  find_team_files: { icon: MagnifyingGlass, running: 'Looking for the file on your desks', done: 'Looked for the file on your desks', failed: 'Could not search your desks', arg: 'query' },
+  read_team_file: { icon: FileText, running: 'Reading a file', done: 'Read a file', failed: 'Could not read the file', arg: 'path' },
+  propose_filing: { icon: FolderSimplePlus, running: 'Finding the right desk', done: 'Offered to move this to a desk', failed: 'Could not offer a desk', arg: 'desk' },
   repeat_task: { icon: Repeat, running: 'Setting up repeating work', done: 'Proposed repeating work', failed: 'Could not set up repeating work', arg: 'title' },
   training_progress: { icon: GraduationCap, running: 'Checking who finished', done: 'Checked who finished', failed: 'Could not check the course', arg: '' },
   workforce_forecast: { icon: TrendUp, running: 'Working out headcount', done: 'Worked out headcount', failed: 'Could not work out headcount', arg: '' },
@@ -214,6 +224,8 @@ function ToolCard({
   const assets = assetsOf(details)
   const sources = sourcesOf(details)
   const errorText = failed ? toolError(result) : ''
+  const { file_edit: fileEdit, files: found } = (failed ? {} : ((details ?? {}) as { file_edit?: { id: string; space_id: string }; files?: FoundFile[] }))
+  const readOnly = useContext(ThreadContext)?.readOnly ?? false
 
   return (
     <div className='my-2 rounded-2xl border border-ink/[0.06] bg-surface/70 px-3.5 py-2.5'>
@@ -222,7 +234,7 @@ function ToolCard({
         <span className={`shrink-0 font-medium whitespace-nowrap text-neutral-800 ${running ? 't-shimmer' : ''}`}>{title}</span>
         {typeof argument === 'string' && (
           <span className='min-w-0 truncate text-neutral-500'>
-            · {tool && ['message', 'title', 'prompt', 'reason', 'note'].includes(tool.arg) ? <TranslatedText text={argument} /> : argument}
+            · {tool && ['message', 'title', 'prompt', 'reason', 'note', 'desk'].includes(tool.arg) ? <TranslatedText text={argument} /> : tool?.arg === 'path' ? leaf(argument) : argument}
           </span>
         )}
         <span className='ml-auto shrink-0'>
@@ -249,6 +261,8 @@ function ToolCard({
           ))}
         </div>
       )}
+      {found && found.length > 0 && found[0]!.file_id && <FoundFiles files={found} />}
+      {fileEdit && <FileEditCard space={fileEdit.space_id} edit={fileEdit.id} readOnly={readOnly} />}
       {assets.length > 0 && (
         <div className={`mt-2.5 grid gap-2 ${assets.length > 2 ? 'grid-cols-2 sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           {assets.map((asset) => {
@@ -275,15 +289,17 @@ function ToolCard({
               )
             }
             return (
-              <a
+              <button
                 key={asset.asset_id}
-                href={url}
-                download={asset.name}
-                className='flex items-center gap-2 rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[14px] font-medium text-neutral-800 hover:bg-ink/[0.07]'
+                type='button'
+                disabled={!threadId}
+                onClick={() => openFile({ asset: asset.asset_id, thread: threadId!, name: asset.name ?? t('Document'), mime: asset.mime })}
+                className='t-hover flex items-center gap-2.5 rounded-xl bg-ink/[0.04] p-2 text-left text-[14px] font-medium text-neutral-800 hover:bg-ink/[0.07]'
               >
-                <FileText size={16} className='shrink-0 text-[#0a7cff]' />
-                <span className='truncate'>{asset.name ?? t('Download')}</span>
-              </a>
+                <TypeTile name={asset.name ?? ''} />
+                <span className='min-w-0 flex-1 truncate'>{asset.name ?? t('Document')}</span>
+                <CaretRight size={12} className='shrink-0 text-neutral-400' />
+              </button>
             )
           })}
         </div>
@@ -415,9 +431,9 @@ function SentFile({ file, mine }: { file: Bubble['attachments'][number]; mine: b
     )
     const look = 'flex max-w-72 items-center gap-1.5 rounded-2xl border border-dashed border-ink/[0.15] px-3 py-2 text-[13px] text-neutral-500'
     return gone.voided ? (
-      <a href={attachmentUrl(file.id, thread)} title={t('A decision already used it, so its record stays. Ebox no longer uses it.')} className={look}>
+      <button type='button' onClick={() => openFile({ upload: file.id, thread, name: file.name, mime: file.mime })} title={t('A decision already used it, so its record stays. Ebox no longer uses it.')} className={look}>
         {body}
-      </a>
+      </button>
     ) : (
       <span title={t('{{name}} took it back', { name: gone.by })} className={look}>
         {body}
@@ -441,9 +457,9 @@ function SentFile({ file, mine }: { file: Bubble['attachments'][number]; mine: b
   const allowed = thread && !context.readOnly && (mine || context.manager)
   return (
     <span className={`group/file flex items-center gap-1 ${mine ? 'flex-row-reverse' : ''}`} onMouseLeave={() => !busy && setAsking(false)}>
-      <a
-        href={attachmentUrl(file.id, thread)}
-        {...(image ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      <button
+        type='button'
+        onClick={() => openFile({ upload: file.id, thread, name: file.name, mime: file.mime })}
         className={image ? '' : 'flex max-w-60 min-w-0 items-center gap-1.5 rounded-2xl border border-ink/[0.07] bg-surface/80 px-3 py-2 text-[13px] text-neutral-700'}
       >
         {image ? (
@@ -454,7 +470,7 @@ function SentFile({ file, mine }: { file: Bubble['attachments'][number]; mine: b
             <span className='truncate'>{file.name}</span>
           </>
         )}
-      </a>
+      </button>
       {allowed && (
         <button
           type='button'

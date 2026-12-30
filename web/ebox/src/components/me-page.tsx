@@ -1,10 +1,10 @@
-import { ArrowUpRight, BookOpenText, CalendarDots, GraduationCap, Cake, CheckCircle, Clock, Confetti, IdentificationCard, LockSimple, PencilSimple, Star, XCircle } from '@phosphor-icons/react'
+import { BookOpenText, CalendarDots, GraduationCap, Cake, CheckCircle, Clock, Confetti, IdentificationCard, LockSimple, PencilSimple, Star, XCircle } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { spaceFileUrl } from '../api'
+import { openFile } from '../open-file'
 import type { BoxField, FieldValue, Me } from '../api'
 import { officeApi } from '../api-office'
 import type { Course, LeaveDays } from '../api-office'
@@ -357,16 +357,16 @@ function Courses(props: { items: Course[]; onChanged: (course: Course) => void }
                 {step === 2 ? t('Finished {{day}}', { day: formatDay(new Date(course.finished_at!).toISOString().slice(0, 10)) }) : course.finish_by ? t('Finish by {{day}}', { day: formatDay(course.finish_by) }) : course.file_name}
               </span>
             </span>
-            <a
-              href={spaceFileUrl(course.space_id, course.file_id)}
-              target='_blank'
-              rel='noopener'
-              onClick={() => step === 0 && void mark(course, false)}
+            <button
+              type='button'
+              onClick={() => {
+                openFile({ space: course.space_id, file: course.file_id })
+                if (step === 0) void mark(course, false)
+              }}
               className='t-press inline-flex min-h-8 items-center gap-1 rounded-xl border border-ink/[0.1] bg-surface px-3 text-[13px] font-medium text-neutral-800 hover:bg-ink/[0.03]'
             >
               {t('Open')}
-              <ArrowUpRight size={12} />
-            </a>
+            </button>
             {step === 1 && (
               <Button size='sm' variant='primary' onClick={() => void mark(course, true)}>
                 {t('I finished it')}
@@ -381,7 +381,7 @@ function Courses(props: { items: Course[]; onChanged: (course: Course) => void }
 
 function Shelf(props: { items: Learning[]; onOpenSpace: (id: string) => void }) {
   const { t } = useTranslation()
-  if (props.items.length === 0) return <p className='text-[13px] text-neutral-500'>{t('Policies and guides your team keeps in knowledge/ show here.')}</p>
+  if (props.items.length === 0) return <p className='text-[13px] text-neutral-500'>{t('Your team’s policies and guides show here.')}</p>
   return (
     <ul className='-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2'>
       {props.items.map((item) => (
@@ -401,10 +401,9 @@ function Shelf(props: { items: Learning[]; onOpenSpace: (id: string) => void }) 
             <p className='line-clamp-2 text-[13px] font-medium text-neutral-900'>{item.headline ? <TranslatedText text={item.headline} /> : item.name}</p>
             <p className='truncate text-[11px] text-neutral-500'><TranslatedText text={item.space_name} /> · {item.path}</p>
             <div className='mt-auto flex gap-1.5'>
-              <a href={spaceFileUrl(item.space_id, item.file_id)} target='_blank' rel='noopener' className='t-press inline-flex items-center gap-1 rounded-full bg-ink/[0.05] px-2.5 py-1 text-[12px] text-neutral-800 hover:bg-ink/[0.09]'>
+              <button type='button' onClick={() => openFile({ space: item.space_id, file: item.file_id })} className='t-press inline-flex items-center gap-1 rounded-full bg-ink/[0.05] px-2.5 py-1 text-[12px] text-neutral-800 hover:bg-ink/[0.09]'>
                 {t('Open')}
-                <ArrowUpRight size={11} />
-              </a>
+              </button>
               <button type='button' onClick={() => props.onOpenSpace(item.space_id)} className='t-press rounded-full px-2.5 py-1 text-[12px] text-neutral-500 hover:bg-ink/[0.05]'>
                 {t('In its Space')}
               </button>

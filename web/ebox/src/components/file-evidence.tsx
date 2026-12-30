@@ -2,8 +2,9 @@ import { ArrowRight, CaretRight, CheckCircle, FileText, WarningCircle } from '@p
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { spaceApi, spaceFileUrl } from '../api'
+import { spaceApi } from '../api'
 import type { SourceContext, SpaceFile } from '../api'
+import { openFile } from '../open-file'
 import { TranslatedText } from './translatable'
 
 export function SourceLink({ spaceId, fileId, target }: { spaceId: string; fileId: string; target: string | number }) {
@@ -28,9 +29,9 @@ export function SourceLink({ spaceId, fileId, target }: { spaceId: string; fileI
       <button type='button' disabled={busy} aria-expanded={!!context} className='inline-flex items-center gap-1 py-1 text-sky-700 hover:underline disabled:opacity-50' onClick={() => void show()}>
         <FileText />{typeof target === 'number' ? t('Show context') : t('View source')}
       </button>
-      {failed && <a className='block break-all underline' href={spaceFileUrl(spaceId, fileId)}>{t('Source unavailable')} · {t('Download')}</a>}
+      {failed && <button type='button' className='block text-left break-all underline' onClick={() => openFile({ space: spaceId, file: fileId })}>{t('Source unavailable')} · {t('Open the file')}</button>}
       {context && <div className='rounded-lg bg-surface p-2 leading-relaxed wrap-anywhere text-neutral-600 ring-1 ring-ink/10'>
-        <a href={spaceFileUrl(spaceId, fileId)} className='mb-1 block font-medium text-sky-700 hover:underline'>{context.path} · v{context.version} · {t('Line {{line}}', { line: context.line })}</a>
+        <button type='button' onClick={() => openFile({ space: spaceId, file: fileId })} className='mb-1 block text-left font-medium text-sky-700 hover:underline'>{context.path} · v{context.version} · {t('Line {{line}}', { line: context.line })}</button>
         <p className='whitespace-pre-wrap'>{context.before}<mark className='rounded-sm bg-amber-100 text-amber-900'>{context.quote}</mark>{context.after}</p>
       </div>}
     </div>
@@ -89,9 +90,9 @@ export function FileEvidencePanel({ spaceId, file }: { spaceId: string; file: Sp
                         {check.evidence && <blockquote className='border-l-2 border-rose-300 pl-2 wrap-anywhere'>{t('Line {{line}}', { line: check.evidence.line })} · {check.evidence.quote}</blockquote>}
                         {check.reference && (
                           <blockquote className='border-l-2 border-amber-400 pl-2 wrap-anywhere'>
-                            <a className='block font-medium text-amber-700 hover:underline' href={spaceFileUrl(spaceId, check.reference.file_id)}>
+                            <button type='button' className='block text-left font-medium text-amber-700 hover:underline' onClick={() => openFile({ space: spaceId, file: check.reference!.file_id })}>
                               {check.reference.path} · v{check.reference.version} · {t('Line {{line}}', { line: check.reference.line })}
-                            </a>
+                            </button>
                             {check.reference.quote}
                           </blockquote>
                         )}

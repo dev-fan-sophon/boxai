@@ -371,8 +371,16 @@ export function archiveRecord(user: GatewayUser, space: Space, record: SpaceReco
   store().prepare(`UPDATE records SET state = 'archived', updated_at = ? WHERE id = ?`).run(Date.now(), record.id)
 }
 
+/** The record whose values were read from this file, such as a candidate's from their résumé. */
+export function recordFromFile(spaceId: string, fileId: string): SpaceRecord | undefined {
+  const row = store()
+    .prepare(`SELECT r.id FROM record_values v JOIN records r ON r.id = v.record_id WHERE r.space_id = ? AND v.source = ? AND r.state != 'archived' ORDER BY v.id DESC LIMIT 1`)
+    .get(spaceId, fileId) as { id: string } | undefined
+  return row && findRecord(spaceId, row.id)
+}
+
 /** Ties a task to the record it is about, so the record lists it. */
-export function linkTask(space: Space, task: Task, record: SpaceRecord | null): void {
+export function linkTask(space: Pick<Space, 'id'>, task: Task, record: SpaceRecord | null): void {
   if (task.space_id !== space.id) throw new BoxProblem('the task is in another Space')
   store().prepare('UPDATE tasks SET record_id = ? WHERE thread_id = ?').run(record?.id ?? null, task.thread_id)
 }

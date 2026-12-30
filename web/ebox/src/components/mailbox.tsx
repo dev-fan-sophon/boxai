@@ -121,7 +121,7 @@ export function MailboxCard(props: { spaceId: string; canManage: boolean }) {
         </span>
         <div className='min-w-0 flex-1'>
           <div className='flex flex-wrap items-center gap-2'>
-            <h2 className='text-[15px] font-semibold text-neutral-950'>{t('Application mailbox')}</h2>
+            <h2 className='text-[15px] font-semibold text-neutral-950'>{t('Résumé inbox')}</h2>
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${pill[0]}`}>{t(pill[1]!)}</span>
             {status.syncing && <CircleNotch size={14} className='t-spinner animate-spin text-neutral-400' aria-label={t('Checking mail')} />}
           </div>

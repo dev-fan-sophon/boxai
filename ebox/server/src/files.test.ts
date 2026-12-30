@@ -20,6 +20,7 @@ const runtime = await import('./runtime.ts')
 const { teamFileTools } = await import('./tools/team-files.ts')
 const gateway = await import('./gateway.ts')
 const store = await import('./store.ts')
+const records = await import('./records.ts')
 const { findTemplate } = await import('./templates.ts')
 await import('./arrange.ts')
 
@@ -67,6 +68,18 @@ test('an approved month keeps its sheet, report and payment proof for good, toge
   assert.equal(kept.path, 'payroll/2026-08/unc.txt')
   assert.ok(kept.kept_at)
   assert.deepEqual(kept.audience, files.getSpaceFile(space.id, added.id)!.audience, 'it names people’s pay too')
+})
+
+test('a résumé lies under its position and candidate, and its matter is about the person read from it', async () => {
+  const manager = person(1, 206)
+  const space = desk(manager, 'recruiting', 'Tuyển dụng')
+  const cv = await files.addSpaceFile(manager, space, file('cv.txt', 'Trần Minh Khoa 0901'), '')
+  const { record } = records.createRecord(space, { id: 1, name: 'u1', via: 'agent', private: false }, { name: 'Trần Minh Khoa', phone: '0901000111' }, { id: cv.id, name: cv.path })
+  const thread = store.createThread(1, 'Khoa｜应聘销售', 'm', space.id)
+  const task = box.startTask(thread, space, { id: 1, name: 'u1' })
+  box.editTask(manager, space, task, { fields: { position: '销售', cv: { file: cv.id, name: cv.path } } }, task.version)
+  assert.equal(box.findTask(thread.id)!.record_id, record!.id)
+  assert.equal(files.getSpaceFile(space.id, cv.id)!.path, 'CV/销售/Trần Minh Khoa/cv.txt')
 })
 
 test('a moved file keeps its versions, its place in search, and every reference to it', async () => {

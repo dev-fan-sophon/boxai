@@ -13,7 +13,7 @@ import { MOTION } from '../motion'
  * it down by its top. It renders on the body: a block that rises into place
  * has a transform, which would otherwise pin a fixed panel inside that block.
  */
-export function Sheet(props: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Sheet(props: { label: string; onClose: () => void; children: ReactNode; wide?: boolean; /** Room for a document beside its details. */ full?: boolean }) {
   const { t } = useTranslation()
   const { onClose } = props
   const panel = useRef<HTMLDivElement>(null)
@@ -30,7 +30,10 @@ export function Sheet(props: { label: string; onClose: () => void; children: Rea
   }, [closing, onClose])
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close()
+    const onKey = (event: KeyboardEvent) => {
+      // A panel opened from another one closes first.
+      if (event.key === 'Escape' && [...document.querySelectorAll('.box-sheet')].at(-1) === panel.current) close()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [close])
@@ -65,7 +68,7 @@ export function Sheet(props: { label: string; onClose: () => void; children: Rea
       <div
         ref={panel}
         data-closing={closing || undefined}
-        className={`box-sheet absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-[24px] bg-surface shadow-2xl md:inset-y-3 md:right-3 md:left-auto md:max-h-none md:rounded-[24px] ${props.wide ? 'md:w-[520px]' : 'md:w-[460px]'}`}
+        className={`box-sheet absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-[24px] bg-surface shadow-2xl md:inset-y-3 md:right-3 md:left-auto md:max-h-none md:rounded-[24px] ${props.full ? 'md:w-[min(1120px,calc(100vw-1.5rem))]' : props.wide ? 'md:w-[520px]' : 'md:w-[460px]'}`}
       >
         <div
           className='flex touch-none items-center gap-2 px-4 pt-3 pb-1 max-md:cursor-grab max-md:pb-3 md:touch-auto'

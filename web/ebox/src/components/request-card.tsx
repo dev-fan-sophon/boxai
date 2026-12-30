@@ -2,9 +2,10 @@ import { CalendarBlank, CircleNotch, PaperPlaneTilt, PencilSimpleLine } from '@p
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { api, spaceFileUrl } from '../api'
+import { api } from '../api'
 import type { BoxTask, PreparedRequest } from '../api'
 import { formatDay } from '../format'
+import { openFile } from '../open-file'
 import { useTranslatedMap } from '../translation'
 import { agreed, message, wording } from './box'
 import { Button } from './button'
@@ -77,7 +78,7 @@ export function RequestCard(props: {
                 {item.type === 'text' && typeof value === 'string' ? (
                   <span className='text-neutral-900'>{value}</span>
                 ) : (
-                  <ValueChip field={field(item)} value={value} onOpenFile={(id) => window.open(spaceFileUrl(props.spaceId, id), '_blank', 'noopener')} />
+                  <ValueChip field={field(item)} value={value} onOpenFile={(file) => openFile({ space: props.spaceId, file })} />
                 )}
               </dd>
             </div>

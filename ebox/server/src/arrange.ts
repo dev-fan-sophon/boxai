@@ -1,8 +1,8 @@
 import { boxOf, DRAFT, onTaskStep } from './box.ts'
 import type { Task } from './box.ts'
 import { payrollReaders, periodKey } from './payslips.ts'
+import { findRecord, linkTask, recordFromFile } from './records.ts'
 import { folderOf, freeName, getSpaceFile, keepForGood, listSpaceFiles, moveSpaceFile, setAudience } from './space-files.ts'
-import { db } from './store.ts'
 
 /**
  * Where a desk's papers belong once a task holds them. A month's payroll keeps its sheet, check report and
@@ -46,8 +46,10 @@ function arrangeResume(task: Task): void {
   const from = folderOf(file.path)
   // A folder someone chose for it is left alone.
   if (from && !/^cv(\/|$)/i.test(from)) return
-  const record = task.record_id ? (db().prepare('SELECT title FROM records WHERE id = ?').get(task.record_id) as { title: string } | undefined) : undefined
-  const candidate = folderPart(record?.title || task.title.split(' · ')[0]!) || `#${task.number}`
+  const record = task.record_id ? findRecord(task.space_id, task.record_id) : recordFromFile(task.space_id, file.id)
+  // Ebox read the candidate from this very résumé, so the matter is about them.
+  if (record && !task.record_id) linkTask({ id: task.space_id }, task, record)
+  const candidate = folderPart(record?.title || task.title.split(/\s*[·|｜]\s*|\s[-–—]\s/)[0]!) || `#${task.number}`
   const position = typeof task.fields.position === 'string' ? folderPart(task.fields.position) : ''
   const folder = `${RESUME_FOLDER}/${task.stage === DRAFT || !position ? UNSORTED : position}/${candidate}`
   if (from === folder) return

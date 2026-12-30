@@ -1,4 +1,5 @@
-import { Buildings, CaretRight, CircleNotch, GearSix, Plus, NotePencil, Plugs, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
+import { Buildings, CaretRight, CircleNotch, Files, GearSix, Plus, NotePencil, Plugs, SquaresFour, UserCircle, WarningCircle } from '@phosphor-icons/react'
+import type { Icon } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -12,6 +13,15 @@ import { GlassButton } from './liquid-glass/glass-button'
 import { TranslatedText } from './translatable'
 import { TEMPLATE_LOOKS } from './space'
 import { ThreadSearch, ThreadTile } from './thread-search'
+
+/** The pages that are neither a desk nor a conversation. */
+export type Page = 'team' | 'settings' | 'me' | 'connections' | 'company' | 'files'
+const PAGES: { id: Page; label: string; icon: Icon; tone: string; admin?: true }[] = [
+  { id: 'me', label: 'My page', icon: UserCircle, tone: 'bg-[#0a7cff]/10 text-[#0a7cff]' },
+  { id: 'files', label: 'All files', icon: Files, tone: 'bg-amber-500/10 text-amber-700' },
+  { id: 'company', label: 'Company profile', icon: Buildings, tone: 'bg-emerald-500/10 text-emerald-700' },
+  { id: 'connections', label: 'Connections', icon: Plugs, tone: 'bg-violet-500/10 text-violet-700', admin: true },
+]
 
 function groupOf(thread: Thread, now: number): string {
   if (thread.status === 'running') return 'Running'
@@ -190,17 +200,10 @@ export function Sidebar({
   me,
   threads,
   current,
-  team,
-  mine,
-  onMine,
-  company,
-  onCompany,
-  connections,
-  onConnections,
+  page,
+  onPage,
   onOpen,
   onNew,
-  onTeam,
-  onSettings,
   spaces,
   directory,
   currentSpace,
@@ -214,20 +217,10 @@ export function Sidebar({
   threads: Thread[]
   me: Me
   current: string | null
-  team: boolean
-  /** Whether My page is open. */
-  mine: boolean
-  onMine: () => void
-  /** Whether the company profile is open. */
-  company: boolean
-  onCompany: () => void
-  /** Whether the connection center is open. */
-  connections: boolean
-  onConnections: () => void
+  page: Page | null
+  onPage: (page: Page) => void
   onOpen: (id: string) => void
   onNew: () => void
-  onTeam: () => void
-  onSettings: () => void
 }) {
   const { t } = useTranslation()
   const teamName = me.workspace?.name ?? null
@@ -256,45 +249,20 @@ export function Sidebar({
       </div>
       <ThreadSearch spaces={spaces} current={current} onOpen={onOpen}>
       <div className='min-h-0 flex-1 overflow-y-auto px-2 pb-4'>
-        {teamName && (
+        {PAGES.filter((item) => teamName && (!item.admin || me.workspace?.role === 'admin')).map((item) => (
           <button
+            key={item.id}
             type='button'
-            onClick={onMine}
-            aria-current={mine ? 'page' : undefined}
+            onClick={() => onPage(item.id)}
+            aria-current={page === item.id ? 'page' : undefined}
             className='t-hover mb-1 flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
           >
-            <span className='flex size-6 shrink-0 items-center justify-center rounded-lg bg-[#0a7cff]/10 text-[#0a7cff]'>
-              <UserCircle size={15} weight={mine ? 'fill' : 'regular'} />
+            <span className={`flex size-6 shrink-0 items-center justify-center rounded-lg ${item.tone}`}>
+              <item.icon size={15} weight={page === item.id ? 'fill' : 'regular'} />
             </span>
-            <span className='min-w-0 flex-1 truncate'>{t('My page')}</span>
+            <span className='min-w-0 flex-1 truncate'>{t(item.label)}</span>
           </button>
-        )}
-        {teamName && (
-          <button
-            type='button'
-            onClick={onCompany}
-            aria-current={company ? 'page' : undefined}
-            className='t-hover mb-1 flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
-          >
-            <span className='flex size-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-700'>
-              <Buildings size={15} weight={company ? 'fill' : 'regular'} />
-            </span>
-            <span className='min-w-0 flex-1 truncate'>{t('Company profile')}</span>
-          </button>
-        )}
-        {me.workspace?.role === 'admin' && (
-          <button
-            type='button'
-            onClick={onConnections}
-            aria-current={connections ? 'page' : undefined}
-            className='t-hover mb-1 flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[14px] text-neutral-700 hover:bg-ink/[0.04] aria-[current=page]:bg-ink/[0.06] aria-[current=page]:text-neutral-900 aria-[current=page]:transition-none!'
-          >
-            <span className='flex size-6 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-violet-700'>
-              <Plugs size={15} weight={connections ? 'fill' : 'regular'} />
-            </span>
-            <span className='min-w-0 flex-1 truncate'>{t('Connections')}</span>
-          </button>
-        )}
+        ))}
         {teamName && (
           <section className='mt-1'>
             <div className='flex items-center justify-between pr-1'>
@@ -346,7 +314,7 @@ export function Sidebar({
         ))}
       </div>
       </ThreadSearch>
-      <StatusCard me={me} threads={threads} team={team} onTeam={onTeam} onSettings={onSettings} />
+      <StatusCard me={me} threads={threads} team={page === 'team'} onTeam={() => onPage('team')} onSettings={() => onPage('settings')} />
     </nav>
   )
 }

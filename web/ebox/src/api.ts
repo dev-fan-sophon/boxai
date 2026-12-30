@@ -29,6 +29,14 @@ export type ThreadInfo = Thread & {
   discussing: boolean
   request: PreparedRequest | null
   withdrawn: WithdrawnFile[]
+  /** The desk Ebox offers to move this private conversation to. */
+  filing: string | null
+}
+/** The desks a private conversation can move to, and what moving to one would mean. */
+export type Filing = {
+  desks: { id: string; name: string }[]
+  /** `readers`: everyone on the desk, or only its own people and the managers. */
+  view: { space: { id: string; name: string }; files: string[]; readers: 'desk' | 'own'; restricted: boolean } | null
 }
 /** What Ebox filled in from a discussion, for a person to look over and submit. */
 export type PreparedRequest = {
@@ -236,6 +244,8 @@ export type BoxState = {
   supersessions: SupersedeProposal[]
   /** The Space folder's newest uploads, any version. */
   files: SpaceFile[]
+  /** How many files in force the reader finds in its folder. */
+  file_count: number
   records: SpaceRecord[]
   /** On a meetings desk: the meeting going on, then those whose minutes are being written or wait for the chair. */
   meetings?: OpenMeeting[]
@@ -388,6 +398,32 @@ export type SpaceFile = {
   summary_state: 'reading' | 'unread' | null
   /** Why the last read of an unread document did not go through. */
   summary_problem: Problem | null
+  /** When it was approved, such as a month's payroll sheet: from then on it is neither deleted nor moved. */
+  kept_at?: number | null
+}
+/** A file with its desk, for the list of every desk's files. */
+export type TeamFile = SpaceFile & { space: { id: string; name: string }; can_write: boolean; can_manage: boolean }
+/** How the page shows a file. Images and PDFs come from their own address; `none` can only be downloaded. */
+export type Preview = (
+  | { kind: 'image' }
+  | { kind: 'pdf' }
+  | { kind: 'none' }
+  | { kind: 'sheets'; sheets: { name: string; rows: string[][]; more: boolean }[] }
+  | { kind: 'document'; blocks: ({ type: 'text' | 'heading'; text: string } | { type: 'table'; rows: string[][] })[]; more: boolean }
+  | { kind: 'text'; text: string; markdown: boolean; more: boolean }
+) & { can_edit?: boolean }
+/** Changes Ebox prepared for a file, which only a person saves. */
+export type FileEdit = {
+  id: string
+  space_id: string
+  file_id: string
+  path: string
+  base_version: number
+  note: string
+  changes: { where: string; before: string; after: string }[]
+  state: 'pending' | 'saved' | 'dismissed'
+  decided_by: string | null
+  can_decide: boolean
 }
 export type SpaceSearchHit = { path: string; file_id: string; line: number; text: string; version: number; old: boolean }
 export type TemplateLang = 'vi' | 'en' | 'zh'
@@ -636,6 +672,14 @@ export const api = {
   submitRequest: (id: string) => request<BoxTask>(`/threads/${id}/submit`, { method: 'POST' }),
   dropRequest: (id: string) => request<void>(`/threads/${id}/request`, { method: 'DELETE' }),
   withdraw: (id: string, fileId: string) => request<WithdrawnFile>(`/threads/${id}/files/${fileId}/withdraw`, { method: 'POST' }),
+  /** What moving a private conversation to the proposed desk, or to `space`, would mean. */
+  filing: (id: string, space?: string) => request<Filing>(`/threads/${id}/filing${space ? `?space=${space}` : ''}`),
+  fileThread: (id: string, space: string) => request<void>(`/threads/${id}/filing`, { method: 'POST', body: JSON.stringify({ space_id: space }) }),
+  dropFiling: (id: string) => request<void>(`/threads/${id}/filing`, { method: 'DELETE' }),
+  /** Every file the reader can open, on all their desks, newest first. */
+  files: () => request<TeamFile[]>('/files'),
+  uploadPreview: (id: string, thread?: string) => request<Preview>(`/uploads/${id}/preview${thread ? `?thread=${thread}` : ''}`),
+  assetPreview: (thread: string, assetId: number) => request<Preview>(`/threads/${thread}/assets/${assetId}/preview`),
   earlier: (id: string, before: number) =>
     request<Entry[]>(`/threads/${id}/entries?before=${before}`),
 }
@@ -676,8 +720,11 @@ export const spaceApi = {
   removeFile: (id: string, fileId: string) => request<void>(`/spaces/${id}/files/${fileId}`, { method: 'DELETE' }),
   versions: (id: string, fileId: string) => request<SpaceFile[]>(`/spaces/${id}/files/${fileId}/versions`),
   /** Marks a document replaced by the one at `superseded_by` (null: active again), or sets its effective date. */
-  updateFile: (id: string, fileId: string, change: { superseded_by?: string | null; effective_from?: string | null; audience?: string[]; reviewed?: true }) =>
+  updateFile: (id: string, fileId: string, change: { superseded_by?: string | null; effective_from?: string | null; audience?: string[]; reviewed?: true; folder?: string; name?: string }) =>
     request<SpaceFile>(`/spaces/${id}/files/${fileId}`, { method: 'PATCH', body: JSON.stringify(change) }),
+  preview: (id: string, fileId: string) => request<Preview>(`/spaces/${id}/files/${fileId}/preview`),
+  fileEdit: (id: string, editId: string) => request<FileEdit>(`/spaces/${id}/edits/${editId}`),
+  decideEdit: (id: string, editId: string, save: boolean) => request<FileEdit>(`/spaces/${id}/edits/${editId}`, { method: 'POST', body: JSON.stringify({ save }) }),
   fileTask: (id: string, fileId: string, title: string, due: string, model: string) =>
     request<BoxTask>(`/spaces/${id}/files/${fileId}/tasks`, { method: 'POST', body: JSON.stringify({ title, due, model }) }),
   decideSupersede: (id: string, proposalId: string, accept: boolean) =>
@@ -770,6 +817,8 @@ export const teamWorkApi = {
 }
 
 export const spaceFileUrl = (spaceId: string, fileId: string) => `/ebox-api/spaces/${spaceId}/files/${fileId}/content`
+/** A file's address asking to show it in the page, or to download it. */
+export const fileUrlTo = (use: 'show' | 'download', url: string) => `${url}${url.includes('?') ? '&' : '?'}${use}=1`
 
 /** Follows a thread's view; EventSource reconnects by itself after drops. */
 export function watchThread(id: string, onView: (view: View) => void, onChat: (messages: ChatMessage[]) => void): () => void {

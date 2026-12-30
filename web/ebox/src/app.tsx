@@ -1,4 +1,4 @@
-import { Kanban, List, Trash } from '@phosphor-icons/react'
+import { FolderSimplePlus, Kanban, List, Trash } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -25,6 +25,10 @@ import { GlassStyles } from './components/liquid-glass/glass-layer'
 import { GlassToaster, toast } from './components/liquid-glass/glass-toast'
 import { SettingsPage } from './components/settings'
 import { Sidebar } from './components/sidebar'
+import type { Page } from './components/sidebar'
+import { FilingCard } from './components/file-cards'
+import { FileViewer } from './components/file-viewer'
+import { AllFiles } from './components/files'
 import { applyLook } from './appearance'
 import { SpaceForm, SpaceSection } from './components/space'
 import type { SpaceSectionId } from './components/space'
@@ -63,11 +67,10 @@ function joinCodeFromPath(): string | null {
   return match?.[1] ?? null
 }
 
-const onTeamPath = () => /^\/ebox\/team\/?$/.test(window.location.pathname)
-const onSettingsPath = () => /^\/ebox\/settings\/?$/.test(window.location.pathname)
-const onMePath = () => /^\/ebox\/me\/?$/.test(window.location.pathname)
-const onConnectionsPath = () => /^\/ebox\/connections\/?$/.test(window.location.pathname)
-const onCompanyPath = () => /^\/ebox\/company\/?$/.test(window.location.pathname)
+/** The page in the path that is neither a desk nor a conversation. */
+function pageFromPath(): Page | null {
+  return (/^\/ebox\/(team|settings|me|connections|company|files)\/?$/.exec(window.location.pathname)?.[1] ?? null) as Page | null
+}
 
 /** The Space in the path: its ID, 'new' for the create form, or null. */
 function spaceIdFromPath(): string | null {
@@ -92,11 +95,7 @@ export function App() {
   const [model, setModel] = useState<string>(() => localStorage.getItem(MODEL_KEY) ?? '')
   const [threadId, setThreadId] = useState<string | null>(threadIdFromPath)
   const [me, setMe] = useState<Me | null>(null)
-  const [team, setTeam] = useState(onTeamPath)
-  const [settings, setSettings] = useState(onSettingsPath)
-  const [mine, setMine] = useState(onMePath)
-  const [company, setCompany] = useState(onCompanyPath)
-  const [connections, setConnections] = useState(onConnectionsPath)
+  const [page, setPage] = useState(pageFromPath)
   const [spaceId, setSpaceId] = useState(spaceIdFromPath)
   const [meetingId, setMeetingId] = useState(meetingFromPath)
   // A call with Ebox: in a task, or on a desk where its first request starts one.
@@ -104,6 +103,10 @@ export function App() {
   const [spaces, setSpaces] = useState<Space[]>([])
   const [directory, setDirectory] = useState<AgentDirectory | 'failed' | null>(null)
   const [threadInfo, setThreadInfo] = useState<ThreadInfo | null>(null)
+  // The owner is choosing a desk for this private conversation, which Ebox had not offered.
+  const [filing, setFiling] = useState(false)
+  // Counts moves to a desk: the server opens the conversation anew there, so the page follows it anew.
+  const [moves, setMoves] = useState(0)
   const [joinCode] = useState(joinCodeFromPath)
   const [view, setView] = useState<View | null>(null)
   const [chat, setChat] = useState<ChatMessage[]>([])
@@ -145,7 +148,7 @@ export function App() {
       revision++
       window.removeEventListener('focus', check)
     }
-  }, [team, me?.allowed, me?.workspace?.id, me?.workspace?.status])
+  }, [page, me?.allowed, me?.workspace?.id, me?.workspace?.status])
 
   // The first visit of a team's admin makes its desks, so the list of desks follows the boards.
   const teamId = me?.workspace?.status === 1 ? me.workspace.id : undefined
@@ -204,11 +207,7 @@ export function App() {
       })
     const onPop = () => {
       setThreadId(threadIdFromPath())
-      setTeam(onTeamPath())
-      setSettings(onSettingsPath())
-      setMine(onMePath())
-      setCompany(onCompanyPath())
-      setConnections(onConnectionsPath())
+      setPage(pageFromPath())
       setSpaceId(spaceIdFromPath())
       setMeetingId(meetingFromPath())
     }
@@ -218,14 +217,7 @@ export function App() {
       if (event.data?.type !== 'open' || !event.data.url) return
       const url = new URL(event.data.url, window.location.origin)
       window.history.pushState(null, '', url.pathname + url.search)
-      setThreadId(threadIdFromPath())
-      setTeam(false)
-      setSettings(onSettingsPath())
-      setMine(onMePath())
-      setCompany(onCompanyPath())
-      setConnections(onConnectionsPath())
-      setSpaceId(spaceIdFromPath())
-      setMeetingId(meetingFromPath())
+      onPop()
     }
     navigator.serviceWorker?.addEventListener('message', onWorker)
     return () => {
@@ -237,85 +229,25 @@ export function App() {
   const open = useCallback((id: string | null) => {
     window.history.pushState(null, '', id ? `/ebox/t/${id}` : '/ebox/')
     setThreadId(id)
-    setTeam(false)
-    setSettings(false)
     setSpaceId(null)
-    setMine(false)
-    setCompany(false)
-    setConnections(false)
+    setPage(null)
     setDrawer(false)
   }, [])
 
-  const openSpace = useCallback((id: string) => {
-    window.history.pushState(null, '', `/ebox/s/${id}`)
+  const openSpace = useCallback((id: string, tab?: 'files') => {
+    window.history.pushState(null, '', `/ebox/s/${id}${tab ? `?tab=${tab}` : ''}`)
     setMeetingId(null)
     setThreadId(null)
-    setTeam(false)
-    setSettings(false)
     setSpaceId(id)
-    setMine(false)
-    setCompany(false)
-    setConnections(false)
+    setPage(null)
     setDrawer(false)
   }, [])
 
-  const openTeam = useCallback(() => {
-    window.history.pushState(null, '', '/ebox/team')
+  const openPage = useCallback((next: Page) => {
+    window.history.pushState(null, '', `/ebox/${next}`)
     setThreadId(null)
     setSpaceId(null)
-    setSettings(false)
-    setTeam(true)
-    setMine(false)
-    setCompany(false)
-    setConnections(false)
-    setDrawer(false)
-  }, [])
-
-  const openMine = useCallback(() => {
-    window.history.pushState(null, '', '/ebox/me')
-    setThreadId(null)
-    setSpaceId(null)
-    setTeam(false)
-    setSettings(false)
-    setMine(true)
-    setCompany(false)
-    setConnections(false)
-    setDrawer(false)
-  }, [])
-
-  const openCompany = useCallback(() => {
-    window.history.pushState(null, '', '/ebox/company')
-    setThreadId(null)
-    setSpaceId(null)
-    setTeam(false)
-    setSettings(false)
-    setMine(false)
-    setCompany(true)
-    setConnections(false)
-    setDrawer(false)
-  }, [])
-
-  const openConnections = useCallback(() => {
-    window.history.pushState(null, '', '/ebox/connections')
-    setThreadId(null)
-    setSpaceId(null)
-    setTeam(false)
-    setSettings(false)
-    setMine(false)
-    setCompany(false)
-    setConnections(true)
-    setDrawer(false)
-  }, [])
-
-  const openSettings = useCallback(() => {
-    window.history.pushState(null, '', '/ebox/settings')
-    setThreadId(null)
-    setSpaceId(null)
-    setTeam(false)
-    setSettings(true)
-    setMine(false)
-    setCompany(false)
-    setConnections(false)
+    setPage(next)
     setDrawer(false)
   }, [])
 
@@ -338,10 +270,11 @@ export function App() {
     setNoMoreEarlier(false)
     stickToBottom.current = true
     setThreadInfo(null)
+    setFiling(false)
     if (!threadId) return
     api.thread(threadId).then(setThreadInfo, () => setThreadInfo(null))
     return watchThread(threadId, setView, addChat)
-  }, [threadId, addChat])
+  }, [threadId, addChat, moves])
 
   // In a Space: the people you can @mention, and, once it is submitted, the task's Box card beside the conversation.
   const deskSpace = threadId ? threadInfo?.space?.id : undefined
@@ -523,7 +456,6 @@ export function App() {
         me={me}
         spaceId={boxSpace}
         section={section}
-        model={model}
         onOpenThread={openTask}
         onArchived={() => {
           refreshSpaces()
@@ -534,11 +466,8 @@ export function App() {
   const openTask = (id: string) => {
     window.history.pushState(null, '', `/ebox/t/${id}`)
     setSpaceId(null)
-    setSettings(false)
+    setPage(null)
     setThreadId(id)
-    setMine(false)
-    setCompany(false)
-    setConnections(false)
     setMobileBox(false)
   }
   const openMeeting = (id: string | null) => {
@@ -550,7 +479,23 @@ export function App() {
     space: place.space,
     onCall: me.voice.call && model ? () => setCall(place) : undefined,
   })
+  const canFile = threadId !== null && threadInfo?.id === threadId && !threadInfo.space && me.workspace?.status === 1 && spaces.length > 0
   const leaveDesk = spaces.find((space) => space.template === 'leave')?.id
+  const sidebar = (
+    <Sidebar
+      threads={threads}
+      current={threadId}
+      page={page}
+      onPage={openPage}
+      me={me}
+      onOpen={open}
+      onNew={() => open(null)}
+      spaces={spaces}
+      directory={directory === 'failed' ? null : directory}
+      currentSpace={spaceId}
+      onSpace={openSpace}
+    />
+  )
   const hasEarlier = view?.before !== null && view?.before !== undefined && !noMoreEarlier
 
   return (
@@ -558,26 +503,7 @@ export function App() {
       <GlassStyles />
       <GlassToaster />
       <aside className='hidden w-72 shrink-0 border-r border-ink/[0.06] bg-surface/60 md:block [@media(max-height:500px)]:hidden'>
-        <Sidebar
-          threads={threads}
-          current={threadId}
-          team={team}
-          mine={mine}
-          onMine={openMine}
-          company={company}
-          onCompany={openCompany}
-          connections={connections}
-          onConnections={openConnections}
-          me={me}
-          onOpen={open}
-          onNew={() => open(null)}
-          onTeam={openTeam}
-          onSettings={openSettings}
-          spaces={spaces}
-          directory={directory === 'failed' ? null : directory}
-          currentSpace={spaceId}
-          onSpace={openSpace}
-        />
+        {sidebar}
       </aside>
       {drawer && (
         <div className='fixed inset-0 z-40 md:hidden [@media(max-height:500px)]:block'>
@@ -588,32 +514,13 @@ export function App() {
             onClick={() => setDrawer(false)}
           />
           <aside className='absolute inset-y-0 left-0 w-[82%] max-w-80 bg-canvas pt-[env(safe-area-inset-top)] shadow-xl'>
-            <Sidebar
-          threads={threads}
-          current={threadId}
-          team={team}
-          mine={mine}
-          onMine={openMine}
-          company={company}
-          onCompany={openCompany}
-          connections={connections}
-          onConnections={openConnections}
-          me={me}
-          onOpen={open}
-          onNew={() => open(null)}
-          onTeam={openTeam}
-          onSettings={openSettings}
-          spaces={spaces}
-          directory={directory === 'failed' ? null : directory}
-          currentSpace={spaceId}
-          onSpace={openSpace}
-        />
+            {sidebar}
           </aside>
         </div>
       )}
 
       <main className='relative flex min-w-0 flex-1 flex-col'>
-        <FundingNotice teamId={me?.workspace?.id} onTeam={openTeam} />
+        <FundingNotice teamId={me?.workspace?.id} onTeam={() => openPage('team')} />
         <header className='flex items-center gap-2 px-3 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2 md:px-6'>
           <button
             type='button'
@@ -633,7 +540,7 @@ export function App() {
                 <TranslatedText text={threadInfo.space.name} />
               </button>
             )}
-            {settings || mine || company || connections ? '' : team ? t('Team') : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
+            {page === 'team' ? t('Team') : page ? '' : spaceId === 'new' ? t('New space') : spaceId ? '' : <TranslatedText text={thread?.title ?? ''} />}
           </h1>
           {threadId && threadInfo?.discussing && (
             <span title={t('Nothing is submitted yet, so nobody is waiting on it.')} className='flex shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.05] px-2.5 py-1 text-[12px] font-medium text-neutral-600'>
@@ -650,6 +557,19 @@ export function App() {
               onClick={() => toggleBox(!boxOpen)}
             >
               <Kanban size={16} />
+            </button>
+          )}
+          {canFile && !filing && !threadInfo.filing && (
+            <button
+              type='button'
+              onClick={() => {
+                stickToBottom.current = true
+                setFiling(true)
+              }}
+              className='t-press flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-neutral-600 hover:bg-ink/[0.05] hover:text-neutral-900'
+            >
+              <FolderSimplePlus size={16} />
+              <span className='max-sm:sr-only'>{t('Move to a desk')}</span>
             </button>
           )}
           {threadId && (threadInfo?.can_delete ?? true) && (
@@ -686,7 +606,7 @@ export function App() {
           </div>
         ) : null}
         <div className={`flex min-h-0 flex-1 flex-col ${taskSpace && mobileBox ? 'hidden lg:flex' : ''}`}>
-        {settings ? (
+        {page === 'settings' ? (
           <SettingsPage
             me={me}
             models={models}
@@ -696,13 +616,15 @@ export function App() {
               if (prefs.model && models.includes(prefs.model)) chooseModel(prefs.model)
             }}
           />
-        ) : connections ? (
-          <ConnectionsPage onSpace={openSpace} onSettings={openSettings} />
-        ) : company ? (
+        ) : page === 'files' ? (
+          <AllFiles spaces={spaces} onOpenDesk={(id) => openSpace(id, 'files')} />
+        ) : page === 'connections' ? (
+          <ConnectionsPage onSpace={openSpace} onSettings={() => openPage('settings')} />
+        ) : page === 'company' ? (
           <CompanyPage me={me} first={new URLSearchParams(window.location.search).has('first')} onHome={() => open(null)} />
-        ) : mine ? (
+        ) : page === 'me' ? (
           <MePage me={me} leaveDesk={leaveDesk} onOpenSpace={openSpace} />
-        ) : team ? (
+        ) : page === 'team' ? (
           <TeamPage me={me} onBack={() => open(null)} onChanged={reload} onVoice={(voice) => setMe({ ...me, voice })} />
         ) : spaceId === 'new' ? (
           <div className='min-h-0 flex-1 overflow-y-auto'>
@@ -719,7 +641,7 @@ export function App() {
             </div>
           </div>
         ) : spaceId ? (
-          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} meeting={meetingId} onMeeting={openMeeting} onCall={voiceIn({ space: spaceId }).onCall} onConnections={me.workspace?.role === 'admin' ? openConnections : undefined} sections={spaceSections} />
+          <BoxPage key={spaceId} me={me} spaceId={spaceId} model={modelPicker} onOpenThread={openTask} meeting={meetingId} onMeeting={openMeeting} onCall={voiceIn({ space: spaceId }).onCall} onConnections={me.workspace?.role === 'admin' ? () => openPage('connections') : undefined} sections={spaceSections} />
         ) : threadId ? (
           <>
             <div
@@ -775,6 +697,22 @@ export function App() {
                         onDropped={() => window.dispatchEvent(new Event(SPACE_CHANGED))}
                       />
                     )}
+                    {canFile && (filing || threadInfo.filing) && (
+                      <FilingCard
+                        key={threadInfo.filing ?? 'own'}
+                        threadId={threadId}
+                        running={running}
+                        onMoved={(desk) => {
+                          toast.success(t('Moved to {{desk}}', { desk }))
+                          setMoves((count) => count + 1)
+                          void refreshThreads()
+                        }}
+                        onClose={() => {
+                          setFiling(false)
+                          if (threadInfo.filing) void api.dropFiling(threadId).then(() => window.dispatchEvent(new Event(SPACE_CHANGED)), (error: unknown) => toast.error(t(message(error))))
+                        }}
+                      />
+                    )}
                     <ComputerTrail threadId={threadId} />
                   </>
                 ) : (
@@ -821,7 +759,7 @@ export function App() {
         ) : (
           <div className='min-h-0 flex-1 overflow-y-auto px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)]'>
             <div className='mx-auto w-full max-w-2xl pt-[12vh]'>
-              {me.workspace?.status === 1 && <CompanyNudge onOpen={openCompany} />}
+              {me.workspace?.status === 1 && <CompanyNudge onOpen={() => openPage('company')} />}
               <h2 className='mb-6 text-center text-[26px] font-semibold tracking-tight text-neutral-900'>
                 {t('What should I work on?')}
               </h2>
@@ -872,6 +810,7 @@ export function App() {
         </aside>
       )}
 
+      <FileViewer me={me} model={model} onOpenThread={openTask} />
       {call && (
         <VoiceCall
           me={me}

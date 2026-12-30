@@ -1,4 +1,4 @@
-import { ArrowsClockwise, CaretDown, ChatsCircle, CircleNotch, Copy, DotsThree, EnvelopeSimple, FileText, FolderSimple, GearSix, IdentificationCard, MagnifyingGlass, Question, Sparkle, Target, UploadSimple, UsersThree } from '@phosphor-icons/react'
+import { ArrowsClockwise, CaretDown, ChatsCircle, CircleNotch, Copy, EnvelopeSimple, FileText, FolderSimple, GearSix, IdentificationCard, MagnifyingGlass, Question, Sparkle, SquaresFour, Target, UploadSimple, UsersThree } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
 import { AnimatePresence, motion } from 'motion/react'
@@ -379,8 +379,12 @@ type Panel =
   | { kind: 'task' | 'record' | 'project' | 'slip'; id: string }
   | { kind: 'list'; title: string; ids: string[] }
   | { kind: 'section'; section: SpaceSectionId }
-  | { kind: 'records' | 'projects' | 'mailbox' | 'repeats' | 'sources' }
+  | { kind: 'projects' | 'repeats' | 'sources' }
   | { kind: 'import'; file: File }
+
+/** What a desk is used for most, side by side under its title; the rest is under More. */
+type Tab = 'home' | 'files' | 'tasks' | 'records' | 'mailbox'
+const tabFromPath = () => (new URLSearchParams(window.location.search).get('tab') ?? 'home') as Tab
 
 const PAYROLL_FILES = '.xlsx,.csv'
 const isSheet = (file: File) => /\.(xlsx|csv)$/i.test(file.name)
@@ -422,6 +426,13 @@ export function BoxPage(props: {
   const [stamp, setStamp] = useState(0)
   const [picked, setPicked] = useState<string | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [tab, showTab] = useState(tabFromPath)
+  const setTab = (next: Tab) => {
+    showTab(next)
+    setPanel(null)
+    // The address keeps the tab, so coming back from a conversation or sharing the link opens it again.
+    window.history.replaceState(null, '', `/ebox/s/${spaceId}${next === 'home' ? '' : `?tab=${next}`}`)
+  }
   // How many things the queue holds, so the headline and the queue say the same number.
   const [waiting, setWaiting] = useState(0)
   const [dropping, setDropping] = useState(false)
@@ -610,16 +621,22 @@ export function BoxPage(props: {
   const say = () => composerEl?.querySelector('textarea')?.focus()
 
   const menu: { label: string; icon: Icon; panel: Panel }[] = [
-    { label: t('Conversations'), icon: ChatsCircle, panel: { kind: 'section', section: 'tasks' } },
-    { label: t('Files'), icon: FolderSimple, panel: { kind: 'section', section: 'files' } },
     { label: t('People'), icon: UsersThree, panel: { kind: 'section', section: 'people' } },
     { label: t('Results'), icon: FileText, panel: { kind: 'section', section: 'results' } },
-    ...(definition.records ? [{ label: definition.records.label, icon: IdentificationCard, panel: { kind: 'records' as const } }] : []),
     ...(state.repeats.some((item) => item.state === 'active') ? [{ label: t('Repeating work'), icon: ArrowsClockwise, panel: { kind: 'repeats' as const } }] : []),
     { label: t('Projects'), icon: Target, panel: { kind: 'projects' } },
-    ...(mailbox?.eligible ? [{ label: t('Application mailbox'), icon: EnvelopeSimple, panel: { kind: 'mailbox' as const } }] : []),
     { label: t('Goal and settings'), icon: GearSix, panel: { kind: 'section', section: 'about' } },
   ]
+
+  const tabs: { id: Tab; label: string; icon: Icon; count?: number }[] = [
+    { id: 'home', label: t('Home'), icon: SquaresFour },
+    { id: 'files', label: t('Files'), icon: FolderSimple, count: state.file_count },
+    { id: 'tasks', label: t('Conversations'), icon: ChatsCircle },
+    ...(definition.records ? [{ id: 'records' as const, label: definition.records.label, icon: IdentificationCard, count: state.records.length }] : []),
+    ...(mailbox?.eligible ? [{ id: 'mailbox' as const, label: t('Résumé inbox'), icon: EnvelopeSimple }] : []),
+  ]
+  const at = tabs.some((item) => item.id === tab) ? tab : 'home'
+  const takesDrop = takesFiles && at === 'home'
 
   const source =
     type === 'period' && batch ? (
@@ -628,10 +645,10 @@ export function BoxPage(props: {
       <Source
         tone={mailbox.mailbox.last_error ? 'bg-rose-500' : mailbox.mailbox.state === 'paused' ? 'bg-amber-500' : undefined}
         label={mailbox.mailbox.last_error ? t('The mailbox needs attention') : t('Mailbox: {{count}} received', { count: mailbox.mailbox.counts.received })}
-        onClick={() => setPanel({ kind: 'mailbox' })}
+        onClick={() => setTab('mailbox')}
       />
     ) : type === 'funnel' && mailbox?.eligible && manager ? (
-      <Source tone='bg-neutral-300' label={t('Connect the résumé mailbox')} onClick={() => setPanel({ kind: 'mailbox' })} />
+      <Source tone='bg-neutral-300' label={t('Connect the résumé mailbox')} onClick={() => setTab('mailbox')} />
     ) : production.view ? (
       <Source {...sourceOf(production.view, t)} onClick={() => setPanel({ kind: 'sources' })} />
     ) : (
@@ -649,7 +666,7 @@ export function BoxPage(props: {
     <div
       className='relative flex min-h-0 flex-1 flex-col'
       onDragOver={(event) => {
-        if (!takesFiles || !event.dataTransfer.types.includes('Files')) return
+        if (!takesDrop || !event.dataTransfer.types.includes('Files')) return
         event.preventDefault()
         setDropping(true)
       }}
@@ -657,7 +674,7 @@ export function BoxPage(props: {
       onDrop={(event) => {
         setDropping(false)
         // The message box takes the files dropped on it.
-        if (!takesFiles || event.defaultPrevented) return
+        if (!takesDrop || event.defaultPrevented) return
         event.preventDefault()
         void receive([...event.dataTransfer.files])
       }}
@@ -676,7 +693,7 @@ export function BoxPage(props: {
       <div className='min-h-0 flex-1 overflow-y-auto'>
         <div className='mx-auto grid w-full max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 px-4 pt-2 md:px-8' style={{ paddingBottom: composerHeight + 24 }}>
           <Reveal index={0}>
-            <header className={`grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 pt-2 pb-1 ${empty || denied ? 'items-center' : 'items-start'}`}>
+            <header className='grid grid-cols-[minmax(0,1fr)] gap-3 pt-2 pb-1'>
               <div className='min-w-0'>
                 <p className='truncate text-[14px] text-neutral-500'>
                   <TranslatedText text={space.name} />
@@ -690,26 +707,59 @@ export function BoxPage(props: {
                 )}
                 {empty && !denied && linked && <div className='mt-1.5 flex'>{linked}</div>}
               </div>
-              <Menu>
-                <MenuTrigger aria-label={t('Files, people, and settings')} className='t-press t-press--icon flex size-10 cursor-pointer items-center justify-center rounded-full text-neutral-600 outline-none hover:bg-ink/[0.06] focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50'>
-                  <DotsThree size={24} weight='bold' />
-                </MenuTrigger>
-                <MenuContent
-                  align='end'
-                  sideOffset={6}
-                  className='z-40 min-w-52 origin-[var(--transform-origin)] rounded-2xl border border-ink/[0.08] bg-surface p-1 text-[14px] text-neutral-800 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.25)] outline-none transition-[opacity,scale] duration-(--motion-overlay-enter) ease-out data-[ending-style]:scale-(--scale-tiny) data-[ending-style]:opacity-0 data-[ending-style]:duration-(--motion-overlay-exit) data-[starting-style]:scale-(--scale-medium) data-[starting-style]:opacity-0 motion-reduce:transition-[opacity]'
-                >
-                  {menu.map((item) => (
-                    <MenuItem key={item.label} onSelect={() => setPanel(item.panel)} className='flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 outline-none select-none data-[highlighted]:bg-ink/[0.06]'>
-                      <item.icon size={17} className='shrink-0 text-neutral-500' />
+              {/* The tabs scroll sideways on a phone; More stays in reach at their end. */}
+              <div className='-mx-1 flex items-center gap-0.5'>
+                <div role='tablist' aria-label={space.name} className='flex min-w-0 gap-1.5 overflow-x-auto p-1 [scrollbar-width:none]'>
+                  {tabs.map((item) => (
+                    <button
+                      key={item.id}
+                      type='button'
+                      role='tab'
+                      aria-selected={item.id === at}
+                      onClick={() => setTab(item.id)}
+                      className={`t-press flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50 ${item.id === at ? 'bg-neutral-900 text-surface' : 'bg-ink/[0.05] text-neutral-700 hover:bg-ink/[0.08]'}`}
+                    >
+                      <item.icon size={16} weight={item.id === at ? 'fill' : 'regular'} />
                       {item.label}
-                    </MenuItem>
+                      {item.count !== undefined && item.count > 0 && <SubtleNumber value={item.count} className='text-[13px] opacity-60' />}
+                    </button>
                   ))}
-                </MenuContent>
-              </Menu>
+                </div>
+                <Menu>
+                  <MenuTrigger className='t-press flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-ink/[0.05] px-3.5 text-[14px] font-medium text-neutral-700 outline-none hover:bg-ink/[0.08] focus-visible:ring-2 focus-visible:ring-[#0a7cff]/50'>
+                    {t('More pages')}
+                    <CaretDown size={13} />
+                  </MenuTrigger>
+                  <MenuContent
+                    align='end'
+                    sideOffset={6}
+                    className='z-40 min-w-52 origin-[var(--transform-origin)] rounded-2xl border border-ink/[0.08] bg-surface p-1 text-[14px] text-neutral-800 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.25)] outline-none transition-[opacity,scale] duration-(--motion-overlay-enter) ease-out data-[ending-style]:scale-(--scale-tiny) data-[ending-style]:opacity-0 data-[ending-style]:duration-(--motion-overlay-exit) data-[starting-style]:scale-(--scale-medium) data-[starting-style]:opacity-0 motion-reduce:transition-[opacity]'
+                  >
+                    {menu.map((item) => (
+                      <MenuItem key={item.label} onSelect={() => setPanel(item.panel)} className='flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl px-2.5 outline-none select-none data-[highlighted]:bg-ink/[0.06]'>
+                        <item.icon size={17} className='shrink-0 text-neutral-500' />
+                        {item.label}
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
+              </div>
             </header>
           </Reveal>
 
+          {at !== 'home' && (
+            <div key={at} className='box-reveal min-w-0'>
+              {at === 'records' ? (
+                <RecordGallery state={state} canWrite={writer} onOpen={openRecord} onAdd={() => openRecord('new')} />
+              ) : at === 'mailbox' ? (
+                <MailboxCard spaceId={spaceId} canManage={manager} />
+              ) : (
+                <div className='-mx-3'>{props.sections(at)}</div>
+              )}
+            </div>
+          )}
+
+          {at === 'home' && (<>
           {meetings && writer && !open.some((meeting) => meeting.state === 'live') && (
             <Reveal index={1}>
               <MeetingStart
@@ -762,7 +812,7 @@ export function BoxPage(props: {
                       {t('Tell Ebox')}
                     </Button>
                     {type === 'production' && manager && <Button onClick={() => setPanel({ kind: 'sources' })}>{t('Connect your ERP or MES')}</Button>}
-                    {mailbox?.eligible && !mailbox.mailbox && manager && <Button onClick={() => setPanel({ kind: 'mailbox' })}>{t('Connect the résumé mailbox')}</Button>}
+                    {mailbox?.eligible && !mailbox.mailbox && manager && <Button onClick={() => setTab('mailbox')}>{t('Connect the résumé mailbox')}</Button>}
                   </div>
                 )}
               </section>
@@ -787,39 +837,43 @@ export function BoxPage(props: {
                 ) : type === 'learning' ? (
                   <LearningVisual {...visual} courses={office.courses} />
                 ) : type === 'assets' ? (
-                  <AssetsVisual {...visual} spaceId={spaceId} canCount={writer} onRecord={openRecord} onRecords={() => setPanel({ kind: 'records' })} onChanged={refresh} />
+                  <AssetsVisual {...visual} spaceId={spaceId} canCount={writer} onRecord={openRecord} onRecords={() => setTab('records')} onChanged={refresh} />
                 ) : type === 'budget' ? (
-                  <BudgetVisual {...visual} onRecord={openRecord} onRecords={() => setPanel({ kind: 'records' })} />
+                  <BudgetVisual {...visual} onRecord={openRecord} onRecords={() => setTab('records')} />
                 ) : (
                   <ProgressVisual {...visual} />
                 )}
               </section>
             )}
           </Reveal>
+          </>)}
 
-          <Reveal index={2}>
-            <DeskQueue
-              spaceId={spaceId}
-              state={state}
-              me={props.me}
-              model={props.model.value}
-              tasks={tasks}
-              yours={yours}
-              running={running}
-              payroll={imports ? { proposed: imports.batches.filter((item) => item.state === 'proposed'), slips } : undefined}
-              held={held}
-              onCount={setWaiting}
-              onTake={take}
-              onUndo={undo}
-              onOpen={openTask}
-              onOpenThread={props.onOpenThread}
-              onOpenRecord={openRecord}
-              onOpenSlip={(id) => setPanel({ kind: 'slip', id })}
-              onChanged={refresh}
-            />
-          </Reveal>
+          {/* Kept on every tab: the headline counts what the queue holds, and a step can still be undone. */}
+          <div hidden={at !== 'home'} className='min-w-0'>
+            <Reveal index={2}>
+              <DeskQueue
+                spaceId={spaceId}
+                state={state}
+                me={props.me}
+                model={props.model.value}
+                tasks={tasks}
+                yours={yours}
+                running={running}
+                payroll={imports ? { proposed: imports.batches.filter((item) => item.state === 'proposed'), slips } : undefined}
+                held={held}
+                onCount={setWaiting}
+                onTake={take}
+                onUndo={undo}
+                onOpen={openTask}
+                onOpenThread={props.onOpenThread}
+                onOpenRecord={openRecord}
+                onOpenSlip={(id) => setPanel({ kind: 'slip', id })}
+                onChanged={refresh}
+              />
+            </Reveal>
+          </div>
 
-          {tasks.length > 0 && (
+          {at === 'home' && tasks.length > 0 && (
             <Reveal index={3}>
               <AllRecords state={state} tasks={tasks} statuses={statuses} onOpen={openTask} />
             </Reveal>
@@ -897,6 +951,7 @@ const EMPTY: BoxState = {
   knowledge: [],
   supersessions: [],
   files: [],
+  file_count: 0,
   records: [],
   upcoming: [],
   imports: [],
@@ -993,16 +1048,8 @@ function DeskPanel(props: {
       )
     case 'section':
       return (
-        <Sheet label={t('Files, people, and settings')} onClose={onClose} wide>
+        <Sheet label={t('People and settings')} onClose={onClose} wide>
           <div className='pt-8'>{props.sections(panel.section)}</div>
-        </Sheet>
-      )
-    case 'records':
-      return (
-        <Sheet label={definition.records?.label ?? ''} onClose={onClose} wide>
-          <div className='px-3 pt-8 pb-6'>
-            <RecordGallery state={state} canWrite={writer} onOpen={(id) => props.onPanel({ kind: 'record', id })} onAdd={() => props.onPanel({ kind: 'record', id: 'new' })} />
-          </div>
         </Sheet>
       )
     case 'repeats':
@@ -1037,14 +1084,6 @@ function DeskPanel(props: {
         <Sheet label={t('Projects')} onClose={onClose} wide>
           <div className='px-3 pt-8 pb-6'>
             <ProjectStrip spaceId={space} me={props.me} onOpenThread={props.onOpenThread} model={props.model} stages={definition.stages} roles={definition.roles} people={props.people} canWrite={writer} />
-          </div>
-        </Sheet>
-      )
-    case 'mailbox':
-      return (
-        <Sheet label={t('Application mailbox')} onClose={onClose} wide>
-          <div className='px-3 pt-8 pb-6'>
-            <MailboxCard spaceId={space} canManage={props.manager} />
           </div>
         </Sheet>
       )

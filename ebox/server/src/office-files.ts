@@ -179,6 +179,14 @@ function replaceInParagraph(paragraph: string, find: string, replace: string): s
 
 const wordsOf = (paragraph: string) => [...paragraph.matchAll(/<w:t(?=[\s>])[^>]*>([\s\S]*?)<\/w:t>/g)].map((match) => xmlText(match[1]!)).join('')
 
+/** The first cell of the table row a paragraph lies in: it says which row a changed figure is on. */
+function rowName(xml: string, at: number): string {
+  const row = Math.max(xml.lastIndexOf('<w:tr>', at), xml.lastIndexOf('<w:tr ', at))
+  if (row <= xml.lastIndexOf('</w:tr>', at)) return ''
+  const cell = xml.indexOf('</w:tc>', row)
+  return cell < at ? paragraphs(xml.slice(row, cell)).map(wordsOf).join(' ').trim() : ''
+}
+
 function editDocument(bytes: Uint8Array, edits: { find: string; replace: string }[]): { bytes: Uint8Array<ArrayBuffer>; changes: FileChange[] } {
   const files = unzip(bytes, () => true)
   let xml = files.get('word/document.xml')?.toString('utf8')
@@ -186,12 +194,12 @@ function editDocument(bytes: Uint8Array, edits: { find: string; replace: string 
   const changes: FileChange[] = []
   for (const { find, replace } of edits) {
     let count = 0
-    xml = xml.replace(PARAGRAPH, (paragraph) => {
+    xml = xml.replace(PARAGRAPH, (paragraph: string, at: number, whole: string) => {
       const before = wordsOf(paragraph)
       if (!before.includes(find)) return paragraph
       count += 1
       const next = replaceInParagraph(paragraph, find, replace)
-      changes.push({ where: '', before, after: wordsOf(next) })
+      changes.push({ where: rowName(whole, at), before, after: wordsOf(next) })
       return next
     })
     if (count === 0) throw new OfficeProblem(`the document does not contain ${JSON.stringify(find)} inside one paragraph; copy the words exactly as read_file shows them`)
@@ -221,7 +229,10 @@ function editWorkbook(bytes: Uint8Array, edits: { sheet?: string; cell: string; 
     const cell = edit.cell.toUpperCase()
     const [, letters, row] = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(cell) ?? []
     if (!letters || !row) throw new OfficeProblem(`${JSON.stringify(edit.cell)} is not a cell such as B12`)
-    const before = shownSheets.find((item) => item.name === sheet.name)?.rows[Number(row) - 1]?.[columnOf(letters) - 1] ?? ''
+    const line = shownSheets.find((item) => item.name === sheet.name)?.rows[Number(row) - 1] ?? []
+    const before = line[columnOf(letters) - 1] ?? ''
+    // Such as an employee's number and name: a cell's address alone says little to whoever confirms.
+    const named = line.slice(0, columnOf(letters) - 1).filter((value) => /\p{L}/u.test(value)).slice(0, 2)
     const content = (style: string) =>
       edit.value === '' ? `<c r="${cell}"${style}/>` : typeof edit.value === 'number' ? `<c r="${cell}"${style}><v>${edit.value}</v></c>` : `<c r="${cell}"${style} t="inlineStr"><is><t xml:space="preserve">${escapeXml(edit.value)}</t></is></c>`
     const existing = new RegExp(`<c\\b(?=[^>]*\\br="${cell}")([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`).exec(xml)
@@ -235,12 +246,12 @@ function editWorkbook(bytes: Uint8Array, edits: { sheet?: string; cell: string; 
       const style = /\bs="\d+"/.exec(existing[1]!)?.[0]
       next = xml.slice(0, existing.index) + content(style ? ` ${style}` : '') + xml.slice(existing.index + existing[0].length)
     } else {
-      const line = new RegExp(`<row\\b(?=[^>]*\\br="${row}")([^>]*?)(?:/>|>([\\s\\S]*?)</row>)`).exec(xml)
-      if (line) {
-        const cells = line[2] ?? ''
+      const written = new RegExp(`<row\\b(?=[^>]*\\br="${row}")([^>]*?)(?:/>|>([\\s\\S]*?)</row>)`).exec(xml)
+      if (written) {
+        const cells = written[2] ?? ''
         const after = [...cells.matchAll(/<c\b[^>]*\br="([A-Z]+)\d+"/g)].find((match) => columnOf(match[1]!) > columnOf(letters))
         const at = after ? after.index : cells.length
-        next = `${xml.slice(0, line.index)}<row${line[1]}>${cells.slice(0, at)}${content('')}${cells.slice(at)}</row>${xml.slice(line.index + line[0].length)}`
+        next = `${xml.slice(0, written.index)}<row${written[1]}>${cells.slice(0, at)}${content('')}${cells.slice(at)}</row>${xml.slice(written.index + written[0].length)}`
       } else {
         const added = `<row r="${row}">${content('')}</row>`
         const after = [...xml.matchAll(/<row\b[^>]*\br="(\d+)"/g)].find((match) => Number(match[1]) > Number(row))
@@ -249,7 +260,7 @@ function editWorkbook(bytes: Uint8Array, edits: { sheet?: string; cell: string; 
       }
     }
     files.set(sheet.path, Buffer.from(next))
-    changes.push({ where: sheets.length > 1 ? `${sheet.name} · ${cell}` : cell, before, after: typeof edit.value === 'number' ? edit.value.toLocaleString('en-US', { maximumFractionDigits: 10 }) : edit.value })
+    changes.push({ where: [...named, ...(sheets.length > 1 ? [sheet.name] : []), cell].join(' · '), before, after: typeof edit.value === 'number' ? edit.value.toLocaleString('en-US', { maximumFractionDigits: 10 }) : edit.value })
   }
   // Totals computed from a changed cell are computed again when the file opens in Excel.
   const calc = /<calcPr\b([^>]*?)\/?>(?:<\/calcPr>)?/.exec(workbook)

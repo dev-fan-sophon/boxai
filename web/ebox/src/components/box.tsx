@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import i18n from '../i18n'
-import { ApiError, boxApi, spaceApi, spaceFileUrl, workspaceApi } from '../api'
+import { ApiError, boxApi, spaceApi, workspaceApi } from '../api'
 import type { BoxDefinition, BoxEvent, BoxField, BoxState, BoxTask, FieldValue, Me, SpaceFile, WorkspaceMember } from '../api'
 import { FieldEditor, valueWords, ValueChip } from './field-value'
 import { WorkflowDiff } from './workflow-diff'
@@ -15,6 +15,7 @@ import { Button } from './button'
 import { DateField, Picker } from './controls'
 import { TranslatedText } from './translatable'
 import { formatAmount, formatDay, formatTime } from '../format'
+import { openFile } from '../open-file'
 import { stagger } from '../motion'
 import { interfaceLanguage, useTranslatedMap } from '../translation'
 import { toast } from './liquid-glass/glass-toast'
@@ -760,9 +761,9 @@ function FieldRow(props: {
       </dt>
       <dd className='min-w-0'>
         {props.editable ? (
-          <FieldEditor field={props.field} value={props.value} busy={props.busy} team={props.team} files={props.files} required={props.required} onSave={props.onSave} />
+          <FieldEditor field={props.field} value={props.value} busy={props.busy} team={props.team} files={props.files} required={props.required} onSave={props.onSave} onOpenFile={(file) => openFile({ space: props.spaceId, file })} />
         ) : (
-          <ValueChip field={props.field} value={props.value} onOpenFile={(id) => window.open(spaceFileUrl(props.spaceId, id), '_blank', 'noopener')} />
+          <ValueChip field={props.field} value={props.value} onOpenFile={(file) => openFile({ space: props.spaceId, file })} />
         )}
       </dd>
     </>

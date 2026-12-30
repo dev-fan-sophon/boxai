@@ -101,6 +101,7 @@ export function FieldEditor(props: {
   files: SpaceFile[]
   required?: boolean
   onSave: (value: unknown) => Promise<unknown>
+  onOpenFile?: (id: string) => void
 }) {
   const { t } = useTranslation()
   const { field, value } = props
@@ -168,6 +169,7 @@ export function FieldEditor(props: {
   if (field.type === 'file') {
     const active = props.files.filter((file) => file.state === 'active')
     return (
+      <div className='flex items-center gap-1'>
       <Picker
         label={field.label}
         className={`w-full ${ring}`}
@@ -195,6 +197,12 @@ export function FieldEditor(props: {
           ...missingOptions,
         ]}
       />
+      {isFile(value) && props.onOpenFile && (
+        <button type='button' onClick={() => props.onOpenFile!(value.file)} className='t-press min-h-9 shrink-0 rounded-full px-3 text-[13px] font-medium text-[#0a7cff] hover:bg-[#0a7cff]/10'>
+          {t('Open')}
+        </button>
+      )}
+      </div>
     )
   }
   if (field.type === 'date') {
