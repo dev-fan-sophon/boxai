@@ -98,6 +98,8 @@ export type SpaceFile = {
   translation_of: string | null
   /** The conversation it was sent in; null for a file put in the folder itself. */
   thread_id: string | null
+  /** When an approval that rests on it was given: from then on it is neither deleted nor moved, and a correction is a new version. */
+  kept_at: number | null
   /** A document Ebox can read that has no summary: Ebox is on it, or it is not read. Null otherwise. */
   summary_state: 'reading' | 'unread' | null
   /** Why the last read of an unread document did not go through. */
@@ -115,7 +117,7 @@ type Row = Omit<SpaceFile, 'current' | 'facts' | 'audience' | 'summary_state' | 
 
 const SELECT = `SELECT f.id, f.path, a.name, a.mime, a.size, a.status, a.error, f.uploaded_by, f.uploader_name, f.created_at, f.attachment_id,
   f.version, f.current, f.state, f.superseded_by, f.effective_from, f.summary, f.facts, f.changes,
-  f.audience, f.review, f.reviewed_by, f.translation_of, f.thread_id, f.summary_error, (a.text IS NOT NULL AND a.text != '') AS has_text
+  f.audience, f.review, f.reviewed_by, f.translation_of, f.thread_id, f.kept_at, f.summary_error, (a.text IS NOT NULL AND a.text != '') AS has_text
   FROM space_files f JOIN attachments a ON a.id = f.attachment_id`
 
 let ready = false
@@ -142,6 +144,7 @@ function files() {
   add('reviewed_by', 'reviewed_by TEXT')
   add('translation_of', 'translation_of TEXT')
   add('thread_id', 'thread_id TEXT')
+  add('kept_at', 'kept_at INTEGER')
   database.exec(`
     CREATE INDEX IF NOT EXISTS space_files_path ON space_files (space_id, path, deleted, current);
     CREATE TABLE IF NOT EXISTS file_supersessions (
@@ -177,7 +180,7 @@ function cleanName(name: string): string {
   return Array.from(cleaned || 'file').slice(-120).join('')
 }
 
-const folderOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
+export const folderOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
 /**
  * The index holds folded text: FTS5's remove_diacritics drops tones but keeps
@@ -323,6 +326,12 @@ export function keepAttachment(user: Uploader, space: Space, threadId: string, a
   return getSpaceFile(space.id, id)!
 }
 
+/** Keeps a file Ebox made in a conversation in the desk's folder, as if it had been sent there. */
+export async function keepProduced(user: GatewayUser, space: Space, threadId: string, file: File): Promise<SpaceFile> {
+  const attachment = await addAttachment(user, file, (settled) => indexAttachment(settled, user))
+  return keepAttachment(user, space, threadId, attachment)
+}
+
 function publicFile(row: Row): SpaceFile {
   const { attachment_id: _attachment, current, facts, audience, summary_error, has_text, ...file } = row
   const parsed = facts ? (JSON.parse(facts) as FileFacts) : null
@@ -453,11 +462,87 @@ export function recentFileVersions(spaceId: string, limit = 15): SpaceFile[] {
   ).map(publicFile)
 }
 
+/** Keeps these files for good, and with them every version at their paths. */
+export function keepForGood(spaceId: string, ids: string[]): void {
+  const mark = files().prepare('UPDATE space_files SET kept_at = ? WHERE space_id = ? AND id = ? AND kept_at IS NULL')
+  for (const id of ids) mark.run(Date.now(), spaceId, id)
+}
+
+const keptAt = (spaceId: string, path: string): boolean => files().prepare('SELECT 1 FROM space_files WHERE space_id = ? AND path = ? AND deleted = 0 AND kept_at IS NOT NULL').get(spaceId, path) !== undefined
+
+/** What names a file by its ID and its path, brought up to date: task and request fields, and what other files say about it. */
+function renamed(value: unknown, ids: Set<string>, path: string): unknown {
+  if (Array.isArray(value)) return value.map((item) => renamed(item, ids, path))
+  if (typeof value !== 'object' || value === null) return value
+  const next = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renamed(item, ids, path)]))
+  if (ids.has(String(next.file)) && 'name' in next) next.name = path
+  if (ids.has(String(next.file_id)) && 'path' in next) next.path = path
+  return next
+}
+
+/**
+ * Moves or renames a document with all its versions, and everything that names it. A name keeps its file
+ * type. `filing` is Ebox putting an approved paper in its folder, which people cannot do to a kept one.
+ */
+export function moveSpaceFile(spaceId: string, fileId: string, to: { folder?: unknown; name?: unknown }, filing = false): SpaceFile {
+  const file = getSpaceFile(spaceId, fileId)
+  if (!file) throw new SpaceProblem('file not found', 404)
+  const leaf = file.path.slice(file.path.lastIndexOf('/') + 1)
+  let name = leaf
+  if (to.name !== undefined) {
+    if (typeof to.name !== 'string' || !to.name.trim()) throw new SpaceProblem('the file needs a name')
+    const type = /\.[a-z0-9]{1,8}$/i.exec(leaf)?.[0] ?? ''
+    name = cleanName(type && !to.name.trim().toLowerCase().endsWith(type.toLowerCase()) ? `${to.name.trim()}${type}` : to.name)
+  }
+  const folder = to.folder === undefined ? folderOf(file.path) : normalizeFolder(to.folder)
+  const path = (folder ? `${folder}/` : '') + name
+  if (path === file.path) return file
+  if (Array.from(path).length > MAX_PATH_CHARS) throw new SpaceProblem('the file path is too long')
+  if (!filing && keptAt(spaceId, file.path)) throw new SpaceProblem('this file was approved, so it stays where it is', 409)
+  if (currentAt(spaceId, path)) throw new SpaceProblem('a file with this name is already there', 409)
+  const database = files()
+  const own = !database.isTransaction
+  if (own) database.exec('BEGIN IMMEDIATE')
+  try {
+    const ids = new Set((database.prepare('SELECT id FROM space_files WHERE space_id = ? AND path = ? AND deleted = 0').all(spaceId, file.path) as { id: string }[]).map((row) => row.id))
+    database.prepare('UPDATE space_files SET path = ? WHERE space_id = ? AND path = ? AND deleted = 0').run(path, spaceId, file.path)
+    for (const column of ['superseded_by', 'translation_of']) database.prepare(`UPDATE space_files SET ${column} = ? WHERE space_id = ? AND ${column} = ?`).run(path, spaceId, file.path)
+    for (const column of ['old_path', 'new_path']) database.prepare(`UPDATE file_supersessions SET ${column} = ? WHERE space_id = ? AND ${column} = ?`).run(path, spaceId, file.path)
+    const tables = new Set((database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name))
+    for (const [table, column] of [['tasks', 'fields'], ['tasks', 'suggestion'], ['prepared_requests', 'request'], ['space_files', 'facts']] as const) {
+      if (!tables.has(table)) continue
+      for (const id of ids) {
+        const rows = database.prepare(`SELECT rowid AS row, ${column} AS value FROM ${table} WHERE space_id = ? AND instr(${column}, ?) > 0`).all(spaceId, JSON.stringify(id)) as { row: number; value: string }[]
+        for (const row of rows) database.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ?`).run(JSON.stringify(renamed(JSON.parse(row.value), ids, path)), row.row)
+      }
+    }
+    for (const id of ids) {
+      database.prepare('UPDATE space_files_fts SET path = ? WHERE file_id = ?').run(fold(path), id)
+      if (tables.has('intake_items')) database.prepare('UPDATE intake_items SET path = ?, folder = ? WHERE file_id = ?').run(path, folder, id)
+    }
+    if (own) database.exec('COMMIT')
+  } catch (error) {
+    if (own) database.exec('ROLLBACK')
+    throw error
+  }
+  return getSpaceFile(spaceId, fileId)!
+}
+
+/** A free path in a folder for a file of this name, so filing never replaces another document. */
+export function freeName(spaceId: string, folder: string, name: string): string {
+  const dot = name.lastIndexOf('.')
+  const [stem, type] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+  let free = name
+  for (let copy = 2; currentAt(spaceId, folder ? `${folder}/${free}` : free); copy += 1) free = `${stem} (${copy})${type}`
+  return free
+}
+
 /** Deletes a document with all its versions. */
 export function deleteSpaceFile(spaceId: string, id: string): void {
   const database = files()
   const row = database.prepare('SELECT path FROM space_files WHERE space_id = ? AND id = ?').get(spaceId, id) as { path: string } | undefined
   if (!row) return
+  if (keptAt(spaceId, row.path)) throw new SpaceProblem('this file was approved, so it is kept; upload a new version to correct it', 409)
   const ids = database.prepare('SELECT id FROM space_files WHERE space_id = ? AND path = ? AND deleted = 0').all(spaceId, row.path) as { id: string }[]
   database.prepare('UPDATE space_files SET deleted = 1 WHERE space_id = ? AND path = ?').run(spaceId, row.path)
   for (const item of ids) database.prepare('DELETE FROM space_files_fts WHERE file_id = ?').run(item.id)

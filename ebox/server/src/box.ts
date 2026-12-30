@@ -763,10 +763,15 @@ export function returnTask(user: GatewayUser, space: Space, task: Task, version:
 
 type Actor = { id: number; name: string; via: 'user' | 'agent' | 'system' }
 
+/** Called after every recorded step on a task, inside its transaction when it has one. */
+const listeners: ((task: Task) => void)[] = []
+export const onTaskStep = (listener: (task: Task) => void): void => void listeners.push(listener)
+
 function record(task: Task, actor: Actor, action: string, detail: string): void {
   store()
     .prepare('INSERT INTO task_events (thread_id, space_id, actor_id, actor_name, via, action, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .run(task.thread_id, task.space_id, actor.id, actor.name, actor.via, action, detail.slice(0, 4000), Date.now())
+  for (const listener of listeners) listener(task)
 }
 
 /** Someone sent Ebox to ask for the fields a task's next step waits on; the history keeps who and when, so nobody asks twice. */

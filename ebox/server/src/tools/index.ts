@@ -9,6 +9,7 @@ import { fetchUrlTool } from './fetch-url.ts'
 import { spaceFileTools } from './files.ts'
 import { mcpTools } from './mcp.ts'
 import { myTasksTool } from './my-tasks.ts'
+import { teamFileTools } from './team-files.ts'
 import { recordTools } from './records.ts'
 import { threadHidden } from '../space-files.ts'
 import type { Space } from '../spaces.ts'
@@ -66,7 +67,7 @@ export function chatRegistry(thread: { id: string; user_id: number; title: strin
     if (boxOf(spaceId).definition.template === 'payroll') tools.push(...payrollTools({ ...thread, space_id: spaceId }))
     if (isProductionDesk(spaceId)) tools.push(...productionTools({ ...thread, space_id: spaceId }))
   } else {
-    tools.push(myTasksTool(thread.user_id), transcribeTool(thread.user_id, { threadId: thread.id }))
+    tools.push(myTasksTool(thread.user_id), ...teamFileTools(thread), transcribeTool(thread.user_id, { threadId: thread.id }))
   }
   registry.install(defineExtension({ name: 'boxai', tools }))
   return registry
@@ -87,13 +88,19 @@ export const INSTRUCTIONS = `You are Ebox, a capable assistant that finishes tas
 
 /** A Space thread's instructions add the Space's goal, its folder, and its people; `project` is what the task's project adds (projects.ts). */
 export function instructionsFor(space: { name: string; goal: string; glossary?: Term[]; project?: string; discussing?: boolean; direct?: boolean } | undefined): string {
-  if (!space) return INSTRUCTIONS
+  if (!space) {
+    return `${INSTRUCTIONS}
+- This is a private conversation. The team's files are on its desks: find_team_files finds them for this person, so never say a company document is missing or out of reach before you have looked.
+- When what you worked on belongs to a desk, offer once with propose_filing to move the conversation there. Never say it moved until it has.
+- People call a team Space a desk (业务台 in Chinese, phòng in Vietnamese); write those words.`
+  }
   return `${INSTRUCTIONS}
 
 This conversation is in the team Space ${JSON.stringify(space.name)}.${space.goal ? ` The Space's goal: ${space.goal}` : ''}
 - Several team members work here. A message to you starts with [From name (Space role · team roles)]: address that person by name, and weigh what they ask by their role, such as an approval only a director gives.
 - Team members also talk to each other in [Chat] lines, with the same names and roles. They reach you with the next message meant for you; treat them as context, not as requests to you.
 - The Space has a shared folder of the team's files. Use list_files, search_files, and read_file to find facts in it before asking. Check knowledge/ first: it holds how the team handled earlier matters.
+- When someone asks to change a file, prepare it with propose_file_edit, so they see before and after and save it.
 - Files have versions, and a document can be replaced by a newer one. The tools read current, active documents unless you pass include_old or a version; use those only when asked about the past, and say the answer is from an old version. Cite as "path · v2 · from 2026-01-01" with the version and effective date read_file shows.
 - When two active documents say different things about the same matter, do not pick one: say both, with citations, ask which applies, and use propose_supersede when one looks like it replaces the other.
 - Answer facts only from the folder, the task, or tools, and cite them. When nothing supports an answer, say you could not find it and who to ask; never guess a policy, amount, or date.

@@ -110,9 +110,9 @@ function describeSpaces(spaces: Space[]) {
     const folders = new Set<string>(['knowledge'])
     for (const file of listSpaceFiles(space.id)) {
       if (!file.current || !file.path.includes('/')) continue
-      // Task folders hold one task's papers; a new file is not one of them.
+      // Task folders hold one task's papers; a new file is not one of them. Months of pay and candidates are filed by the desk itself.
       const folder = file.path.slice(0, file.path.lastIndexOf('/'))
-      if (!/^tasks?\//i.test(folder)) folders.add(folder)
+      if (!/^tasks?\//i.test(folder)) folders.add(folder.replace(/^(cv|payroll)\/.*$/i, '$1'))
       if (folders.size >= 20) break
     }
     return {

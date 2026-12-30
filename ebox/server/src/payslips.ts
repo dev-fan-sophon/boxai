@@ -251,7 +251,7 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** The files of a ZIP archive, inflated, by name. */
-function unzip(bytes: Uint8Array, wanted: (name: string) => boolean): Map<string, Buffer> {
+export function unzip(bytes: Uint8Array, wanted: (name: string) => boolean): Map<string, Buffer> {
   const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let end = -1
   for (let i = data.length - 22; i >= Math.max(0, data.length - 65_557); i--) {
@@ -284,7 +284,7 @@ function unzip(bytes: Uint8Array, wanted: (name: string) => boolean): Map<string
   return files
 }
 
-const xmlText = (value: string) =>
+export const xmlText = (value: string) =>
   value
     .replace(/<[^>]+>/g, '')
     .replace(/&lt;/g, '<')
@@ -300,9 +300,12 @@ const columnIndex = (letters: string) => [...letters].reduce((sum, letter) => su
 /** One worksheet as rows of cell text; `numbers` marks the cells ("row:column") the file stores as numbers, which keep their stored value. */
 export type Worksheet = { name: string; rows: string[][]; numbers: Set<string> }
 
-/** The worksheets of an XLSX workbook in the order people see them, up to `sheets` of them and `limit` rows each. */
-export function xlsxSheets(bytes: Uint8Array, sheets = 1, limit = MAX_ROWS + 50): Worksheet[] {
-  const files = unzip(bytes, (name) => name === 'xl/workbook.xml' || name === 'xl/_rels/workbook.xml.rels' || name === 'xl/sharedStrings.xml' || name.startsWith('xl/worksheets/'))
+/**
+ * The worksheets of an XLSX workbook in the order people see them, up to `sheets` of them and `limit` rows each.
+ * `show` turns a stored number into what the sheet displays, from its number format; without it numbers stay as stored.
+ */
+export function xlsxSheets(bytes: Uint8Array, sheets = 1, limit = MAX_ROWS + 50, show?: (value: number, format: string) => string): Worksheet[] {
+  const files = unzip(bytes, (name) => name === 'xl/workbook.xml' || (show !== undefined && name === 'xl/styles.xml') || name === 'xl/_rels/workbook.xml.rels' || name === 'xl/sharedStrings.xml' || name.startsWith('xl/worksheets/'))
   const workbook = files.get('xl/workbook.xml')?.toString('utf8') ?? ''
   const relations = files.get('xl/_rels/workbook.xml.rels')?.toString('utf8') ?? ''
   const targetOf = (id: string) => new RegExp(`<Relationship\\b[^>]*Id="${id}"[^>]*Target="([^"]+)"`).exec(relations)?.[1] ?? new RegExp(`<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="${id}"`).exec(relations)?.[1]
@@ -320,10 +323,22 @@ export function xlsxSheets(bytes: Uint8Array, sheets = 1, limit = MAX_ROWS + 50)
   const shared = [...(files.get('xl/sharedStrings.xml')?.toString('utf8') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((match) =>
     [...match[1]!.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((part) => xmlText(part[1]!)).join('')
   )
-  return listed.map(({ name, xml }) => ({ name, ...worksheetRows(xml, shared, limit) }))
+  const styles = files.get('xl/styles.xml')?.toString('utf8') ?? ''
+  const custom = new Map([...styles.matchAll(/<numFmt\b[^>]*>/g)].map((match) => [/numFmtId="(\d+)"/.exec(match[0])?.[1] ?? '', xmlText(/formatCode="([^"]*)"/.exec(match[0])?.[1] ?? '')]))
+  const formats = [...(/<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(styles)?.[0] ?? '').matchAll(/<xf\b[^>]*>/g)].map((match) => {
+    const id = /numFmtId="(\d+)"/.exec(match[0])?.[1] ?? '0'
+    return custom.get(id) ?? BUILT_IN_FORMATS[id] ?? ''
+  })
+  return listed.map(({ name, xml }) => ({ name, ...worksheetRows(xml, shared, limit, show && ((value, style) => show(value, formats[style] ?? ''))) }))
 }
 
-function worksheetRows(sheet: string, shared: string[], limit: number): Pick<Worksheet, 'rows' | 'numbers'> {
+/** The number formats Excel knows by ID alone. */
+const BUILT_IN_FORMATS: Record<string, string> = {
+  '3': '#,##0', '4': '#,##0.00', '9': '0%', '10': '0.00%', '37': '#,##0', '38': '#,##0', '39': '#,##0.00', '40': '#,##0.00', '41': '#,##0', '42': '#,##0', '43': '#,##0.00', '44': '#,##0.00',
+  '14': 'd/m/yyyy', '15': 'd-mmm-yy', '16': 'd-mmm', '17': 'mmm-yy', '18': 'h:mm', '19': 'h:mm:ss', '20': 'h:mm', '21': 'h:mm:ss', '22': 'd/m/yyyy h:mm', '45': 'mm:ss', '46': 'h:mm:ss', '47': 'mm:ss',
+}
+
+function worksheetRows(sheet: string, shared: string[], limit: number, show?: (value: number, style: number) => string): Pick<Worksheet, 'rows' | 'numbers'> {
   const rows: string[][] = []
   const numbers = new Set<string>()
   for (const rowMatch of sheet.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
@@ -343,7 +358,10 @@ function worksheetRows(sheet: string, shared: string[], limit: number): Pick<Wor
       else if (type === 'b') text = value === '1' ? 'TRUE' : 'FALSE'
       else if (value !== undefined) {
         text = xmlText(value)
-        if (type === 'n') numbers.add(`${number - 1}:${column}`)
+        if (type === 'n') {
+          numbers.add(`${number - 1}:${column}`)
+          if (show && Number.isFinite(Number(text))) text = show(Number(text), Number(/\bs="(\d+)"/.exec(attributes)?.[1] ?? 0))
+        }
       }
       while (cells.length < column) cells.push('')
       cells[column] = text.trim()
@@ -1010,7 +1028,7 @@ export function confirmImport(space: Space, batchId: string, by: { id: number; n
 }
 
 /** Roles that may open a payroll file in the folder; managers always may. */
-function payrollReaders(spaceId: string): string[] {
+export function payrollReaders(spaceId: string): string[] {
   const roles = boxOf(spaceId).definition.roles.map((role) => role.id).filter((id) => [...PAYROLL_ROLES, 'accounting'].includes(id))
   return roles.length > 0 ? roles : PAYROLL_ROLES
 }
@@ -1096,7 +1114,7 @@ export async function reportWhenSettled(space: Space, batch: Batch, by: { id: nu
       ...slip.checks.filter((item) => !item.ok).map((item) => `- ${item.label}: bảng ${vnd(item.actual)} ₫, theo quy định ${vnd(item.expected)} ₫. ${item.reason}`),
     ]),
   ].join('\n')
-  const file = await addSpaceFile(by, space, new File([report], `doi-soat-${batch.period}.md`, { type: 'text/markdown' }), 'payroll')
+  const file = await addSpaceFile(by, space, new File([report], `doi-soat-${batch.period}.md`, { type: 'text/markdown' }), `payroll/${batch.period}`)
   setAudience(space.id, file.id, payrollReaders(space.id))
   // The upload takes a moment; a newer import in the meantime has figures this report does not cover.
   const current = findTask(task.thread_id)

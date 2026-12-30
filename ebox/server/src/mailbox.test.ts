@@ -126,7 +126,7 @@ test('a mailbox is connected only after its login works, and only to a recruitin
   mailbox.disconnectMailbox(space.id)
 })
 
-test('new mail is filed once: résumés into CV/<month>, a candidate task per application, drafts when unsure', async (t) => {
+test('new mail is filed once: résumés under their position and candidate, a candidate task per application, drafts when unsure', async (t) => {
   const space = recruitingSpace('Tuyển dụng')
   const hiring = projects.createProject(space, 1, { title: 'Nhân viên kinh doanh', brief: 'Bán hàng khu vực Hà Nội', target: 5, people: [{ user_id: 7, role: 'hr' }] }, { roles: ['hr'], team: [7] })
   projects.createProject(space, 1, { title: 'Kế toán', state: 'open' }, { roles: [], team: [] })
@@ -148,7 +148,7 @@ test('new mail is filed once: résumés into CV/<month>, a candidate task per ap
   assert.equal(an.fields.position, 'Nhân viên kinh doanh')
   assert.equal(an.fields.phone, '0912345678')
   const cv = an.fields.cv as { file: string; name: string }
-  assert.match(cv.name, /^CV\/\d{4}-\d{2}\/Nguyễn Văn An - CV Nguyen Van An\.pdf$/)
+  assert.equal(cv.name, 'CV/Nhân viên kinh doanh/Nguyễn Văn An/Nguyễn Văn An - CV Nguyen Van An.pdf')
   assert.equal(projects.threadProject(an.thread_id)?.id, hiring.id, 'linked to the project it applies for')
   const record = records.findRecord(space.id, an.record_id!)!
   assert.equal(record.state, 'draft', 'the profile waits for a person to confirm')
@@ -162,6 +162,15 @@ test('new mail is filed once: résumés into CV/<month>, a candidate task per ap
   assert.equal(binh.fields.position, undefined)
   assert.equal(status.waiting[0]?.thread_id, binh.thread_id)
   assert.equal(listSpaceFiles(space.id).length, 2)
+  const unsorted = binh.fields.cv as { file: string; name: string }
+  assert.match(unsorted.name, /^CV\/unsorted\/Trần Bình\//, 'no position yet')
+  // HR names the position and confirms: the résumé moves there, and the candidate still holds it.
+  const named = box.editTask(manager, space, binh, { fields: { position: 'Kế toán' } }, binh.version)
+  assert.match((box.findTask(binh.thread_id)!.fields.cv as { name: string }).name, /^CV\/unsorted\//, 'a draft waits for the confirmation')
+  box.confirmDraft(manager, space, named, true)
+  const settled = box.findTask(binh.thread_id)!.fields.cv as { file: string; name: string }
+  assert.equal(settled.file, unsorted.file)
+  assert.match(settled.name, /^CV\/Kế toán\/Trần Bình\//)
 
   // Nothing new: nothing happens. A new message is read; a copy of one already read is not.
   await mailbox.syncMailbox(space.id)

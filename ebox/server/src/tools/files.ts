@@ -2,6 +2,10 @@ import { defineTool } from '@earendil-works/pi-durable'
 
 import { attachmentBytes } from '../attachments.ts'
 import { addSpaceFile, fileByPath, fileVersions, isImage, listSpaceFiles, normalizeFolder, proposeSupersede, searchSpaceFiles } from '../space-files.ts'
+import { proposeEdit } from '../file-edits.ts'
+import { OfficeProblem } from '../office-files.ts'
+import type { FileEdit } from '../office-files.ts'
+import { SpaceProblem } from '../spaces.ts'
 import type { Space } from '../spaces.ts'
 import type { SpaceFile } from '../space-files.ts'
 
@@ -224,5 +228,48 @@ export function spaceFileTools(spaceId: string, hidden: () => Set<string>, space
     },
   })
 
-  return [listFiles, searchFiles, readFile, proposeReplacement, saveTranslation]
+  const proposeFileEdit = defineTool({
+    name: 'propose_file_edit',
+    description:
+      'Prepare changes to a Word (.docx), Excel (.xlsx), CSV, or text file in this folder. The person sees each change before and after on a card and saves it themselves as a new version; the formatting and the older version stay. ' +
+      'Read the file first. For Word and text give find, copied exactly from within one paragraph, and replace; every place that has those words changes. For Excel give cell and value, with a number as a number, and sheet when it is not the first. ' +
+      'Nothing is saved by this tool, so say the changes wait for them. A PDF or picture cannot be changed: offer a new document.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', minLength: 1 },
+        edits: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 100,
+          items: {
+            type: 'object',
+            properties: { find: { type: 'string' }, replace: { type: 'string' }, sheet: { type: 'string' }, cell: { type: 'string', description: 'Such as C12' }, value: { type: ['string', 'number'] } },
+          },
+        },
+        note: { type: 'string', description: 'What the changes do, in one short line in their language.' },
+      },
+      required: ['path', 'edits', 'note'],
+    } as const,
+    replay: 'unsafe',
+    execute: async ({ path, edits, note }) => {
+      const file = fileByPath(spaceId, String(path))
+      if (!file || hidden().has(file.path)) return text(`No file at ${JSON.stringify(path)}. Use list_files to see the paths.`, true)
+      const given = (Array.isArray(edits) ? edits : []) as Record<string, unknown>[]
+      const wanted = given.map((edit): FileEdit =>
+        typeof edit.cell === 'string'
+          ? { cell: edit.cell, value: typeof edit.value === 'number' ? edit.value : String(edit.value ?? ''), ...(typeof edit.sheet === 'string' && edit.sheet ? { sheet: edit.sheet } : {}) }
+          : { find: String(edit.find ?? ''), replace: String(edit.replace ?? '') }
+      )
+      try {
+        const edit = await proposeEdit(spaceId, file.path, wanted, String(note ?? ''))
+        return { output: [{ type: 'text' as const, text: `${edit.changes.length} change(s) to ${file.path} are on a card for the person to save as v${file.version + 1}. Nothing is saved yet.` }], details: { file_edit: { id: edit.id, space_id: spaceId } } }
+      } catch (error) {
+        if (error instanceof OfficeProblem || error instanceof SpaceProblem) return text(error.message, true)
+        throw error
+      }
+    },
+  })
+
+  return [listFiles, searchFiles, readFile, proposeFileEdit, proposeReplacement, saveTranslation]
 }

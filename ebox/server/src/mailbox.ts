@@ -11,6 +11,7 @@ import { MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from './attachments.ts'
 import { boxOf, BoxProblem, DRAFT, draftTask, editTask, findTask, spaceTasks, startTask } from './box.ts'
 import type { FieldValue, Task } from './box.ts'
 import { DEFAULT_MODEL } from './catalog.ts'
+import { folderPart, RESUME_FOLDER, UNSORTED } from './arrange.ts'
 import { GatewayError } from './gateway.ts'
 import type { GatewayUser } from './gateway.ts'
 import { problemOf } from './problems.ts'
@@ -29,7 +30,7 @@ import { forReader } from './translate.ts'
 /**
  * A recruiting desk's mailbox. A manager connects the company mailbox that
  * receives applications over IMAP; every five minutes Ebox reads what is new,
- * keeps each résumé in the desk's folder under CV/<month>/, guesses the
+ * keeps each résumé in the desk's folder under CV/<position>/<candidate>/, guesses the
  * position it is for, and prepares a candidate task. A guess it is unsure of
  * waits as a draft for HR to confirm. Ebox acts as the manager who connected
  * the mailbox: files are theirs and model calls are billed to them.
@@ -577,7 +578,6 @@ async function fileMessage(row: Row, space: Space, mail: ParsedMail): Promise<{ 
   if (candidates.length === 0 && !looksLikeApplication(subject, body)) return { outcome: 'ignored', reason: 'not_application' }
 
   const uploader: Uploader = { id: row.connected_by, username: row.connected_name, group: row.connected_group }
-  const month = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7)
   const who = (sender || email.split('@')[0] || 'candidate').replace(/[/\\\u0000-\u001f]/g, ' ').slice(0, 60).trim()
   const saved: SpaceFile[] = []
   const skipped: string[] = []
@@ -590,7 +590,7 @@ async function fileMessage(row: Row, space: Space, mail: ParsedMail): Promise<{ 
     }
     try {
       const file = new File([new Uint8Array(attachment.content)], `${who} - ${name}`.slice(-150), { type: mime })
-      saved.push(await addSpaceFile(uploader, space, file, `CV/${month}`))
+      saved.push(await addSpaceFile(uploader, space, file, `${RESUME_FOLDER}/${UNSORTED}/${folderPart(who) || 'candidate'}`))
     } catch (error) {
       if (!refusedFile(error)) throw error
       skipped.push(name)

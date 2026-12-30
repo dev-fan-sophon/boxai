@@ -150,11 +150,14 @@ import {
 import { addDelegation, DelegationProblem, endDelegation, standingInFor, teamDelegations } from './delegation.ts'
 import { answerItems, assignItems, closeHandover, HandoverProblem, startHandover, visibleHandovers } from './handover.ts'
 import { CalendarProblem, setWorkCalendar, workCalendar } from './workdays.ts'
-import { hiddenPaths, markReviewed, readable, readerOf, REVIEWER_ROLE, setAudience } from './space-files.ts'
+import { hiddenPaths, markReviewed, moveSpaceFile, readable, readerOf, REVIEWER_ROLE, setAudience } from './space-files.ts'
 import { dropRequest, prepareRequest, requestView, submitRequest } from './discussion.ts'
 import { indexMissing, searchThreads } from './search.ts'
 import { withdrawFile } from './withdraw.ts'
 import type { Reader, SpaceFile } from './space-files.ts'
+import './arrange.ts'
+import { proposedFiling } from './filing.ts'
+import { fileRoutes } from './routes-files.ts'
 import type { BoxDefinition } from './box.ts'
 import { askedAt, askTarget, blockedBy, evidenceFor, filled, followUpSpace, missingFor, noteAnswer, noteAsk, settleDuplicate, slaDue, slaNotices } from './box.ts'
 import { waitingArtifacts } from './artifacts.ts'
@@ -291,7 +294,7 @@ function threadView(user: GatewayUser, thread: Thread) {
   const space = desk ? { id: desk.id, name: desk.name } : null
   /** A desk conversation nobody has submitted yet, with the request Ebox prepared from it, if any. */
   const discussing = desk !== undefined && !findTask(thread.id)
-  return { ...thread, space, discussing, request: desk && discussing ? requestView(user, desk, thread) : null, withdrawn: withdrawnIn(thread.id), can_delete: canDeleteThread(user, thread), kept: isRecord(thread), read_only: space !== null && readOnly(user, thread) }
+  return { ...thread, space, discussing, request: desk && discussing ? requestView(user, desk, thread) : null, withdrawn: withdrawnIn(thread.id), can_delete: canDeleteThread(user, thread), filing: thread.space_id ? null : proposedFiling(thread.id), read_only: space !== null && readOnly(user, thread) }
 }
 
 /**
@@ -592,6 +595,7 @@ api.route('/', imageTemplateRoutes)
 api.route('/', mailboxRoutes)
 api.route('/', deviceUserRoutes)
 api.route('/', voiceRoutes({ submitAs, visibleThread, readOnly }))
+api.route('/', fileRoutes({ visibleThread, visibleFile, readerFor, readableAttachment }))
 
 api.get('/models', async (c) => {
   return c.json({ success: true, data: await agentModels(c.req.header('cookie') ?? '', c.get('user').id) })
@@ -826,15 +830,18 @@ async function readableAttachment(c: Context<AuthEnv>, id: string) {
   return attachment
 }
 
+/** Only images, and PDFs when the page asks to show one, open in place; anything else downloads, so an HTML upload never runs here. */
+function served(c: Context<AuthEnv>, mime: string, name: string) {
+  const inline = c.req.query('download') !== '1' && (isImage(mime) || (mime === 'application/pdf' && c.req.query('show') === '1'))
+  return { 'Content-Type': inline ? mime : 'application/octet-stream', 'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}` }
+}
+
 api.get('/uploads/:id/content', async (c) => {
   const attachment = await readableAttachment(c, c.req.param('id'))
   if (!attachment) return c.json({ success: false, message: 'attachment not found' }, 404)
   const bytes = await attachmentBytes(attachment)
-  // Only images render inline; anything else downloads, so an HTML upload never runs here.
-  const inline = isImage(attachment.mime)
   return c.body(Buffer.from(bytes), 200, {
-    'Content-Type': inline ? attachment.mime : 'application/octet-stream',
-    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+    ...served(c, attachment.mime, attachment.name),
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=86400',
   })
@@ -1216,8 +1223,12 @@ api.patch('/spaces/:id/files/:fileId', async (c) => {
     if (!canWrite(user, space)) return c.json({ success: false, message: 'you can only view this space' }, 403)
     const file = visibleFile(user, space, c.req.param('fileId'))
     if (!file) return c.json({ success: false, message: 'file not found' }, 404)
-    const body = ((await c.req.json().catch(() => null)) ?? {}) as { superseded_by?: unknown; effective_from?: unknown; audience?: unknown; reviewed?: unknown }
+    const body = ((await c.req.json().catch(() => null)) ?? {}) as { superseded_by?: unknown; effective_from?: unknown; audience?: unknown; reviewed?: unknown; folder?: unknown; name?: unknown }
     let next = file
+    if (body.folder !== undefined || body.name !== undefined) {
+      if (file.uploaded_by !== user.id && !canManage(user, space)) return c.json({ success: false, message: 'only who uploaded this file can move it' }, 403)
+      next = moveSpaceFile(space.id, file.id, { folder: body.folder, name: body.name })
+    }
     if (body.audience !== undefined) {
       if (!canManage(user, space)) return c.json({ success: false, message: 'only the space’s managers decide who sees a file' }, 403)
       next = setAudience(space.id, file.id, body.audience)
@@ -1311,18 +1322,21 @@ api.get('/spaces/:id/files/:fileId/source', (c) => {
 
 api.get('/spaces/:id/files/:fileId/content', async (c) => {
   let attachment: Attachment | undefined
+  let name = ''
   try {
     const space = getSpace(c.get('user'), c.req.param('id'))
-    if (visibleFile(c.get('user'), space, c.req.param('fileId'))) attachment = spaceFileAttachment(space.id, c.req.param('fileId'))
+    const file = visibleFile(c.get('user'), space, c.req.param('fileId'))
+    if (file) {
+      attachment = spaceFileAttachment(space.id, file.id)
+      name = file.path.slice(file.path.lastIndexOf('/') + 1)
+    }
   } catch (error) {
     return spaceError(c, error)
   }
   if (!attachment) return c.json({ success: false, message: 'file not found' }, 404)
   const bytes = await attachmentBytes(attachment)
-  const inline = isImage(attachment.mime)
   return c.body(Buffer.from(bytes), 200, {
-    'Content-Type': inline ? attachment.mime : 'application/octet-stream',
-    'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
+    ...served(c, attachment.mime, name),
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'private, max-age=3600',
   })
