@@ -291,7 +291,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
 
           <div id='settings-profile' className='scroll-mt-4'>
             <Group title={t('Profile')} description={t('Your teammates see this name and color everywhere in Ebox.')}>
-              <Row icon={<User size={16} />} label={t('Display name')} hint={account ? `@${account.username}${account.email ? ` · ${account.email}` : ''}` : undefined}>
+              <Row stack='phone' icon={<User size={16} />} label={t('Display name')} hint={account ? `@${account.username}${account.email ? ` · ${account.email}` : ''}` : undefined}>
                 <input
                   value={name}
                   maxLength={20}
@@ -303,7 +303,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
                   className='h-9 w-44 rounded-full bg-ink/[0.05] px-3.5 text-[14px] text-neutral-900 outline-none focus:ring-2 focus:ring-[#0a7cff]/40'
                 />
               </Row>
-              <Row icon={<Clock size={16} />} label={t('Time zone')} hint={t('Due dates, the calendar, and quiet hours follow it.')}>
+              <Row stack='phone' icon={<Clock size={16} />} label={t('Time zone')} hint={t('Due dates, the calendar, and quiet hours follow it.')}>
                 <Picker
                   label={t('Time zone')}
                   value={prefs.timezone ?? ''}
@@ -442,7 +442,7 @@ export function SettingsPage(props: { me: Me; models: string[]; onPrefs: (prefs:
 
           <div id='settings-model' className='scroll-mt-4'>
             <Group title={t('Default model')} description={t('New tasks start on it. You can still pick another in the message box.')}>
-              <Row icon={<Sparkle size={16} />} label={t('Model')} hint={MODEL_HINTS[defaultModel ?? ''] ? t(MODEL_HINTS[defaultModel ?? '']!) : undefined}>
+              <Row stack='phone' icon={<Sparkle size={16} />} label={t('Model')} hint={MODEL_HINTS[defaultModel ?? ''] ? t(MODEL_HINTS[defaultModel ?? '']!) : undefined}>
                 <Picker
                   label={t('Default model')}
                   value={defaultModel}

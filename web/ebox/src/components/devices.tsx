@@ -122,6 +122,7 @@ export function DevicesCard() {
       )}
       {devices?.map((device) => (
         <Row
+          stack='phone'
           key={device.id}
           label={device.name}
           hint={

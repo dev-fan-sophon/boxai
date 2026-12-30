@@ -118,17 +118,18 @@ export function Group(props: { title: string; description?: string; children: Re
 }
 
 /** One setting: an icon, its name and what it does, and its control on the right. */
-export function Row(props: { icon?: ReactNode; label: string; hint?: ReactNode; children?: ReactNode; stack?: boolean }) {
+export function Row(props: { icon?: ReactNode; label: string; hint?: ReactNode; children?: ReactNode; /** Puts the control under the words: always, or where a wide one leaves them no room. */ stack?: boolean | 'phone' }) {
+  const onPhone = props.stack === 'phone'
   return (
-    <div className={`flex gap-3 px-4 py-3.5 ${props.stack ? 'flex-col' : 'items-center'}`}>
+    <div className={`flex gap-3 px-4 py-3.5 ${onPhone ? 'items-center max-md:flex-col max-md:items-stretch' : props.stack ? 'flex-col' : 'items-center'}`}>
       <div className='flex min-w-0 flex-1 items-center gap-3'>
         {props.icon && <span className='flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-ink/[0.05] text-neutral-600'>{props.icon}</span>}
         <span className='min-w-0'>
           <span className='block text-[14px] font-medium text-neutral-900'>{props.label}</span>
-          {props.hint && <span className='mt-0.5 block text-[12px] leading-snug text-neutral-500'>{props.hint}</span>}
+          {props.hint && <span className='mt-0.5 block text-[12px] leading-snug text-neutral-500 [overflow-wrap:anywhere]'>{props.hint}</span>}
         </span>
       </div>
-      {props.children && <div className={props.stack ? '' : 'shrink-0'}>{props.children}</div>}
+      {props.children && <div className={onPhone ? 'shrink-0 max-md:*:w-full' : props.stack ? '' : 'shrink-0'}>{props.children}</div>}
     </div>
   )
 }

@@ -128,6 +128,7 @@ const PROMPT = (lang: Language, terms: Term[]) => `You translate workplace messa
 Translate each string of the JSON array the user sends into ${NAMES[lang]}. Reply with only a JSON array of the translations, the same length and order.
 - Keep Markdown, line breaks, and HTML-free structure as they are.
 - Keep exactly as written: people's names, @mentions, numbers and amounts, currency codes and signs, times, codes, IDs, file names and paths, URLs, and text in backticks.
+- A person's name keeps its own letters, also beside a title: 林岚总监 is "Giám đốc 林岚" in Vietnamese and "Director 林岚" in English, never Lâm Lam or Lin Lan; Nguyễn Văn An stays Nguyễn Văn An in Chinese.
 - Translate a currency's name: 越南盾 or 盾 is đồng in Vietnamese and Vietnamese dong in English.
 - Write a date the way ${NAMES[lang]} does, with only the parts it was given: a day given without its month stays without one. Never work out a month or a year.
 - Translate meaning plainly and keep the tone. Do not add, explain, or leave anything out.
